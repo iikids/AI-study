@@ -1,0 +1,34 @@
+FROM criyle/go-judge:latest
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install C/C++ (C++14/17/20 via g++) and Python3 compilers/runtimes + curl for healthchecks
+# Auto-select fast local mirror when available, falling back to official Debian repos
+RUN if [ -f /etc/apt/sources.list.d/debian.sources ]; then \
+        if bash -c 'exec 3<>/dev/tcp/mirrors.cloud.aliyuncs.com/80' 2>/dev/null; then \
+            sed -i 's|http://deb.debian.org|http://mirrors.cloud.aliyuncs.com|g' /etc/apt/sources.list.d/debian.sources; \
+        elif bash -c 'exec 3<>/dev/tcp/mirrors.aliyun.com/80' 2>/dev/null; then \
+            sed -i 's|http://deb.debian.org|http://mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources; \
+        fi; \
+    fi && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        g++ \
+        gcc \
+        python3 \
+        curl \
+        ca-certificates && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
+# Install Codeforces/Hydro standard testlib.h for custom Special Judge checkers
+COPY vendor/testlib.h /usr/include/testlib.h
+RUN chmod 644 /usr/include/testlib.h
+
+# Verify toolchains are available inside the image
+RUN g++ --version && python3 --version
+
+EXPOSE 5050
+
+ENTRYPOINT ["/opt/go-judge"]
+CMD ["-http-addr=:5050", "-parallelism=2", "-file-timeout=10m", "-output-limit=33554432", "-pre-fork=1"]

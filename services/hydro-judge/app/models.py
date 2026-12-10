@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from typing import Literal
+from pydantic import BaseModel, Field, AliasChoices
+
+
+VerdictType = Literal["AC", "WA", "TLE", "MLE", "RE", "OLE", "CE", "SE", "SKIPPED"]
+RunStatusType = Literal["OK", "CE", "TLE", "MLE", "RE", "OLE", "SE"]
+
+
+class RunRequest(BaseModel):
+    language: str = Field(..., description="cpp14 | cpp17 | cpp20 | c | python3 (or Hydro aliases)")
+    code: str = Field(..., min_length=1, max_length=256_000)
+    stdin: str = Field(default="")
+    time_limit_ms: int = Field(default=2000, ge=100, le=10000)
+    memory_limit_mb: int = Field(default=256, ge=16, le=512)
+
+
+class RunResponse(BaseModel):
+    status: RunStatusType
+    stdout: str = ""
+    stderr: str = ""
+    compile_output: str = ""
+    time_ms: int = 0
+    memory_kb: int = 0
+    exit_code: int = 0
+
+
+class InlineTestcase(BaseModel):
+    id: str = Field(default="")
+    subtask_id: int = Field(default=1, ge=1)
+    input: str = Field(default="")
+    expected_output: str = Field(
+        default="",
+        validation_alias=AliasChoices("expected_output", "output"),
+    )
+    score: int | None = Field(default=None, ge=0, le=1000)
+
+
+class JudgeRequest(BaseModel):
+    submission_id: str | None = None
+    language: str = Field(..., description="cpp14 | cpp17 | cpp20 | c | python3")
+    code: str = Field(..., min_length=1, max_length=256_000)
+    time_limit_ms: int | None = Field(default=None, ge=100, le=10000)
+    memory_limit_mb: int | None = Field(default=None, ge=16, le=512)
+    testdata_dir: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("testdata_dir", "testdata_path"),
+    )
+    config_yaml: str | None = None
+    checker_type: str | None = None
+    checker_code: str | None = None
+    testcases: list[InlineTestcase] | None = Field(
+        default=None,
+        validation_alias=AliasChoices("testcases", "cases"),
+    )
+
+
+class CaseResult(BaseModel):
+    id: str
+    subtask_id: int
+    verdict: VerdictType
+    time_ms: int = 0
+    memory_kb: int = 0
+    score: int = 0
+    max_score: int = 0
+    message: str = ""
+    input_name: str = ""
+    stdout_preview: str = ""
+    expected_preview: str = ""
+
+
+class SubtaskResult(BaseModel):
+    id: int
+    type: str = "sum"
+    verdict: VerdictType
+    score: int = 0
+    max_score: int = 0
+    cases: list[str] = Field(default_factory=list)
+
+
+class JudgeResponse(BaseModel):
+    verdict: VerdictType
+    score: int = 0
+    max_score: int = 100
+    time_ms: int = 0
+    memory_kb: int = 0
+    compile_output: str = ""
+    message: str = ""
+    subtasks: list[SubtaskResult] = Field(default_factory=list)
+    cases: list[CaseResult] = Field(default_factory=list)
+
+
+class SubmitJobResponse(BaseModel):
+    job_id: str
+    status: str = "queued"
+
+
+class HealthResponse(BaseModel):
+    status: str
+    go_judge: str
+    go_judge_ok: bool
+    go_judge_version: str = ""
+    languages: list[str]
+    max_concurrency: int
+    active_jobs: int

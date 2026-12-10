@@ -1,0 +1,1080 @@
+import React, { lazy, Suspense, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  Copy,
+  Play,
+  RotateCcw,
+  Send,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import { api, ApiError } from '@/lib/api';
+import type {
+  CodeRunResponse,
+  ProblemDetail,
+  PromptRunResponse,
+  SubmissionDetail,
+} from '@/types/api';
+import { PageLoader } from '@/components/ui/PageLoader';
+import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
+import { SplitPane } from '@/components/ui/SplitPane';
+import { HydroObjectiveRenderer, type ObjectiveAnswers } from '@/components/HydroObjectiveRenderer';
+import { AiTutorDrawer } from '@/components/AiTutorDrawer';
+
+const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
+const CodeEditor = lazy(() => import('@/components/CodeEditor'));
+
+const DEFAULT_CPP = `#include <iostream>
+using namespace std;
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    return 0;
+}
+`;
+
+const DEFAULT_PY = `import sys
+
+def main():
+    data = sys.stdin.read().split()
+    pass
+
+if __name__ == "__main__":
+    main()
+`;
+
+// 1. Objective Workbench (OI Objective + LLM Theory Objective)
+const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
+  const navigate = useNavigate();
+  const [answers, setAnswers] = useState<ObjectiveAnswers>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tutorOpen, setTutorOpen] = useState(false);
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await api.submitProblem(problem.id, { answers });
+      setSubmission(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '提交失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
+      <div className="flex-1 overflow-y-auto">
+        <div className="max-w-4xl mx-auto px-6 py-6 space-y-5">
+          {/* Header Bar */}
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigate(-1)}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                aria-label="返回"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span className="font-mono">{problem.pid}</span>
+                  <span>·</span>
+                  <span className="truncate">{problem.node_title}</span>
+                  <DifficultyStars level={problem.difficulty} />
+                </div>
+                <h1 className="text-base font-bold text-slate-900 dark:text-white truncate">
+                  {problem.title}
+                </h1>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setTutorOpen((o) => !o)}
+                className={`h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 ${
+                  tutorOpen
+                    ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                AI 助教
+              </button>
+              {submission && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmission(null);
+                    setAnswers({});
+                  }}
+                  className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  重做
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleSubmit}
+                className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Send className="w-3.5 h-3.5" />
+                {submitting ? '判分中...' : '提交判分'}
+              </button>
+            </div>
+          </div>
+
+          {error && (
+            <div className="text-xs text-red-600 bg-red-50 dark:bg-red-950/40 px-3.5 py-2.5 rounded-lg">
+              {error}
+            </div>
+          )}
+
+          {submission && (
+            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-5 py-3.5 flex items-center justify-between shadow-card">
+              <div className="flex items-center gap-3">
+                <VerdictBadge verdict={submission.verdict} />
+                <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  {submission.score} / {submission.max_score}
+                </span>
+                {submission.mastery_delta !== 0 && (
+                  <span
+                    className={`text-xs font-medium tabular-nums ${
+                      submission.mastery_delta > 0 ? 'text-emerald-600' : 'text-amber-600'
+                    }`}
+                  >
+                    掌握度 {submission.mastery_delta > 0 ? '+' : ''}
+                    {submission.mastery_delta}
+                  </span>
+                )}
+              </div>
+              {submission.added_to_mistakes && (
+                <span className="text-xs text-amber-600 dark:text-amber-400">
+                  已收录至错题本
+                </span>
+              )}
+            </div>
+          )}
+
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card">
+            <HydroObjectiveRenderer
+              markdown={problem.content_md}
+              answers={answers}
+              onChange={setAnswers}
+              gradeItems={submission?.details?.items ?? null}
+              readOnly={Boolean(submission)}
+            />
+          </div>
+        </div>
+      </div>
+
+      <AiTutorDrawer
+        open={tutorOpen}
+        onClose={() => setTutorOpen(false)}
+        problemId={problem.id}
+        lastVerdict={submission?.verdict ?? null}
+      />
+    </div>
+  );
+};
+
+// 2. OI Coding Workbench
+const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
+  const navigate = useNavigate();
+  const availableLangs =
+    problem.languages && problem.languages.length > 0
+      ? problem.languages
+      : ['cpp17', 'cpp20', 'python3'];
+
+  const [language, setLanguage] = useState<string>(availableLangs[0]);
+  const [code, setCode] = useState<string>(() => {
+    const starter = problem.starter_code?.[availableLangs[0]];
+    if (starter) return starter;
+    return availableLangs[0].startsWith('py') ? DEFAULT_PY : DEFAULT_CPP;
+  });
+
+  const [leftTab, setLeftTab] = useState<'statement' | 'history'>('statement');
+  const [bottomTab, setBottomTab] = useState<'run' | 'result'>('run');
+  const [stdin, setStdin] = useState<string>(problem.samples?.[0]?.input || '');
+  const [runResult, setRunResult] = useState<CodeRunResponse | null>(null);
+  const [running, setRunning] = useState(false);
+
+  const [submitting, setSubmitting] = useState(false);
+  const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
+  const [history, setHistory] = useState<SubmissionDetail[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [tutorOpen, setTutorOpen] = useState(false);
+
+  useEffect(() => {
+    if (leftTab === 'history') {
+      api
+        .getSubmissions({ problem_id: problem.id, limit: 20 })
+        .then(setHistory)
+        .catch(() => {});
+    }
+  }, [leftTab, problem.id, submission]);
+
+  const handleLanguageChange = (nextLang: string) => {
+    setLanguage(nextLang);
+    const starter = problem.starter_code?.[nextLang];
+    setCode(starter || (nextLang.startsWith('py') ? DEFAULT_PY : DEFAULT_CPP));
+  };
+
+  const handleRun = async () => {
+    setRunning(true);
+    setError(null);
+    setBottomTab('run');
+    try {
+      const res = await api.runProblemCode(problem.id, { language, code, stdin });
+      setRunResult(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '运行失败');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setError(null);
+    setBottomTab('result');
+    try {
+      const res = await api.submitProblem(problem.id, { language, code });
+      setSubmission(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '评测失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const copySample = (text: string, idx: number) => {
+    navigator.clipboard?.writeText(text).then(() => {
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1200);
+    });
+  };
+
+  const leftPane = (
+    <div className="h-full flex flex-col bg-white dark:bg-slate-900">
+      <div className="px-4 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white"
+            aria-label="返回"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <span className="font-mono text-xs text-slate-400 shrink-0">{problem.pid}</span>
+          <h1 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+            {problem.title}
+          </h1>
+        </div>
+
+        <div className="inline-flex p-0.5 rounded-md bg-slate-100 dark:bg-slate-800 shrink-0 text-xs">
+          <button
+            type="button"
+            onClick={() => setLeftTab('statement')}
+            className={`px-2.5 py-1 rounded font-medium ${
+              leftTab === 'statement'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500'
+            }`}
+          >
+            题面
+          </button>
+          <button
+            type="button"
+            onClick={() => setLeftTab('history')}
+            className={`px-2.5 py-1 rounded font-medium ${
+              leftTab === 'history'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500'
+            }`}
+          >
+            提交记录
+          </button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 py-4">
+        {leftTab === 'statement' ? (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {problem.time_limit_ms && <span>时间限制 {problem.time_limit_ms}ms</span>}
+              {problem.memory_limit_mb && <span>内存限制 {problem.memory_limit_mb}MB</span>}
+              <DifficultyStars level={problem.difficulty} />
+              {problem.node_title && <span>{problem.node_title}</span>}
+            </div>
+
+            <Suspense fallback={<PageLoader compact />}>
+              <MarkdownRenderer content={problem.content_md} />
+            </Suspense>
+
+            {problem.samples && problem.samples.length > 0 && (
+              <div className="space-y-3 pt-2">
+                {problem.samples.map((sample, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden"
+                  >
+                    <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        样例 #{idx + 1}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStdin(sample.input);
+                            setBottomTab('run');
+                          }}
+                          className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                        >
+                          载入自测
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => copySample(sample.input, idx)}
+                          className="inline-flex items-center gap-1 text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                        >
+                          {copiedIdx === idx ? (
+                            <Check className="w-3 h-3 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          复制输入
+                        </button>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800 text-xs font-mono">
+                      <pre className="p-3 bg-white dark:bg-slate-950 overflow-x-auto whitespace-pre-wrap">
+                        {sample.input}
+                      </pre>
+                      <pre className="p-3 bg-white dark:bg-slate-950 overflow-x-auto whitespace-pre-wrap">
+                        {sample.output}
+                      </pre>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {history.length === 0 ? (
+              <div className="py-12 text-center text-xs text-slate-400">暂无提交记录</div>
+            ) : (
+              history.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={async () => {
+                    setBottomTab('result');
+                    try {
+                      const full = await api.getSubmission(sub.id);
+                      setSubmission(full);
+                    } catch {
+                      setSubmission(sub);
+                    }
+                  }}
+                  className="w-full text-left px-3.5 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-400 flex items-center justify-between text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <VerdictBadge verdict={sub.verdict} />
+                    <span className="font-semibold tabular-nums">
+                      {sub.score}/{sub.max_score}
+                    </span>
+                    {sub.time_ms !== null && (
+                      <span className="text-slate-400 tabular-nums">{sub.time_ms}ms</span>
+                    )}
+                  </div>
+                  <span className="text-slate-400 tabular-nums">
+                    {new Date(sub.created_at).toLocaleTimeString('zh-CN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const rightPane = (
+    <div className="h-full flex flex-col bg-white dark:bg-slate-900">
+      {/* Editor Toolbar */}
+      <div className="px-3.5 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2">
+          <select
+            aria-label="选择编程语言"
+            value={language}
+            onChange={(e) => handleLanguageChange(e.target.value)}
+            className="h-7 px-2 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+          >
+            {availableLangs.map((lang) => (
+              <option key={lang} value={lang}>
+                {lang}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={() => handleLanguageChange(language)}
+            className="h-7 px-2 rounded-md text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            title="重置模板"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={running}
+            onClick={handleRun}
+            className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 disabled:opacity-50"
+          >
+            <Play className="w-3 h-3" />
+            {running ? '运行中' : '运行'}
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleSubmit}
+            className="h-7 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1"
+          >
+            <Send className="w-3 h-3" />
+            {submitting ? '评测中...' : '提交评测'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTutorOpen((o) => !o)}
+            className={`h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1 ${
+              tutorOpen
+                ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            AI
+          </button>
+        </div>
+      </div>
+
+      {/* Monaco Editor */}
+      <div className="relative flex-1 min-h-[240px]">
+        <div className="absolute inset-0">
+          <Suspense fallback={<PageLoader compact />}>
+            <CodeEditor value={code} onChange={setCode} language={language} height="100%" />
+          </Suspense>
+        </div>
+      </div>
+
+      {/* Bottom Judge / Custom Run Panel */}
+      <div className="h-[230px] shrink-0 border-t border-slate-200 dark:border-slate-800 flex flex-col bg-slate-50/50 dark:bg-slate-950/60">
+        <div className="px-3.5 h-9 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0 bg-white dark:bg-slate-900">
+          <div className="flex items-center gap-3 text-xs">
+            <button
+              type="button"
+              onClick={() => setBottomTab('run')}
+              className={`h-9 border-b-2 font-medium transition-colors ${
+                bottomTab === 'run'
+                  ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                  : 'border-transparent text-slate-500'
+              }`}
+            >
+              自测终端
+            </button>
+            <button
+              type="button"
+              onClick={() => setBottomTab('result')}
+              className={`h-9 border-b-2 font-medium transition-colors inline-flex items-center gap-1.5 ${
+                bottomTab === 'result'
+                  ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                  : 'border-transparent text-slate-500'
+              }`}
+            >
+              评测结果
+              {submission && <VerdictBadge verdict={submission.verdict} />}
+            </button>
+          </div>
+          {error && <span className="text-xs text-red-600 truncate max-w-[50%]">{error}</span>}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3">
+          {bottomTab === 'run' ? (
+            <div className="grid grid-cols-2 gap-3 h-full">
+              <div className="flex flex-col h-full">
+                <span className="text-[11px] font-medium text-slate-400 mb-1">
+                  自定义输入 (stdin)
+                </span>
+                <textarea
+                  value={stdin}
+                  onChange={(e) => setStdin(e.target.value)}
+                  className="flex-1 w-full rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 text-xs font-mono resize-none focus:outline-none focus:border-blue-500"
+                />
+              </div>
+              <div className="flex flex-col h-full min-w-0">
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-400 mb-1">
+                  <span>运行输出</span>
+                  {runResult && (
+                    <span className="inline-flex items-center gap-2 tabular-nums">
+                      <VerdictBadge verdict={runResult.status} />
+                      <span>{runResult.time_ms}ms</span>
+                      <span>{Math.round(runResult.memory_kb / 1024)}MB</span>
+                    </span>
+                  )}
+                </div>
+                <pre className="flex-1 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2 text-xs font-mono whitespace-pre-wrap overflow-auto text-slate-800 dark:text-slate-200">
+                  {runResult
+                    ? runResult.compile_output ||
+                      runResult.stderr ||
+                      runResult.stdout ||
+                      '(无输出)'
+                    : '—'}
+                </pre>
+              </div>
+            </div>
+          ) : submission ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
+                <VerdictBadge verdict={submission.verdict} />
+                <span className="font-bold text-slate-900 dark:text-white tabular-nums">
+                  {submission.score} / {submission.max_score}
+                </span>
+                {submission.time_ms !== null && (
+                  <span className="text-slate-500 tabular-nums">{submission.time_ms} ms</span>
+                )}
+                {submission.memory_kb !== null && (
+                  <span className="text-slate-500 tabular-nums">
+                    {(submission.memory_kb / 1024).toFixed(1)} MB
+                  </span>
+                )}
+                {submission.mastery_delta !== 0 && (
+                  <span
+                    className={`font-medium tabular-nums ${
+                      submission.mastery_delta > 0 ? 'text-emerald-600' : 'text-amber-600'
+                    }`}
+                  >
+                    掌握度 {submission.mastery_delta > 0 ? '+' : ''}
+                    {submission.mastery_delta}
+                  </span>
+                )}
+              </div>
+
+              {submission.compile_output && (
+                <pre className="rounded-lg bg-slate-900 text-red-300 p-3 text-xs font-mono whitespace-pre-wrap overflow-x-auto">
+                  {submission.compile_output}
+                </pre>
+              )}
+
+              {submission.details?.cases && submission.details.cases.length > 0 && (
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
+                  {submission.details.cases.map((tc) => (
+                    <div
+                      key={tc.id}
+                      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-2 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <div className="font-mono text-[11px] text-slate-400">#{tc.id}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {tc.time_ms}ms · {Math.round(tc.memory_kb / 1024)}MB
+                        </div>
+                      </div>
+                      <VerdictBadge verdict={tc.verdict} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="h-full flex items-center justify-center text-xs text-slate-400">
+              提交后展示测试点结果
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
+      <SplitPane left={leftPane} right={rightPane} initialLeftPercent={44} />
+      <AiTutorDrawer
+        open={tutorOpen}
+        onClose={() => setTutorOpen(false)}
+        problemId={problem.id}
+        code={code}
+        lastVerdict={submission?.verdict ?? null}
+      />
+    </div>
+  );
+};
+
+// 3. LLM Prompt Engineering Lab Workbench
+const PromptLabWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
+  const navigate = useNavigate();
+  const spec = problem.prompt_spec;
+
+  const [systemPrompt, setSystemPrompt] = useState(spec?.starter_system_prompt || '');
+  const [userPrompt, setUserPrompt] = useState(spec?.starter_user_prompt || '{{input}}');
+  const [testInput, setTestInput] = useState(spec?.sample_inputs?.[0]?.input || '');
+
+  const [running, setRunning] = useState(false);
+  const [preview, setPreview] = useState<PromptRunResponse | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
+  const [bottomTab, setBottomTab] = useState<'preview' | 'report'>('preview');
+  const [error, setError] = useState<string | null>(null);
+  const [tutorOpen, setTutorOpen] = useState(false);
+
+  const handleRun = async () => {
+    setRunning(true);
+    setError(null);
+    setBottomTab('preview');
+    try {
+      const res = await api.runProblemPrompt(problem.id, {
+        system_prompt: systemPrompt,
+        user_prompt: userPrompt,
+        test_input: testInput,
+      });
+      setPreview(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '运行失败');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setError(null);
+    setBottomTab('report');
+    try {
+      const res = await api.submitProblem(problem.id, {
+        system_prompt: systemPrompt,
+        user_prompt: userPrompt,
+      });
+      setSubmission(res);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '评测失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const leftPane = (
+    <div className="h-full flex flex-col bg-white dark:bg-slate-900">
+      <div className="px-4 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white"
+          aria-label="返回"
+        >
+          <ArrowLeft className="w-4 h-4" />
+        </button>
+        <span className="font-mono text-xs text-slate-400 shrink-0">{problem.pid}</span>
+        <h1 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+          {problem.title}
+        </h1>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+        <Suspense fallback={<PageLoader compact />}>
+          <MarkdownRenderer content={problem.content_md} />
+        </Suspense>
+
+        {spec?.constraints && spec.constraints.length > 0 && (
+          <div>
+            <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
+              约束条件
+            </h3>
+            <ul className="space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
+              {spec.constraints.map((c, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0" />
+                  <span>{c}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {spec?.rubric && spec.rubric.length > 0 && (
+          <div>
+            <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
+              Rubric 评分量表
+            </h3>
+            <div className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                    <th className="py-2 px-3 font-medium">维度</th>
+                    <th className="py-2 px-3 font-medium w-16 text-right">满分</th>
+                    <th className="py-2 px-3 font-medium">细则</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {spec.rubric.map((r, idx) => (
+                    <tr key={idx}>
+                      <td className="py-2 px-3 font-medium text-slate-800 dark:text-slate-200">
+                        {r.dimension}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-500">
+                        {r.max_score}
+                      </td>
+                      <td className="py-2 px-3 text-slate-600 dark:text-slate-300">
+                        {r.criteria}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  const rightPane = (
+    <div className="h-full flex flex-col bg-white dark:bg-slate-900">
+      <div className="px-4 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+          Prompt 实验台
+        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={running}
+            onClick={handleRun}
+            className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 disabled:opacity-50"
+          >
+            <Play className="w-3 h-3" />
+            {running ? '运行中' : '试运行'}
+          </button>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleSubmit}
+            className="h-7 px-3.5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1"
+          >
+            <Send className="w-3 h-3" />
+            {submitting ? '评测中...' : '提交评测'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTutorOpen((o) => !o)}
+            className={`h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1 ${
+              tutorOpen
+                ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            AI
+          </button>
+        </div>
+      </div>
+
+      {/* Prompt Editors */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div>
+          <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+            System Prompt
+          </label>
+          <textarea
+            value={systemPrompt}
+            onChange={(e) => setSystemPrompt(e.target.value)}
+            rows={5}
+            placeholder="定义角色、输出格式与约束..."
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 p-3 text-xs font-mono leading-relaxed focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+              User Prompt 模板
+            </label>
+            <textarea
+              value={userPrompt}
+              onChange={(e) => setUserPrompt(e.target.value)}
+              rows={4}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 p-2.5 text-xs font-mono leading-relaxed focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                试运行输入
+              </label>
+              {spec?.sample_inputs && spec.sample_inputs.length > 0 && (
+                <div className="flex items-center gap-1">
+                  {spec.sample_inputs.map((si, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setTestInput(si.input)}
+                      className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 hover:text-blue-600 text-slate-600 dark:text-slate-300"
+                    >
+                      {si.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <textarea
+              value={testInput}
+              onChange={(e) => setTestInput(e.target.value)}
+              rows={4}
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 p-2.5 text-xs font-mono leading-relaxed focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Output & Evaluation Panel */}
+      <div className="h-[270px] shrink-0 border-t border-slate-200 dark:border-slate-800 flex flex-col bg-slate-50/50 dark:bg-slate-950/60">
+        <div className="px-4 h-9 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-white dark:bg-slate-900 shrink-0">
+          <div className="flex items-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={() => setBottomTab('preview')}
+              className={`h-9 border-b-2 font-medium ${
+                bottomTab === 'preview'
+                  ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                  : 'border-transparent text-slate-500'
+              }`}
+            >
+              试运行输出
+            </button>
+            <button
+              type="button"
+              onClick={() => setBottomTab('report')}
+              className={`h-9 border-b-2 font-medium inline-flex items-center gap-1.5 ${
+                bottomTab === 'report'
+                  ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                  : 'border-transparent text-slate-500'
+              }`}
+            >
+              自动评测报告
+              {submission && <VerdictBadge verdict={submission.verdict} />}
+            </button>
+          </div>
+          {error && <span className="text-xs text-red-600 truncate">{error}</span>}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-3.5 text-xs">
+          {bottomTab === 'preview' ? (
+            preview ? (
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 text-[11px] text-slate-400 tabular-nums">
+                  <span>{preview.latency_ms}ms</span>
+                  <span>{preview.tokens_used} tokens</span>
+                  <span>{preview.mode}</span>
+                </div>
+                <pre className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3 font-mono whitespace-pre-wrap text-slate-800 dark:text-slate-200">
+                  {preview.output}
+                </pre>
+                {preview.preview_assertions && preview.preview_assertions.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {preview.preview_assertions.map((a, idx) => (
+                      <span
+                        key={idx}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border ${
+                          a.passed
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
+                        }`}
+                      >
+                        {a.passed ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5" />
+                        )}
+                        {a.name}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="h-full flex items-center justify-center text-slate-400">
+                点击试运行查看模型输出
+              </div>
+            )
+          ) : submission ? (
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center gap-4">
+                <VerdictBadge verdict={submission.verdict} />
+                <span className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                  总分 {submission.score} / {submission.max_score}
+                </span>
+                {submission.details.rule_max_score !== undefined && (
+                  <span className="text-slate-500 tabular-nums">
+                    规则断言 {submission.details.rule_score}/{submission.details.rule_max_score}
+                  </span>
+                )}
+                {submission.details.rubric_max_score !== undefined && (
+                  <span className="text-slate-500 tabular-nums">
+                    Rubric {submission.details.rubric_score}/{submission.details.rubric_max_score}
+                  </span>
+                )}
+              </div>
+
+              {/* Rule Assertions */}
+              {submission.details.rule_assertions &&
+                submission.details.rule_assertions.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {submission.details.rule_assertions.map((a, idx) => (
+                      <div
+                        key={idx}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border ${
+                          a.passed
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'border-red-200 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300'
+                        }`}
+                      >
+                        {a.passed ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <XCircle className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="font-medium">{a.name}</span>
+                        {a.detail && <span className="opacity-80">· {a.detail}</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {/* Rubric Scores */}
+              {submission.details.rubric_scores &&
+                submission.details.rubric_scores.length > 0 && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                    {submission.details.rubric_scores.map((r, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5"
+                      >
+                        <div className="flex items-center justify-between font-medium">
+                          <span className="text-slate-800 dark:text-slate-100">{r.dimension}</span>
+                          <span className="tabular-nums text-blue-600 dark:text-blue-400">
+                            {r.score}/{r.max_score}
+                          </span>
+                        </div>
+                        {r.feedback && (
+                          <div className="mt-1 text-slate-500 dark:text-slate-400 leading-relaxed">
+                            {r.feedback}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+              {submission.details.overall_feedback && (
+                <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 text-slate-700 dark:text-slate-200">
+                  {submission.details.overall_feedback}
+                  {submission.details.improvements &&
+                    submission.details.improvements.length > 0 && (
+                      <ul className="mt-1.5 list-disc pl-4 space-y-0.5 text-slate-500 dark:text-slate-400">
+                        {submission.details.improvements.map((imp, idx) => (
+                          <li key={idx}>{imp}</li>
+                        ))}
+                      </ul>
+                    )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="h-full flex items-center justify-center text-slate-400">
+              提交后展示规则断言与 Rubric 评分
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
+      <SplitPane left={leftPane} right={rightPane} initialLeftPercent={42} />
+      <AiTutorDrawer
+        open={tutorOpen}
+        onClose={() => setTutorOpen(false)}
+        problemId={problem.id}
+        promptDraft={`[System]\n${systemPrompt}\n\n[User]\n${userPrompt}`}
+        lastVerdict={submission?.verdict ?? null}
+      />
+    </div>
+  );
+};
+
+export const ProblemWorkspacePage: React.FC = () => {
+  const { problemId } = useParams<{ problemId: string }>();
+  const [problem, setProblem] = useState<ProblemDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!problemId) return;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    api
+      .getProblem(problemId)
+      .then((res) => {
+        if (active) setProblem(res);
+      })
+      .catch((err) => {
+        if (active) setError(err instanceof Error ? err.message : '加载题目失败');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [problemId]);
+
+  if (loading) return <PageLoader />;
+  if (error || !problem) {
+    return (
+      <div className="max-w-3xl mx-auto px-6 py-12 text-center text-sm text-slate-500">
+        {error || '题目不存在'}
+      </div>
+    );
+  }
+
+  if (problem.kind === 'oi_code') {
+    return <CodingWorkbench key={problem.id} problem={problem} />;
+  }
+  if (problem.kind === 'llm_prompt') {
+    return <PromptLabWorkbench key={problem.id} problem={problem} />;
+  }
+  return <ObjectiveWorkbench key={problem.id} problem={problem} />;
+};
+
+export default ProblemWorkspacePage;

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';"
+    />
+    <title>服务器设置</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+        font-size: 13px;
+        user-select: none;
+      }
+      .wrap {
+        padding: 20px 22px 18px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+        color: #1e293b;
+        margin-bottom: 6px;
+      }
+      input,
+      select {
+        width: 100%;
+        height: 36px;
+        padding: 0 10px;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        font-size: 13px;
+        color: #0f172a;
+        background: #f8fafc;
+        outline: none;
+      }
+      input:focus,
+      select:focus {
+        border-color: #2563eb;
+        background: #ffffff;
+      }
+      .field {
+        margin-bottom: 14px;
+      }
+      .error {
+        min-height: 18px;
+        margin: -6px 0 10px;
+        color: #dc2626;
+        font-size: 12px;
+      }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+      }
+      button {
+        height: 34px;
+        padding: 0 16px;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        border: 1px solid transparent;
+      }
+      .btn-secondary {
+        background: #f1f5f9;
+        color: #334155;
+        border-color: #e2e8f0;
+      }
+      .btn-secondary:hover {
+        background: #e2e8f0;
+      }
+      .btn-primary {
+        background: #1d4ed8;
+        color: #ffffff;
+      }
+      .btn-primary:hover {
+        background: #1e40af;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <form class="wrap" id="form">
+      <div class="field">
+        <label for="serverUrl">服务器地址</label>
+        <input
+          id="serverUrl"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="http://47.103.86.6"
+        />
+      </div>
+      <div class="field hidden" id="modeField">
+        <label for="loadMode">资源加载模式</label>
+        <select id="loadMode">
+          <option value="auto">云端优先（离线自动回退本地）</option>
+          <option value="bundled">本地内置资源优先（极速启动）</option>
+          <option value="remote">仅云端页面</option>
+        </select>
+      </div>
+      <div class="error" id="error"></div>
+      <div class="actions">
+        <button type="button" class="btn-secondary" id="cancelBtn">取消</button>
+        <button type="submit" class="btn-primary">保存并重新加载</button>
+      </div>
+    </form>
+    <script>
+      (async () => {
+        const input = document.getElementById('serverUrl');
+        const modeField = document.getElementById('modeField');
+        const modeSelect = document.getElementById('loadMode');
+        const errorEl = document.getElementById('error');
+        const form = document.getElementById('form');
+        const cancelBtn = document.getElementById('cancelBtn');
+
+        const cfg = await window.desktopServerDialog.getConfig();
+        input.value = cfg.serverUrl || '';
+        if (cfg.hasBundledWeb) {
+          modeField.classList.remove('hidden');
+          modeSelect.value = cfg.loadMode || 'auto';
+        }
+        input.focus();
+        input.select();
+
+        cancelBtn.addEventListener('click', () => {
+          window.desktopServerDialog.close();
+        });
+
+        window.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape') {
+            window.desktopServerDialog.close();
+          }
+        });
+
+        form.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          errorEl.textContent = '';
+          const res = await window.desktopServerDialog.saveConfig({
+            serverUrl: input.value,
+            loadMode: cfg.hasBundledWeb ? modeSelect.value : cfg.loadMode,
+          });
+          if (!res.ok) {
+            errorEl.textContent = res.error || '服务器地址格式无效';
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>
