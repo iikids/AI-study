@@ -4,9 +4,9 @@ import {
   app,
   BrowserWindow,
   Menu,
+  net,
   screen,
   shell,
-  type LoadURLOptions,
 } from 'electron';
 import { APP_ORIGIN, type LoadMode } from '../shared/ipc';
 import { isAllowedNavigationUrl, tryGetOrigin } from '../shared/url';
@@ -25,6 +25,7 @@ import {
   setupBundledCorsSupport,
 } from './protocol';
 import { ServerSettingsDialog } from './server-dialog';
+import { probeRemoteServer, resolveStartupTarget } from './startup';
 import { DesktopTray } from './tray';
 
 // Must run before app.whenReady()
@@ -143,6 +144,9 @@ function createMainWindow(): void {
   win.setMenuBarVisibility(false);
 
   let hasShownWindow = false;
+  let fallbackAttempted = false;
+  let loadGeneration = 0;
+
   const showWindowOnce = (): void => {
     if (hasShownWindow || win.isDestroyed()) {
       return;
@@ -160,32 +164,64 @@ function createMainWindow(): void {
     }
   };
 
-  win.once('ready-to-show', showWindowOnce);
-  readyShowFallbackTimer = setTimeout(showWindowOnce, 4000);
-
-  let fallbackAttempted = false;
-
-  const loadTargetApp = (resetFallback = true): void => {
+  const loadFallbackSurface = (): void => {
     if (win.isDestroyed()) {
       return;
     }
+    const effectiveMode = getCliLoadModeOverride() ?? configStore.getLoadMode();
+    if (!devServerUrl && !fallbackAttempted && effectiveMode !== 'remote' && webDistDir) {
+      fallbackAttempted = true;
+      void win.loadURL(`${APP_ORIGIN}/`).catch(() => {});
+      return;
+    }
+    if (win.webContents.getURL() !== offlineHtmlUrl) {
+      void win.loadFile(offlineHtmlPath).catch(() => {});
+    }
+  };
+
+  win.once('ready-to-show', showWindowOnce);
+  readyShowFallbackTimer = setTimeout(() => {
+    if (win.isDestroyed() || hasShownWindow) {
+      return;
+    }
+    const currentUrl = win.webContents.getURL();
+    if (!currentUrl || currentUrl === 'about:blank') {
+      loadFallbackSurface();
+    }
+    showWindowOnce();
+  }, 5000);
+
+  const loadTargetApp = async (resetFallback = true): Promise<void> => {
+    if (win.isDestroyed()) {
+      return;
+    }
+    const generation = ++loadGeneration;
     if (resetFallback) {
       fallbackAttempted = false;
     }
 
-    if (devServerUrl) {
-      void win.loadURL(devServerUrl);
-      return;
-    }
-
     const effectiveMode = getCliLoadModeOverride() ?? configStore.getLoadMode();
-    if (effectiveMode === 'bundled' && webDistDir) {
-      void win.loadURL(`${APP_ORIGIN}/`);
+    const target = await resolveStartupTarget({
+      devServerUrl,
+      loadMode: effectiveMode,
+      serverUrl: configStore.getServerUrl(),
+      hasBundledWeb: Boolean(webDistDir),
+      offlineHtmlUrl,
+      probe: (url) => probeRemoteServer(url, (input, init) => net.fetch(input, init), 1000),
+    });
+
+    if (generation !== loadGeneration || win.isDestroyed()) {
       return;
     }
 
-    const loadOpts: LoadURLOptions = {};
-    void win.loadURL(configStore.getServerUrl(), loadOpts);
+    if (target.kind === 'offline') {
+      void win.loadFile(offlineHtmlPath).catch(() => {});
+      return;
+    }
+    if (target.kind === 'bundled') {
+      fallbackAttempted = true;
+    }
+    void win.loadURL(target.url).catch(() => {});
   };
 
   // Exam Focus & Anti-Cheat controller
@@ -275,6 +311,20 @@ function createMainWindow(): void {
     }
   });
 
+  // Guard against HTTP 4xx/5xx error documents (e.g. Windows proxy returning empty 502 Bad Gateway)
+  win.webContents.on('did-navigate', (_event, url, httpResponseCode) => {
+    if (win.isDestroyed() || devServerUrl) {
+      return;
+    }
+    if (
+      httpResponseCode >= 400 &&
+      !url.startsWith(APP_ORIGIN) &&
+      url !== offlineHtmlUrl
+    ) {
+      loadFallbackSurface();
+    }
+  });
+
   // Fast offline fallback: remote load failure -> bundled web-dist -> clean offline page
   win.webContents.on(
     'did-fail-load',
@@ -284,22 +334,10 @@ function createMainWindow(): void {
         return;
       }
 
-      const effectiveMode = getCliLoadModeOverride() ?? configStore.getLoadMode();
-      if (
-        !devServerUrl &&
-        !fallbackAttempted &&
-        effectiveMode === 'auto' &&
-        webDistDir &&
-        !validatedURL.startsWith(APP_ORIGIN)
-      ) {
-        fallbackAttempted = true;
-        void win.loadURL(`${APP_ORIGIN}/`);
+      if (validatedURL.startsWith(APP_ORIGIN) || validatedURL === offlineHtmlUrl) {
         return;
       }
-
-      if (validatedURL !== offlineHtmlUrl) {
-        void win.loadFile(offlineHtmlPath);
-      }
+      loadFallbackSurface();
     },
   );
 

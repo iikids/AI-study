@@ -29,6 +29,10 @@ const {
   IPC_CHANNELS,
   APP_ORIGIN,
 } = require('../dist/shared/ipc.js');
+const {
+  probeRemoteServer,
+  resolveStartupTarget,
+} = require('../dist/main/startup.js');
 
 class MockWebContents extends EventEmitter {
   constructor() {
@@ -365,5 +369,81 @@ describe('Sandboxed preload & generated assets verification', () => {
 
     const svg = fs.readFileSync(path.join(DESKTOP_ROOT, 'assets', 'icon.svg'), 'utf8');
     assert.ok(svg.includes('<svg') && svg.includes('</svg>'));
+  });
+});
+
+describe('Startup reachability probe & zero-blank-screen routing', () => {
+  it('treats HTTP 502 proxy responses, empty bodies, and timeouts as unreachable', async () => {
+    // 1. Windows system proxy 502 Bad Gateway (exact blank-screen root cause!)
+    const proxy502 = await probeRemoteServer(
+      'http://47.103.86.6',
+      async () => ({
+        ok: false,
+        status: 502,
+        headers: { get: () => 'text/html' },
+        text: async () => '',
+      }),
+      500,
+    );
+    assert.equal(proxy502.reachable, false);
+    assert.equal(proxy502.statusCode, 502);
+
+    // 2. Hung connection hitting hard timeout
+    const t0 = Date.now();
+    const hung = await probeRemoteServer(
+      'http://47.103.86.6',
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        }),
+      80,
+    );
+    assert.equal(hung.reachable, false);
+    assert.ok(Date.now() - t0 < 500, 'Probe must enforce hard timeout promptly');
+
+    // 3. Healthy /api/v1/health JSON 200
+    const healthy = await probeRemoteServer(
+      'http://47.103.86.6',
+      async (url) => {
+        assert.equal(url, 'http://47.103.86.6/api/v1/health');
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json; charset=utf-8' },
+          text: async () => '{"status":"ok"}',
+        };
+      },
+      500,
+    );
+    assert.equal(healthy.reachable, true);
+  });
+
+  it('falls back immediately to bundled app://local/ when auto probe fails', async () => {
+    const fallback = await resolveStartupTarget({
+      loadMode: 'auto',
+      serverUrl: 'http://47.103.86.6',
+      hasBundledWeb: true,
+      offlineHtmlUrl: 'file:///offline.html',
+      probe: async () => ({ reachable: false, statusCode: 502, reason: 'http-502' }),
+    });
+    assert.deepEqual(fallback, { kind: 'bundled', url: `${APP_ORIGIN}/` });
+
+    const remoteOk = await resolveStartupTarget({
+      loadMode: 'auto',
+      serverUrl: 'http://47.103.86.6',
+      hasBundledWeb: true,
+      offlineHtmlUrl: 'file:///offline.html',
+      probe: async () => ({ reachable: true, statusCode: 200 }),
+    });
+    assert.deepEqual(remoteOk, { kind: 'remote', url: 'http://47.103.86.6' });
+
+    const explicitRemoteDown = await resolveStartupTarget({
+      loadMode: 'remote',
+      serverUrl: 'http://47.103.86.6',
+      hasBundledWeb: true,
+      offlineHtmlUrl: 'file:///offline.html',
+      probe: async () => ({ reachable: false, statusCode: 502 }),
+    });
+    assert.deepEqual(explicitRemoteDown, { kind: 'offline', url: 'file:///offline.html' });
   });
 });
