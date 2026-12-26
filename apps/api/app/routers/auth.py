@@ -12,7 +12,7 @@ from app.core.security import (
     hash_password_async,
     verify_password_async,
 )
-from app.models.entities import Bootcamp, BootcampMember, Tenant, User
+from app.models.entities import Bootcamp, BootcampMember, Campus, Tenant, User
 from app.schemas.api import (
     AuthResponse,
     LoginRequest,
@@ -22,6 +22,15 @@ from app.schemas.api import (
 )
 from app.services.adaptive_engine import stage_label_for_rating
 from app.services.ai_gateway import is_user_exam_locked
+from app.services.v3_helpers import (
+    compute_days_until_expiry,
+    compute_season_expiry,
+    default_portal_for_role,
+    ensure_default_campus,
+    format_expiry_shanghai,
+    is_student_expired,
+    normalize_enabled_competitions,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -41,6 +50,14 @@ async def _serialize_user(db: AsyncSession, user: User) -> UserProfile:
             .limit(1)
         )
     ).scalar_one_or_none()
+    campus_name: str | None = None
+    if user.campus_id:
+        campus_name = (
+            await db.execute(select(Campus.name).where(Campus.id == user.campus_id))
+        ).scalar_one_or_none()
+
+    assigned_track = user.assigned_track_code or user.target_track_code or "oi_csp_j"
+    enabled_comps = normalize_enabled_competitions(user.enabled_competitions)
     return UserProfile(
         id=user.id,
         tenant_id=user.tenant_id,
@@ -48,7 +65,8 @@ async def _serialize_user(db: AsyncSession, user: User) -> UserProfile:
         display_name=user.display_name,
         role=user.role,
         email=user.email,
-        target_track_code=user.target_track_code,
+        target_track_code=user.target_track_code or assigned_track,
+        assigned_track_code=assigned_track,
         exam_target_date=user.exam_target_date,
         active_exam_attempt_id=lock_info["attempt_id"] if locked and lock_info else None,
         oi_rating=int(user.oi_rating or 800),
@@ -62,6 +80,12 @@ async def _serialize_user(db: AsyncSession, user: User) -> UserProfile:
         sprint_target_tier=user.sprint_target_tier or "T1_T2",
         stage_label=stage_label_for_rating(int(user.oi_rating or 800)),
         active_bootcamp_id=active_camp_id,
+        campus_id=user.campus_id,
+        campus_name=campus_name,
+        enabled_competitions=enabled_comps,
+        expires_at=format_expiry_shanghai(user.expires_at),
+        days_until_expiry=compute_days_until_expiry(user.expires_at),
+        default_portal=default_portal_for_role(user.role),
     )
 
 
@@ -74,6 +98,17 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)) -> Au
     ).scalar_one_or_none()
     if user is None or not await verify_password_async(payload.password, user.password_hash):
         raise AppError(401, "用户名或密码错误", "UNAUTHORIZED")
+
+    if is_student_expired(user):
+        raise AppError(
+            403,
+            "ACCOUNT_EXPIRED",
+            "ACCOUNT_EXPIRED",
+            extra={
+                "expires_at": format_expiry_shanghai(user.expires_at),
+                "message": "账号赛年有效期已到期，请联系老师续期",
+            },
+        )
 
     token, expires_in = create_access_token(user)
     return AuthResponse(
@@ -91,6 +126,8 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         db.add(tenant)
         await db.flush()
 
+    campus = await ensure_default_campus(db, tenant.id)
+
     existing = (
         await db.execute(
             select(User).where(User.tenant_id == tenant.id, User.username == payload.username.strip())
@@ -102,12 +139,16 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
     start_rating = 700 if payload.learning_pace == "primary" else (850 if payload.learning_pace == "junior" else 1050)
     user = User(
         tenant_id=tenant.id,
+        campus_id=campus.id,
         username=payload.username.strip(),
         email=payload.email,
         password_hash=await hash_password_async(payload.password),
         display_name=payload.display_name.strip(),
         role="student",
         target_track_code="oi_csp_j",
+        assigned_track_code="oi_csp_j",
+        enabled_competitions=["oi"],
+        expires_at=compute_season_expiry(1),
         learning_pace=payload.learning_pace,
         oi_rating=start_rating,
         impl_rating=start_rating,

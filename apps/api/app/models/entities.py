@@ -37,6 +37,10 @@ def _default_usage_pools() -> list[str]:
     return ["practice_pool"]
 
 
+def _default_enabled_competitions() -> list[str]:
+    return ["oi"]
+
+
 def _default_dimension_weights() -> dict[str, float]:
     return {"impl": 0.25, "model": 0.25, "thinking": 0.2, "opt": 0.15, "theory": 0.15}
 
@@ -52,22 +56,44 @@ class Tenant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
+class Campus(Base):
+    __tablename__ = "campuses"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "code", name="uq_campuses_tenant_code"),
+        Index("ix_campuses_tenant_active", "tenant_id", "is_active"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    code: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    address: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class User(Base):
     __tablename__ = "users"
     __table_args__ = (
         UniqueConstraint("tenant_id", "username", name="uq_users_tenant_username"),
         Index("ix_users_tenant_role", "tenant_id", "role"),
         Index("ix_users_tenant_rating", "tenant_id", "oi_rating"),
+        Index("ix_users_tenant_campus", "tenant_id", "campus_id"),
+        Index("ix_users_tenant_expires", "tenant_id", "role", "expires_at"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    campus_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("campuses.id", ondelete="SET NULL"), nullable=True, index=True)
     username: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     email: Mapped[str | None] = mapped_column(String(160), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     display_name: Mapped[str] = mapped_column(String(100), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="student", nullable=False)
     target_track_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    assigned_track_code: Mapped[str] = mapped_column(String(64), default="oi_csp_j", nullable=False)
+    enabled_competitions: Mapped[list[str]] = mapped_column(JSONType, default=_default_enabled_competitions, nullable=False)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     exam_target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     # V2 5-Dimension OI Rating & Study Profile
     oi_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
@@ -82,13 +108,19 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
+    campus: Mapped[Campus | None] = relationship("Campus")
+
 
 class ClassRoom(Base):
     __tablename__ = "classes"
-    __table_args__ = (Index("ix_classes_tenant_coach", "tenant_id", "coach_id"),)
+    __table_args__ = (
+        Index("ix_classes_tenant_coach", "tenant_id", "coach_id"),
+        Index("ix_classes_tenant_campus", "tenant_id", "campus_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    campus_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("campuses.id", ondelete="SET NULL"), nullable=True, index=True)
     coach_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     track_code: Mapped[str] = mapped_column(String(64), default="oi_csp_j", nullable=False)
@@ -275,6 +307,7 @@ class Problem(Base):
             "quality_tier",
         ),
         Index("ix_problems_tenant_source_cog", "tenant_id", "source_series", "cognitive_level"),
+        Index("ix_problems_tenant_archived", "tenant_id", "is_archived", "copyright_status"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -305,6 +338,7 @@ class Problem(Base):
     starter_code: Mapped[dict[str, str]] = mapped_column(JSONType, default=dict, nullable=False)
     samples: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list, nullable=False)
     is_diagnostic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
 
@@ -592,10 +626,14 @@ class Assignment(Base):
 
 class Bootcamp(Base):
     __tablename__ = "bootcamps"
-    __table_args__ = (Index("ix_bootcamps_tenant_coach", "tenant_id", "coach_id"),)
+    __table_args__ = (
+        Index("ix_bootcamps_tenant_coach", "tenant_id", "coach_id"),
+        Index("ix_bootcamps_tenant_campus", "tenant_id", "campus_id"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    campus_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("campuses.id", ondelete="SET NULL"), nullable=True, index=True)
     class_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("classes.id", ondelete="SET NULL"), nullable=True, index=True)
     coach_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(160), nullable=False)
@@ -649,3 +687,71 @@ class BootcampDailyPlan(Base):
     theme: Mapped[str] = mapped_column(String(160), default="", nullable=False)
     blocks: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+
+class ParentReportToken(Base):
+    """Zero-auth read-only parent learning report share tokens (expirable & revocable)."""
+
+    __tablename__ = "parent_report_tokens"
+    __table_args__ = (
+        Index("ix_prt_tenant_student", "tenant_id", "student_id", "revoked"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    student_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    token: Mapped[str] = mapped_column(String(96), unique=True, nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    student: Mapped[User] = relationship("User", foreign_keys=[student_id])
+
+
+class DiagnosticSession(Base):
+    """V3 Mixed Objective + C++ Coding Diagnostic Session (30 / 45 / 90 / 120 min)."""
+
+    __tablename__ = "diagnostic_sessions"
+    __table_args__ = (
+        Index("ix_diag_sessions_tenant_user_status", "tenant_id", "user_id", "status", "started_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    preset: Mapped[str] = mapped_column(String(32), default="csp_j_90", nullable=False)  # beginner_45 | csp_j_90 | csp_s_120 | unit_30
+    duration_minutes: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), default="in_progress", nullable=False)  # in_progress | submitted
+    objective_items: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    coding_problem_ids: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    objective_answers: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    coding_submission_ids: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    objective_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    coding_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    total_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_score: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+
+
+class AuditLog(Base):
+    """Institutional Super Admin & sensitive action audit log."""
+
+    __tablename__ = "audit_logs"
+    __table_args__ = (
+        Index("ix_audit_logs_tenant_created", "tenant_id", "created_at"),
+        Index("ix_audit_logs_tenant_action", "tenant_id", "action"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    actor_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    actor_username: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    target_type: Mapped[str] = mapped_column(String(40), default="", nullable=False)
+    target_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)

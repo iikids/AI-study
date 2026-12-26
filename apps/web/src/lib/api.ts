@@ -7,6 +7,7 @@ import type {
   AuthoringFetchResponse,
   AuthoringGenerateTestdataResponse,
   AuthResponse,
+  BatchBuildPptxResponse,
   BootcampDetailResponse,
   BootcampNightlyReport,
   BootcampPlacementStartResponse,
@@ -14,6 +15,7 @@ import type {
   BootcampScheduleResponse,
   BootcampSummary,
   BootcampTier,
+  CampusItem,
   ClosedLoopResponse,
   CoachAssignmentItem,
   CoachClassItem,
@@ -21,9 +23,21 @@ import type {
   CoachStudentDetail,
   CodeRunResponse,
   CompetitionType,
+  ConsoleAuditLogItem,
+  ConsoleBatchImportResponse,
+  ConsoleOverviewResponse,
+  ConsoleUserItem,
+  ConsoleUsersResponse,
+  CopyrightQueueResponse,
   CurationQueueResponse,
+  Curriculum68Response,
   DashboardResponse,
+  DiagnosticFinishReport,
+  DiagnosticPresetCode,
+  DiagnosticPresetsResponse,
   DiagnosticResponse,
+  DiagnosticSessionDetail,
+  DiagnosticSubmitCodeResponse,
   DiagnosticSubmitResponse,
   ExamListItem,
   ExamReport,
@@ -37,27 +51,36 @@ import type {
   MistakeItem,
   NextProblemResponse,
   NodeDetailResponse,
+  ParentReportLinkItem,
   PitfallsResponse,
   ProblemDetail,
   ProblemListItem,
   PromptRunResponse,
+  PublicParentReport,
   SprintTargetTier,
+  StudentHomeResponse,
+  StudentPoolResponse,
   StudyMode,
   SubmissionDetail,
+  TeacherAiGeneratePptResponse,
+  TeacherLessonSaveResponse,
   TrackGraphResponse,
   TrackSummary,
   User,
+  UserRole,
 } from '@/types/api';
 
 export class ApiError extends Error {
   status: number;
   code: string;
+  expiresAt?: string | null;
 
-  constructor(status: number, message: string, code = 'API_ERROR') {
+  constructor(status: number, message: string, code = 'API_ERROR', expiresAt?: string | null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.expiresAt = expiresAt;
   }
 }
 
@@ -87,9 +110,10 @@ export function setStoredToken(token: string | null): void {
 async function request<T>(
   path: string,
   options: RequestInit = {},
-  isFormData = false
+  isFormData = false,
+  skipAuth = false
 ): Promise<T> {
-  const token = getStoredToken();
+  const token = skipAuth ? null : getStoredToken();
   const headers = new Headers(options.headers || {});
   if (!isFormData && !headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
@@ -104,24 +128,49 @@ async function request<T>(
   if (!response.ok) {
     let detail = `请求失败 (${response.status})`;
     let code = 'API_ERROR';
+    let expiresAt: string | null = null;
     try {
       const errBody = await response.json();
-      if (typeof errBody.detail === 'string') {
+      if (typeof errBody.code === 'string') {
+        code = errBody.code;
+      } else if (typeof errBody.detail === 'string' && errBody.detail === 'ACCOUNT_EXPIRED') {
+        code = 'ACCOUNT_EXPIRED';
+      }
+      if (typeof errBody.expires_at === 'string') {
+        expiresAt = errBody.expires_at;
+      }
+      if (typeof errBody.message === 'string' && errBody.message) {
+        detail = errBody.message;
+      } else if (typeof errBody.detail === 'string') {
         detail = errBody.detail;
+      } else if (errBody.detail && typeof errBody.detail === 'object') {
+        if (typeof errBody.detail.code === 'string') code = errBody.detail.code;
+        if (typeof errBody.detail.expires_at === 'string') expiresAt = errBody.detail.expires_at;
+        if (typeof errBody.detail.message === 'string') detail = errBody.detail.message;
+        else if (typeof errBody.detail.detail === 'string') detail = errBody.detail.detail;
       } else if (Array.isArray(errBody.detail) && errBody.detail[0]?.msg) {
         detail = errBody.detail[0].msg;
       }
-      if (errBody.code) code = errBody.code;
     } catch {
       // ignore non-json error body
     }
 
-    if (response.status === 401 && !path.startsWith('/auth/login')) {
+    if (response.status === 401 && !path.startsWith('/auth/login') && !skipAuth) {
       setStoredToken(null);
       window.dispatchEvent(new CustomEvent('auth:unauthorized'));
+    } else if (
+      response.status === 403 &&
+      code === 'ACCOUNT_EXPIRED' &&
+      !path.startsWith('/auth/login') &&
+      !skipAuth
+    ) {
+      setStoredToken(null);
+      window.dispatchEvent(
+        new CustomEvent('auth:expired', { detail: { message: detail, expiresAt } })
+      );
     }
 
-    throw new ApiError(response.status, detail, code);
+    throw new ApiError(response.status, detail, code, expiresAt);
   }
 
   if (response.status === 204) {
@@ -296,8 +345,10 @@ export const api = {
     min_rating?: number;
     max_rating?: number;
     usage_pool?: string;
+    role?: 'example' | 'practice';
     copyright_status?: string;
     include_review_required?: boolean;
+    include_archived?: boolean;
     q?: string;
     page?: number;
     page_size?: number;
@@ -706,4 +757,311 @@ export const api = {
       `/admin/ai-providers/${encodeURIComponent(id)}/test`,
       { method: 'POST' }
     ),
+
+  // =========================================================================
+  // V3 Student Portal & Real Mixed Diagnostic (`测`)
+  // =========================================================================
+  getStudentHome: (params?: { competition?: CompetitionType }) =>
+    request<StudentHomeResponse>(`/student/home${qs(params || {})}`),
+  getStudentCurriculum68: () => request<Curriculum68Response>('/student/curriculum-68'),
+  getDiagnosticPresets: () => request<DiagnosticPresetsResponse>('/diagnostic/presets'),
+  startDiagnosticSession: (payload: {
+    preset: DiagnosticPresetCode;
+    phase?: number | null;
+    resume?: boolean;
+  }) =>
+    request<DiagnosticSessionDetail>('/diagnostic/sessions/start', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getDiagnosticSession: (sessionId: string) =>
+    request<DiagnosticSessionDetail>(
+      `/diagnostic/sessions/${encodeURIComponent(sessionId)}`
+    ),
+  runDiagnosticCode: (
+    sessionId: string,
+    payload: { problem_id: string; language: string; code: string; stdin: string }
+  ) =>
+    request<CodeRunResponse>(
+      `/diagnostic/sessions/${encodeURIComponent(sessionId)}/run-code`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  submitDiagnosticCode: (
+    sessionId: string,
+    payload: { problem_id: string; language: string; code: string }
+  ) =>
+    request<DiagnosticSubmitCodeResponse>(
+      `/diagnostic/sessions/${encodeURIComponent(sessionId)}/submit-code`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  finishDiagnosticSession: (
+    sessionId: string,
+    objectiveAnswers: Record<string, string | string[]>
+  ) =>
+    request<DiagnosticFinishReport>(
+      `/diagnostic/sessions/${encodeURIComponent(sessionId)}/finish`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ objective_answers: objectiveAnswers }),
+      }
+    ),
+
+  // =========================================================================
+  // V3 Teacher Portal (`/teacher/*`, Student Pool, Courseware PPT, Parent Links)
+  // =========================================================================
+  getTeacherStudentPool: (params?: {
+    q?: string;
+    campus_id?: string;
+    phase?: number;
+    unassigned_only?: boolean;
+    exclude_class_id?: string;
+    exclude_bootcamp_id?: string;
+    page?: number;
+    page_size?: number;
+  }) => request<StudentPoolResponse>(`/teacher/student-pool${qs(params || {})}`),
+  createCoachClass: (payload: {
+    name: string;
+    track_code: string;
+    campus_id?: string | null;
+  }) =>
+    request<CoachClassItem>('/coach/classes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  addStudentsToClassBatch: (classId: string, studentIds: string[]) =>
+    request<{ ok: boolean; added_count: number; total_students: number }>(
+      `/coach/classes/${encodeURIComponent(classId)}/students/batch`,
+      { method: 'POST', body: JSON.stringify({ student_ids: studentIds }) }
+    ),
+  removeStudentFromClass: (classId: string, studentId: string) =>
+    request<{ ok: boolean }>(
+      `/coach/classes/${encodeURIComponent(classId)}/students/${encodeURIComponent(studentId)}`,
+      { method: 'DELETE' }
+    ),
+  enrollBootcampBatch: (bootcampId: string, studentIds: string[]) =>
+    request<{ ok: boolean; enrolled_count: number; total_members: number }>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/enroll-batch`,
+      { method: 'POST', body: JSON.stringify({ student_ids: studentIds }) }
+    ),
+  updateStudentStage: (
+    studentId: string,
+    payload: {
+      assigned_track_code?: string;
+      learning_pace?: LearningPace;
+      oi_rating?: number | null;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      student_id: string;
+      assigned_track_code: string;
+      oi_rating: number;
+      stage_label: string;
+    }>(`/teacher/students/${encodeURIComponent(studentId)}/stage`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getTeacherCurriculum68: () => request<Curriculum68Response>('/teacher/curriculum-68'),
+  saveTeacherLesson: (
+    lessonId: string,
+    payload: {
+      title?: string;
+      story_md?: string;
+      knowledge_md?: string;
+      slides_md?: string;
+      quick_checks?: unknown[];
+      interactive_blocks?: unknown[];
+      video_url?: string | null;
+      estimated_minutes?: number;
+      rebuild_pptx?: boolean;
+    }
+  ) =>
+    request<TeacherLessonSaveResponse>(
+      `/teacher/lessons/${encodeURIComponent(lessonId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
+  aiGenerateLessonPpt: (
+    lessonId: string,
+    payload?: {
+      focus_notes?: string;
+      target_slides?: number;
+      rebuild_knowledge?: boolean;
+      rebuild_pptx?: boolean;
+    }
+  ) =>
+    request<TeacherAiGeneratePptResponse>(
+      `/teacher/lessons/${encodeURIComponent(lessonId)}/ai-generate-ppt`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          focus_notes: payload?.focus_notes ?? '',
+          target_slides: payload?.target_slides ?? 12,
+          rebuild_knowledge: payload?.rebuild_knowledge ?? true,
+          rebuild_pptx: payload?.rebuild_pptx ?? true,
+        }),
+      }
+    ),
+  batchBuildPptx: (payload?: { only_missing?: boolean; node_codes?: string[] | null }) =>
+    request<BatchBuildPptxResponse>('/admin/lessons/batch-build-pptx', {
+      method: 'POST',
+      body: JSON.stringify(payload || { only_missing: false }),
+    }),
+  createParentReportLink: (studentId: string, expiresDays = 30) =>
+    request<ParentReportLinkItem>(
+      `/teacher/students/${encodeURIComponent(studentId)}/parent-report-link`,
+      { method: 'POST', body: JSON.stringify({ expires_days: expiresDays }) }
+    ),
+  getParentReportLinks: (studentId: string) =>
+    request<ParentReportLinkItem[]>(
+      `/teacher/students/${encodeURIComponent(studentId)}/parent-report-links`
+    ),
+  revokeParentReportLink: (linkId: string) =>
+    request<{ ok: boolean; id: string; revoked: boolean }>(
+      `/teacher/parent-report-links/${encodeURIComponent(linkId)}`,
+      { method: 'DELETE' }
+    ),
+  getPublicParentReport: (token: string) =>
+    request<PublicParentReport>(
+      `/public/parent-report/${encodeURIComponent(token)}`,
+      {},
+      false,
+      true
+    ),
+
+  // =========================================================================
+  // V3 Super Admin Console (`/console/*`, STRICT `super_admin`)
+  // =========================================================================
+  getConsoleOverview: () => request<ConsoleOverviewResponse>('/console/overview'),
+  getConsoleAuditLogs: (params?: {
+    action?: string;
+    actor_username?: string;
+    page?: number;
+    page_size?: number;
+  }) =>
+    request<{ items: ConsoleAuditLogItem[]; total: number; page: number; page_size: number }>(
+      `/console/audit-logs${qs(params || {})}`
+    ),
+  getConsoleUsers: (params?: {
+    role?: string;
+    campus_id?: string;
+    q?: string;
+    is_active?: boolean;
+    expiring_within_days?: number;
+    expired?: boolean;
+    page?: number;
+    page_size?: number;
+  }) => request<ConsoleUsersResponse>(`/console/users${qs(params || {})}`),
+  createConsoleUser: (payload: {
+    username: string;
+    password: string;
+    display_name: string;
+    email?: string | null;
+    role: UserRole;
+    campus_id?: string | null;
+    enabled_competitions?: CompetitionType[];
+    assigned_track_code?: string | null;
+    learning_pace?: LearningPace;
+    season_years?: number | null;
+    custom_end_year?: number | null;
+    expires_at?: string | null;
+    class_id?: string | null;
+  }) =>
+    request<ConsoleUserItem>('/console/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateConsoleUser: (
+    userId: string,
+    payload: {
+      display_name?: string;
+      email?: string | null;
+      role?: UserRole;
+      campus_id?: string | null;
+      enabled_competitions?: CompetitionType[];
+      assigned_track_code?: string | null;
+      learning_pace?: LearningPace;
+      oi_rating?: number;
+      is_active?: boolean;
+      season_years?: number | null;
+      custom_end_year?: number | null;
+      expires_at?: string | null;
+      new_password?: string | null;
+    }
+  ) =>
+    request<ConsoleUserItem>(`/console/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  renewConsoleUser: (
+    userId: string,
+    payload: { season_years?: number; custom_end_year?: number | null }
+  ) =>
+    request<ConsoleUserItem>(`/console/users/${encodeURIComponent(userId)}/renew`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  resetConsoleUserPassword: (userId: string, newPassword?: string | null) =>
+    request<{
+      ok: boolean;
+      user_id: string;
+      username: string;
+      temporary_password: string;
+    }>(`/console/users/${encodeURIComponent(userId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ new_password: newPassword || null }),
+    }),
+  batchImportConsoleUsers: (payload: {
+    csv_text: string;
+    campus_id?: string | null;
+    class_id?: string | null;
+    enabled_competitions?: CompetitionType[];
+    assigned_track_code?: string | null;
+    season_years?: number | null;
+    custom_end_year?: number | null;
+  }) =>
+    request<ConsoleBatchImportResponse>('/console/users/batch-import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getConsoleCampuses: () => request<CampusItem[]>('/console/campuses'),
+  createConsoleCampus: (payload: {
+    name: string;
+    code: string;
+    address?: string | null;
+    is_active?: boolean;
+  }) =>
+    request<CampusItem>('/console/campuses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  updateConsoleCampus: (
+    campusId: string,
+    payload: { name?: string; address?: string | null; is_active?: boolean }
+  ) =>
+    request<CampusItem>(`/console/campuses/${encodeURIComponent(campusId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  getConsoleCopyrightQueue: (params?: {
+    status?: 'review_required' | 'archived' | 'all';
+    q?: string;
+    page?: number;
+    page_size?: number;
+  }) => request<CopyrightQueueResponse>(`/console/copyright-queue${qs(params || {})}`),
+  resolveCopyrightItem: (
+    problemId: string,
+    payload: {
+      action: 'archive' | 'approve_clean' | 'keep_quarantined';
+      note?: string;
+    }
+  ) =>
+    request<{
+      ok: boolean;
+      problem_id: string;
+      copyright_status: string;
+      is_archived: boolean;
+    }>(`/console/copyright-queue/${encodeURIComponent(problemId)}/resolve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };

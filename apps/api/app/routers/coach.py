@@ -29,9 +29,11 @@ from app.models.entities import (
     UserNodeOverride,
 )
 from app.schemas.api import (
+    BatchStudentIdsRequest,
     CoachReviewSubmissionRequest,
     CoachUnlockNodeRequest,
     CreateAssignmentRequest,
+    CreateClassRequest,
     CreateExamRequest,
 )
 from app.services.adaptive_engine import (
@@ -71,10 +73,116 @@ async def list_coach_classes(
             "id": c.id,
             "name": c.name,
             "track_code": c.track_code,
+            "campus_id": c.campus_id,
             "student_count": counts.get(c.id, 0),
         }
         for c in classes
     ]
+
+
+@router.post("/classes", status_code=201)
+async def create_coach_class(
+    payload: CreateClassRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    cls = ClassRoom(
+        tenant_id=user.tenant_id,
+        campus_id=payload.campus_id or user.campus_id,
+        coach_id=user.id,
+        name=payload.name.strip(),
+        track_code=payload.track_code.strip() or "oi_csp_j",
+    )
+    db.add(cls)
+    await db.commit()
+    await db.refresh(cls)
+    return {
+        "id": cls.id,
+        "name": cls.name,
+        "track_code": cls.track_code,
+        "campus_id": cls.campus_id,
+        "student_count": 0,
+    }
+
+
+@router.post("/classes/{class_id}/students/batch")
+async def batch_add_students_to_class(
+    class_id: str,
+    payload: BatchStudentIdsRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    cls = (
+        await db.execute(
+            select(ClassRoom).where(ClassRoom.id == class_id, ClassRoom.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if cls is None:
+        raise AppError(404, "未找到该班级", "NOT_FOUND")
+    if user.role == "coach" and cls.coach_id != user.id:
+        raise AppError(403, "无权操作其他教练的班级", "FORBIDDEN")
+
+    target_ids = list(dict.fromkeys(x.strip() for x in (payload.student_ids or []) if x and x.strip()))
+    added = 0
+    if target_ids:
+        existing = set(
+            (
+                await db.execute(
+                    select(ClassMember.user_id).where(
+                        ClassMember.class_id == cls.id, ClassMember.user_id.in_(target_ids)
+                    )
+                )
+            ).scalars().all()
+        )
+        valid_students = (
+            await db.execute(
+                select(User.id).where(
+                    User.tenant_id == user.tenant_id,
+                    User.role == "student",
+                    User.id.in_(target_ids),
+                )
+            )
+        ).scalars().all()
+        for uid in valid_students:
+            if uid not in existing:
+                db.add(ClassMember(tenant_id=user.tenant_id, class_id=cls.id, user_id=uid))
+                added += 1
+    await db.commit()
+    total_cnt = int(
+        (await db.execute(select(func.count(ClassMember.id)).where(ClassMember.class_id == cls.id))).scalar()
+        or 0
+    )
+    return {"ok": True, "added_count": added, "total_students": total_cnt}
+
+
+@router.delete("/classes/{class_id}/students/{student_id}")
+async def remove_student_from_class(
+    class_id: str,
+    student_id: str,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, bool]:
+    cls = (
+        await db.execute(
+            select(ClassRoom).where(ClassRoom.id == class_id, ClassRoom.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if cls is None:
+        raise AppError(404, "未找到该班级", "NOT_FOUND")
+    if user.role == "coach" and cls.coach_id != user.id:
+        raise AppError(403, "无权操作其他教练的班级", "FORBIDDEN")
+
+    member = (
+        await db.execute(
+            select(ClassMember).where(
+                ClassMember.class_id == cls.id, ClassMember.user_id == student_id
+            )
+        )
+    ).scalar_one_or_none()
+    if member is not None:
+        await db.delete(member)
+        await db.commit()
+    return {"ok": True}
 
 
 @router.get("/classes/{class_id}/heatmap")

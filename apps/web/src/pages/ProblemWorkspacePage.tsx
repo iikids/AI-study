@@ -50,10 +50,11 @@ if __name__ == "__main__":
 `;
 
 // 1. Objective Workbench (OI Objective + LLM Theory Objective)
-const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> = ({
-  problem,
-  embedded = false,
-}) => {
+const ObjectiveWorkbench: React.FC<{
+  problem: ProblemDetail;
+  embedded?: boolean;
+  onSubmitted?: (sub: SubmissionDetail) => void;
+}> = ({ problem, embedded = false, onSubmitted }) => {
   const navigate = useNavigate();
   const [answers, setAnswers] = useState<ObjectiveAnswers>({});
   const [submitting, setSubmitting] = useState(false);
@@ -67,6 +68,7 @@ const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean 
     try {
       const res = await api.submitProblem(problem.id, { answers });
       setSubmission(res);
+      onSubmitted?.(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '提交失败');
     } finally {
@@ -197,10 +199,11 @@ const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean 
 };
 
 // 2. OI Coding Workbench
-const CodingWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> = ({
-  problem,
-  embedded = false,
-}) => {
+const CodingWorkbench: React.FC<{
+  problem: ProblemDetail;
+  embedded?: boolean;
+  onSubmitted?: (sub: SubmissionDetail) => void;
+}> = ({ problem, embedded = false, onSubmitted }) => {
   const navigate = useNavigate();
   const availableLangs =
     problem.languages && problem.languages.length > 0
@@ -264,6 +267,7 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> 
     try {
       const res = await api.submitProblem(problem.id, { language, code });
       setSubmission(res);
+      onSubmitted?.(res);
       if (res.needs_reflection) {
         setShowReflection(true);
       }
@@ -686,10 +690,11 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> 
 };
 
 // 3. LLM Prompt Engineering Lab Workbench
-const PromptLabWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> = ({
-  problem,
-  embedded = false,
-}) => {
+const PromptLabWorkbench: React.FC<{
+  problem: ProblemDetail;
+  embedded?: boolean;
+  onSubmitted?: (sub: SubmissionDetail) => void;
+}> = ({ problem, embedded = false, onSubmitted }) => {
   const navigate = useNavigate();
   const spec = problem.prompt_spec;
 
@@ -733,6 +738,7 @@ const PromptLabWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean 
         user_prompt: userPrompt,
       });
       setSubmission(res);
+      onSubmitted?.(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '评测失败');
     } finally {
@@ -1095,30 +1101,48 @@ const PromptLabWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean 
 export const ProblemWorkbench: React.FC<{
   problem: ProblemDetail;
   heightClass?: string;
-}> = ({ problem, heightClass }) => {
+  onSubmitted?: (sub: SubmissionDetail) => void;
+}> = ({ problem, heightClass, onSubmitted }) => {
   const wrapClass = heightClass || 'h-[calc(100vh-3.5rem)]';
   if (problem.kind === 'oi_code') {
     return (
       <div className={`w-full ${wrapClass} flex overflow-hidden`}>
-        <CodingWorkbench key={problem.id} problem={problem} embedded />
+        <CodingWorkbench
+          key={problem.id}
+          problem={problem}
+          embedded
+          onSubmitted={onSubmitted}
+        />
       </div>
     );
   }
   if (problem.kind === 'llm_prompt') {
     return (
       <div className={`w-full ${wrapClass} flex overflow-hidden`}>
-        <PromptLabWorkbench key={problem.id} problem={problem} embedded />
+        <PromptLabWorkbench
+          key={problem.id}
+          problem={problem}
+          embedded
+          onSubmitted={onSubmitted}
+        />
       </div>
     );
   }
   return (
     <div className={`w-full ${wrapClass} flex overflow-hidden`}>
-      <ObjectiveWorkbench key={problem.id} problem={problem} embedded />
+      <ObjectiveWorkbench
+        key={problem.id}
+        problem={problem}
+        embedded
+        onSubmitted={onSubmitted}
+      />
     </div>
   );
 };
 
-export const ProblemWorkspacePage: React.FC = () => {
+export const ProblemWorkspacePage: React.FC<{ heightClass?: string }> = ({
+  heightClass,
+}) => {
   const { problemId } = useParams<{ problemId: string }>();
   const [problem, setProblem] = useState<ProblemDetail | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1154,13 +1178,7 @@ export const ProblemWorkspacePage: React.FC = () => {
     );
   }
 
-  if (problem.kind === 'oi_code') {
-    return <CodingWorkbench key={problem.id} problem={problem} />;
-  }
-  if (problem.kind === 'llm_prompt') {
-    return <PromptLabWorkbench key={problem.id} problem={problem} />;
-  }
-  return <ObjectiveWorkbench key={problem.id} problem={problem} />;
+  return <ProblemWorkbench problem={problem} heightClass={heightClass} />;
 };
 
 export default ProblemWorkspacePage;

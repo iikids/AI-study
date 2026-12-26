@@ -233,7 +233,12 @@ async def get_node_detail(
     problems = (
         await db.execute(
             select(Problem)
-            .where(Problem.tenant_id == user.tenant_id, p_cond, Problem.copyright_status == "clean")
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                p_cond,
+                Problem.is_archived.is_(False),
+                Problem.copyright_status == "clean",
+            )
             .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc(), Problem.pid)
             .limit(40)
         )
@@ -378,6 +383,7 @@ async def get_lesson(
             .options(selectinload(Problem.solutions))
             .where(
                 Problem.tenant_id == user.tenant_id,
+                Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
                 or_(Problem.id.in_(ex_pids), (Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S"))
                 if ex_pids
@@ -400,7 +406,12 @@ async def get_lesson(
     problems = (
         await db.execute(
             select(Problem)
-            .where(Problem.tenant_id == user.tenant_id, p_cond, Problem.copyright_status == "clean")
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                p_cond,
+                Problem.is_archived.is_(False),
+                Problem.copyright_status == "clean",
+            )
             .order_by(Problem.difficulty_rating.asc(), Problem.pid)
             .limit(12)
         )

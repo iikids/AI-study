@@ -1,25 +1,39 @@
 import React, { lazy, Suspense, useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { useAuthStore } from '@/stores/authStore';
+import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { getDefaultPortal, useAuthStore } from '@/stores/authStore';
 import type { UserRole } from '@/types/api';
-import { AppShell } from '@/components/AppShell';
+import { StudentShell } from '@/components/shells/StudentShell';
+import { TeacherShell } from '@/components/shells/TeacherShell';
+import { ConsoleShell } from '@/components/shells/ConsoleShell';
 import { PageLoader } from '@/components/ui/PageLoader';
 
+// Auth & Public Routes
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
-const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
-const DiagnosticPage = lazy(() => import('@/pages/DiagnosticPage'));
-const KnowledgeMapPage = lazy(() => import('@/pages/KnowledgeMapPage'));
-const LessonPage = lazy(() => import('@/pages/LessonPage'));
-const PracticePage = lazy(() => import('@/pages/PracticePage'));
-const ProblemsPage = lazy(() => import('@/pages/ProblemsPage'));
-const ProblemWorkspacePage = lazy(() => import('@/pages/ProblemWorkspacePage'));
-const MistakeBookPage = lazy(() => import('@/pages/MistakeBookPage'));
-const ExamsPage = lazy(() => import('@/pages/ExamsPage'));
+const ParentReportPage = lazy(() => import('@/pages/ParentReportPage'));
 const MockExamPage = lazy(() => import('@/pages/MockExamPage'));
-const BootcampPage = lazy(() => import('@/pages/BootcampPage'));
-const CoachDashboardPage = lazy(() => import('@/pages/CoachDashboardPage'));
-const AuthoringStudioPage = lazy(() => import('@/pages/AuthoringStudioPage'));
-const AdminCmsPage = lazy(() => import('@/pages/AdminCmsPage'));
+const ProblemWorkspacePage = lazy(() => import('@/pages/ProblemWorkspacePage'));
+
+// Portal 1 — Student Portal (`/student/*`)
+const StudentHomePage = lazy(() => import('@/pages/student/StudentHomePage'));
+const StudentTestPage = lazy(() => import('@/pages/student/StudentTestPage'));
+const StudentLearnPage = lazy(() => import('@/pages/student/StudentLearnPage'));
+const StudentPracticePage = lazy(() => import('@/pages/student/StudentPracticePage'));
+const StudentExamPage = lazy(() => import('@/pages/student/StudentExamPage'));
+
+// Portal 2 — Teacher Portal (`/teacher/*`)
+const TeacherClassesPage = lazy(() => import('@/pages/teacher/TeacherClassesPage'));
+const TeacherCoursewarePage = lazy(() => import('@/pages/teacher/TeacherCoursewarePage'));
+const TeacherProblemsPage = lazy(() => import('@/pages/teacher/TeacherProblemsPage'));
+const TeacherBootcampsPage = lazy(() => import('@/pages/teacher/TeacherBootcampsPage'));
+const TeacherExamsPage = lazy(() => import('@/pages/teacher/TeacherExamsPage'));
+
+// Portal 3 — Super Admin Console (`/console/*`)
+const ConsoleOverviewPage = lazy(() => import('@/pages/console/ConsoleOverviewPage'));
+const ConsoleUsersPage = lazy(() => import('@/pages/console/ConsoleUsersPage'));
+const ConsoleCampusesPage = lazy(() => import('@/pages/console/ConsoleCampusesPage'));
+const ConsoleCopyrightPage = lazy(() => import('@/pages/console/ConsoleCopyrightPage'));
+const ConsoleAiPage = lazy(() => import('@/pages/console/ConsoleAiPage'));
+const ConsoleOpsPage = lazy(() => import('@/pages/console/ConsoleOpsPage'));
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, initialized } = useAuthStore();
@@ -32,10 +46,39 @@ const RequireRole: React.FC<{ roles: UserRole[]; children: React.ReactNode }> = 
   roles,
   children,
 }) => {
-  const user = useAuthStore((s) => s.user);
+  const { user, initialized } = useAuthStore();
+  if (!initialized) return <PageLoader />;
   if (!user) return <Navigate to="/login" replace />;
-  if (!roles.includes(user.role)) return <Navigate to="/" replace />;
+  if (!roles.includes(user.role)) return <Navigate to={getDefaultPortal(user)} replace />;
   return <>{children}</>;
+};
+
+const RoleLandingRedirect: React.FC = () => {
+  const { user, initialized } = useAuthStore();
+  if (!initialized) return <PageLoader />;
+  if (!user) return <Navigate to="/login" replace />;
+  return <Navigate to={getDefaultPortal(user)} replace />;
+};
+
+const LegacyLessonRedirect: React.FC = () => {
+  const { lessonId } = useParams<{ lessonId: string }>();
+  return (
+    <Navigate
+      to={lessonId ? `/student/learn?lesson=${encodeURIComponent(lessonId)}` : '/student/learn'}
+      replace
+    />
+  );
+};
+
+const RoleProblemRedirect: React.FC = () => {
+  const { problemId } = useParams<{ problemId: string }>();
+  const user = useAuthStore((s) => s.user);
+  const isStaff =
+    user?.role === 'coach' ||
+    user?.role === 'content_author' ||
+    user?.role === 'super_admin';
+  const prefix = isStaff ? '/teacher' : '/student';
+  return <Navigate to={`${prefix}/problems/${problemId || ''}`} replace />;
 };
 
 export const App: React.FC = () => {
@@ -43,17 +86,30 @@ export const App: React.FC = () => {
   const logout = useAuthStore((s) => s.logout);
 
   useEffect(() => {
-    init();
+    void init();
     const onUnauthorized = () => logout();
+    const onExpired = (evt: Event) => {
+      const detail = (evt as CustomEvent<{ message?: string; expiresAt?: string | null }>).detail;
+      const msg = detail?.expiresAt
+        ? `${detail.message || '账号赛年有效期已到期，请联系老师续期'}（赛年截止日：${detail.expiresAt.slice(0, 10)}）`
+        : detail?.message || '账号赛年有效期已到期，请联系老师续期';
+      logout(msg);
+    };
     window.addEventListener('auth:unauthorized', onUnauthorized);
-    return () => window.removeEventListener('auth:unauthorized', onUnauthorized);
+    window.addEventListener('auth:expired', onExpired);
+    return () => {
+      window.removeEventListener('auth:unauthorized', onUnauthorized);
+      window.removeEventListener('auth:expired', onExpired);
+    };
   }, [init, logout]);
 
   return (
     <BrowserRouter>
       <Suspense fallback={<PageLoader />}>
         <Routes>
+          {/* Public Routes */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/parent-report/:token" element={<ParentReportPage />} />
 
           {/* Standalone Fullscreen Mock Exam Route (Zero Nav Chrome, Zero AI Tutor) */}
           <Route
@@ -65,51 +121,101 @@ export const App: React.FC = () => {
             }
           />
 
-          {/* Main Workspace Routes with Clean「测 → 学 → 练 → 考」Top Rail */}
+          {/* Role-Based Root Landing */}
+          <Route path="/" element={<RoleLandingRedirect />} />
+
+          {/* PORTAL 1 — Student Portal (`/student/*`, Strictly 5 Nav Links) */}
           <Route
+            path="/student"
             element={
               <RequireAuth>
-                <AppShell />
+                <StudentShell />
               </RequireAuth>
             }
           >
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/diagnostic" element={<DiagnosticPage />} />
-            <Route path="/map" element={<KnowledgeMapPage />} />
-            <Route path="/lessons/:lessonId" element={<LessonPage />} />
-            <Route path="/practice" element={<PracticePage />} />
-            <Route path="/problems" element={<ProblemsPage />} />
-            <Route path="/problems/:problemId" element={<ProblemWorkspacePage />} />
-            <Route path="/mistakes" element={<MistakeBookPage />} />
-            <Route path="/exams" element={<ExamsPage />} />
-            <Route path="/bootcamp" element={<BootcampPage />} />
-            <Route
-              path="/coach"
-              element={
-                <RequireRole roles={['coach', 'content_author', 'super_admin']}>
-                  <CoachDashboardPage />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/authoring"
-              element={
-                <RequireRole roles={['coach', 'content_author', 'super_admin']}>
-                  <AuthoringStudioPage />
-                </RequireRole>
-              }
-            />
-            <Route
-              path="/admin"
-              element={
-                <RequireRole roles={['content_author', 'super_admin']}>
-                  <AdminCmsPage />
-                </RequireRole>
-              }
-            />
+            <Route index element={<StudentHomePage />} />
+            <Route path="test" element={<StudentTestPage />} />
+            <Route path="diagnose" element={<Navigate to="/student/test" replace />} />
+            <Route path="learn" element={<StudentLearnPage />} />
+            <Route path="practice" element={<StudentPracticePage />} />
+            <Route path="exam" element={<StudentExamPage />} />
+            <Route path="exams" element={<Navigate to="/student/exam" replace />} />
+            <Route path="problems/:problemId" element={<ProblemWorkspacePage />} />
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          {/* PORTAL 2 — Teacher Workbench (`/teacher/*`) */}
+          <Route
+            path="/teacher"
+            element={
+              <RequireRole roles={['coach', 'content_author', 'super_admin']}>
+                <TeacherShell />
+              </RequireRole>
+            }
+          >
+            <Route index element={<Navigate to="/teacher/classes" replace />} />
+            <Route path="classes" element={<TeacherClassesPage />} />
+            <Route path="courseware" element={<TeacherCoursewarePage />} />
+            <Route path="problems" element={<TeacherProblemsPage />} />
+            <Route
+              path="problems/:problemId"
+              element={<ProblemWorkspacePage heightClass="h-screen" />}
+            />
+            <Route
+              path="authoring"
+              element={<Navigate to="/teacher/problems?tab=authoring" replace />}
+            />
+            <Route path="bootcamps" element={<TeacherBootcampsPage />} />
+            <Route path="exams" element={<TeacherExamsPage />} />
+          </Route>
+
+          {/* PORTAL 3 — Super Admin Console (`/console/*`, STRICT `super_admin`) */}
+          <Route
+            path="/console"
+            element={
+              <RequireRole roles={['super_admin']}>
+                <ConsoleShell />
+              </RequireRole>
+            }
+          >
+            <Route index element={<ConsoleOverviewPage />} />
+            <Route path="users" element={<ConsoleUsersPage />} />
+            <Route path="campuses" element={<ConsoleCampusesPage />} />
+            <Route path="copyright" element={<ConsoleCopyrightPage />} />
+            <Route path="ai" element={<ConsoleAiPage />} />
+            <Route path="ops" element={<ConsoleOpsPage />} />
+          </Route>
+
+          {/* Backward-Compatible Legacy Route Redirects */}
+          <Route path="/diagnostic" element={<Navigate to="/student/test" replace />} />
+          <Route path="/map" element={<Navigate to="/student/learn" replace />} />
+          <Route path="/lessons/:lessonId" element={<LegacyLessonRedirect />} />
+          <Route path="/practice" element={<Navigate to="/student/practice" replace />} />
+          <Route
+            path="/mistakes"
+            element={<Navigate to="/student/practice?tab=mistakes" replace />}
+          />
+          <Route path="/exams" element={<Navigate to="/student/exam" replace />} />
+          <Route path="/bootcamp" element={<Navigate to="/student" replace />} />
+          <Route
+            path="/problems"
+            element={<Navigate to="/teacher/problems" replace />}
+          />
+          <Route
+            path="/problems/:problemId"
+            element={
+              <RequireAuth>
+                <RoleProblemRedirect />
+              </RequireAuth>
+            }
+          />
+          <Route path="/coach" element={<Navigate to="/teacher/classes" replace />} />
+          <Route
+            path="/authoring"
+            element={<Navigate to="/teacher/problems?tab=authoring" replace />}
+          />
+          <Route path="/admin" element={<Navigate to="/console" replace />} />
+
+          <Route path="*" element={<RoleLandingRedirect />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

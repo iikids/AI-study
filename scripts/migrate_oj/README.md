@@ -26,4 +26,16 @@ python -m scripts.migrate_oj.run_migration --dry-run --work-dir C:\temp\migrate_
 
 # 2. Live execution onto deployed V2 server (idempotent re-runnable)
 python -m scripts.migrate_oj.run_migration --execute --work-dir C:\temp\migrate_staging
+
+# 3. V3 Reorganization, 68-Node Rich Courseware Sync & Hard Quota Enforcer (dry-run / live)
+python -m scripts.migrate_oj.reorganize_v3 --dry-run --manifest C:\temp\migrate_staging\migration_manifest.json
+python -m scripts.migrate_oj.reorganize_v3 --execute --manifest C:\temp\migrate_staging\migration_manifest.json
 ```
+
+## V3 Reorganization Guarantees (`reorganize_v3.py`)
+
+- Archives legacy V1 OI placeholder stubs (`oi-a-plus-b`, `oi-binary-search`, `oi-knapsack-01`, `oi-shortest-path`, `oi-cspj-prelim`, `oi-gesp-diag`) and inferior exact-title duplicate migrated problems while preserving `exam_reserved` anti-leakage and `232` AcWing `copyright_status = "review_required"` quarantine.
+- Cleans legacy display titles (strips numeric chapter prefixes like `1-4 `, `29-10 `) and normalizes all `source_series` into the 12 V3 authoritative lowercase series (`ccf_gesp`, `ccf_csp_j`, `ccf_csp_s`, `ccf_noip`, `atcoder_abc`, `atcoder_edpc`, `cses`, `usaco`, `codeforces`, `joi`, `classic_original`, `mock_exam`).
+- Calibrates CCF GESP 1–8, CSP-J/S T1–T4, NOIP, and Provincial OI ratings & phase placements, and maps `oi_objective` papers cleanly across Phases 0–3 for all 4 real mixed diagnostic presets.
+- Enforces the hard 68-node floor: **68/68** canonical nodes have `>= 2` clean S/A-tier `role="example"` problems (with complete 6-part analysis) AND `>= 10` (target `>= 12`) clean non-archived non-`exam_reserved` `role="practice"` problems across T1–T4.
+- Syncs all **68** commercial 10–14 slide courseware packs (`packages/shared-specs/v3/courseware_68_rich.json`), persists Hydro testdata via POSIX hardlinks (`SYMLINKS=0`), and calls `POST /api/v1/admin/lessons/batch-build-pptx` to pre-build all 68 styled 16:9 `.pptx` decks.

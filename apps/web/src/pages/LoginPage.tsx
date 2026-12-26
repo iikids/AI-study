@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { GraduationCap, Server } from 'lucide-react';
-import { useAuthStore } from '@/stores/authStore';
+import { AlertCircle, GraduationCap, Server } from 'lucide-react';
+import { getDefaultPortal, useAuthStore } from '@/stores/authStore';
 import { ApiError } from '@/lib/api';
 
 export const LoginPage: React.FC = () => {
   const login = useAuthStore((s) => s.login);
+  const expiredNotice = useAuthStore((s) => s.expiredNotice);
+  const clearExpiredNotice = useAuthStore((s) => s.clearExpiredNotice);
   const navigate = useNavigate();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [expiredInfo, setExpiredInfo] = useState<string | null>(null);
 
   const isDesktop = Boolean(window.desktopExam?.isDesktopApp);
   const [serverUrl, setServerUrl] = useState('');
@@ -23,22 +26,29 @@ export const LoginPage: React.FC = () => {
     }
   }, []);
 
+  useEffect(() => {
+    if (expiredNotice) {
+      setExpiredInfo(expiredNotice);
+      clearExpiredNotice();
+    }
+  }, [expiredNotice, clearExpiredNotice]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) return;
     setSubmitting(true);
     setError(null);
+    setExpiredInfo(null);
     try {
       const user = await login(username.trim(), password);
-      if (user.role === 'coach') {
-        navigate('/coach', { replace: true });
-      } else if (user.role === 'super_admin' || user.role === 'content_author') {
-        navigate('/admin', { replace: true });
-      } else {
-        navigate('/', { replace: true });
-      }
+      navigate(getDefaultPortal(user), { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '登录失败');
+      if (err instanceof ApiError && err.code === 'ACCOUNT_EXPIRED') {
+        const dateText = err.expiresAt ? `（赛年截止日：${err.expiresAt.slice(0, 10)}）` : '';
+        setExpiredInfo(`${err.message}${dateText}`);
+      } else {
+        setError(err instanceof ApiError ? err.message : '登录失败');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -103,6 +113,16 @@ export const LoginPage: React.FC = () => {
               className="w-full h-10 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600"
             />
           </div>
+
+          {expiredInfo && (
+            <div
+              role="alert"
+              className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/80 px-3 py-2.5 rounded-lg flex items-start gap-2"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              <div className="leading-relaxed">{expiredInfo}</div>
+            </div>
+          )}
 
           {error && (
             <div className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-3 py-2 rounded-lg">

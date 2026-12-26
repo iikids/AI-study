@@ -197,7 +197,7 @@ export const MockExamPage: React.FC = () => {
         <span>{error || '模考加载失败'}</span>
         <button
           type="button"
-          onClick={() => navigate('/exams')}
+          onClick={() => navigate('/student/exam')}
           className="px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold"
         >
           返回模考列表
@@ -238,7 +238,7 @@ export const MockExamPage: React.FC = () => {
                   切屏 {report.focus_loss_count} 次
                 </span>
                 <Link
-                  to="/exams"
+                  to="/student/exam"
                   className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold inline-flex items-center"
                 >
                   返回列表
@@ -256,7 +256,7 @@ export const MockExamPage: React.FC = () => {
                     className="px-4 py-2.5 flex items-center justify-between text-xs"
                   >
                     <Link
-                      to={`/problems/${item.problem_id}`}
+                      to={`/student/problems/${item.problem_id}`}
                       className="font-medium text-slate-800 dark:text-slate-100 hover:text-blue-600"
                     >
                       {item.title}
@@ -278,17 +278,18 @@ export const MockExamPage: React.FC = () => {
                 <h3 className="text-xs font-semibold text-slate-500">知识点失分归因</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {report.node_breakdown.map((nb) => (
-                    <div
+                    <Link
                       key={nb.node_id}
-                      className="rounded-lg border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 flex items-center justify-between text-xs"
+                      to={`/student/learn?node=${encodeURIComponent(nb.node_id)}`}
+                      className="rounded-lg border border-slate-200 dark:border-slate-800 hover:border-blue-500 px-3.5 py-2.5 flex items-center justify-between text-xs transition-colors"
                     >
                       <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
                         {nb.node_title}
                       </span>
-                      <span className="tabular-nums text-slate-500">
+                      <span className="tabular-nums text-slate-500 shrink-0 ml-2">
                         {nb.score}/{nb.max_score} · 掌握 {Math.round(nb.mastery_after)}%
                       </span>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               </div>

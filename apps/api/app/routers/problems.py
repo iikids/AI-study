@@ -15,12 +15,14 @@ from app.core.security import get_current_user
 from app.models.entities import (
     GoalTrackNode,
     KnowledgeNode,
+    Lesson,
     Problem,
     ProblemKnowledgeNode,
     ProblemSolution,
     Submission,
     Track,
     User,
+    UserMastery,
 )
 from app.schemas.api import RunProblemRequest, SubmitProblemRequest
 from app.services.adaptive_engine import update_mastery_on_submission
@@ -28,6 +30,7 @@ from app.services.hydro_parser import grade_objective, public_objective_schema
 from app.services.judge_client import judge_client
 from app.services.llm_evaluator import evaluate_prompt_submission, run_prompt_preview
 from app.services.normalizers import normalize_dimension_weights, normalize_six_part_analysis
+from app.services.v3_helpers import quality_tier_sort_expr, source_series_sort_expr
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(tags=["problems"])
@@ -116,6 +119,7 @@ async def _get_or_cache_problem_meta(
         "quality_tier": problem.quality_tier or "A",
         "usage_pools": problem.usage_pools or ["practice_pool"],
         "copyright_status": problem.copyright_status or "clean",
+        "is_archived": bool(problem.is_archived),
         "dimension_weights": normalize_dimension_weights(problem.dimension_weights),
         "track_code": problem.track.code if problem.track else "",
         "node_id": problem.node_id,
@@ -369,17 +373,22 @@ async def list_problems(
     min_rating: int | None = Query(default=None, ge=0, le=4000),
     max_rating: int | None = Query(default=None, ge=0, le=4000),
     usage_pool: str | None = Query(default=None),
+    role: str | None = Query(default=None, pattern="^(example|practice)$"),
     copyright_status: str | None = Query(default=None, pattern="^(clean|review_required)$"),
     include_review_required: bool = Query(default=False),
+    include_archived: bool = Query(default=False),
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """High-performance paginated problem list (lean column projection, never fetches 4000 statements)."""
+    """High-performance paginated problem list (lean column projection, clean authoritative sorting)."""
     is_staff = user.role in ("coach", "content_author", "super_admin")
     filters = [Problem.tenant_id == user.tenant_id]
+
+    if not is_staff or not include_archived:
+        filters.append(Problem.is_archived.is_(False))
 
     if competition:
         filters.append(Problem.competition == competition)
@@ -396,6 +405,18 @@ async def list_problems(
         clean_pool = usage_pool.strip().replace('"', "").replace("%", "")
         if clean_pool:
             filters.append(cast(Problem.usage_pools, String).ilike(f'%"{clean_pool}"%'))
+
+    if role:
+        role_stmt = select(ProblemKnowledgeNode.problem_id).where(
+            ProblemKnowledgeNode.tenant_id == user.tenant_id,
+            ProblemKnowledgeNode.role == role,
+        )
+        if node_id:
+            role_stmt = role_stmt.where(ProblemKnowledgeNode.node_id == node_id)
+        role_pids = (await db.execute(role_stmt)).scalars().all()
+        if not role_pids:
+            return {"items": [], "total": 0, "page": page, "page_size": page_size}
+        filters.append(Problem.id.in_(role_pids))
 
     if track_code:
         track = (
@@ -460,6 +481,7 @@ async def list_problems(
         Problem.quality_tier,
         Problem.usage_pools,
         Problem.copyright_status,
+        Problem.is_archived,
         Problem.dimension_weights,
         Problem.node_id,
         Problem.tags,
@@ -474,7 +496,12 @@ async def list_problems(
             .join(Track, Track.id == Problem.track_id)
             .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
             .where(*filters)
-            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc(), Problem.pid)
+            .order_by(
+                quality_tier_sort_expr(),
+                source_series_sort_expr(),
+                Problem.difficulty_rating.asc(),
+                Problem.pid,
+            )
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
@@ -534,6 +561,7 @@ async def list_problems(
                 "quality_tier": r.quality_tier or "A",
                 "usage_pools": r.usage_pools or ["practice_pool"],
                 "copyright_status": r.copyright_status or "clean",
+                "is_archived": bool(r.is_archived),
                 "dimension_weights": normalize_dimension_weights(r.dimension_weights),
                 "track_code": r.track_code,
                 "node_id": r.node_id,
@@ -574,7 +602,7 @@ async def get_problem(
     ).scalar_one_or_none()
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
-    if user.role == "student" and problem.copyright_status != "clean":
+    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
         raise AppError(404, "未找到该题目", "NOT_FOUND")
     return await serialize_problem_detail(db, user, problem)
 
@@ -656,6 +684,76 @@ async def submit_problem(
         new_oi_rating=int(user.oi_rating or 800),
         needs_reflection=needs_reflection,
     )
+
+    # V3 positive feedback: live node mastery, AC streak & next unlocked node
+    node_m = (
+        await db.execute(
+            select(UserMastery.mastery_score).where(
+                UserMastery.user_id == user.id, UserMastery.node_id == problem.node_id
+            )
+        )
+    ).scalar_one_or_none()
+    new_node_mastery = round(float(node_m or 0.0), 1)
+    recent_verdicts = (
+        await db.execute(
+            select(Submission.verdict)
+            .where(Submission.user_id == user.id, Submission.tenant_id == user.tenant_id)
+            .order_by(Submission.created_at.desc())
+            .limit(15)
+        )
+    ).scalars().all()
+    ac_streak = 0
+    for v in recent_verdicts:
+        if v in ("AC", "PASS"):
+            ac_streak += 1
+        else:
+            break
+
+    next_node_info = None
+    if new_node_mastery >= 80.0:
+        cur_nd = (
+            await db.execute(select(KnowledgeNode).where(KnowledgeNode.id == problem.node_id))
+        ).scalar_one_or_none()
+        if cur_nd is not None:
+            nxt_nd = (
+                await db.execute(
+                    select(KnowledgeNode)
+                    .join(Track, Track.id == KnowledgeNode.track_id)
+                    .where(
+                        KnowledgeNode.tenant_id == user.tenant_id,
+                        KnowledgeNode.is_canonical.is_(True),
+                        Track.competition == "oi",
+                        or_(
+                            KnowledgeNode.phase > cur_nd.phase,
+                            (KnowledgeNode.phase == cur_nd.phase)
+                            & (KnowledgeNode.sort_order > cur_nd.sort_order),
+                        ),
+                    )
+                    .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if nxt_nd is not None:
+                nxt_ls_id = (
+                    await db.execute(
+                        select(Lesson.id)
+                        .where(Lesson.node_id == nxt_nd.id)
+                        .order_by(Lesson.sort_order.asc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                next_node_info = {
+                    "id": nxt_nd.id,
+                    "code": nxt_nd.code,
+                    "title": nxt_nd.title,
+                    "lesson_id": nxt_ls_id,
+                }
+
+    result["new_node_mastery"] = new_node_mastery
+    result["node_mastered_now"] = new_node_mastery >= 80.0
+    result["ac_streak"] = ac_streak
+    result["next_node"] = next_node_info
+
     await ws_manager.broadcast(sub.id, {"type": "result", "submission": result})
     return result
 

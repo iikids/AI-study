@@ -1,0 +1,791 @@
+from __future__ import annotations
+
+import asyncio
+import secrets
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload, selectinload
+
+from app.core.config import get_settings
+from app.core.database import get_db
+from app.core.errors import AppError
+from app.core.security import require_coach
+from app.models.entities import (
+    AIUsageLog,
+    Bootcamp,
+    BootcampMember,
+    Campus,
+    ClassMember,
+    ClassRoom,
+    DiagnosticSession,
+    ExamAttempt,
+    KnowledgeNode,
+    Lesson,
+    MistakeReflection,
+    ParentReportToken,
+    Problem,
+    ProblemKnowledgeNode,
+    User,
+)
+from app.routers.coach import _ensure_coach_owns_student
+from app.schemas.api import (
+    AIGeneratePPTRequest,
+    ParentReportLinkCreateRequest,
+    TeacherLessonUpdateRequest,
+    TeacherStageUpdateRequest,
+)
+from app.services.adaptive_engine import (
+    build_5dim_radar,
+    invalidate_track_cache,
+    stage_label_for_rating,
+)
+from app.services.ai_gateway import (
+    _provider_is_callable,
+    call_openai_compatible,
+    resolve_provider,
+)
+from app.services.bootcamp_service import get_benchmark
+from app.services.normalizers import (
+    REFLECTION_TAG_META,
+    normalize_quick_checks_storage,
+)
+from app.services.pptx_generator import generate_pptx_from_slides
+from app.services.v3_helpers import (
+    PHASE_META,
+    as_utc,
+    build_curriculum_68,
+    compute_days_until_expiry,
+    count_slides_md,
+    format_expiry_shanghai,
+    invalidate_v3_curriculum_cache,
+    normalize_enabled_competitions,
+)
+
+router = APIRouter(tags=["teacher"])
+
+PHASE_RATING_RANGES: dict[int, tuple[int, int]] = {
+    0: (0, 849),
+    1: (850, 1099),
+    2: (1100, 1449),
+    3: (1450, 1849),
+    4: (1850, 2149),
+    5: (2150, 4000),
+}
+
+
+def _build_deterministic_classroom_deck(
+    node: KnowledgeNode,
+    lesson: Lesson,
+    examples: list[Problem],
+    focus_notes: str = "",
+) -> tuple[str, str]:
+    """Generate a rich 12-slide classroom Marp deck + 5-section handout tailored to the node."""
+    phase_title, phase_sub = PHASE_META.get(int(node.phase or 0), (f"Phase {node.phase}", "OI 进阶"))
+    gesp_txt = f"GESP {node.gesp_level} 级" if node.gesp_level else phase_sub
+    summary = (node.summary or f"掌握「{node.title}」的核心思想、复杂度边界与 C++17 考场实现").strip()
+    focus_line = f"- 教研重点强调：{focus_notes.strip()}" if focus_notes.strip() else "- 目标：课堂能手模推演，课后独立完成 T1–T3 阶梯过关"
+
+    sample_cpp = (
+        "#include <iostream>\n"
+        "#include <vector>\n"
+        "#include <algorithm>\n"
+        "using namespace std;\n\n"
+        "int main() {\n"
+        "    ios::sync_with_stdio(false);\n"
+        "    cin.tie(nullptr);\n"
+        "    int n;\n"
+        "    if (!(cin >> n)) return 0;\n"
+        "    vector<long long> a(n);\n"
+        "    for (int i = 0; i < n; ++i) cin >> a[i];\n"
+        "    // 核心逻辑：按「" + node.title + "」模型处理状态与边界\n"
+        "    long long ans = 0;\n"
+        "    for (long long x : a) ans += x;\n"
+        "    cout << ans << '\\n';\n"
+        "    return 0;\n"
+        "}"
+    )
+    if lesson.interactive_blocks:
+        for blk in lesson.interactive_blocks:
+            c = str(blk.get("code") or "").strip()
+            if c and "#include" in c:
+                sample_cpp = c
+                break
+    elif examples and examples[0].solutions:
+        c = str(examples[0].solutions[0].std_code or "").strip()
+        if c:
+            sample_cpp = c
+
+    ex1_title = examples[0].title if len(examples) >= 1 else f"经典母题一：{node.title} 基础模型"
+    ex2_title = examples[1].title if len(examples) >= 2 else f"经典母题二：{node.title} 进阶变式"
+    ex1_rating = int(examples[0].difficulty_rating or 1000) if len(examples) >= 1 else 1000
+    ex2_rating = int(examples[1].difficulty_rating or 1200) if len(examples) >= 2 else 1200
+
+    slides = [
+        f"# {node.title}\n\n- 课程定位：{phase_title} · {gesp_txt} · {node.category}\n- 建议学时：{node.estimated_hours} 小时\n- 核心目标：{summary}\n{focus_line}",
+        f"## 痛点引入：为什么暴力解法会 TLE？\n\n- 考场数据规模常见上限：$n \\le 10^5 \\sim 10^6$，时间限制 `1000ms`\n- 朴素枚举需要 $O(n^2)$ 次操作，约 $10^{10}$ 级运算必然超时\n- 痛点根源：存在大量**重复计算**或**无效状态枚举**\n- 本节核心使命：用「{node.title}」将时间复杂度压缩至可过线级别",
+        "## 核心直觉与生活类比\n\n- 把问题抽象为「输入约束 → 状态表示 → 单步转移/决策 → 答案汇总」\n- 观察不变式（Invariant）：每一步推进后，哪些性质始终成立？\n- 抓住单调性 / 局部最优 / 子问题重叠这三大突破口\n- 先在小样例 $n=5$ 上画表验证，再推广到一般规模",
+        f"## 算法原理与核心模型\n\n- 核心主题：**{node.title}**（{node.category}）\n- 关键数据结构：合理选用 `vector` / 静态数组 / STL 容器维护状态\n- 边界初始化：明确起点、哨兵值与极值（`LLONG_MAX / INF`）\n- 正确性保证：每一步决策都不漏解、不重复计入非法状态",
+        "## 分步手模推演（第 1 步：建表与初始化）\n\n- 设输入样例规模 $n=5$，先写下初始数组与关键指针/状态值\n- 步骤 1：读入数据并完成预处理（排序 / 建表 / 初始化边界）\n- 步骤 2：列出第 1 轮迭代前后的变量变化表\n- 课堂互动：请同学口述第 2 轮结束后核心变量的取值",
+        "## 分步手模推演（第 2 步：状态推进与复杂度）\n\n- 步骤 3：追踪关键分支命中条件，验证是否跳过冗余计算\n- 步骤 4：检查循环终止条件与最终答案提取位置\n- 时间复杂度分析：定位最深循环/摊还次数，确认 $\\le 10^7$ 次操作\n- 空间复杂度分析：估算数组字节数，确保远低于 `256MB`",
+        f"## C++17 核心代码模板\n\n```cpp\n{sample_cpp[:1100]}\n```",
+        "## 模板逐行精讲与关键细节\n\n- `ios::sync_with_stdio(false); cin.tie(nullptr);` 加速竞赛读写\n- 涉及累加、乘积或坐标差时优先使用 `long long` 防止 32 位溢出\n- 索引严格区分 `0-based` 与 `1-based`，杜绝越界读写\n- 输出换行使用 `'\\n'` 替代 `endl`，避免频繁刷新缓冲区导致 TLE",
+        f"## 经典例题一拆解：{ex1_title}\n\n- 参考难度：Rating {ex1_rating}（核心母题）\n- 审题抓手：先看数据范围反推目标复杂度，再锁定「{node.title}」模型\n- 暴力思路与瓶颈：直接按题意逐个枚举会触发冗余计算\n- 转化关键：提炼核心状态变量，将问题映射回本节标准模板",
+        "## 经典例题一关键实现要点\n\n- 确认多组测试数据（如有）时的数组清空策略，避免脏数据残留\n- 构造极端边界样例：$n=1$、全相等、严格递增/递减、最大取值\n- 对拍思路：写 10 行暴力程序在 $n \\le 10$ 上随机对拍 1000 组\n- 提交前自检：时间、空间、`long long`、输出格式四项逐一勾选",
+        f"## 经典例题二进阶变式：{ex2_title}\n\n- 参考难度：Rating {ex2_rating}（变式拔高）\n- 变式变化点：增加了额外约束或反向求解条件\n- 解题策略：先固定一维或做等价变形，再套用本节核心思想\n- 多解法对比：对比基础做法与优化做法在代码量与考场稳健度上的取舍",
+        "## 考场 5 大高频避坑清单与总结\n\n- 坑点 1：`int` 溢出 → 凡中间值可能超 $2 \\times 10^9$ 一律 `long long`\n- 坑点 2：边界越界 → 数组多开 `+10`，循环上下界手模校验\n- 坑点 3：多测未清空 → 用局部 `vector` 或显式 `fill` 清零\n- 坑点 4：特殊输入漏判 → 单独验证 $n=0/1$ 与无解分支\n- 过关指引：完成随堂 2 题检验 → 进入「练」独立 AC 达 80% 点亮绿灯！",
+    ]
+    slides_md = "---\nmarp: true\ntheme: default\n---\n\n" + "\n\n---\n\n".join(slides)
+
+    knowledge_md = (
+        f"# {node.title} · 课堂深度讲义\n\n"
+        f"> **阶段定位**：{phase_title}（{gesp_txt}） · **分类**：{node.category} · **建议学时**：{node.estimated_hours}h\n\n"
+        f"## 一、情境痛点与暴力瓶颈\n\n"
+        f"{summary}\n\n"
+        f"在真实竞赛（GESP / CSP / NOIP）中，当数据规模达到 $10^5$ 甚至更高时，朴素 $O(n^2)$ 模拟会因大量重复状态而直接 TLE。"
+        f"掌握「{node.title}」能够让我们从问题结构中提取关键不变式，将算法复杂度降到可稳定 AC 的量级。\n\n"
+        f"## 二、核心原理与状态推演\n\n"
+        f"1. **抽象建模**：明确输入约束、目标函数与合法状态集合。\n"
+        f"2. **状态设计**：选择清晰且无后效性/易维护的数据表示。\n"
+        f"3. **手模验证**：在 $n=5$ 的小样例上逐步画出每一步变量变化，确认边界条件无歧义。\n\n"
+        f"## 三、复杂度分析\n\n"
+        f"- **时间复杂度**：聚焦最内层有效操作次数与摊还代价，保证总运算量控制在 $10^7 \\sim 10^8$ 以内。\n"
+        f"- **空间复杂度**：合理控制数组维度，注意 `long long`（8 字节）在大数据量下的内存占用。\n\n"
+        f"## 四、现代 C++17 精注模板\n\n"
+        f"```cpp\n{sample_cpp}\n```\n\n"
+        f"## 五、考场 5 大高频避坑清单\n\n"
+        f"1. **整数溢出**：中间乘积与前缀累加统一使用 `long long`。\n"
+        f"2. **数组越界**：仔细核对 `0-based` 与 `1-based` 下标边界。\n"
+        f"3. **多测残留**：多组数据时每次重置状态容器，禁止脏状态污染下一组。\n"
+        f"4. **极端样例**：务必手测 $n=1$、全相同、极值输入与无解情况。\n"
+        f"5. **I/O 瓶颈**：大数据量务必关闭同步流并用 `'\\n'` 换行。\n"
+    )
+    return slides_md, knowledge_md
+
+
+@router.get("/teacher/student-pool")
+async def list_teacher_student_pool(
+    q: str | None = Query(default=None),
+    campus_id: str | None = Query(default=None),
+    phase: int | None = Query(default=None, ge=0, le=5),
+    unassigned_only: bool = Query(default=False),
+    exclude_class_id: str | None = Query(default=None),
+    exclude_bootcamp_id: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=30, ge=1, le=100),
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Searchable student pool picker for classes and bootcamps (ZERO N+1)."""
+    filters = [
+        User.tenant_id == user.tenant_id,
+        User.role == "student",
+        User.is_active.is_(True),
+    ]
+    if campus_id:
+        filters.append(User.campus_id == campus_id)
+    if phase is not None:
+        lo, hi = PHASE_RATING_RANGES[phase]
+        filters.append(User.oi_rating >= lo)
+        filters.append(User.oi_rating <= hi)
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        filters.append(or_(User.display_name.ilike(like), User.username.ilike(like)))
+
+    if unassigned_only:
+        assigned_uids = (
+            await db.execute(
+                select(ClassMember.user_id).where(ClassMember.tenant_id == user.tenant_id)
+            )
+        ).scalars().all()
+        if assigned_uids:
+            filters.append(~User.id.in_(list(set(assigned_uids))))
+
+    if exclude_class_id:
+        in_cls = (
+            await db.execute(
+                select(ClassMember.user_id).where(ClassMember.class_id == exclude_class_id)
+            )
+        ).scalars().all()
+        if in_cls:
+            filters.append(~User.id.in_(list(set(in_cls))))
+
+    if exclude_bootcamp_id:
+        in_camp = (
+            await db.execute(
+                select(BootcampMember.user_id).where(BootcampMember.bootcamp_id == exclude_bootcamp_id)
+            )
+        ).scalars().all()
+        if in_camp:
+            filters.append(~User.id.in_(list(set(in_camp))))
+
+    total = int((await db.execute(select(func.count(User.id)).where(*filters))).scalar() or 0)
+    students = (
+        await db.execute(
+            select(User)
+            .where(*filters)
+            .order_by(User.oi_rating.desc(), User.username.asc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).scalars().all()
+
+    sids = [s.id for s in students]
+    cids = list({s.campus_id for s in students if s.campus_id})
+    campus_map: dict[str, str] = {}
+    if cids:
+        c_rows = (await db.execute(select(Campus.id, Campus.name).where(Campus.id.in_(cids)))).all()
+        campus_map = {cid: cname for cid, cname in c_rows}
+
+    cls_ids_map: dict[str, list[str]] = defaultdict(list)
+    cls_names_map: dict[str, list[str]] = defaultdict(list)
+    if sids:
+        cm_rows = (
+            await db.execute(
+                select(ClassMember.user_id, ClassRoom.id, ClassRoom.name)
+                .join(ClassRoom, ClassRoom.id == ClassMember.class_id)
+                .where(ClassMember.user_id.in_(sids))
+            )
+        ).all()
+        for uid, clid, clname in cm_rows:
+            cls_ids_map[uid].append(clid)
+            cls_names_map[uid].append(clname)
+
+    return {
+        "items": [
+            {
+                "id": s.id,
+                "username": s.username,
+                "display_name": s.display_name,
+                "campus_id": s.campus_id,
+                "campus_name": campus_map.get(s.campus_id, "") if s.campus_id else "",
+                "oi_rating": int(s.oi_rating or 800),
+                "stage_label": stage_label_for_rating(int(s.oi_rating or 800)),
+                "assigned_track_code": s.assigned_track_code or s.target_track_code or "oi_csp_j",
+                "enabled_competitions": normalize_enabled_competitions(s.enabled_competitions),
+                "expires_at": format_expiry_shanghai(s.expires_at),
+                "days_until_expiry": compute_days_until_expiry(s.expires_at),
+                "class_ids": cls_ids_map.get(s.id, []),
+                "class_names": cls_names_map.get(s.id, []),
+            }
+            for s in students
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.patch("/teacher/students/{student_id}/stage")
+async def update_student_stage(
+    student_id: str,
+    payload: TeacherStageUpdateRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    student = (
+        await db.execute(
+            select(User).where(User.id == student_id, User.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if student is None:
+        raise AppError(404, "未找到该学生", "NOT_FOUND")
+    await _ensure_coach_owns_student(db, user, student)
+
+    if payload.assigned_track_code is not None:
+        tc = payload.assigned_track_code.strip()
+        student.assigned_track_code = tc
+        student.target_track_code = tc
+    if payload.learning_pace is not None:
+        student.learning_pace = payload.learning_pace
+    if payload.oi_rating is not None:
+        student.oi_rating = payload.oi_rating
+
+    await db.commit()
+    return {
+        "ok": True,
+        "student_id": student.id,
+        "assigned_track_code": student.assigned_track_code,
+        "oi_rating": int(student.oi_rating or 800),
+        "stage_label": stage_label_for_rating(int(student.oi_rating or 800)),
+    }
+
+
+@router.get("/teacher/curriculum-68")
+async def get_teacher_curriculum_68(
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await build_curriculum_68(
+        db, tenant_id=user.tenant_id, user=None, include_teacher_meta=True
+    )
+
+
+async def _update_teacher_lesson_impl(
+    lesson_id: str,
+    payload: TeacherLessonUpdateRequest,
+    user: User,
+    db: AsyncSession,
+) -> dict[str, Any]:
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到该课件", "NOT_FOUND")
+
+    data = payload.model_dump(exclude_none=True)
+    rebuild_pptx = bool(data.pop("rebuild_pptx", True))
+    if "quick_checks" in data:
+        data["quick_checks"] = normalize_quick_checks_storage(data["quick_checks"])
+    for k, v in data.items():
+        setattr(lesson, k, v)
+    if payload.knowledge_md is not None:
+        lesson.content_md = payload.knowledge_md
+
+    slides_count = count_slides_md(lesson.slides_md)
+    if rebuild_pptx and (lesson.slides_md or lesson.knowledge_md):
+        out_dir = (Path(get_settings().UPLOAD_ROOT) / "pptx").resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = (out_dir / f"{lesson.id}.pptx").resolve()
+        slides_count = await asyncio.to_thread(
+            generate_pptx_from_slides,
+            lesson.slides_md or lesson.knowledge_md,
+            lesson.title,
+            target,
+        )
+        lesson.pptx_path = str(target)
+
+    await db.commit()
+    await invalidate_track_cache(user.tenant_id)
+    await invalidate_v3_curriculum_cache(user.tenant_id)
+    has_pptx = bool(lesson.pptx_path and Path(lesson.pptx_path).exists()) or slides_count > 0
+    return {
+        "ok": True,
+        "id": lesson.id,
+        "node_id": lesson.node_id,
+        "title": lesson.title,
+        "slides_count": slides_count,
+        "has_pptx": has_pptx,
+        "pptx_download_url": f"/api/v1/lessons/{lesson.id}/pptx" if has_pptx else None,
+    }
+
+
+@router.put("/teacher/lessons/{lesson_id}")
+async def put_teacher_lesson(
+    lesson_id: str,
+    payload: TeacherLessonUpdateRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await _update_teacher_lesson_impl(lesson_id, payload, user, db)
+
+
+@router.patch("/teacher/lessons/{lesson_id}")
+async def patch_teacher_lesson(
+    lesson_id: str,
+    payload: TeacherLessonUpdateRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await _update_teacher_lesson_impl(lesson_id, payload, user, db)
+
+
+@router.post("/teacher/lessons/{lesson_id}/ai-generate-ppt")
+async def ai_generate_lesson_ppt(
+    lesson_id: str,
+    payload: AIGeneratePPTRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Generate a classroom-ready 10-14 slide Marp deck + structured handout and build .pptx."""
+    lesson = (
+        await db.execute(
+            select(Lesson)
+            .options(joinedload(Lesson.node))
+            .where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None or lesson.node is None:
+        raise AppError(404, "未找到该课件或关联知识点", "NOT_FOUND")
+    node = lesson.node
+
+    # Pull up to 2 clean examples for grounding
+    ex_pids = (
+        await db.execute(
+            select(ProblemKnowledgeNode.problem_id).where(
+                ProblemKnowledgeNode.node_id == node.id,
+                ProblemKnowledgeNode.role == "example",
+            )
+        )
+    ).scalars().all()
+    examples = (
+        await db.execute(
+            select(Problem)
+            .options(selectinload(Problem.solutions))
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                Problem.is_archived.is_(False),
+                Problem.copyright_status == "clean",
+                or_(Problem.id.in_(ex_pids), Problem.node_id == node.id) if ex_pids else (Problem.node_id == node.id),
+            )
+            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .limit(2)
+        )
+    ).scalars().unique().all()
+
+    slides_md, knowledge_md = _build_deterministic_classroom_deck(
+        node, lesson, list(examples), focus_notes=payload.focus_notes
+    )
+    provider_used = "local-oi-template"
+
+    provider = await resolve_provider(db, user.tenant_id, purpose="authoring")
+    if _provider_is_callable(provider) and provider is not None:
+        try:
+            prompt = (
+                f"请为信息学奥赛知识点「{node.title}」（Phase {node.phase}，{node.category}，摘要：{node.summary}）"
+                f"编写一份 {payload.target_slides} 页课堂可直接投屏的 Marp Markdown 幻灯片（页间用 `---` 分隔）。\n"
+                f"结构必须包含：封面目标、痛点引入（为何暴力TLE）、核心直觉类比、算法原理、2页分步手模推演、"
+                f"C++17精注代码模板、2道经典例题拆解、考场5大避坑对比与总结。\n"
+                f"补充要求：{payload.focus_notes or '严谨清晰、适合线下/网课直接放映，不要提及第三方机构名称'}。\n"
+                f"只输出 Marp Markdown 正文。"
+            )
+            ai_text, p_tok, c_tok = await call_openai_compatible(
+                base_url=provider.base_url,
+                api_key=provider.api_key,
+                model_name=provider.model_name,
+                messages=[
+                    {"role": "system", "content": "你是资深信息学奥赛金牌教研员，擅长编写课堂级 Marp 教学幻灯片。"},
+                    {"role": "user", "content": prompt},
+                ],
+                temperature=0.3,
+                max_tokens=2400,
+                timeout=22.0,
+            )
+            if ai_text and count_slides_md(ai_text) >= 6:
+                slides_md = ai_text
+                provider_used = f"{provider.name} ({provider.model_name})"
+            db.add(
+                AIUsageLog(
+                    tenant_id=user.tenant_id,
+                    user_id=user.id,
+                    provider_id=provider.id,
+                    purpose="authoring",
+                    model_name=provider.model_name,
+                    prompt_tokens=p_tok,
+                    completion_tokens=c_tok,
+                    total_tokens=p_tok + c_tok,
+                )
+            )
+        except Exception:
+            provider_used = "local-oi-template (fallback)"
+
+    lesson.slides_md = slides_md
+    if payload.rebuild_knowledge:
+        lesson.knowledge_md = knowledge_md
+        lesson.content_md = knowledge_md
+
+    slides_count = count_slides_md(lesson.slides_md)
+    if payload.rebuild_pptx:
+        out_dir = (Path(get_settings().UPLOAD_ROOT) / "pptx").resolve()
+        out_dir.mkdir(parents=True, exist_ok=True)
+        target = (out_dir / f"{lesson.id}.pptx").resolve()
+        slides_count = await asyncio.to_thread(
+            generate_pptx_from_slides, lesson.slides_md, lesson.title, target
+        )
+        lesson.pptx_path = str(target)
+
+    await db.commit()
+    await invalidate_track_cache(user.tenant_id)
+    await invalidate_v3_curriculum_cache(user.tenant_id)
+    return {
+        "ok": True,
+        "lesson_id": lesson.id,
+        "node_id": node.id,
+        "title": lesson.title,
+        "slides_count": slides_count,
+        "slides_md": lesson.slides_md,
+        "knowledge_md": lesson.knowledge_md,
+        "pptx_download_url": f"/api/v1/lessons/{lesson.id}/pptx",
+        "provider_used": provider_used,
+    }
+
+
+# --- Parent Read-Only Share Links ---
+@router.post("/teacher/students/{student_id}/parent-report-link", status_code=201)
+async def create_parent_report_link(
+    student_id: str,
+    payload: ParentReportLinkCreateRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    student = (
+        await db.execute(
+            select(User).where(User.id == student_id, User.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if student is None:
+        raise AppError(404, "未找到该学生", "NOT_FOUND")
+    await _ensure_coach_owns_student(db, user, student)
+
+    now = datetime.now(timezone.utc)
+    tok = secrets.token_urlsafe(24)
+    row = ParentReportToken(
+        tenant_id=user.tenant_id,
+        student_id=student.id,
+        created_by=user.id,
+        token=tok,
+        expires_at=now + timedelta(days=payload.expires_days),
+        revoked=False,
+    )
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return {
+        "id": row.id,
+        "student_id": row.student_id,
+        "token": row.token,
+        "share_path": f"/parent-report/{row.token}",
+        "expires_at": row.expires_at.isoformat(),
+        "revoked": row.revoked,
+        "created_at": row.created_at.isoformat(),
+    }
+
+
+@router.get("/teacher/students/{student_id}/parent-report-links")
+async def list_parent_report_links(
+    student_id: str,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    student = (
+        await db.execute(
+            select(User).where(User.id == student_id, User.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if student is None:
+        raise AppError(404, "未找到该学生", "NOT_FOUND")
+    await _ensure_coach_owns_student(db, user, student)
+
+    rows = (
+        await db.execute(
+            select(ParentReportToken)
+            .where(
+                ParentReportToken.tenant_id == user.tenant_id,
+                ParentReportToken.student_id == student.id,
+            )
+            .order_by(ParentReportToken.created_at.desc())
+            .limit(20)
+        )
+    ).scalars().all()
+    return [
+        {
+            "id": r.id,
+            "student_id": r.student_id,
+            "token": r.token,
+            "share_path": f"/parent-report/{r.token}",
+            "expires_at": r.expires_at.isoformat(),
+            "revoked": r.revoked,
+            "created_at": r.created_at.isoformat(),
+        }
+        for r in rows
+    ]
+
+
+@router.delete("/teacher/parent-report-links/{link_id}")
+async def revoke_parent_report_link(
+    link_id: str,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    row = (
+        await db.execute(
+            select(ParentReportToken)
+            .options(joinedload(ParentReportToken.student))
+            .where(
+                ParentReportToken.id == link_id,
+                ParentReportToken.tenant_id == user.tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise AppError(404, "未找到该分享链接", "NOT_FOUND")
+    if row.student is not None:
+        await _ensure_coach_owns_student(db, user, row.student)
+    row.revoked = True
+    await db.commit()
+    return {"ok": True, "id": row.id, "revoked": True}
+
+
+@router.get("/public/parent-report/{token}")
+async def get_public_parent_report(
+    token: str,
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Zero-auth read-only parent learning report card (strictly no sensitive PII)."""
+    row = (
+        await db.execute(
+            select(ParentReportToken)
+            .options(joinedload(ParentReportToken.student))
+            .where(ParentReportToken.token == token.strip())
+        )
+    ).scalar_one_or_none()
+    if row is None or row.student is None:
+        raise AppError(404, "学情报告链接无效", "REPORT_LINK_INVALID")
+
+    now = datetime.now(timezone.utc)
+    exp_u = as_utc(row.expires_at)
+    if row.revoked:
+        raise AppError(410, "该家长学情分享链接已被老师撤销", "REPORT_LINK_REVOKED")
+    if exp_u is not None and exp_u < now:
+        raise AppError(410, "该家长学情分享链接已过期", "REPORT_LINK_EXPIRED")
+
+    student = row.student
+    campus_name: str | None = None
+    if student.campus_id:
+        campus_name = (
+            await db.execute(select(Campus.name).where(Campus.id == student.campus_id))
+        ).scalar_one_or_none()
+
+    curr = await build_curriculum_68(
+        db, tenant_id=student.tenant_id, user=student, include_teacher_meta=False
+    )
+    total_nodes = curr["total_nodes"] or 68
+    overall_pct = round((curr["mastered_count"] / total_nodes) * 100.0, 1)
+
+    # Recent mock exams + mixed diagnostics
+    exam_attempts = (
+        await db.execute(
+            select(ExamAttempt)
+            .options(joinedload(ExamAttempt.exam))
+            .where(ExamAttempt.user_id == student.id, ExamAttempt.status == "submitted")
+            .order_by(ExamAttempt.submitted_at.desc())
+            .limit(5)
+        )
+    ).scalars().all()
+    diag_sessions = (
+        await db.execute(
+            select(DiagnosticSession)
+            .where(DiagnosticSession.user_id == student.id, DiagnosticSession.status == "submitted")
+            .order_by(DiagnosticSession.submitted_at.desc())
+            .limit(5)
+        )
+    ).scalars().all()
+
+    recent_exams: list[dict[str, Any]] = []
+    for a in exam_attempts:
+        acc = round((a.score / a.max_score) * 100.0, 1) if a.max_score else 0.0
+        recent_exams.append(
+            {
+                "title": a.exam.title if a.exam else "阶段仿真模考",
+                "type": "mock_exam",
+                "score": a.score,
+                "max_score": a.max_score,
+                "accuracy": acc,
+                "date": (a.submitted_at or a.started_at).isoformat(),
+            }
+        )
+    for ds in diag_sessions:
+        acc = round((ds.total_score / ds.max_score) * 100.0, 1) if ds.max_score else 0.0
+        recent_exams.append(
+            {
+                "title": f"综合定级测评 ({ds.preset})",
+                "type": "diagnostic",
+                "score": ds.total_score,
+                "max_score": ds.max_score,
+                "objective_score": ds.objective_score,
+                "coding_score": ds.coding_score,
+                "accuracy": acc,
+                "date": (ds.submitted_at or ds.started_at).isoformat(),
+            }
+        )
+    recent_exams.sort(key=lambda x: x["date"], reverse=True)
+
+    ref_rows = (
+        await db.execute(
+            select(MistakeReflection.tag, func.count(MistakeReflection.id))
+            .where(MistakeReflection.user_id == student.id)
+            .group_by(MistakeReflection.tag)
+        )
+    ).all()
+    pitfall_checklist = [
+        {
+            "tag": tag,
+            "label": REFLECTION_TAG_META.get(tag, (tag, ""))[0],
+            "advice": REFLECTION_TAG_META.get(tag, (tag, ""))[1],
+            "count": int(cnt),
+        }
+        for tag, cnt in sorted(ref_rows, key=lambda x: x[1], reverse=True)
+    ]
+
+    bootcamp_out = None
+    bm_row = (
+        await db.execute(
+            select(BootcampMember, Bootcamp)
+            .join(Bootcamp, Bootcamp.id == BootcampMember.bootcamp_id)
+            .where(
+                BootcampMember.user_id == student.id,
+                Bootcamp.tenant_id == student.tenant_id,
+                Bootcamp.status == "active",
+            )
+            .order_by(Bootcamp.created_at.desc())
+            .limit(1)
+        )
+    ).first()
+    if bm_row is not None:
+        member, camp = bm_row
+        bench = get_benchmark(camp.target_award, camp.province_tier)
+        cur_day = (
+            max(1, min(camp.days, (date.today() - camp.start_date).days + 1))
+            if camp.start_date
+            else 1
+        )
+        bootcamp_out = {
+            "bootcamp_name": camp.name,
+            "target_award_name": bench["name"],
+            "tier": member.tier,
+            "feasibility": member.feasibility,
+            "award_readiness": round(float(member.award_readiness or 0.0), 1),
+            "sub_goal": member.sub_goal,
+            "current_day": cur_day,
+            "days": camp.days,
+        }
+
+    return {
+        "student": {
+            "display_name": student.display_name,
+            "stage_label": stage_label_for_rating(int(student.oi_rating or 800)),
+            "oi_rating": int(student.oi_rating or 800),
+            "campus_name": campus_name,
+            "assigned_track_code": student.assigned_track_code or student.target_track_code or "oi_csp_j",
+        },
+        "radar_5dim": build_5dim_radar(student),
+        "curriculum_progress": {
+            "mastered_nodes": curr["mastered_count"],
+            "learning_nodes": curr["learning_count"],
+            "total_nodes": total_nodes,
+            "overall_pct": overall_pct,
+            "phases": [
+                {
+                    "phase": ph["phase"],
+                    "title": ph["title"],
+                    "subtitle": ph["subtitle"],
+                    "total_nodes": ph["total_nodes"],
+                    "mastered_nodes": ph["mastered_nodes"],
+                    "avg_mastery": ph["avg_mastery"],
+                }
+                for ph in curr["phases"]
+            ],
+        },
+        "recent_exams": recent_exams[:6],
+        "pitfall_checklist": pitfall_checklist,
+        "bootcamp_readiness": bootcamp_out,
+        "generated_at": now.isoformat(),
+        "expires_at": row.expires_at.isoformat(),
+    }

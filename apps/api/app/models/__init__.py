@@ -4,11 +4,14 @@ from app.models.entities import (
     AIUsageLog,
     ActivationCode,
     Assignment,
+    AuditLog,
     Bootcamp,
     BootcampDailyPlan,
     BootcampMember,
+    Campus,
     ClassMember,
     ClassRoom,
+    DiagnosticSession,
     Exam,
     ExamAttempt,
     ExamEvent,
@@ -19,6 +22,7 @@ from app.models.entities import (
     LessonCompletion,
     MistakeBook,
     MistakeReflection,
+    ParentReportToken,
     Problem,
     ProblemKnowledgeNode,
     ProblemSolution,
@@ -33,6 +37,7 @@ from app.models.entities import (
 
 __all__ = [
     "Tenant",
+    "Campus",
     "User",
     "ClassRoom",
     "ClassMember",
@@ -62,4 +67,7 @@ __all__ = [
     "Bootcamp",
     "BootcampMember",
     "BootcampDailyPlan",
+    "ParentReportToken",
+    "DiagnosticSession",
+    "AuditLog",
 ]

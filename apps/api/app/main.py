@@ -27,10 +27,14 @@ from app.routers import (
     authoring,
     bootcamps,
     coach,
+    console,
+    diagnostic_v3,
     exams,
     health,
     mistakes,
     problems,
+    student,
+    teacher,
     tracks,
 )
 from app.routers.problems import serialize_submission
@@ -72,6 +76,10 @@ def create_app() -> FastAPI:
     prefix = "/api/v1"
     app.include_router(health.router, prefix=prefix)
     app.include_router(auth.router, prefix=prefix)
+    app.include_router(student.router, prefix=prefix)
+    app.include_router(diagnostic_v3.router, prefix=prefix)
+    app.include_router(teacher.router, prefix=prefix)
+    app.include_router(console.router, prefix=prefix)
     app.include_router(tracks.router, prefix=prefix)
     app.include_router(adaptive.router, prefix=prefix)
     app.include_router(problems.router, prefix=prefix)

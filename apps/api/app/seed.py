@@ -40,6 +40,7 @@ from app.services.normalizers import (
     normalize_quick_checks_storage,
     normalize_six_part_analysis,
 )
+from app.services.v3_helpers import compute_season_expiry, ensure_default_campus
 
 TRACK_DEFS = [
     ("oi_cpp_0", "C++ 编程启蒙（Phase 0）", "oi", "Phase 0", "零基础入门与 GESP 1–2 级底座", 1),
@@ -604,24 +605,27 @@ async def _seed_curated_s_tier(
 
 
 async def seed_database(db: AsyncSession) -> None:
-    # 1. Tenant
+    # 1. Tenant & Default Campus
     tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one_or_none()
     if tenant is None:
         tenant = Tenant(slug="default", name="智竞学堂示范中心", plan="institution")
         db.add(tenant)
         await db.flush()
 
-    # 2. Demo Users (idempotent)
+    main_campus = await ensure_default_campus(db, tenant.id)
+
+    # 2. Demo Users (idempotent, V3 season-year expiry & competition scopes)
+    default_student_expiry = compute_season_expiry(1)
     user_specs = [
-        ("admin", "Admin123!", "教研总控管理员", "super_admin", "admin@demo.local", "oi_csp_j", 1600),
-        ("coach", "Coach123!", "林教练", "coach", "coach@demo.local", "oi_csp_j", 1800),
-        ("student", "Student123!", "张小明", "student", "student@demo.local", "oi_csp_j", 1080),
-        ("student2", "Student123!", "李思琪", "student", "student2@demo.local", "oi_csp_j", 1320),
-        ("student3", "Student123!", "王宇轩", "student", "student3@demo.local", "llm_agent_innov", 920),
+        ("admin", "Admin123!", "教研总控管理员", "super_admin", "admin@demo.local", "oi_csp_j", 1600, ["oi", "llm"], None),
+        ("coach", "Coach123!", "林教练", "coach", "coach@demo.local", "oi_csp_j", 1800, ["oi", "llm"], None),
+        ("student", "Student123!", "张小明", "student", "student@demo.local", "oi_csp_j", 1080, ["oi"], default_student_expiry),
+        ("student2", "Student123!", "李思琪", "student", "student2@demo.local", "oi_csp_j", 1320, ["oi"], default_student_expiry),
+        ("student3", "Student123!", "王宇轩", "student", "student3@demo.local", "oi_csp_j", 920, ["oi", "llm"], default_student_expiry),
     ]
     users_by_name: dict[str, User] = {}
     target_date = date.today() + timedelta(days=120)
-    for uname, pwd, dname, role, email, tcode, rating in user_specs:
+    for uname, pwd, dname, role, email, tcode, rating, comps, exp_at in user_specs:
         u = (
             await db.execute(
                 select(User).where(User.tenant_id == tenant.id, User.username == uname)
@@ -630,12 +634,16 @@ async def seed_database(db: AsyncSession) -> None:
         if u is None:
             u = User(
                 tenant_id=tenant.id,
+                campus_id=main_campus.id,
                 username=uname,
                 password_hash=hash_password(pwd),
                 display_name=dname,
                 role=role,
                 email=email,
                 target_track_code=tcode,
+                assigned_track_code=tcode,
+                enabled_competitions=list(comps),
+                expires_at=exp_at,
                 exam_target_date=target_date,
                 oi_rating=rating,
                 impl_rating=rating + 30,
@@ -646,12 +654,46 @@ async def seed_database(db: AsyncSession) -> None:
             )
             db.add(u)
             await db.flush()
+        else:
+            if not u.campus_id:
+                u.campus_id = main_campus.id
+            if not u.assigned_track_code:
+                u.assigned_track_code = u.target_track_code or tcode
+            u.enabled_competitions = list(comps)
+            if role == "student" and u.expires_at is None:
+                u.expires_at = default_student_expiry
         users_by_name[uname] = u
 
-    # 3. Load V2 68-node canonical OI catalog + Tracks
+    # 3. Load V2 68-node canonical OI catalog (+ V3 rich courseware override if present) & Tracks
     shared_dir = get_settings().resolved_shared_specs_dir
     v2_dir = shared_dir / "v2"
+    v3_dir = shared_dir / "v3"
     v2_tracks, v2_nodes, v2_lessons_by_code = _load_v2_curriculum(v2_dir)
+
+    rich_v3_path = v3_dir / "courseware_68_rich.json"
+    if rich_v3_path.exists():
+        try:
+            raw_v3 = json.loads(rich_v3_path.read_text(encoding="utf-8"))
+            v3_entries: list[tuple[str, dict[str, Any]]] = []
+            if isinstance(raw_v3, dict):
+                if isinstance(raw_v3.get("lessons_by_node_code"), dict):
+                    for nc, item in raw_v3["lessons_by_node_code"].items():
+                        if isinstance(item, dict):
+                            v3_entries.append((str(nc), item))
+                elif isinstance(raw_v3.get("lessons"), list):
+                    for item in raw_v3["lessons"]:
+                        if isinstance(item, dict) and item.get("node_code"):
+                            v3_entries.append((str(item["node_code"]), item))
+            elif isinstance(raw_v3, list):
+                for item in raw_v3:
+                    if isinstance(item, dict) and item.get("node_code"):
+                        v3_entries.append((str(item["node_code"]), item))
+            for nc, item in v3_entries:
+                merged = dict(v2_lessons_by_code.get(nc) or {})
+                merged.update({k: v for k, v in item.items() if v})
+                v2_lessons_by_code[nc] = merged
+        except Exception:
+            pass
 
     tracks_by_code: dict[str, Track] = {}
     # Seed all 8 tracks (updating OI track descriptions cleanly if V2 catalog exists)
@@ -831,7 +873,7 @@ async def seed_database(db: AsyncSession) -> None:
             )
             db.add(ls)
             existing_lessons_by_node[node.id] = ls
-        elif not existing_ls.slides_md and sl_md:
+        elif (not existing_ls.slides_md and sl_md) or (sl_md and len(sl_md) > len(existing_ls.slides_md or "") + 300):
             existing_ls.story_md = s_md or existing_ls.story_md
             existing_ls.knowledge_md = k_md or existing_ls.knowledge_md
             existing_ls.content_md = k_md or existing_ls.content_md
@@ -855,6 +897,7 @@ async def seed_database(db: AsyncSession) -> None:
                 difficulty=nd["difficulty"],
                 exam_weight=nd["weight"],
                 phase=0,
+                is_canonical=False,
                 position_x=nd["x"],
                 position_y=nd["y"],
                 summary=nd["summary"],
@@ -863,6 +906,8 @@ async def seed_database(db: AsyncSession) -> None:
             db.add(node)
             await db.flush()
             nodes_by_code[nd["code"]] = node
+        else:
+            node.is_canonical = False
 
     for tcode, src_c, tgt_c in LLM_EDGE_DEFS:
         src, tgt = nodes_by_code[src_c], nodes_by_code[tgt_c]
@@ -953,12 +998,12 @@ async def seed_database(db: AsyncSession) -> None:
                 db.add(prob)
                 await db.flush()
             else:
-                prob.node_id = target_node.id
-                prob.difficulty_rating = rating
-                prob.cognitive_level = cog
-                prob.source_series = series
-                if testdata_path and prob.testdata_path != testdata_path:
-                    prob.testdata_path = testdata_path
+                if not prob.is_archived:
+                    prob.node_id = target_node.id
+                    prob.difficulty_rating = rating
+                    prob.cognitive_level = cog
+                    if testdata_path and prob.testdata_path != testdata_path:
+                        prob.testdata_path = testdata_path
 
             # Ensure M2M link exists
             pkn = (
@@ -1115,9 +1160,17 @@ async def seed_database(db: AsyncSession) -> None:
             )
         ).scalars().first()
         if cls is None:
-            cls = ClassRoom(tenant_id=tenant.id, coach_id=coach.id, name=cname, track_code=tcode)
+            cls = ClassRoom(
+                tenant_id=tenant.id,
+                campus_id=main_campus.id,
+                coach_id=coach.id,
+                name=cname,
+                track_code=tcode,
+            )
             db.add(cls)
             await db.flush()
+        elif not cls.campus_id:
+            cls.campus_id = main_campus.id
         classes_by_name[cname] = cls
         for mname in member_names:
             u = users_by_name[mname]
@@ -1195,6 +1248,7 @@ async def seed_database(db: AsyncSession) -> None:
     if camp is None:
         camp = Bootcamp(
             tenant_id=tenant.id,
+            campus_id=main_campus.id,
             class_id=csp_cls.id,
             coach_id=coach.id,
             name=camp_title,

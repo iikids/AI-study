@@ -104,8 +104,12 @@ export function registerBundledProtocol(
       return new Response('Not Found', { status: 404 });
     }
 
-    // Transparent fallback proxy if bundled renderer sends relative /api/* requests
-    if (parsed.pathname.startsWith('/api/') || parsed.pathname === '/health') {
+    // Transparent fallback proxy if bundled renderer sends relative /api/* or /uploads/* requests
+    if (
+      parsed.pathname.startsWith('/api/') ||
+      parsed.pathname.startsWith('/uploads/') ||
+      parsed.pathname === '/health'
+    ) {
       const targetUrl = `${getServerUrl()}${parsed.pathname}${parsed.search}`;
       const forwardedHeaders = new Headers(request.headers);
       forwardedHeaders.delete('host');

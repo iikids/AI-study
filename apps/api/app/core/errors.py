@@ -6,17 +6,27 @@ from sqlalchemy.exc import IntegrityError
 
 
 class AppError(Exception):
-    def __init__(self, status_code: int, detail: str, code: str = "ERROR"):
+    def __init__(
+        self,
+        status_code: int,
+        detail: str,
+        code: str = "ERROR",
+        extra: dict[str, object] | None = None,
+    ):
         self.status_code = status_code
         self.detail = detail
         self.code = code
+        self.extra = extra or {}
         super().__init__(detail)
 
 
 async def app_error_handler(_: Request, exc: AppError) -> JSONResponse:
+    body: dict[str, object] = {"detail": exc.detail, "code": exc.code}
+    if exc.extra:
+        body.update(exc.extra)
     return JSONResponse(
         status_code=exc.status_code,
-        content={"detail": exc.detail, "code": exc.code},
+        content=body,
     )
 
 

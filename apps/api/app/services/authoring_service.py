@@ -741,7 +741,11 @@ async def get_curation_queue(
                 Problem.quality_tier,
                 Problem.copyright_status,
                 Problem.usage_pools,
-            ).where(Problem.tenant_id == tenant_id, Problem.competition == "oi")
+            ).where(
+                Problem.tenant_id == tenant_id,
+                Problem.competition == "oi",
+                Problem.is_archived.is_(False),
+            )
         )
     ).all()
 
@@ -772,7 +776,10 @@ async def get_curation_queue(
                 func.count(ProblemKnowledgeNode.id),
             )
             .join(Problem, Problem.id == ProblemKnowledgeNode.problem_id)
-            .where(ProblemKnowledgeNode.node_id.in_(node_ids))
+            .where(
+                ProblemKnowledgeNode.node_id.in_(node_ids),
+                Problem.is_archived.is_(False),
+            )
             .group_by(ProblemKnowledgeNode.node_id, ProblemKnowledgeNode.role, Problem.quality_tier)
         )
         if quality_tier:

@@ -33,6 +33,8 @@ from playwright.sync_api import sync_playwright
 EXE_PATH = Path(r"d:\project\智能学习系统\apps\desktop\release\win-unpacked\SmartLearning.exe")
 OUT_DIR = Path(r"C:\Users\Administrator\.gemini\antigravity\brain\641c0f20-caa1-4c92-bcaf-2551ccfa0d3b")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
+EXPECT_APP_VERSION = os.environ.get("EXPECT_APP_VERSION", "3.0.0")
+SHOT_PREFIX = os.environ.get("SHOT_PREFIX", "v3")
 
 
 def free_port() -> int:
@@ -150,15 +152,17 @@ def run_electron_scenario(
             print(f"CAPTURED: {screenshot_login}", flush=True)
 
             dash_ok = True
+            dash_url = None
             if screenshot_dash is not None and not expect_bundled:
                 page.fill("#login-username", "student")
                 page.fill("#login-password", "Student123!")
                 page.click('button[type="submit"]')
                 page.wait_for_selector("canvas", timeout=15000)
                 page.wait_for_timeout(700)
+                dash_url = page.url
                 page.screenshot(path=str(screenshot_dash), full_page=False)
-                print(f"CAPTURED: {screenshot_dash}", flush=True)
-                dash_ok = page.locator("canvas").count() > 0
+                print(f"CAPTURED: {screenshot_dash} (url={dash_url})", flush=True)
+                dash_ok = page.locator("canvas").count() > 0 and "/student" in dash_url
 
             browser.close()
 
@@ -168,13 +172,14 @@ def run_electron_scenario(
                 "scenario": name,
                 "elapsed_ms": elapsed_ms,
                 "info": info,
+                "dash_url": dash_url,
                 "dash_ok": dash_ok,
                 "console_errors": console_errors,
                 "page_errors": page_errors,
                 "ok": (
                     info["hasLoginForm"]
                     and info["isDesktopApp"]
-                    and info["appVersion"] == "2.0.0"
+                    and info["appVersion"] == EXPECT_APP_VERSION
                     and info["bodyTextLen"] > 10
                     and url_ok
                     and api_base_ok
@@ -203,8 +208,8 @@ def main() -> int:
     res_live = run_electron_scenario(
         "live_47_103_86_6",
         server_url=None,
-        screenshot_login=OUT_DIR / "v2_desktop_exe_live_login.png",
-        screenshot_dash=OUT_DIR / "v2_desktop_exe_live_home.png",
+        screenshot_login=OUT_DIR / f"{SHOT_PREFIX}_desktop_exe_live_login.png",
+        screenshot_dash=OUT_DIR / f"{SHOT_PREFIX}_desktop_exe_live_home.png",
         expect_bundled=False,
     )
 
@@ -217,7 +222,7 @@ def main() -> int:
         res_502 = run_electron_scenario(
             "http_502_fallback",
             server_url=f"http://127.0.0.1:{mock_port}",
-            screenshot_login=OUT_DIR / "v2_desktop_exe_502_fallback_login.png",
+            screenshot_login=OUT_DIR / f"{SHOT_PREFIX}_desktop_exe_502_fallback_login.png",
             expect_bundled=True,
         )
     finally:

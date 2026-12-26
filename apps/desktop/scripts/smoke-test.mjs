@@ -155,7 +155,7 @@ async function main() {
     assert.equal(report.isDesktopApp, true);
     assert.equal(report.nodeIsolated, true, 'nodeIntegration must be false & contextIsolation true');
     assert.equal(report.apiBase, '');
-    assert.equal(report.appVersion, '2.0.0');
+    assert.equal(report.appVersion, '3.0.0');
     assert.equal(report.initialServerUrl, 'http://47.103.86.6');
     assert.equal(report.unsubIsFunction, true);
     assert.deepEqual(report.enterExam, { ok: true });

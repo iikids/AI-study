@@ -38,6 +38,7 @@ from app.schemas.api import (
     AIProviderCreateRequest,
     AIProviderUpdateRequest,
     AdminCreateUserRequest,
+    BatchBuildPPTXRequest,
     BulkMigrateRequest,
     EdgeCreateRequest,
     LessonCreateRequest,
@@ -61,6 +62,7 @@ from app.services.normalizers import (
     normalize_six_part_analysis,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
+from app.services.v3_helpers import invalidate_v3_curriculum_cache, write_audit_log
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -335,6 +337,7 @@ async def bulk_import_migrated_assets(
                 testdata_path=item.get("testdata_path"),
                 samples=item.get("samples") or [],
                 is_diagnostic=bool(item.get("is_diagnostic", False)),
+                is_archived=bool(item.get("is_archived", False)),
             )
             db.add(prob)
             await db.flush()
@@ -349,6 +352,8 @@ async def bulk_import_migrated_assets(
             prob.quality_tier = str(item.get("quality_tier") or prob.quality_tier)[:8]
             prob.usage_pools = pools
             prob.copyright_status = c_status
+            if "is_archived" in item:
+                prob.is_archived = bool(item["is_archived"])
             if item.get("dimension_weights"):
                 prob.dimension_weights = normalize_dimension_weights(item.get("dimension_weights"))
             if item.get("content_md"):
@@ -461,9 +466,32 @@ async def bulk_import_migrated_assets(
                 ls.content_md = str(ov["knowledge_md"])
             if ov.get("slides_md"):
                 ls.slides_md = str(ov["slides_md"])
+            if ov.get("quick_checks"):
+                ls.quick_checks = normalize_quick_checks_storage(ov["quick_checks"])
+            if ov.get("interactive_blocks"):
+                ls.interactive_blocks = list(ov["interactive_blocks"])
             if safe_pptx:
                 ls.pptx_path = safe_pptx
         lessons_updated += 1
+
+    # Optional V3 batch archive of legacy stub slugs (never breaks FKs!)
+    archived_count = 0
+    if payload.archive_slugs:
+        clean_arch = [_safe_slug(s) for s in payload.archive_slugs if str(s).strip()]
+        raw_arch = [str(s).strip() for s in payload.archive_slugs if str(s).strip()]
+        arch_targets = list(dict.fromkeys([*clean_arch, *raw_arch]))
+        if arch_targets:
+            arch_probs = (
+                await db.execute(
+                    select(Problem).where(
+                        Problem.tenant_id == user.tenant_id,
+                        (Problem.slug.in_(arch_targets)) | (Problem.pid.in_(arch_targets)),
+                    )
+                )
+            ).scalars().all()
+            for ap in arch_probs:
+                ap.is_archived = True
+                archived_count += 1
 
     # Exams upsert (also tags included problems with exam_reserved for anti-leakage!)
     exams_upserted = 0
@@ -513,12 +541,83 @@ async def bulk_import_migrated_assets(
 
     await db.commit()
     await invalidate_track_cache(user.tenant_id)
+    await invalidate_v3_curriculum_cache(user.tenant_id)
     await cache.delete_prefix(f"problem_meta:{user.tenant_id}:")
     return {
         "problems_upserted": probs_upserted,
         "solutions_upserted": sols_upserted,
         "lessons_updated": lessons_updated,
         "exams_upserted": exams_upserted,
+        "archived_count": archived_count,
+    }
+
+
+@router.post("/lessons/batch-build-pptx")
+async def batch_build_all_lesson_pptx(
+    payload: BatchBuildPPTXRequest | None = None,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Generate styled 16:9 .pptx files for all 68 canonical OI node lessons."""
+    req = payload or BatchBuildPPTXRequest()
+    stmt = (
+        select(Lesson, KnowledgeNode)
+        .join(KnowledgeNode, KnowledgeNode.id == Lesson.node_id)
+        .join(Track, Track.id == KnowledgeNode.track_id)
+        .where(
+            Lesson.tenant_id == user.tenant_id,
+            KnowledgeNode.is_canonical.is_(True),
+            Track.competition == "oi",
+        )
+        .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc(), Lesson.sort_order.asc())
+    )
+    if req.node_codes:
+        stmt = stmt.where(KnowledgeNode.code.in_(req.node_codes))
+
+    rows = (await db.execute(stmt)).all()
+    seen_nodes: set[str] = set()
+    out_dir = (Path(get_settings().UPLOAD_ROOT) / "pptx").resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    built_count = 0
+    skipped_count = 0
+    results: list[dict[str, Any]] = []
+
+    for ls, nd in rows:
+        if nd.id in seen_nodes:
+            continue
+        seen_nodes.add(nd.id)
+        target = (out_dir / f"{ls.id}.pptx").resolve()
+        if req.only_missing and ls.pptx_path and Path(ls.pptx_path).exists():
+            skipped_count += 1
+            continue
+        slides_src = ls.slides_md or ls.knowledge_md or ls.content_md
+        if not slides_src:
+            skipped_count += 1
+            continue
+        slide_count = await asyncio.to_thread(
+            generate_pptx_from_slides, slides_src, ls.title, target
+        )
+        ls.pptx_path = str(target)
+        built_count += 1
+        results.append(
+            {
+                "lesson_id": ls.id,
+                "node_code": nd.code,
+                "slide_count": slide_count,
+                "file_size_bytes": target.stat().st_size if target.exists() else 0,
+            }
+        )
+
+    await db.commit()
+    await invalidate_track_cache(user.tenant_id)
+    await invalidate_v3_curriculum_cache(user.tenant_id)
+    return {
+        "ok": True,
+        "built_count": built_count,
+        "skipped_count": skipped_count,
+        "total_lessons": len(seen_nodes),
+        "results": results,
     }
 
 
@@ -574,6 +673,7 @@ async def upload_or_generate_lesson_pptx(
 
     lesson.pptx_path = str(target)
     await db.commit()
+    await invalidate_v3_curriculum_cache(user.tenant_id)
     return {
         "ok": True,
         "pptx_path": str(target),
@@ -991,6 +1091,15 @@ async def create_ai_provider(
         is_default=payload.is_default,
     )
     db.add(provider)
+    await db.flush()
+    await write_audit_log(
+        db,
+        actor=user,
+        action="ai_provider.create",
+        target_type="ai_provider",
+        target_id=provider.id,
+        detail={"name": provider.name, "model_name": provider.model_name, "purpose": provider.purpose},
+    )
     await db.commit()
     await db.refresh(provider)
     return _serialize_provider(provider)
@@ -1031,6 +1140,14 @@ async def update_ai_provider(
         if field == "api_key" and val == "":
             continue
         setattr(provider, field, val)
+    await write_audit_log(
+        db,
+        actor=user,
+        action="ai_provider.update",
+        target_type="ai_provider",
+        target_id=provider.id,
+        detail={"name": provider.name, "updated_fields": [k for k in data.keys() if k != "api_key"]},
+    )
     await db.commit()
     await db.refresh(provider)
     return _serialize_provider(provider)
@@ -1051,6 +1168,14 @@ async def delete_ai_provider(
     ).scalar_one_or_none()
     if provider is None:
         raise AppError(404, "未找到该 AI 模型配置", "NOT_FOUND")
+    await write_audit_log(
+        db,
+        actor=user,
+        action="ai_provider.delete",
+        target_type="ai_provider",
+        target_id=provider.id,
+        detail={"name": provider.name, "model_name": provider.model_name},
+    )
     await db.delete(provider)
     await db.commit()
     return {"ok": True}

@@ -42,6 +42,14 @@ class UserProfile(BaseModel):
     sprint_target_tier: str = "T1_T2"
     stage_label: str = "Phase 0 · C++ 编程启蒙"
     active_bootcamp_id: str | None = None
+    # V3 Portal, Campus, Competitions & Season Expiry
+    campus_id: str | None = None
+    campus_name: str | None = None
+    enabled_competitions: list[str] = Field(default_factory=lambda: ["oi"])
+    assigned_track_code: str = "oi_csp_j"
+    expires_at: str | None = None
+    days_until_expiry: int | None = None
+    default_portal: str = "/student"
 
 
 class UserUpdateRequest(BaseModel):
@@ -409,6 +417,7 @@ class ProblemUpdateRequest(BaseModel):
     starter_code: dict[str, str] | None = None
     samples: list[dict[str, str]] | None = None
     is_diagnostic: bool | None = None
+    is_archived: bool | None = None
 
 
 class AIGenerateDraftRequest(BaseModel):
@@ -457,3 +466,146 @@ class BulkMigrateRequest(BaseModel):
     problems: list[dict[str, Any]] = Field(default_factory=list)
     lesson_overlays: list[dict[str, Any]] = Field(default_factory=list)
     exams: list[dict[str, Any]] = Field(default_factory=list)
+    archive_slugs: list[str] = Field(default_factory=list)
+
+
+# --- V3 Mixed Diagnostic ---
+class DiagnosticStartRequest(BaseModel):
+    preset: Literal["beginner_45", "csp_j_90", "csp_s_120", "unit_30"] = "csp_j_90"
+    phase: int | None = Field(default=None, ge=0, le=5)
+    resume: bool = False
+
+
+class DiagnosticRunCodeRequest(BaseModel):
+    problem_id: str
+    language: str = Field(default="cpp17", max_length=32)
+    code: str = Field(..., min_length=1, max_length=200_000)
+    stdin: str = Field(default="", max_length=200_000)
+
+
+class DiagnosticSubmitCodeRequest(BaseModel):
+    problem_id: str
+    language: str = Field(default="cpp17", max_length=32)
+    code: str = Field(..., min_length=1, max_length=200_000)
+
+
+class DiagnosticFinishRequest(BaseModel):
+    objective_answers: dict[str, Any] = Field(default_factory=dict)
+    answers: dict[str, Any] | None = None
+
+
+# --- V3 Teacher Portal ---
+class CreateClassRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    track_code: str = Field(default="oi_csp_j", max_length=64)
+    campus_id: str | None = None
+
+
+class BatchStudentIdsRequest(BaseModel):
+    student_ids: list[str] = Field(default_factory=list)
+
+
+class TeacherStageUpdateRequest(BaseModel):
+    assigned_track_code: str | None = Field(default=None, max_length=64)
+    learning_pace: Literal["primary", "junior", "senior"] | None = None
+    oi_rating: int | None = Field(default=None, ge=600, le=2600)
+
+
+class TeacherLessonUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    story_md: str | None = None
+    knowledge_md: str | None = None
+    slides_md: str | None = None
+    quick_checks: list[dict[str, Any]] | None = None
+    interactive_blocks: list[dict[str, Any]] | None = None
+    video_url: str | None = None
+    estimated_minutes: int | None = Field(default=None, ge=1, le=240)
+    rebuild_pptx: bool = True
+
+
+class AIGeneratePPTRequest(BaseModel):
+    focus_notes: str = Field(default="", max_length=1000)
+    target_slides: int = Field(default=12, ge=8, le=18)
+    rebuild_knowledge: bool = True
+    rebuild_pptx: bool = True
+
+
+class BatchBuildPPTXRequest(BaseModel):
+    only_missing: bool = False
+    node_codes: list[str] | None = None
+
+
+class ParentReportLinkCreateRequest(BaseModel):
+    expires_days: int = Field(default=30, ge=1, le=365)
+
+
+# --- V3 Super Admin Console ---
+class CampusCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    code: str = Field(..., min_length=1, max_length=64)
+    address: str = Field(default="", max_length=255)
+    is_active: bool = True
+
+
+class CampusUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    address: str | None = Field(default=None, max_length=255)
+    is_active: bool | None = None
+
+
+class ConsoleCreateUserRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=64)
+    password: str = Field(..., min_length=6, max_length=128)
+    display_name: str = Field(..., min_length=1, max_length=100)
+    email: str | None = Field(default=None, max_length=160)
+    role: Literal["super_admin", "content_author", "coach", "student"] = "student"
+    campus_id: str | None = None
+    enabled_competitions: list[str] = Field(default_factory=lambda: ["oi"])
+    assigned_track_code: str = Field(default="oi_csp_j", max_length=64)
+    learning_pace: Literal["primary", "junior", "senior"] = "junior"
+    season_years: int | None = Field(default=1, ge=1, le=10)
+    custom_end_year: int | None = Field(default=None, ge=2020, le=2099)
+    expires_at: datetime | None = None
+    class_id: str | None = None
+
+
+class ConsoleUpdateUserRequest(BaseModel):
+    display_name: str | None = Field(default=None, min_length=1, max_length=100)
+    email: str | None = Field(default=None, max_length=160)
+    role: Literal["super_admin", "content_author", "coach", "student"] | None = None
+    campus_id: str | None = None
+    enabled_competitions: list[str] | None = None
+    assigned_track_code: str | None = Field(default=None, max_length=64)
+    learning_pace: Literal["primary", "junior", "senior"] | None = None
+    oi_rating: int | None = Field(default=None, ge=600, le=2600)
+    is_active: bool | None = None
+    season_years: int | None = Field(default=None, ge=1, le=10)
+    custom_end_year: int | None = Field(default=None, ge=2020, le=2099)
+    expires_at: datetime | None = None
+    new_password: str | None = Field(default=None, min_length=6, max_length=128)
+
+
+class ConsoleRenewUserRequest(BaseModel):
+    season_years: int = Field(default=1, ge=1, le=10)
+    custom_end_year: int | None = Field(default=None, ge=2020, le=2099)
+
+
+class ConsoleResetPasswordRequest(BaseModel):
+    new_password: str | None = Field(default=None, min_length=6, max_length=128)
+
+
+class ConsoleBatchImportUsersRequest(BaseModel):
+    csv_text: str | None = None
+    rows: list[dict[str, Any]] | None = None
+    campus_id: str | None = None
+    class_id: str | None = None
+    enabled_competitions: list[str] = Field(default_factory=lambda: ["oi"])
+    assigned_track_code: str = Field(default="oi_csp_j", max_length=64)
+    learning_pace: Literal["primary", "junior", "senior"] = "junior"
+    season_years: int = Field(default=1, ge=1, le=10)
+    custom_end_year: int | None = Field(default=None, ge=2020, le=2099)
+
+
+class CopyrightResolveRequest(BaseModel):
+    action: Literal["archive", "approve_clean", "keep_quarantined"]
+    note: str = Field(default="", max_length=500)

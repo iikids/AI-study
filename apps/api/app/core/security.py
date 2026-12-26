@@ -78,6 +78,19 @@ async def get_current_user(
     user = result.scalar_one_or_none()
     if user is None:
         raise AppError(401, "用户不存在或已禁用", "UNAUTHORIZED")
+
+    from app.services.v3_helpers import format_expiry_shanghai, is_student_expired
+
+    if is_student_expired(user):
+        raise AppError(
+            403,
+            "ACCOUNT_EXPIRED",
+            "ACCOUNT_EXPIRED",
+            extra={
+                "expires_at": format_expiry_shanghai(user.expires_at),
+                "message": "账号赛年有效期已到期，请联系老师续期",
+            },
+        )
     return user
 
 

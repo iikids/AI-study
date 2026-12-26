@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -16,8 +17,10 @@ from app.models.entities import (
     GoalTrackNode,
     KnowledgeEdge,
     KnowledgeNode,
+    Lesson,
     Problem,
     ProblemKnowledgeNode,
+    Submission,
     Track,
     User,
     UserMastery,
@@ -120,9 +123,91 @@ async def get_next_problem(
         }
         for p in alts
     ]
+    # V3 transparent unlock progress bar for Student `练`
+    target_nid = node_id or (best_p.node_id if best_p else None)
+    node_progress = None
+    if target_nid:
+        t_node = (
+            await db.execute(select(KnowledgeNode).where(KnowledgeNode.id == target_nid))
+        ).scalar_one_or_none()
+        m_val = (
+            await db.execute(
+                select(UserMastery.mastery_score).where(
+                    UserMastery.user_id == user.id, UserMastery.node_id == target_nid
+                )
+            )
+        ).scalar_one_or_none()
+        m_score = round(float(m_val or 0.0), 1)
+        rem_ac = 0 if m_score >= 80.0 else max(1, math.ceil((80.0 - m_score) / 22.0))
+        recent_verdicts = (
+            await db.execute(
+                select(Submission.verdict)
+                .where(Submission.user_id == user.id, Submission.tenant_id == user.tenant_id)
+                .order_by(Submission.created_at.desc())
+                .limit(15)
+            )
+        ).scalars().all()
+        ac_streak = 0
+        for v in recent_verdicts:
+            if v in ("AC", "PASS"):
+                ac_streak += 1
+            else:
+                break
+        next_nd_obj = None
+        if t_node is not None:
+            nxt_nd = (
+                await db.execute(
+                    select(KnowledgeNode)
+                    .join(Track, Track.id == KnowledgeNode.track_id)
+                    .where(
+                        KnowledgeNode.tenant_id == user.tenant_id,
+                        KnowledgeNode.is_canonical.is_(True),
+                        Track.competition == "oi",
+                        or_(
+                            KnowledgeNode.phase > t_node.phase,
+                            (KnowledgeNode.phase == t_node.phase)
+                            & (KnowledgeNode.sort_order > t_node.sort_order),
+                        ),
+                    )
+                    .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if nxt_nd is not None:
+                nxt_lid = (
+                    await db.execute(
+                        select(Lesson.id)
+                        .where(Lesson.node_id == nxt_nd.id)
+                        .order_by(Lesson.sort_order.asc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                next_nd_obj = {
+                    "id": nxt_nd.id,
+                    "code": nxt_nd.code,
+                    "title": nxt_nd.title,
+                    "lesson_id": nxt_lid,
+                }
+        node_progress = {
+            "node_id": target_nid,
+            "node_title": t_node.title if t_node else "",
+            "mastery_score": m_score,
+            "unlock_threshold": 80,
+            "is_mastered": m_score >= 80.0,
+            "remaining_ac_to_green": rem_ac,
+            "ac_streak": ac_streak,
+            "hint_text": (
+                "本节已点亮绿灯，可进入下一节学习！"
+                if m_score >= 80.0
+                else f"再独立 AC {rem_ac} 题点亮绿灯解锁下一节"
+            ),
+            "next_node": next_nd_obj,
+        }
+
     return {
         "problem": prob_detail,
         "recommendation": meta,
+        "node_progress": node_progress,
         "alternatives": alt_items,
     }
 
@@ -156,7 +241,12 @@ async def node_jump_test(
         await db.execute(
             select(Problem)
             .options(joinedload(Problem.track), joinedload(Problem.node))
-            .where(Problem.tenant_id == user.tenant_id, p_cond, Problem.copyright_status == "clean")
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                p_cond,
+                Problem.is_archived.is_(False),
+                Problem.copyright_status == "clean",
+            )
             .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
             .limit(10)
         )
@@ -172,6 +262,7 @@ async def node_jump_test(
                 .where(
                     Problem.tenant_id == user.tenant_id,
                     Problem.kind.in_(["oi_objective", "llm_objective"]),
+                    Problem.is_archived.is_(False),
                     Problem.copyright_status == "clean",
                 )
                 .limit(2)
@@ -319,6 +410,7 @@ async def get_diagnostic_quiz(
         .where(
             Problem.tenant_id == user.tenant_id,
             Problem.kind.in_(["oi_objective", "llm_objective"]),
+            Problem.is_archived.is_(False),
             Problem.copyright_status == "clean",
         )
     )

@@ -19,8 +19,15 @@ export interface User {
   display_name: string;
   role: UserRole;
   email: string | null;
+  campus_id?: string | null;
+  campus_name?: string | null;
+  enabled_competitions?: CompetitionType[];
+  assigned_track_code?: string | null;
   target_track_code: string | null;
   exam_target_date: string | null;
+  expires_at?: string | null;
+  days_until_expiry?: number | null;
+  default_portal?: '/student' | '/teacher' | '/console';
   active_exam_attempt_id: string | null;
   oi_rating?: number;
   impl_rating?: number;
@@ -333,6 +340,23 @@ export interface ClosedLoopResponse {
   };
 }
 
+export interface NodeProgressSummary {
+  node_id: string;
+  node_title: string;
+  mastery_score: number;
+  unlock_threshold: number;
+  is_mastered: boolean;
+  remaining_ac_to_green: number;
+  ac_streak: number;
+  hint_text: string;
+  next_node: {
+    id: string;
+    code: string;
+    title: string;
+    lesson_id: string | null;
+  } | null;
+}
+
 export interface NextProblemResponse {
   problem: ProblemDetail | null;
   recommendation: {
@@ -347,6 +371,7 @@ export interface NextProblemResponse {
     is_review: boolean;
     reason: string;
   } | null;
+  node_progress?: NodeProgressSummary | null;
   alternatives: ProblemListItem[];
 }
 
@@ -478,6 +503,7 @@ export interface ProblemListItem {
   quality_tier?: QualityTier;
   usage_pools?: string[];
   copyright_status?: string;
+  is_archived?: boolean;
   track_code: string;
   node_id: string;
   node_title: string;
@@ -515,6 +541,7 @@ export interface ProblemDetail {
   quality_tier?: QualityTier;
   usage_pools?: string[];
   copyright_status?: string;
+  is_archived?: boolean;
   track_code: string;
   node_id: string;
   node_title: string;
@@ -630,6 +657,15 @@ export interface SubmissionDetail {
   rating_delta?: number;
   new_oi_rating?: number;
   needs_reflection?: boolean;
+  new_node_mastery?: number;
+  node_mastered_now?: boolean;
+  ac_streak?: number;
+  next_node?: {
+    id: string;
+    code: string;
+    title: string;
+    lesson_id: string | null;
+  } | null;
   created_at: string;
 }
 
@@ -1058,4 +1094,562 @@ export interface BootcampNightlyReport {
     upsolve_pending: number;
   }>;
   share_text_md: string;
+}
+
+// =========================================================================
+// V3 Three-Portal Types (Student / Teacher / Console / Public Parent Report)
+// =========================================================================
+
+export interface StudentHomePhaseSummary {
+  phase: number;
+  title: string;
+  subtitle: string;
+  total_nodes: number;
+  mastered_nodes: number;
+  learning_nodes: number;
+  avg_mastery: number;
+}
+
+export interface StudentHomeResponse {
+  student: {
+    id: string;
+    username: string;
+    display_name: string;
+    oi_rating: number;
+    stage_label: string;
+    assigned_track_code: string;
+    enabled_competitions: CompetitionType[];
+    campus_name?: string | null;
+    expires_at?: string | null;
+    days_until_expiry?: number | null;
+  };
+  current_stage: {
+    phase: number;
+    code: string;
+    title: string;
+    target_exam: string;
+    oi_rating: number;
+    rating_target: number;
+    core_green_rate: number;
+    core_green_count: number;
+    core_total_count: number;
+    next_stage_title: string;
+    dual_condition_met: boolean;
+  };
+  radar_5dim: RadarPoint[];
+  today_progress: {
+    solved_today: number;
+    target_daily: number;
+    open_mistakes: number;
+    due_reviews: number;
+    mastered_nodes: number;
+    total_nodes: number;
+  };
+  primary_cta: {
+    step: string;
+    title: string;
+    subtitle: string;
+    route: string;
+    node_id?: string | null;
+    lesson_id?: string | null;
+    problem_id?: string | null;
+    exam_id?: string | null;
+  };
+  phase_summary: StudentHomePhaseSummary[];
+  active_bootcamp: {
+    id: string;
+    name: string;
+    target_award_name: string;
+    current_day: number;
+    total_days: number;
+    tier: BootcampTier | null;
+    feasibility: BootcampFeasibility | null;
+    sub_goal: string;
+    award_readiness: number;
+    placement_completed: boolean;
+    upsolve_count: number;
+    today_plan: BootcampDayPlan | null;
+  } | null;
+}
+
+export interface Curriculum68Node {
+  id: string;
+  code: string;
+  title: string;
+  category: string;
+  phase: number;
+  gesp_level: number | null;
+  difficulty: number;
+  estimated_hours: number;
+  summary: string;
+  mastery_score: number;
+  status: NodeMasteryStatus;
+  unlocked: boolean;
+  auto_skipped?: boolean;
+  lesson_id: string | null;
+  lesson_title?: string | null;
+  lesson_completed?: boolean;
+  quick_check_passed?: boolean;
+  slides_count: number;
+  has_pptx: boolean;
+  pptx_prebuilt?: boolean;
+  example_count: number;
+  practice_count: number;
+  // Teacher enriched fields
+  knowledge_len?: number;
+  s_count?: number;
+  pptx_download_url?: string | null;
+  updated_at?: string | null;
+}
+
+export interface Curriculum68Phase {
+  phase: number;
+  title: string;
+  subtitle: string;
+  total_nodes: number;
+  mastered_nodes: number;
+  nodes: Curriculum68Node[];
+}
+
+export interface Curriculum68Response {
+  total_nodes: number;
+  mastered_count: number;
+  learning_count: number;
+  current_node_id: string | null;
+  phases: Curriculum68Phase[];
+}
+
+// --- V3 Real Mixed Objective + C++ Coding Diagnostic ---
+export type DiagnosticPresetCode = 'beginner_45' | 'csp_j_90' | 'csp_s_120' | 'unit_30';
+
+export interface DiagnosticPresetItem {
+  code: DiagnosticPresetCode;
+  name: string;
+  duration_minutes: number;
+  objective_count: number;
+  coding_count: number;
+  objective_max_score: number;
+  coding_max_score: number;
+  target_phases: number[];
+  audience: string;
+  description: string;
+}
+
+export interface DiagnosticSessionSummary {
+  id: string;
+  preset: string;
+  preset_name: string;
+  duration_minutes: number;
+  status: 'in_progress' | 'submitted' | string;
+  started_at: string;
+  ends_at: string;
+  submitted_at?: string | null;
+  objective_score: number;
+  objective_max_score: number;
+  coding_score: number;
+  coding_max_score: number;
+  total_score: number;
+  max_score: number;
+}
+
+export interface DiagnosticPresetsResponse {
+  recommended_preset: DiagnosticPresetCode;
+  presets: DiagnosticPresetItem[];
+  zero_basis_entry?: {
+    node_id: string;
+    node_code: string;
+    node_title: string;
+    lesson_id: string | null;
+    route: string;
+  } | null;
+  active_session: DiagnosticSessionSummary | null;
+  recent_sessions: DiagnosticSessionSummary[];
+}
+
+export interface DiagnosticObjectiveItem {
+  item_id: string;
+  problem_id: string;
+  question_id: string;
+  node_id: string;
+  node_title: string;
+  title: string;
+  prompt_md: string;
+  type: 'single' | 'multi' | 'select' | 'multiselect' | 'input' | 'blank';
+  options?: Array<{ key: string; text: string }>;
+  choices?: string[];
+  points: number;
+}
+
+export interface DiagnosticCodingProblem {
+  id: string;
+  pid: string;
+  slug: string;
+  title: string;
+  node_id: string;
+  node_title: string;
+  difficulty_rating?: number;
+  source_series?: string;
+  content_md: string;
+  samples: Array<{ input: string; output: string }>;
+  time_limit_ms: number;
+  memory_limit_mb: number;
+  languages: string[];
+  starter_code: Record<string, string>;
+  session_points: number;
+  best_verdict: string | null;
+  best_raw_score: number;
+  best_scaled_score: number;
+  last_submission_id: string | null;
+}
+
+export interface DiagnosticFinishReport {
+  session_id: string;
+  preset: string;
+  preset_name: string;
+  status: string;
+  objective_score: number;
+  objective_max_score: number;
+  coding_score: number;
+  coding_max_score: number;
+  total_score: number;
+  max_score: number;
+  accuracy: number;
+  oi_rating: number;
+  stage_label: string;
+  radar_5dim: RadarPoint[];
+  objective_results: Array<{
+    item_id: string;
+    node_id: string;
+    node_title: string;
+    correct: boolean;
+    user_answer: string | string[];
+    correct_answer: string | string[];
+    points: number;
+    earned: number;
+    explanation?: string;
+  }>;
+  coding_results: Array<{
+    problem_id: string;
+    pid: string;
+    title: string;
+    node_id: string;
+    node_title: string;
+    verdict: string;
+    raw_score: number;
+    scaled_score: number;
+    session_points: number;
+    submission_id: string | null;
+  }>;
+  updated_nodes: Array<{
+    node_id: string;
+    node_title: string;
+    old_mastery: number;
+    new_mastery: number;
+    status: NodeMasteryStatus;
+  }>;
+  recommended_start_node: {
+    id: string;
+    code: string;
+    title: string;
+    mastery_score: number;
+  } | null;
+}
+
+export interface DiagnosticSessionDetail {
+  id: string;
+  preset: string;
+  preset_name: string;
+  duration_minutes: number;
+  status: 'in_progress' | 'submitted' | string;
+  started_at: string;
+  ends_at: string;
+  objective_max_score: number;
+  coding_max_score: number;
+  max_score: number;
+  objective_score: number;
+  coding_score: number;
+  total_score: number;
+  objective_items: DiagnosticObjectiveItem[];
+  coding_problems: DiagnosticCodingProblem[];
+  saved_objective_answers: Record<string, string | string[]>;
+  report: DiagnosticFinishReport | null;
+}
+
+export interface DiagnosticSubmitCodeResponse {
+  submission: {
+    id: string;
+    problem_id: string;
+    verdict: string;
+    score: number;
+    max_score: number;
+    time_ms: number;
+    memory_kb: number;
+    compile_output: string;
+    details: {
+      cases?: CodeTestcaseResult[];
+      summary?: string;
+    };
+  };
+  session_problem_status: {
+    problem_id: string;
+    best_verdict: string;
+    best_raw_score: number;
+    best_scaled_score: number;
+    session_points: number;
+    last_submission_id: string;
+  };
+  coding_score: number;
+  coding_max_score: number;
+}
+
+// --- V3 Teacher Portal Types ---
+export interface StudentPoolItem {
+  id: string;
+  username: string;
+  display_name: string;
+  campus_id: string | null;
+  campus_name: string | null;
+  oi_rating: number;
+  stage_label: string;
+  assigned_track_code: string | null;
+  enabled_competitions: CompetitionType[];
+  expires_at: string | null;
+  days_until_expiry: number | null;
+  class_ids: string[];
+  class_names: string[];
+}
+
+export interface StudentPoolResponse {
+  items: StudentPoolItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface TeacherLessonSaveResponse {
+  ok: boolean;
+  id: string;
+  node_id: string;
+  title: string;
+  slides_count: number;
+  has_pptx: boolean;
+  pptx_download_url: string | null;
+}
+
+export interface TeacherAiGeneratePptResponse {
+  ok: boolean;
+  lesson_id: string;
+  title: string;
+  slides_count: number;
+  slides_md: string;
+  knowledge_md: string;
+  pptx_download_url: string | null;
+  provider_used: string;
+}
+
+export interface BatchBuildPptxResponse {
+  ok: boolean;
+  built_count: number;
+  skipped_count: number;
+  total_lessons: number;
+  results: Array<{
+    lesson_id: string;
+    node_code: string;
+    slide_count: number;
+    file_size_bytes: number;
+  }>;
+}
+
+export interface ParentReportLinkItem {
+  id: string;
+  student_id: string;
+  token: string;
+  share_path: string;
+  expires_at: string;
+  revoked: boolean;
+  created_at: string;
+}
+
+export interface PublicParentReport {
+  student: {
+    display_name: string;
+    stage_label: string;
+    oi_rating: number;
+    campus_name?: string | null;
+    assigned_track_code?: string | null;
+  };
+  radar_5dim: RadarPoint[];
+  curriculum_progress: {
+    mastered_nodes: number;
+    learning_nodes: number;
+    total_nodes: number;
+    overall_pct: number;
+    phases: StudentHomePhaseSummary[];
+  };
+  recent_exams: Array<{
+    exam_title?: string;
+    title?: string;
+    score: number;
+    max_score: number;
+    accuracy?: number;
+    date?: string;
+    submitted_at?: string;
+    type?: string;
+  }>;
+  pitfall_checklist: Array<{
+    tag: string;
+    label: string;
+    count: number;
+    advice: string;
+  }>;
+  bootcamp_readiness: {
+    bootcamp_name?: string;
+    name?: string;
+    tier?: string | null;
+    feasibility?: string | null;
+    sub_goal?: string;
+    award_readiness: number;
+  } | null;
+  generated_at: string;
+  expires_at: string;
+}
+
+// --- V3 Super Admin Console Types ---
+export interface ConsoleUserItem {
+  id: string;
+  username: string;
+  display_name: string;
+  email: string | null;
+  role: UserRole;
+  is_active: boolean;
+  campus_id: string | null;
+  campus_name: string | null;
+  enabled_competitions: CompetitionType[];
+  assigned_track_code: string | null;
+  learning_pace?: LearningPace;
+  oi_rating: number;
+  stage_label?: string;
+  expires_at: string | null;
+  days_until_expiry: number | null;
+  is_expired?: boolean;
+  class_names?: string[];
+  created_at?: string;
+}
+
+export interface ConsoleAuditLogItem {
+  id: string;
+  actor_id: string | null;
+  actor_username: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  detail: Record<string, unknown> | string;
+  created_at: string;
+}
+
+export interface ConsoleOverviewResponse {
+  counts: {
+    campuses: number;
+    teachers: number;
+    students: number;
+    active_students: number;
+    expiring_30d: number;
+    expired_students: number;
+    classes: number;
+    active_bootcamps: number;
+    total_problems: number;
+    active_clean_problems: number;
+    quarantined_problems: number;
+    archived_problems: number;
+    exam_reserved_problems: number;
+    total_submissions: number;
+    submissions_24h: number;
+  };
+  expiring_students: ConsoleUserItem[];
+  ai_usage: {
+    total_tokens_7d: number;
+    total_tokens_24h: number;
+    calls_24h: number;
+    by_purpose: Array<{ purpose: string; tokens: number; calls: number }>;
+  };
+  system_health: {
+    db: string;
+    redis: string;
+    judge: string;
+    disk_free_gb: number;
+    disk_total_gb: number;
+    disk_used_pct: number;
+  };
+  recent_audit_logs: ConsoleAuditLogItem[];
+}
+
+export interface ConsoleUsersResponse {
+  items: ConsoleUserItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: {
+    total_users: number;
+    active_students: number;
+    teachers: number;
+    expiring_30d: number;
+    expired_count: number;
+  };
+}
+
+export interface ConsoleBatchImportResponse {
+  created_count: number;
+  skipped_count: number;
+  created: Array<{
+    id: string;
+    username: string;
+    display_name: string;
+    initial_password: string;
+    expires_at: string | null;
+    assigned_track_code: string | null;
+  }>;
+  skipped: Array<{
+    line: number;
+    username: string;
+    reason: string;
+  }>;
+}
+
+export interface CampusItem {
+  id: string;
+  name: string;
+  code: string;
+  address: string | null;
+  is_active: boolean;
+  teacher_count: number;
+  student_count: number;
+  class_count: number;
+  created_at?: string;
+}
+
+export interface CopyrightQueueItem {
+  id: string;
+  pid: string;
+  slug: string;
+  title: string;
+  source_series: string;
+  quality_tier: string;
+  copyright_status: string;
+  is_archived: boolean;
+  usage_pools?: string[];
+  difficulty_rating?: number;
+  node_title?: string;
+}
+
+export interface CopyrightQueueResponse {
+  items: CopyrightQueueItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary: {
+    review_required_count: number;
+    archived_count: number;
+    exam_reserved_count: number;
+    clean_active_count: number;
+  };
 }

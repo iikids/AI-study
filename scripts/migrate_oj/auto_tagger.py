@@ -17,16 +17,16 @@ CF_API_URL = "https://codeforces.com/api/problemset.problems"
 
 CF_PID_RE = re.compile(r"\bCF0*(\d{1,5})([A-Z]\d?)\b", re.IGNORECASE)
 CF_RATING_TAG_RE = re.compile(r"(?:CF-|\*)(\d{3,4})", re.IGNORECASE)
-GESP_LEVEL_MAP = {
-    "一级": 1, "1级": 1, "GESP1": 1,
-    "二级": 2, "2级": 2, "GESP2": 2,
-    "三级": 3, "3级": 3, "GESP3": 3,
-    "四级": 4, "4级": 4, "GESP4": 4,
-    "五级": 5, "5级": 5, "GESP5": 5,
-    "六级": 6, "6级": 6, "GESP6": 6,
-    "七级": 7, "7级": 7, "GESP7": 7,
-    "八级": 8, "8级": 8, "GESP8": 8,
-}
+GESP_LEVEL_REGEXES: list[tuple[re.Pattern[str], int]] = [
+    (re.compile(r"(?:八级|8级|GESP\s*8(?!\d))", re.I), 8),
+    (re.compile(r"(?:七级|7级|GESP\s*7(?!\d))", re.I), 7),
+    (re.compile(r"(?:六级|6级|GESP\s*6(?!\d))", re.I), 6),
+    (re.compile(r"(?:五级|5级|GESP\s*5(?!\d))", re.I), 5),
+    (re.compile(r"(?:四级|4级|GESP\s*4(?!\d))", re.I), 4),
+    (re.compile(r"(?:三级|3级|GESP\s*3(?!\d))", re.I), 3),
+    (re.compile(r"(?:二级|2级|GESP\s*2(?!\d))", re.I), 2),
+    (re.compile(r"(?:一级|1级|GESP\s*1(?!\d))", re.I), 1),
+]
 
 # Canonical keyword -> (node_code, weight) rules aligned strictly to the 68 canonical nodes
 KEYWORD_NODE_RULES: list[tuple[re.Pattern[str], str, float]] = [
@@ -209,29 +209,29 @@ class CanonicalAutoTagger:
         is_acwing = any("acwing" in t.lower() for t in all_tags) or "acwing" in lower_joined
         copyright_status = "review_required" if is_acwing else "clean"
 
-        # 2. Source series normalization (lowercase matching api-contract-v2.md)
+        # 2. Source series normalization (lowercase matching api-contract-v3.md)
         if cf_key or "codeforces" in lower_joined:
             source_series = "codeforces"
         elif "gesp" in lower_joined or domain_id.lower() == "gesp":
             source_series = "ccf_gesp"
-        elif "csp-j" in lower_joined or "普及" in joined_text or domain_id.lower() == "chusai":
-            source_series = "ccf_csp_j"
-        elif "csp-s" in lower_joined or "提高" in joined_text:
+        elif "csp-s" in lower_joined or "csps" in lower_joined or "提高" in joined_text or re.match(r"^ST\d", pid, re.I):
             source_series = "ccf_csp_s"
+        elif "csp-j" in lower_joined or "cspj" in lower_joined or "普及" in joined_text or domain_id.lower() == "chusai":
+            source_series = "ccf_csp_j"
         elif "noip" in lower_joined:
             source_series = "ccf_noip"
+        elif "edpc" in lower_joined:
+            source_series = "atcoder_edpc"
         elif "atcoder" in lower_joined or re.search(r"\babc\d{3}\b", lower_joined):
-            source_series = "atcoder"
+            source_series = "atcoder_abc"
         elif "usaco" in lower_joined:
             source_series = "usaco"
         elif "cses" in lower_joined:
             source_series = "cses"
         elif "joi" in lower_joined:
             source_series = "joi"
-        elif source_oj == "qycode" and (course_titles or pid.startswith(("YFJCT", "T", "ZSQ"))):
-            source_series = "qycode_course"
-        elif source_oj == "truing":
-            source_series = "truing_legacy"
+        elif is_exam_reserved:
+            source_series = "mock_exam"
         else:
             source_series = "classic_original"
 
@@ -248,8 +248,8 @@ class CanonicalAutoTagger:
                         rating = val
                         break
         gesp_lvl: int | None = None
-        for k, lvl in GESP_LEVEL_MAP.items():
-            if k in joined_text:
+        for pat, lvl in GESP_LEVEL_REGEXES:
+            if pat.search(joined_text):
                 gesp_lvl = lvl
                 break
         if rating is None and gesp_lvl is not None:

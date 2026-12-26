@@ -523,6 +523,7 @@ async def invalidate_track_cache(tenant_id: str) -> None:
     await cache.delete_prefix(f"graph_static:{tenant_id}:")
     await cache.delete_prefix(f"graph_static_v2:{tenant_id}:")
     await cache.delete_prefix(f"curation_queue:{tenant_id}:")
+    await cache.delete(f"curriculum68_static:{tenant_id}")
 
 
 async def build_track_graph_for_user(
@@ -983,6 +984,7 @@ async def recommend_next_problem(
         .where(
             Problem.tenant_id == user.tenant_id,
             Problem.competition == "oi",
+            Problem.is_archived.is_(False),
             Problem.copyright_status == "clean",
         )
     )
@@ -1192,7 +1194,11 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
     problems = (
         await db.execute(
             select(Problem)
-            .where(Problem.node_id.in_(node_ids), Problem.copyright_status == "clean")
+            .where(
+            Problem.node_id.in_(node_ids),
+            Problem.is_archived.is_(False),
+            Problem.copyright_status == "clean",
+        )
             .order_by(Problem.difficulty, Problem.pid)
             .limit(120)
         )

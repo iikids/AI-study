@@ -102,6 +102,7 @@ async def create_bootcamp(
 
     camp = Bootcamp(
         tenant_id=user.tenant_id,
+        campus_id=user.campus_id,
         class_id=payload.class_id,
         coach_id=user.id,
         name=payload.name.strip(),
@@ -280,6 +281,61 @@ async def enroll_bootcamp(
     return {"ok": True, "enrolled_count": added}
 
 
+@router.post("/{bootcamp_id}/enroll-batch")
+async def enroll_bootcamp_batch(
+    bootcamp_id: str,
+    payload: BootcampEnrollRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    camp = (
+        await db.execute(
+            select(Bootcamp).where(Bootcamp.id == bootcamp_id, Bootcamp.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if camp is None:
+        raise AppError(404, "未找到该集训营", "NOT_FOUND")
+    if user.role == "coach" and camp.coach_id != user.id:
+        raise AppError(403, "无权操作其他教练的集训营", "FORBIDDEN")
+
+    target_ids = list(dict.fromkeys(x.strip() for x in (payload.student_ids or []) if x and x.strip()))
+    added = 0
+    if target_ids:
+        existing = set(
+            (
+                await db.execute(
+                    select(BootcampMember.user_id).where(
+                        BootcampMember.bootcamp_id == camp.id,
+                        BootcampMember.user_id.in_(target_ids),
+                    )
+                )
+            ).scalars().all()
+        )
+        valid_students = (
+            await db.execute(
+                select(User.id).where(
+                    User.tenant_id == user.tenant_id,
+                    User.role == "student",
+                    User.id.in_(target_ids),
+                )
+            )
+        ).scalars().all()
+        for uid in valid_students:
+            if uid not in existing:
+                db.add(BootcampMember(tenant_id=user.tenant_id, bootcamp_id=camp.id, user_id=uid))
+                added += 1
+    await db.commit()
+    total_cnt = int(
+        (
+            await db.execute(
+                select(func.count(BootcampMember.id)).where(BootcampMember.bootcamp_id == camp.id)
+            )
+        ).scalar()
+        or 0
+    )
+    return {"ok": True, "enrolled_count": added, "total_members": total_cnt}
+
+
 @router.post("/{bootcamp_id}/placement/start")
 async def start_bootcamp_placement(
     bootcamp_id: str,
@@ -317,6 +373,7 @@ async def start_bootcamp_placement(
                 Problem.tenant_id == user.tenant_id,
                 Problem.competition == "oi",
                 Problem.kind == "oi_objective",
+                Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
             )
             .order_by(Problem.is_diagnostic.desc(), Problem.difficulty.asc())
@@ -332,6 +389,7 @@ async def start_bootcamp_placement(
                 Problem.tenant_id == user.tenant_id,
                 Problem.competition == "oi",
                 Problem.kind == "oi_code",
+                Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
             )
             .order_by(func.abs(Problem.difficulty_rating - bench["target_rating"]), Problem.quality_tier.asc())
