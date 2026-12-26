@@ -26,6 +26,7 @@ from app.models.entities import (
 )
 from app.schemas.api import RunProblemRequest, SubmitProblemRequest
 from app.services.adaptive_engine import update_mastery_on_submission
+from app.services.cpp_error_translator import translate_cpp_error
 from app.services.hydro_parser import grade_objective, public_objective_schema
 from app.services.judge_client import judge_client
 from app.services.llm_evaluator import evaluate_prompt_submission, run_prompt_preview
@@ -241,6 +242,17 @@ def serialize_submission(
     new_oi_rating: int | None = None,
     needs_reflection: bool = False,
 ) -> dict[str, Any]:
+    raw_code = str((sub.payload or {}).get("code") or "")
+    friendly_err = (
+        translate_cpp_error(
+            verdict=sub.verdict,
+            compile_output=sub.compile_output or "",
+            stderr=str((sub.details or {}).get("stderr") or ""),
+            code=raw_code,
+        )
+        if sub.kind == "oi_code"
+        else None
+    )
     out = {
         "id": sub.id,
         "problem_id": sub.problem_id,
@@ -254,6 +266,7 @@ def serialize_submission(
         "time_ms": sub.time_ms,
         "memory_kb": sub.memory_kb,
         "compile_output": sub.compile_output,
+        "friendly_error": friendly_err,
         "details": sub.details or {},
         "coach_comment": sub.coach_comment,
         "mastery_delta": mastery_delta,
@@ -628,13 +641,20 @@ async def run_problem_dry(
     if problem.kind == "oi_code":
         if not payload.code or not payload.code.strip():
             raise AppError(422, "运行代码不能为空", "VALIDATION_ERROR")
-        return await judge_client.run_code(
+        res = await judge_client.run_code(
             language=payload.language or "cpp17",
             code=payload.code,
             stdin=payload.stdin,
             time_limit_ms=problem.time_limit_ms,
             memory_limit_mb=problem.memory_limit_mb,
         )
+        res["friendly_error"] = translate_cpp_error(
+            verdict=str(res.get("status") or ""),
+            compile_output=str(res.get("compile_output") or ""),
+            stderr=str(res.get("stderr") or ""),
+            code=payload.code,
+        )
+        return res
 
     if problem.kind == "llm_prompt":
         res = await run_prompt_preview(

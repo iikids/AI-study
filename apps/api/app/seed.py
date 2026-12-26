@@ -664,36 +664,37 @@ async def seed_database(db: AsyncSession) -> None:
                 u.expires_at = default_student_expiry
         users_by_name[uname] = u
 
-    # 3. Load V2 68-node canonical OI catalog (+ V3 rich courseware override if present) & Tracks
+    # 3. Load V2 68-node canonical OI catalog (+ V3/V4 human-teacher courseware override if present) & Tracks
     shared_dir = get_settings().resolved_shared_specs_dir
     v2_dir = shared_dir / "v2"
     v3_dir = shared_dir / "v3"
+    v4_dir = shared_dir / "v4"
     v2_tracks, v2_nodes, v2_lessons_by_code = _load_v2_curriculum(v2_dir)
 
-    rich_v3_path = v3_dir / "courseware_68_rich.json"
-    if rich_v3_path.exists():
-        try:
-            raw_v3 = json.loads(rich_v3_path.read_text(encoding="utf-8"))
-            v3_entries: list[tuple[str, dict[str, Any]]] = []
-            if isinstance(raw_v3, dict):
-                if isinstance(raw_v3.get("lessons_by_node_code"), dict):
-                    for nc, item in raw_v3["lessons_by_node_code"].items():
-                        if isinstance(item, dict):
-                            v3_entries.append((str(nc), item))
-                elif isinstance(raw_v3.get("lessons"), list):
-                    for item in raw_v3["lessons"]:
+    for override_path in (v3_dir / "courseware_68_rich.json", v4_dir / "courseware_68_human.json"):
+        if override_path.exists():
+            try:
+                raw_ov = json.loads(override_path.read_text(encoding="utf-8"))
+                ov_entries: list[tuple[str, dict[str, Any]]] = []
+                if isinstance(raw_ov, dict):
+                    if isinstance(raw_ov.get("lessons_by_node_code"), dict):
+                        for nc, item in raw_ov["lessons_by_node_code"].items():
+                            if isinstance(item, dict):
+                                ov_entries.append((str(nc), item))
+                    elif isinstance(raw_ov.get("lessons"), list):
+                        for item in raw_ov["lessons"]:
+                            if isinstance(item, dict) and item.get("node_code"):
+                                ov_entries.append((str(item["node_code"]), item))
+                elif isinstance(raw_ov, list):
+                    for item in raw_ov:
                         if isinstance(item, dict) and item.get("node_code"):
-                            v3_entries.append((str(item["node_code"]), item))
-            elif isinstance(raw_v3, list):
-                for item in raw_v3:
-                    if isinstance(item, dict) and item.get("node_code"):
-                        v3_entries.append((str(item["node_code"]), item))
-            for nc, item in v3_entries:
-                merged = dict(v2_lessons_by_code.get(nc) or {})
-                merged.update({k: v for k, v in item.items() if v})
-                v2_lessons_by_code[nc] = merged
-        except Exception:
-            pass
+                            ov_entries.append((str(item["node_code"]), item))
+                for nc, item in ov_entries:
+                    merged = dict(v2_lessons_by_code.get(nc) or {})
+                    merged.update({k: v for k, v in item.items() if v})
+                    v2_lessons_by_code[nc] = merged
+            except Exception:
+                pass
 
     tracks_by_code: dict[str, Track] = {}
     # Seed all 8 tracks (updating OI track descriptions cleanly if V2 catalog exists)

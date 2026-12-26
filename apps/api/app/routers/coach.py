@@ -659,6 +659,8 @@ async def create_coach_exam(
         duration_minutes=payload.duration_minutes,
         problem_ids=payload.problem_ids,
         strict_fullscreen=payload.strict_fullscreen,
+        source_type="teacher_assigned",
+        status="published",
     )
     db.add(exam)
     await db.commit()

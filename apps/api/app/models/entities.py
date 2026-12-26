@@ -510,7 +510,12 @@ class UserNodeOverride(Base):
 
 class Exam(Base):
     __tablename__ = "exams"
-    __table_args__ = (Index("ix_exams_tenant_comp_track", "tenant_id", "competition", "track_code"),)
+    __table_args__ = (
+        Index("ix_exams_tenant_comp_track", "tenant_id", "competition", "track_code"),
+        Index("ix_exams_tenant_source_status", "tenant_id", "source_type", "status"),
+        Index("ix_exams_tenant_owner", "tenant_id", "owner_student_id"),
+        Index("ix_exams_tenant_level", "tenant_id", "exam_level"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
@@ -523,6 +528,15 @@ class Exam(Base):
     problem_ids: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     strict_fullscreen: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # V4 Smart Exam & Targeted Push Fields
+    source_type: Mapped[str] = mapped_column(String(24), default="template", nullable=False, index=True)  # teacher_assigned | smart_personal | template
+    exam_level: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)  # gesp_1..gesp_8, csp_j_prelim, csp_j_final, csp_s_prelim, csp_s_final, noip, provincial
+    status: Mapped[str] = mapped_column(String(24), default="published", nullable=False, index=True)  # draft | published
+    owner_student_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    target_class_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("classes.id", ondelete="SET NULL"), nullable=True, index=True)
+    target_bootcamp_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("bootcamps.id", ondelete="SET NULL"), nullable=True, index=True)
+    target_student_ids: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    paper_blueprint: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
@@ -755,3 +769,46 @@ class AuditLog(Base):
     target_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     detail: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+
+
+class ExampleAttempt(Base):
+    """V4 Learn-by-Doing interactive example attempts (try-before-solution unlock & friendly error)."""
+
+    __tablename__ = "example_attempts"
+    __table_args__ = (
+        Index("ix_example_attempts_user_lesson_prob", "user_id", "lesson_id", "problem_id", "created_at"),
+        Index("ix_example_attempts_tenant_user", "tenant_id", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
+    problem_id: Mapped[str] = mapped_column(String(36), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False, index=True)
+    language: Mapped[str] = mapped_column(String(32), default="cpp17", nullable=False)
+    code: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    verdict: Mapped[str] = mapped_column(String(24), default="PENDING", nullable=False)
+    score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_score: Mapped[int] = mapped_column(Integer, default=100, nullable=False)
+    friendly_error: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    ai_error_hint: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class KeyboardProgress(Base):
+    """V4 Phase 0 Beginner Keyboard & C++ Symbol Trainer stage progress."""
+
+    __tablename__ = "keyboard_progress"
+    __table_args__ = (
+        UniqueConstraint("user_id", "stage_code", name="uq_keyboard_progress_user_stage"),
+        Index("ix_keyboard_progress_tenant_user", "tenant_id", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    stage_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    best_wpm: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    best_accuracy: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)

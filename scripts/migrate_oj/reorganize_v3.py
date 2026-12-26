@@ -48,6 +48,8 @@ EXCLUDED_EXAMPLE_CF_RE = re.compile(
     r"cf(?:171|290|409|656|784|952|1001|1002|1115|1116|1145|1331|1356|1357|1505|1663|1812|1952|2095)[a-z]",
     re.I,
 )
+# Known legacy problems with incomplete/stub std_code excluded from example promotion
+EXCLUDED_STUB_EXAMPLE_SLUGS: set[str] = {"tr-gesp-28"}
 HAS_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 
 # Authoritative lowercase source_series ranking (aligned with api-contract-v3.md Section 2.3)
@@ -752,7 +754,7 @@ def build_v3_reorg_plan(manifest_path: Path) -> dict[str, Any]:
             if slug in ex_map[nc]:
                 continue
             # Avoid reusing same migrated problem as example for multiple nodes
-            if slug in already_example_slugs or EXCLUDED_EXAMPLE_CF_RE.search(slug):
+            if slug in already_example_slugs or slug in EXCLUDED_STUB_EXAMPLE_SLUGS or EXCLUDED_EXAMPLE_CF_RE.search(slug):
                 continue
             links = p.get("node_codes") or []
             linked_here = any(lk["code"] == nc for lk in links)

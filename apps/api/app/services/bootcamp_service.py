@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.entities import (
@@ -226,7 +226,15 @@ async def generate_member_schedule(
                 Problem.node_id.in_(node_ids),
                 Problem.copyright_status == "clean",
             )
-            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .order_by(
+                case(
+                    (Problem.quality_tier == "S", 0),
+                    (Problem.quality_tier == "A", 1),
+                    (Problem.quality_tier == "B", 2),
+                    else_=3,
+                ),
+                Problem.difficulty_rating.asc(),
+            )
             .limit(200)
         )
     ).scalars().all() if node_ids else []

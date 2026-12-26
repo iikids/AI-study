@@ -32,9 +32,11 @@ import { VerdictBadge } from '@/components/ui/StatusBadge';
 import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 import { WebSlideViewer } from '@/components/WebSlideViewer';
 import { GoldenExampleCard } from '@/components/GoldenExampleCard';
+import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
+const KeyboardDojo = lazy(() => import('@/components/KeyboardDojo'));
 
 const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) => {
   const [code, setCode] = useState(block.code);
@@ -121,6 +123,17 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
           )}
         </div>
       </div>
+
+      {output && output.status !== 'OK' && (
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800">
+          <FriendlyErrorCard
+            friendlyError={output.friendly_error}
+            verdict={output.status}
+            compileOutput={output.compile_output}
+            stderr={output.stderr}
+          />
+        </div>
+      )}
     </div>
   );
 };
@@ -691,6 +704,13 @@ export const StudentLearnPage: React.FC = () => {
               />
             ) : (
               <>
+                {/* Phase 0 ONLY: Beginner Keyboard & C++ Symbol Trainer (Hidden on Phase 1-5) */}
+                {activeNode?.phase === 0 && (
+                  <Suspense fallback={null}>
+                    <KeyboardDojo />
+                  </Suspense>
+                )}
+
                 {lesson.video_url && (
                   <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
                     <video controls src={lesson.video_url} className="w-full max-h-[420px]" />
@@ -727,14 +747,20 @@ export const StudentLearnPage: React.FC = () => {
                   <section className="space-y-4">
                     <div className="flex items-center justify-between">
                       <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        黄金例题精讲
+                        边学边练 · 互动例题舱
                       </h2>
                       <span className="text-xs text-slate-400 tabular-nums">
                         {examples.length} 题
                       </span>
                     </div>
                     {examples.map((ex, idx) => (
-                      <GoldenExampleCard key={ex.id} example={ex} index={idx} />
+                      <GoldenExampleCard
+                        key={ex.id}
+                        example={ex}
+                        index={idx}
+                        lessonId={lesson.id}
+                        interactiveMode
+                      />
                     ))}
                   </section>
                 )}

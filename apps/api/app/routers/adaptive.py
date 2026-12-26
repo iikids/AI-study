@@ -43,6 +43,7 @@ from app.services.adaptive_engine import (
     recommend_next_problem,
 )
 from app.services.hydro_parser import grade_objective, public_objective_schema
+from app.services.v3_helpers import quality_tier_sort_expr
 
 router = APIRouter(tags=["adaptive"])
 
@@ -247,7 +248,7 @@ async def node_jump_test(
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
             )
-            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc())
             .limit(10)
         )
     ).scalars().all()

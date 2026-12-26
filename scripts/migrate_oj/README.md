@@ -30,6 +30,10 @@ python -m scripts.migrate_oj.run_migration --execute --work-dir C:\temp\migrate_
 # 3. V3 Reorganization, 68-Node Rich Courseware Sync & Hard Quota Enforcer (dry-run / live)
 python -m scripts.migrate_oj.reorganize_v3 --dry-run --manifest C:\temp\migrate_staging\migration_manifest.json
 python -m scripts.migrate_oj.reorganize_v3 --execute --manifest C:\temp\migrate_staging\migration_manifest.json
+
+# 4. V4 Anti-AI-Slop Human-Teacher 68-Node Courseware Sync & 68 Styled .pptx Rebuilder
+python -m scripts.migrate_oj.sync_v4_courseware --dry-run
+python -m scripts.migrate_oj.sync_v4_courseware --execute
 ```
 
 ## V3 Reorganization Guarantees (`reorganize_v3.py`)

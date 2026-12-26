@@ -177,14 +177,35 @@ export interface ProblemSolutionItem {
   target_stage: string;
   required_node_ids?: string[];
   required_node_codes?: string[];
-  six_part_analysis: SixPartAnalysis;
-  std_code: string;
+  six_part_analysis?: SixPartAnalysis;
+  std_code?: string;
   is_verified?: boolean;
+}
+
+export interface FriendlyError {
+  headline: string;
+  detail?: string;
+  line_no?: number | null;
+  suggestion?: string;
+  category?: string;
+}
+
+export interface ExampleAttemptSummary {
+  id: string;
+  language: string;
+  code: string;
+  verdict: string;
+  score: number;
+  max_score: number;
+  friendly_error?: FriendlyError | null;
+  ai_error_hint?: string | null;
+  created_at: string;
 }
 
 export interface LessonExampleProblem {
   id: string;
   pid: string;
+  slug?: string;
   title: string;
   difficulty_rating?: number;
   cognitive_level?: CognitiveLevel;
@@ -192,6 +213,13 @@ export interface LessonExampleProblem {
   quality_tier?: QualityTier;
   content_md: string;
   samples?: Array<{ input: string; output: string }>;
+  time_limit_ms?: number | null;
+  memory_limit_mb?: number | null;
+  starter_code?: Record<string, string>;
+  attempts_count?: number;
+  passed?: boolean;
+  solution_unlocked?: boolean;
+  latest_attempt?: ExampleAttemptSummary | null;
   solutions: ProblemSolutionItem[];
 }
 
@@ -568,7 +596,8 @@ export interface CodeRunResponse {
   compile_output: string;
   time_ms: number;
   memory_kb: number;
-  exit_code: number;
+  exit_code?: number;
+  friendly_error?: FriendlyError | null;
 }
 
 export interface PromptAssertionResult {
@@ -632,6 +661,7 @@ export interface SubmissionDetail {
   time_ms: number | null;
   memory_kb: number | null;
   compile_output: string;
+  friendly_error?: FriendlyError | null;
   language?: string | null;
   code?: string | null;
   coach_comment?: string | null;
@@ -772,6 +802,12 @@ export interface ExamReport {
     node_title: string;
     mastery_after?: number;
   }>;
+  exam_level?: string | null;
+  exam_level_label?: string | null;
+  pass_line?: number | null;
+  award_line?: number | null;
+  evaluation_badge?: string | null;
+  evaluation_summary?: string | null;
 }
 
 export interface CoachClassItem {
@@ -1385,6 +1421,7 @@ export interface DiagnosticSubmitCodeResponse {
     time_ms: number;
     memory_kb: number;
     compile_output: string;
+    friendly_error?: FriendlyError | null;
     details: {
       cases?: CodeTestcaseResult[];
       summary?: string;
@@ -1652,4 +1689,157 @@ export interface CopyrightQueueResponse {
     exam_reserved_count: number;
     clean_active_count: number;
   };
+}
+
+// =========================================================================
+// V4 Keyboard Dojo, Interactive Examples & 13-Tier Official Smart Exams
+// =========================================================================
+
+export interface KeyboardStageItem {
+  stage_code: string;
+  best_wpm: number;
+  best_accuracy: number;
+  passed: boolean;
+  updated_at?: string | null;
+}
+
+export interface KeyboardProgressResponse {
+  stages: KeyboardStageItem[];
+  completed_count: number;
+  total_stages: number;
+  all_passed: boolean;
+}
+
+export interface KeyboardSaveResponse extends KeyboardStageItem {
+  completed_count?: number;
+  total_stages?: number;
+  all_passed?: boolean;
+}
+
+export interface ExampleSubmitResponse {
+  attempt_id: string;
+  lesson_id: string;
+  problem_id: string;
+  verdict: string;
+  score: number;
+  max_score: number;
+  time_ms: number;
+  memory_kb: number;
+  compile_output: string;
+  details: {
+    cases?: CodeTestcaseResult[];
+    subtasks?: CodeSubtaskResult[];
+    summary?: string;
+  };
+  friendly_error?: FriendlyError | null;
+  ai_error_hint?: string | null;
+  attempts_count: number;
+  passed: boolean;
+  solution_unlocked: boolean;
+  solutions: ProblemSolutionItem[];
+}
+
+export interface SmartExamPreset {
+  exam_level: string;
+  name: string;
+  category: string;
+  duration_minutes: number;
+  total_score: number;
+  pass_line: number;
+  award_line: number;
+  structure_summary: string;
+  slot_count: number;
+}
+
+export interface SmartExamCardItem {
+  id: string;
+  title: string;
+  source_type: 'teacher_assigned' | 'smart_personal' | 'template' | string;
+  exam_level: string | null;
+  exam_level_label: string | null;
+  duration_minutes: number;
+  total_score: number;
+  pass_line: number | null;
+  award_line: number | null;
+  problem_count: number;
+  strict_fullscreen: boolean;
+  created_at?: string;
+  latest_attempt: {
+    id: string;
+    score: number;
+    max_score: number;
+    status: string;
+    submitted_at: string | null;
+  } | null;
+}
+
+export interface StudentExamCenterResponse {
+  recommended_level: string;
+  recommended_level_label: string;
+  presets: SmartExamPreset[];
+  teacher_assigned: SmartExamCardItem[];
+  my_smart_exams: SmartExamCardItem[];
+}
+
+export interface SmartExamGenerateResponse {
+  id: string;
+  title: string;
+  source_type: string;
+  exam_level: string;
+  exam_level_label: string;
+  duration_minutes: number;
+  total_score: number;
+  pass_line: number;
+  award_line: number;
+  problem_count: number;
+  paper_blueprint?: unknown[];
+  created_at?: string;
+}
+
+export interface TeacherExamSlot {
+  slot_index: number;
+  slot_label: string;
+  problem_id: string;
+  pid: string;
+  title: string;
+  kind: ProblemKind;
+  score: number;
+  difficulty_rating?: number;
+  source_series?: string;
+  quality_tier?: string;
+  node_id?: string;
+  node_title?: string;
+  target_rating_min?: number | null;
+  target_rating_max?: number | null;
+  content_md?: string;
+  samples?: Array<{ input: string; output: string }>;
+  std_code?: string | null;
+}
+
+export interface TeacherExamSummary {
+  id: string;
+  title: string;
+  source_type: string;
+  status: 'draft' | 'published' | string;
+  exam_level: string | null;
+  exam_level_label: string | null;
+  duration_minutes: number;
+  total_score: number;
+  pass_line?: number | null;
+  award_line?: number | null;
+  problem_count: number;
+  strict_fullscreen?: boolean;
+  target_class_id?: string | null;
+  target_class_name?: string | null;
+  target_bootcamp_id?: string | null;
+  target_student_ids?: string[];
+  attempt_count: number;
+  avg_score: number | null;
+  created_at: string;
+}
+
+export interface TeacherExamDetail extends TeacherExamSummary {
+  slots: TeacherExamSlot[];
+  paper_blueprint?: unknown[];
+  replaced_slot?: TeacherExamSlot | null;
 }

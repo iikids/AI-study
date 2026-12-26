@@ -39,6 +39,7 @@ from app.services.adaptive_engine import (
     mastery_status,
     stage_label_for_rating,
 )
+from app.services.cpp_error_translator import translate_cpp_error
 from app.services.hydro_parser import public_objective_schema
 from app.services.judge_client import judge_client
 from app.services.normalizers import normalize_dimension_weights
@@ -680,13 +681,20 @@ async def diagnostic_run_code(
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
 
-    return await judge_client.run_code(
+    res = await judge_client.run_code(
         language=payload.language or "cpp17",
         code=payload.code,
         stdin=payload.stdin,
         time_limit_ms=problem.time_limit_ms,
         memory_limit_mb=problem.memory_limit_mb,
     )
+    res["friendly_error"] = translate_cpp_error(
+        verdict=str(res.get("status") or ""),
+        compile_output=str(res.get("compile_output") or ""),
+        stderr=str(res.get("stderr") or ""),
+        code=payload.code,
+    )
+    return res
 
 
 @router.post("/sessions/{session_id}/submit-code")
@@ -765,6 +773,12 @@ async def diagnostic_submit_code(
             "time_ms": sub.time_ms,
             "memory_kb": sub.memory_kb,
             "compile_output": sub.compile_output,
+            "friendly_error": translate_cpp_error(
+                verdict=sub.verdict,
+                compile_output=sub.compile_output or "",
+                stderr="",
+                code=payload.code,
+            ),
             "details": sub.details or {},
         },
         "session_problem_status": {

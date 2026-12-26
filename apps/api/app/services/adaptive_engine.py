@@ -5,7 +5,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -1024,9 +1024,15 @@ async def recommend_next_problem(
                 cand_stmt = cand_stmt.where(Problem.track_id == tr.id)
 
     # Pull rating-ordered window (keeps 4,000+ pool blazingly fast!)
+    tier_order = case(
+        (Problem.quality_tier == "S", 0),
+        (Problem.quality_tier == "A", 1),
+        (Problem.quality_tier == "B", 2),
+        else_=3,
+    )
     cand_stmt = cand_stmt.order_by(
         func.abs(Problem.difficulty_rating - target_rating),
-        Problem.quality_tier.asc(),
+        tier_order,
     ).limit(200)
     raw_candidates = (await db.execute(cand_stmt)).scalars().unique().all()
 

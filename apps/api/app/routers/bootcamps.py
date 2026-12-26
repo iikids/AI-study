@@ -45,6 +45,7 @@ from app.services.bootcamp_service import (
 )
 from app.services.hydro_parser import grade_objective
 from app.services.normalizers import normalize_target_award
+from app.services.v3_helpers import quality_tier_sort_expr
 
 router = APIRouter(prefix="/bootcamps", tags=["bootcamps"])
 
@@ -392,7 +393,7 @@ async def start_bootcamp_placement(
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
             )
-            .order_by(func.abs(Problem.difficulty_rating - bench["target_rating"]), Problem.quality_tier.asc())
+            .order_by(func.abs(Problem.difficulty_rating - bench["target_rating"]), quality_tier_sort_expr())
             .limit(8)
         )
     ).scalars().all()

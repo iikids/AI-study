@@ -33,8 +33,8 @@ from playwright.sync_api import sync_playwright
 EXE_PATH = Path(r"d:\project\智能学习系统\apps\desktop\release\win-unpacked\SmartLearning.exe")
 OUT_DIR = Path(r"C:\Users\Administrator\.gemini\antigravity\brain\641c0f20-caa1-4c92-bcaf-2551ccfa0d3b")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
-EXPECT_APP_VERSION = os.environ.get("EXPECT_APP_VERSION", "3.0.0")
-SHOT_PREFIX = os.environ.get("SHOT_PREFIX", "v3")
+EXPECT_APP_VERSION = os.environ.get("EXPECT_APP_VERSION", "4.0.0")
+SHOT_PREFIX = os.environ.get("SHOT_PREFIX", "v4")
 
 
 def free_port() -> int:

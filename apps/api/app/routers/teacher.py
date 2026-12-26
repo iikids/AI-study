@@ -24,6 +24,7 @@ from app.models.entities import (
     ClassMember,
     ClassRoom,
     DiagnosticSession,
+    Exam,
     ExamAttempt,
     KnowledgeNode,
     Lesson,
@@ -37,7 +38,11 @@ from app.routers.coach import _ensure_coach_owns_student
 from app.schemas.api import (
     AIGeneratePPTRequest,
     ParentReportLinkCreateRequest,
+    TeacherExamPublishRequest,
+    TeacherExamReplaceSlotRequest,
+    TeacherExamUpdateRequest,
     TeacherLessonUpdateRequest,
+    TeacherSmartDraftRequest,
     TeacherStageUpdateRequest,
 )
 from app.services.adaptive_engine import (
@@ -56,6 +61,14 @@ from app.services.normalizers import (
     normalize_quick_checks_storage,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
+from app.services.smart_exam_service import (
+    PRESET_BY_LEVEL,
+    _get_preset_core_node_ids,
+    generate_teacher_smart_draft,
+    hydrate_teacher_exam,
+    list_public_presets,
+    select_problem_for_slot,
+)
 from app.services.v3_helpers import (
     PHASE_META,
     as_utc,
@@ -65,6 +78,7 @@ from app.services.v3_helpers import (
     format_expiry_shanghai,
     invalidate_v3_curriculum_cache,
     normalize_enabled_competitions,
+    quality_tier_sort_expr,
 )
 
 router = APIRouter(tags=["teacher"])
@@ -435,7 +449,7 @@ async def ai_generate_lesson_ppt(
                 Problem.copyright_status == "clean",
                 or_(Problem.id.in_(ex_pids), Problem.node_id == node.id) if ex_pids else (Problem.node_id == node.id),
             )
-            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc())
             .limit(2)
         )
     ).scalars().unique().all()
@@ -789,3 +803,317 @@ async def get_public_parent_report(
         "generated_at": now.isoformat(),
         "expires_at": row.expires_at.isoformat(),
     }
+
+
+# --- V4 Teacher Smart Exam Generator, Slot Reviewer & Targeted Push ---
+@router.get("/teacher/exams/presets")
+async def get_teacher_exam_presets(
+    _: User = Depends(require_coach),
+) -> list[dict[str, Any]]:
+    return list_public_presets()
+
+
+@router.post("/teacher/exams/smart-draft", status_code=201)
+async def create_teacher_smart_exam_draft(
+    payload: TeacherSmartDraftRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    if payload.target_class_id:
+        cls = (
+            await db.execute(
+                select(ClassRoom).where(
+                    ClassRoom.id == payload.target_class_id,
+                    ClassRoom.tenant_id == user.tenant_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if cls is None:
+            raise AppError(404, "未找到目标班级", "NOT_FOUND")
+        if user.role == "coach" and cls.coach_id != user.id:
+            raise AppError(403, "无权为其他教练的班级组卷", "FORBIDDEN")
+
+    exam = await generate_teacher_smart_draft(
+        db,
+        teacher=user,
+        exam_level=payload.exam_level,
+        title=payload.title,
+        target_class_id=payload.target_class_id,
+        target_bootcamp_id=payload.target_bootcamp_id,
+        focus_node_ids=payload.focus_node_ids,
+        duration_minutes=payload.duration_minutes,
+    )
+    await db.commit()
+    await db.refresh(exam)
+    return await hydrate_teacher_exam(db, user.tenant_id, exam)
+
+
+@router.get("/teacher/exams")
+async def list_teacher_exams(
+    status: str | None = Query(default=None, pattern="^(draft|published)$"),
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict[str, Any]]:
+    stmt = (
+        select(Exam)
+        .where(
+            Exam.tenant_id == user.tenant_id,
+            Exam.is_active.is_(True),
+            Exam.source_type != "smart_personal",
+        )
+        .order_by(Exam.created_at.desc())
+        .limit(60)
+    )
+    if user.role == "coach":
+        stmt = stmt.where(or_(Exam.created_by_id == user.id, Exam.source_type == "template"))
+    if status:
+        stmt = stmt.where(Exam.status == status)
+    exams = (await db.execute(stmt)).scalars().all()
+    exam_ids = [e.id for e in exams]
+
+    # Single batched SQL aggregation for attempt stats & class names (ZERO N+1!)
+    stats_map: dict[str, tuple[int, float | None]] = {}
+    if exam_ids:
+        a_rows = (
+            await db.execute(
+                select(ExamAttempt.exam_id, func.count(ExamAttempt.id), func.avg(ExamAttempt.score))
+                .where(ExamAttempt.exam_id.in_(exam_ids), ExamAttempt.status == "submitted")
+                .group_by(ExamAttempt.exam_id)
+            )
+        ).all()
+        stats_map = {eid: (int(cnt or 0), round(float(avg), 1) if avg is not None else None) for eid, cnt, avg in a_rows}
+
+    cids = list({e.target_class_id for e in exams if e.target_class_id})
+    cls_map: dict[str, str] = {}
+    if cids:
+        cls_map = {
+            cid: cname
+            for cid, cname in (await db.execute(select(ClassRoom.id, ClassRoom.name).where(ClassRoom.id.in_(cids)))).all()
+        }
+
+    out: list[dict[str, Any]] = []
+    for ex in exams:
+        preset = PRESET_BY_LEVEL.get(ex.exam_level or "")
+        bp = list(ex.paper_blueprint or [])
+        total_score = (
+            sum(int(s.get("score", 100)) for s in bp)
+            if bp
+            else (int(preset["total_score"]) if preset else len(ex.problem_ids or []) * 100)
+        )
+        cnt, avg = stats_map.get(ex.id, (0, None))
+        out.append(
+            {
+                "id": ex.id,
+                "title": ex.title,
+                "competition": ex.competition,
+                "track_code": ex.track_code,
+                "source_type": ex.source_type or "template",
+                "exam_level": ex.exam_level,
+                "exam_level_label": preset["name"] if preset else "自定义模考",
+                "status": ex.status or "published",
+                "duration_minutes": ex.duration_minutes,
+                "total_score": total_score,
+                "problem_count": len(ex.problem_ids or []),
+                "target_class_id": ex.target_class_id,
+                "target_class_name": cls_map.get(ex.target_class_id) if ex.target_class_id else None,
+                "target_bootcamp_id": ex.target_bootcamp_id,
+                "target_student_ids": list(ex.target_student_ids or []),
+                "attempt_count": cnt,
+                "avg_score": avg,
+                "created_at": ex.created_at.isoformat(),
+            }
+        )
+    return out
+
+
+async def _load_owned_teacher_exam(db: AsyncSession, user: User, exam_id: str) -> Exam:
+    exam = (
+        await db.execute(
+            select(Exam).where(Exam.id == exam_id, Exam.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if exam is None:
+        raise AppError(404, "未找到该考卷", "NOT_FOUND")
+    if user.role == "coach" and exam.created_by_id and exam.created_by_id != user.id:
+        raise AppError(403, "无权编辑其他教练创建的考卷", "FORBIDDEN")
+    return exam
+
+
+@router.get("/teacher/exams/{exam_id}")
+async def get_teacher_exam_detail(
+    exam_id: str,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    exam = await _load_owned_teacher_exam(db, user, exam_id)
+    return await hydrate_teacher_exam(db, user.tenant_id, exam)
+
+
+@router.post("/teacher/exams/{exam_id}/replace-slot")
+async def replace_teacher_exam_slot(
+    exam_id: str,
+    payload: TeacherExamReplaceSlotRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """1-click smart swap (or manual swap) for any single slot in a teacher exam draft without duplicates."""
+    exam = await _load_owned_teacher_exam(db, user, exam_id)
+    blueprint = [dict(s) for s in (exam.paper_blueprint or [])]
+    p_ids = list(exam.problem_ids or [])
+    if not blueprint and p_ids:
+        blueprint = [
+            {
+                "slot_index": i,
+                "slot_label": f"第 {i + 1} 题",
+                "problem_id": pid,
+                "kind": "oi_code",
+                "score": 100,
+                "target_rating_min": 800,
+                "target_rating_max": 1800,
+            }
+            for i, pid in enumerate(p_ids)
+        ]
+
+    if payload.slot_index < 0 or payload.slot_index >= len(blueprint):
+        raise AppError(422, f"无效的题位编号: {payload.slot_index}", "VALIDATION_ERROR")
+
+    slot = blueprint[payload.slot_index]
+    current_pids = {str(s["problem_id"]) for s in blueprint if s.get("problem_id")}
+
+    replacement: Problem | None = None
+    if payload.replacement_problem_id:
+        replacement = (
+            await db.execute(
+                select(Problem).where(
+                    Problem.id == payload.replacement_problem_id,
+                    Problem.tenant_id == user.tenant_id,
+                    Problem.is_archived.is_(False),
+                    Problem.copyright_status == "clean",
+                )
+            )
+        ).scalar_one_or_none()
+        if replacement is None:
+            raise AppError(404, "指定的替换题目不存在或不可用", "NOT_FOUND")
+        if replacement.id in current_pids and replacement.id != slot.get("problem_id"):
+            raise AppError(409, "该题目已在当前试卷其他题位中，不能重复选入", "CONFLICT")
+    else:
+        preset = PRESET_BY_LEVEL.get(exam.exam_level or "")
+        core_nodes = (
+            await _get_preset_core_node_ids(db, user.tenant_id, preset)
+            if preset
+            else set()
+        )
+        replacement = await select_problem_for_slot(
+            db,
+            tenant_id=user.tenant_id,
+            slot_kind=str(slot.get("kind") or "oi_code"),
+            target_rating_min=int(slot.get("target_rating_min", 800)),
+            target_rating_max=int(slot.get("target_rating_max", 1800)),
+            exclude_ids=current_pids,
+            preferred_node_ids=set(),
+            core_node_ids=core_nodes,
+            randomize_top_k=5,
+        )
+        if replacement is None:
+            raise AppError(404, "同题型题库暂无更多不重复候选题目可换", "NOT_FOUND")
+
+    slot["problem_id"] = replacement.id
+    slot["kind"] = replacement.kind
+    blueprint[payload.slot_index] = slot
+    exam.paper_blueprint = blueprint
+    exam.problem_ids = [str(s["problem_id"]) for s in blueprint if s.get("problem_id")]
+    await db.commit()
+    await db.refresh(exam)
+    hydrated = await hydrate_teacher_exam(db, user.tenant_id, exam)
+    hydrated["replaced_slot"] = hydrated["slots"][payload.slot_index]
+    return hydrated
+
+
+@router.patch("/teacher/exams/{exam_id}")
+async def update_teacher_exam(
+    exam_id: str,
+    payload: TeacherExamUpdateRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    exam = await _load_owned_teacher_exam(db, user, exam_id)
+    if payload.title is not None:
+        exam.title = payload.title.strip()
+    if payload.duration_minutes is not None:
+        exam.duration_minutes = payload.duration_minutes
+    if payload.slot_scores:
+        bp = [dict(s) for s in (exam.paper_blueprint or [])]
+        for k, val in payload.slot_scores.items():
+            try:
+                idx = int(k)
+            except ValueError:
+                continue
+            if 0 <= idx < len(bp) and 1 <= int(val) <= 300:
+                bp[idx]["score"] = int(val)
+        exam.paper_blueprint = bp
+    await db.commit()
+    await db.refresh(exam)
+    return await hydrate_teacher_exam(db, user.tenant_id, exam)
+
+
+@router.post("/teacher/exams/{exam_id}/publish")
+async def publish_teacher_exam(
+    exam_id: str,
+    payload: TeacherExamPublishRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Approve draft and push directly to a class, bootcamp, and/or picked students."""
+    exam = await _load_owned_teacher_exam(db, user, exam_id)
+    if payload.target_class_id is not None:
+        if payload.target_class_id:
+            cls = (
+                await db.execute(
+                    select(ClassRoom).where(
+                        ClassRoom.id == payload.target_class_id,
+                        ClassRoom.tenant_id == user.tenant_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if cls is None:
+                raise AppError(404, "目标班级不存在", "NOT_FOUND")
+            if user.role == "coach" and cls.coach_id != user.id:
+                raise AppError(403, "无权向其他教练的班级推送考卷", "FORBIDDEN")
+        exam.target_class_id = payload.target_class_id or None
+
+    if payload.target_bootcamp_id is not None:
+        if payload.target_bootcamp_id:
+            camp = (
+                await db.execute(
+                    select(Bootcamp).where(
+                        Bootcamp.id == payload.target_bootcamp_id,
+                        Bootcamp.tenant_id == user.tenant_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if camp is None:
+                raise AppError(404, "目标集训营不存在", "NOT_FOUND")
+            if user.role == "coach" and camp.coach_id != user.id:
+                raise AppError(403, "无权向其他教练的集训营推送考卷", "FORBIDDEN")
+        exam.target_bootcamp_id = payload.target_bootcamp_id or None
+
+    clean_sids = list(dict.fromkeys(x.strip() for x in (payload.target_student_ids or []) if x and x.strip()))
+    if clean_sids:
+        valid_sids = (
+            await db.execute(
+                select(User.id).where(
+                    User.tenant_id == user.tenant_id,
+                    User.role == "student",
+                    User.id.in_(clean_sids),
+                )
+            )
+        ).scalars().all()
+        exam.target_student_ids = list(valid_sids)
+    elif "target_student_ids" in payload.model_fields_set:
+        exam.target_student_ids = []
+
+    exam.source_type = "teacher_assigned"
+    exam.status = "published"
+    await db.commit()
+    await db.refresh(exam)
+    return await hydrate_teacher_exam(db, user.tenant_id, exam)

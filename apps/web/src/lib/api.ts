@@ -42,9 +42,12 @@ import type {
   ExamListItem,
   ExamReport,
   ExamStartResponse,
+  ExampleSubmitResponse,
   HydroImportResponse,
   JumpTestStartResponse,
   JumpTestSubmitResponse,
+  KeyboardProgressResponse,
+  KeyboardSaveResponse,
   LearningPace,
   LessonDetail,
   LessonQuickCheckResponse,
@@ -57,12 +60,17 @@ import type {
   ProblemListItem,
   PromptRunResponse,
   PublicParentReport,
+  SmartExamGenerateResponse,
+  SmartExamPreset,
   SprintTargetTier,
+  StudentExamCenterResponse,
   StudentHomeResponse,
   StudentPoolResponse,
   StudyMode,
   SubmissionDetail,
   TeacherAiGeneratePptResponse,
+  TeacherExamDetail,
+  TeacherExamSummary,
   TeacherLessonSaveResponse,
   TrackGraphResponse,
   TrackSummary,
@@ -1064,4 +1072,101 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  // =========================================================================
+  // V4 Keyboard Dojo, Learn-by-Doing Examples & 13-Tier Official Smart Exams
+  // =========================================================================
+  getKeyboardProgress: () =>
+    request<KeyboardProgressResponse>('/student/keyboard-progress'),
+  saveKeyboardProgress: (payload: {
+    stage_code: string;
+    wpm: number;
+    accuracy: number;
+  }) =>
+    request<KeyboardSaveResponse>('/student/keyboard-progress', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  runLessonExample: (
+    lessonId: string,
+    problemId: string,
+    payload: { language: string; code: string; stdin: string }
+  ) =>
+    request<CodeRunResponse>(
+      `/lessons/${encodeURIComponent(lessonId)}/examples/${encodeURIComponent(problemId)}/run`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  submitLessonExample: (
+    lessonId: string,
+    problemId: string,
+    payload: { language: string; code: string }
+  ) =>
+    request<ExampleSubmitResponse>(
+      `/lessons/${encodeURIComponent(lessonId)}/examples/${encodeURIComponent(problemId)}/submit`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  hintLessonExample: (lessonId: string, problemId: string, code = '') =>
+    request<{ problem_id: string; hint: string }>(
+      `/lessons/${encodeURIComponent(lessonId)}/examples/${encodeURIComponent(problemId)}/hint`,
+      { method: 'POST', body: JSON.stringify({ code }) }
+    ),
+
+  getStudentExamCenter: () =>
+    request<StudentExamCenterResponse>('/exams/student-center'),
+  smartGenerateStudentExam: (examLevel?: string | null) =>
+    request<SmartExamGenerateResponse>('/exams/smart-generate', {
+      method: 'POST',
+      body: JSON.stringify({ exam_level: examLevel || null }),
+    }),
+
+  getTeacherExamPresets: () =>
+    request<SmartExamPreset[]>('/teacher/exams/presets'),
+  createTeacherSmartExamDraft: (payload: {
+    exam_level: string;
+    title?: string | null;
+    target_class_id?: string | null;
+    target_bootcamp_id?: string | null;
+    focus_node_ids?: string[];
+    duration_minutes?: number | null;
+  }) =>
+    request<TeacherExamDetail>('/teacher/exams/smart-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getTeacherExams: () => request<TeacherExamSummary[]>('/teacher/exams'),
+  getTeacherExamDetail: (examId: string) =>
+    request<TeacherExamDetail>(`/teacher/exams/${encodeURIComponent(examId)}`),
+  replaceTeacherExamSlot: (
+    examId: string,
+    payload: { slot_index: number; replacement_problem_id?: string | null }
+  ) =>
+    request<TeacherExamDetail>(
+      `/teacher/exams/${encodeURIComponent(examId)}/replace-slot`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  updateTeacherExam: (
+    examId: string,
+    payload: {
+      title?: string;
+      duration_minutes?: number;
+      slot_scores?: Record<string, number>;
+    }
+  ) =>
+    request<TeacherExamDetail>(`/teacher/exams/${encodeURIComponent(examId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  publishTeacherExam: (
+    examId: string,
+    payload: {
+      target_class_id?: string | null;
+      target_bootcamp_id?: string | null;
+      target_student_ids?: string[];
+    }
+  ) =>
+    request<TeacherExamDetail>(
+      `/teacher/exams/${encodeURIComponent(examId)}/publish`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
 };

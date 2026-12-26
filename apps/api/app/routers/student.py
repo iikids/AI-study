@@ -15,6 +15,7 @@ from app.models.entities import (
     BootcampMember,
     Campus,
     DiagnosticSession,
+    KeyboardProgress,
     KnowledgeNode,
     MistakeBook,
     Submission,
@@ -22,6 +23,7 @@ from app.models.entities import (
     User,
     UserMastery,
 )
+from app.schemas.api import KeyboardProgressRequest
 from app.services.adaptive_engine import (
     build_5dim_radar,
     compute_stage_from_profile_and_mastery,
@@ -314,3 +316,111 @@ async def get_student_curriculum_68(
     return await build_curriculum_68(
         db, tenant_id=user.tenant_id, user=user, include_teacher_meta=False
     )
+
+
+KEYBOARD_STAGES = [
+    "stage_1_keywords",
+    "stage_2_symbols",
+    "stage_3_statements",
+    "stage_4_hello",
+]
+
+
+@router.get("/keyboard-progress")
+async def get_keyboard_progress(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Phase 0 Beginner Keyboard & C++ Symbol Trainer progress."""
+    rows = (
+        await db.execute(
+            select(KeyboardProgress).where(
+                KeyboardProgress.tenant_id == user.tenant_id,
+                KeyboardProgress.user_id == user.id,
+            )
+        )
+    ).scalars().all()
+    by_code = {r.stage_code: r for r in rows}
+
+    stages = []
+    completed = 0
+    for code in KEYBOARD_STAGES:
+        r = by_code.get(code)
+        passed = bool(r.passed) if r else False
+        if passed:
+            completed += 1
+        stages.append(
+            {
+                "stage_code": code,
+                "best_wpm": int(r.best_wpm) if r else 0,
+                "best_accuracy": round(float(r.best_accuracy), 1) if r else 0.0,
+                "passed": passed,
+                "updated_at": r.updated_at.isoformat() if r else None,
+            }
+        )
+    return {
+        "stages": stages,
+        "completed_count": completed,
+        "total_stages": len(KEYBOARD_STAGES),
+        "all_passed": completed == len(KEYBOARD_STAGES),
+    }
+
+
+@router.post("/keyboard-progress")
+async def save_keyboard_progress(
+    payload: KeyboardProgressRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    now = datetime.now(timezone.utc)
+    row = (
+        await db.execute(
+            select(KeyboardProgress).where(
+                KeyboardProgress.user_id == user.id,
+                KeyboardProgress.stage_code == payload.stage_code,
+            )
+        )
+    ).scalar_one_or_none()
+    passed_now = payload.accuracy >= 90.0
+
+    if row is None:
+        row = KeyboardProgress(
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            stage_code=payload.stage_code,
+            best_wpm=payload.wpm,
+            best_accuracy=round(payload.accuracy, 1),
+            passed=passed_now,
+            updated_at=now,
+        )
+        db.add(row)
+    else:
+        row.best_wpm = max(int(row.best_wpm or 0), payload.wpm)
+        row.best_accuracy = round(max(float(row.best_accuracy or 0.0), payload.accuracy), 1)
+        row.passed = bool(row.passed) or passed_now
+        row.updated_at = now
+
+    await db.commit()
+    await db.refresh(row)
+
+    all_passed_cnt = int(
+        (
+            await db.execute(
+                select(func.count(KeyboardProgress.id)).where(
+                    KeyboardProgress.user_id == user.id,
+                    KeyboardProgress.passed.is_(True),
+                )
+            )
+        ).scalar()
+        or 0
+    )
+    return {
+        "stage_code": row.stage_code,
+        "best_wpm": int(row.best_wpm),
+        "best_accuracy": round(float(row.best_accuracy), 1),
+        "passed": bool(row.passed),
+        "updated_at": row.updated_at.isoformat(),
+        "completed_count": all_passed_cnt,
+        "total_stages": len(KEYBOARD_STAGES),
+        "all_passed": all_passed_cnt >= len(KEYBOARD_STAGES),
+    }

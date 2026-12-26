@@ -27,6 +27,7 @@ import type {
 import { PageLoader } from '@/components/ui/PageLoader';
 import { SplitPane } from '@/components/ui/SplitPane';
 import { VerdictBadge } from '@/components/ui/StatusBadge';
+import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -1067,6 +1068,16 @@ export const StudentTestPage: React.FC = () => {
                                       '(无输出)'
                                     : '点击「运行自测」查看输出'}
                                 </pre>
+                                {currentRun && currentRun.status !== 'OK' && (
+                                  <div className="mt-1.5">
+                                    <FriendlyErrorCard
+                                      friendlyError={currentRun.friendly_error}
+                                      verdict={currentRun.status}
+                                      compileOutput={currentRun.compile_output}
+                                      stderr={currentRun.stderr}
+                                    />
+                                  </div>
+                                )}
                               </div>
                             </div>
                           ) : currentJudge ? (
@@ -1088,6 +1099,13 @@ export const StudentTestPage: React.FC = () => {
                                   </span>
                                 )}
                               </div>
+                              {currentJudge.verdict !== 'AC' && (
+                                <FriendlyErrorCard
+                                  friendlyError={currentJudge.friendly_error}
+                                  verdict={currentJudge.verdict}
+                                  compileOutput={currentJudge.compile_output}
+                                />
+                              )}
                               {currentJudge.compile_output && (
                                 <pre className="p-2 rounded bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-300 font-mono whitespace-pre-wrap">
                                   {currentJudge.compile_output}

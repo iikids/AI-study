@@ -609,3 +609,74 @@ class ConsoleBatchImportUsersRequest(BaseModel):
 class CopyrightResolveRequest(BaseModel):
     action: Literal["archive", "approve_clean", "keep_quarantined"]
     note: str = Field(default="", max_length=500)
+
+
+# --- V4 Learn-by-Doing Examples & Keyboard Dojo ---
+class ExampleRunRequest(BaseModel):
+    language: str = Field(default="cpp17", max_length=32)
+    code: str = Field(..., min_length=1, max_length=200_000)
+    stdin: str = Field(default="", max_length=200_000)
+
+
+class ExampleSubmitRequest(BaseModel):
+    language: str = Field(default="cpp17", max_length=32)
+    code: str = Field(..., min_length=1, max_length=200_000)
+
+
+class ExampleHintRequest(BaseModel):
+    code: str = Field(default="", max_length=100_000)
+
+
+class KeyboardProgressRequest(BaseModel):
+    stage_code: Literal["stage_1_keywords", "stage_2_symbols", "stage_3_statements", "stage_4_hello"]
+    wpm: int = Field(default=0, ge=0, le=500)
+    accuracy: float = Field(..., ge=0.0, le=100.0)
+
+
+# --- V4 13-Tier Official Smart Exam Engine ---
+ExamLevelLiteral = Literal[
+    "gesp_1",
+    "gesp_2",
+    "gesp_3",
+    "gesp_4",
+    "gesp_5",
+    "gesp_6",
+    "gesp_7",
+    "gesp_8",
+    "csp_j_prelim",
+    "csp_j_final",
+    "csp_s_prelim",
+    "csp_s_final",
+    "noip",
+    "provincial",
+]
+
+
+class SmartExamGenerateRequest(BaseModel):
+    exam_level: ExamLevelLiteral | None = None
+
+
+class TeacherSmartDraftRequest(BaseModel):
+    exam_level: ExamLevelLiteral
+    title: str | None = Field(default=None, max_length=200)
+    target_class_id: str | None = None
+    target_bootcamp_id: str | None = None
+    focus_node_ids: list[str] = Field(default_factory=list)
+    duration_minutes: int | None = Field(default=None, ge=15, le=360)
+
+
+class TeacherExamReplaceSlotRequest(BaseModel):
+    slot_index: int = Field(..., ge=0, le=20)
+    replacement_problem_id: str | None = None
+
+
+class TeacherExamUpdateRequest(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    duration_minutes: int | None = Field(default=None, ge=15, le=360)
+    slot_scores: dict[str, int] | None = None
+
+
+class TeacherExamPublishRequest(BaseModel):
+    target_class_id: str | None = None
+    target_bootcamp_id: str | None = None
+    target_student_ids: list[str] = Field(default_factory=list)

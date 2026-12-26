@@ -24,6 +24,7 @@ import { SplitPane } from '@/components/ui/SplitPane';
 import { HydroObjectiveRenderer, type ObjectiveAnswers } from '@/components/HydroObjectiveRenderer';
 import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 import { MistakeReflectionBar } from '@/components/MistakeReflectionBar';
+import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -585,6 +586,16 @@ const CodingWorkbench: React.FC<{
                       '(无输出)'
                     : '—'}
                 </pre>
+                {runResult && runResult.status !== 'OK' && (
+                  <div className="mt-2">
+                    <FriendlyErrorCard
+                      friendlyError={runResult.friendly_error}
+                      verdict={runResult.status}
+                      compileOutput={runResult.compile_output}
+                      stderr={runResult.stderr}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           ) : submission ? (
@@ -635,6 +646,14 @@ const CodingWorkbench: React.FC<{
                     });
                   }}
                   onDismiss={() => setShowReflection(false)}
+                />
+              )}
+
+              {submission.verdict !== 'AC' && submission.verdict !== 'PASS' && (
+                <FriendlyErrorCard
+                  friendlyError={submission.friendly_error}
+                  verdict={submission.verdict}
+                  compileOutput={submission.compile_output}
                 />
               )}
 

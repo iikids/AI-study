@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user
 from app.models.entities import (
+    ExampleAttempt,
     GoalTrackNode,
     KnowledgeEdge,
     KnowledgeNode,
@@ -30,8 +32,19 @@ from app.models.entities import (
     UserMastery,
     UserNodeOverride,
 )
-from app.schemas.api import QuickCheckSubmitRequest, RunCodeRequest
+from app.routers.problems import DEFAULT_CPP_STARTER, DEFAULT_PY_STARTER
+from app.schemas.api import (
+    ExampleHintRequest,
+    ExampleRunRequest,
+    ExampleSubmitRequest,
+    QuickCheckSubmitRequest,
+    RunCodeRequest,
+)
 from app.services.adaptive_engine import build_track_graph_for_user, mastery_status
+from app.services.cpp_error_translator import (
+    generate_targeted_example_hint,
+    translate_cpp_error,
+)
 from app.services.judge_client import judge_client
 from app.services.normalizers import (
     grade_quick_checks,
@@ -39,6 +52,7 @@ from app.services.normalizers import (
     public_quick_checks,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
+from app.services.v3_helpers import quality_tier_sort_expr
 
 router = APIRouter(tags=["tracks"])
 
@@ -239,7 +253,7 @@ async def get_node_detail(
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
             )
-            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc(), Problem.pid)
+            .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc(), Problem.pid)
             .limit(40)
         )
     ).scalars().all()
@@ -389,7 +403,7 @@ async def get_lesson(
                 if ex_pids
                 else ((Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S")),
             )
-            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc())
             .limit(4)
         )
     ).scalars().unique().all()
@@ -418,14 +432,34 @@ async def get_lesson(
     ).scalars().all()
     problems = [p for p in problems if "exam_reserved" not in (p.usage_pools or [])]
 
+    # Batch-fetch student's ExampleAttempt records for this lesson (ZERO N+1!)
+    ex_ids = [ex.id for ex in example_problems]
+    attempts_by_prob: dict[str, list[ExampleAttempt]] = defaultdict(list)
+    if ex_ids:
+        att_rows = (
+            await db.execute(
+                select(ExampleAttempt)
+                .where(
+                    ExampleAttempt.user_id == user.id,
+                    ExampleAttempt.lesson_id == lesson.id,
+                    ExampleAttempt.problem_id.in_(ex_ids),
+                )
+                .order_by(ExampleAttempt.created_at.desc())
+            )
+        ).scalars().all()
+        for a in att_rows:
+            attempts_by_prob[a.problem_id].append(a)
+
+    # Also check prior AC submissions on example problems
+    all_check_pids = list({*[p.id for p in problems], *ex_ids})
     solved_map: set[str] = set()
-    if problems:
+    if all_check_pids:
         sub_rows = (
             await db.execute(
                 select(Submission.problem_id, func.max(Submission.score), func.max(Submission.max_score))
                 .where(
                     Submission.user_id == user.id,
-                    Submission.problem_id.in_([p.id for p in problems]),
+                    Submission.problem_id.in_(all_check_pids),
                 )
                 .group_by(Submission.problem_id)
             )
@@ -433,6 +467,76 @@ async def get_lesson(
         for pid, bs, ms in sub_rows:
             if ms and (bs or 0) >= int(ms * 0.8):
                 solved_map.add(pid)
+
+    is_staff = user.role in ("coach", "content_author", "super_admin")
+
+    def _serialize_example_solutions(ex: Problem, *, unlocked: bool) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for sol in ex.solutions or []:
+            item: dict[str, Any] = {
+                "id": sol.id,
+                "approach_name": sol.approach_name,
+                "time_complexity": sol.time_complexity,
+                "space_complexity": sol.space_complexity,
+                "target_stage": sol.target_stage,
+                "required_node_ids": sol.required_node_ids or [],
+                "is_verified": sol.is_verified,
+            }
+            if unlocked:
+                item["six_part_analysis"] = normalize_six_part_analysis(sol.six_part_analysis)
+                item["std_code"] = sol.std_code
+            out.append(item)
+        return out
+
+    examples_out: list[dict[str, Any]] = []
+    for ex in example_problems:
+        atts = attempts_by_prob.get(ex.id, [])
+        att_cnt = len(atts)
+        ex_passed = (ex.id in solved_map) or any(
+            a.verdict in ("AC", "PASS") or (a.max_score > 0 and a.score >= int(a.max_score * 0.8))
+            for a in atts
+        )
+        unlocked = is_staff or att_cnt >= 1 or ex_passed
+        latest_att = atts[0] if atts else None
+        starter = dict(ex.starter_code or {})
+        starter.setdefault("cpp17", DEFAULT_CPP_STARTER)
+        starter.setdefault("python3", DEFAULT_PY_STARTER)
+        examples_out.append(
+            {
+                "id": ex.id,
+                "pid": ex.pid,
+                "slug": ex.slug,
+                "title": ex.title,
+                "difficulty_rating": int(ex.difficulty_rating or 1000),
+                "cognitive_level": ex.cognitive_level,
+                "source_series": ex.source_series,
+                "quality_tier": ex.quality_tier,
+                "content_md": ex.content_md,
+                "samples": ex.samples or [],
+                "time_limit_ms": ex.time_limit_ms,
+                "memory_limit_mb": ex.memory_limit_mb,
+                "starter_code": starter,
+                "attempts_count": att_cnt,
+                "passed": ex_passed,
+                "solution_unlocked": unlocked,
+                "latest_attempt": (
+                    {
+                        "id": latest_att.id,
+                        "language": latest_att.language,
+                        "code": latest_att.code,
+                        "verdict": latest_att.verdict,
+                        "score": latest_att.score,
+                        "max_score": latest_att.max_score,
+                        "friendly_error": latest_att.friendly_error,
+                        "ai_error_hint": latest_att.ai_error_hint,
+                        "created_at": latest_att.created_at.isoformat(),
+                    }
+                    if latest_att is not None
+                    else None
+                ),
+                "solutions": _serialize_example_solutions(ex, unlocked=unlocked),
+            }
+        )
 
     has_pptx = bool(lesson.pptx_path and Path(lesson.pptx_path).exists()) or bool(lesson.slides_md)
     knowledge_md = lesson.knowledge_md or lesson.content_md
@@ -457,35 +561,7 @@ async def get_lesson(
         "video_url": lesson.video_url,
         "estimated_minutes": lesson.estimated_minutes,
         "completed": comp is not None,
-        "examples": [
-            {
-                "id": ex.id,
-                "pid": ex.pid,
-                "slug": ex.slug,
-                "title": ex.title,
-                "difficulty_rating": int(ex.difficulty_rating or 1000),
-                "cognitive_level": ex.cognitive_level,
-                "source_series": ex.source_series,
-                "quality_tier": ex.quality_tier,
-                "content_md": ex.content_md,
-                "samples": ex.samples or [],
-                "solutions": [
-                    {
-                        "id": sol.id,
-                        "approach_name": sol.approach_name,
-                        "time_complexity": sol.time_complexity,
-                        "space_complexity": sol.space_complexity,
-                        "target_stage": sol.target_stage,
-                        "required_node_ids": sol.required_node_ids or [],
-                        "six_part_analysis": normalize_six_part_analysis(sol.six_part_analysis),
-                        "std_code": sol.std_code,
-                        "is_verified": sol.is_verified,
-                    }
-                    for sol in (ex.solutions or [])
-                ],
-            }
-            for ex in example_problems
-        ],
+        "examples": examples_out,
         "linked_problems": [
             {
                 "id": p.id,
@@ -683,15 +759,263 @@ async def download_lesson_pptx(
     )
 
 
+@router.post("/lessons/{lesson_id}/examples/{problem_id}/run")
+async def run_lesson_example(
+    lesson_id: str,
+    problem_id: str,
+    payload: ExampleRunRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Dry-run student code on an embedded lesson example with plain-Chinese error translation."""
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到该精学课件", "NOT_FOUND")
+    problem = (
+        await db.execute(
+            select(Problem).where(
+                Problem.tenant_id == user.tenant_id,
+                or_(Problem.id == problem_id, Problem.slug == problem_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if problem is None:
+        raise AppError(404, "未找到该例题", "NOT_FOUND")
+    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
+        raise AppError(404, "未找到该例题", "NOT_FOUND")
+
+    res = await judge_client.run_code(
+        language=payload.language or "cpp17",
+        code=payload.code,
+        stdin=payload.stdin,
+        time_limit_ms=problem.time_limit_ms,
+        memory_limit_mb=problem.memory_limit_mb,
+    )
+    res["friendly_error"] = translate_cpp_error(
+        verdict=str(res.get("status") or ""),
+        compile_output=str(res.get("compile_output") or ""),
+        stderr=str(res.get("stderr") or ""),
+        code=payload.code,
+    )
+    return res
+
+
+@router.post("/lessons/{lesson_id}/examples/{problem_id}/submit")
+async def submit_lesson_example(
+    lesson_id: str,
+    problem_id: str,
+    payload: ExampleSubmitRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Judge student attempt via Hydro Judge, record ExampleAttempt, return friendly error + AI hint, and unlock solutions!"""
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到该精学课件", "NOT_FOUND")
+
+    problem = (
+        await db.execute(
+            select(Problem)
+            .options(selectinload(Problem.solutions))
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                or_(Problem.id == problem_id, Problem.slug == problem_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if problem is None:
+        raise AppError(404, "未找到该例题", "NOT_FOUND")
+    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
+        raise AppError(404, "未找到该例题", "NOT_FOUND")
+
+    lang = payload.language or "cpp17"
+    eval_spec = problem.eval_spec or {}
+    attempt = ExampleAttempt(
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        lesson_id=lesson.id,
+        problem_id=problem.id,
+        language=lang,
+        code=payload.code,
+        verdict="PENDING",
+        score=0,
+        max_score=100,
+    )
+    db.add(attempt)
+    await db.flush()
+
+    res = await judge_client.judge_submission(
+        submission_id=attempt.id,
+        language=lang,
+        code=payload.code,
+        time_limit_ms=problem.time_limit_ms,
+        memory_limit_mb=problem.memory_limit_mb,
+        testdata_dir=problem.testdata_path,
+        config_yaml=problem.config_yaml,
+        testcases=eval_spec.get("testcases") or None,
+    )
+    verdict = str(res.get("verdict", "SE"))
+    score = int(res.get("score", 0))
+    max_score = int(res.get("max_score", 100))
+    time_ms = int(res.get("time_ms", 0))
+    memory_kb = int(res.get("memory_kb", 0))
+    compile_out = str(res.get("compile_output", ""))
+
+    friendly_err = translate_cpp_error(
+        verdict=verdict,
+        compile_output=compile_out,
+        stderr=str(res.get("stderr") or ""),
+        code=payload.code,
+    )
+    primary_std = problem.solutions[0].std_code if problem.solutions else ""
+    ai_hint = await generate_targeted_example_hint(
+        db,
+        user=user,
+        problem=problem,
+        code=payload.code,
+        verdict=verdict,
+        compile_output=compile_out,
+        friendly_error=friendly_err,
+        std_code=primary_std,
+    )
+
+    attempt.verdict = verdict
+    attempt.score = score
+    attempt.max_score = max_score
+    attempt.friendly_error = friendly_err
+    attempt.ai_error_hint = ai_hint
+    await db.commit()
+    await db.refresh(attempt)
+
+    att_cnt = int(
+        (
+            await db.execute(
+                select(func.count(ExampleAttempt.id)).where(
+                    ExampleAttempt.user_id == user.id,
+                    ExampleAttempt.lesson_id == lesson.id,
+                    ExampleAttempt.problem_id == problem.id,
+                )
+            )
+        ).scalar()
+        or 1
+    )
+    passed = verdict in ("AC", "PASS") or (max_score > 0 and score >= int(max_score * 0.8))
+
+    unlocked_solutions = [
+        {
+            "id": sol.id,
+            "approach_name": sol.approach_name,
+            "time_complexity": sol.time_complexity,
+            "space_complexity": sol.space_complexity,
+            "target_stage": sol.target_stage,
+            "required_node_ids": sol.required_node_ids or [],
+            "six_part_analysis": normalize_six_part_analysis(sol.six_part_analysis),
+            "std_code": sol.std_code,
+            "is_verified": sol.is_verified,
+        }
+        for sol in (problem.solutions or [])
+    ]
+
+    return {
+        "attempt_id": attempt.id,
+        "lesson_id": lesson.id,
+        "problem_id": problem.id,
+        "verdict": verdict,
+        "score": score,
+        "max_score": max_score,
+        "time_ms": time_ms,
+        "memory_kb": memory_kb,
+        "compile_output": compile_out,
+        "details": {
+            "subtasks": res.get("subtasks") or [],
+            "cases": res.get("cases") or res.get("testcases") or [],
+            "summary": f"{verdict} · {score}/{max_score} 分 ({time_ms}ms)",
+        },
+        "friendly_error": friendly_err,
+        "ai_error_hint": ai_hint,
+        "attempts_count": att_cnt,
+        "passed": passed,
+        "solution_unlocked": True,
+        "solutions": unlocked_solutions,
+    }
+
+
+@router.post("/lessons/{lesson_id}/examples/{problem_id}/hint")
+async def get_lesson_example_hint(
+    lesson_id: str,
+    problem_id: str,
+    payload: ExampleHintRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return ONE concise non-spoiler conceptual clue when a student is stuck before first submit."""
+    lesson = (
+        await db.execute(
+            select(Lesson)
+            .options(joinedload(Lesson.node))
+            .where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到该精学课件", "NOT_FOUND")
+    problem = (
+        await db.execute(
+            select(Problem)
+            .options(selectinload(Problem.solutions))
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                or_(Problem.id == problem_id, Problem.slug == problem_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if problem is None:
+        raise AppError(404, "未找到该例题", "NOT_FOUND")
+    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
+        raise AppError(404, "未找到该例题", "NOT_FOUND")
+
+    hint = ""
+    if problem.solutions:
+        six = normalize_six_part_analysis(problem.solutions[0].six_part_analysis)
+        mantra = str(six.get("pattern_mantra") or "").strip()
+        breakdown = str(six.get("problem_breakdown") or "").strip()
+        if mantra:
+            hint = f"思路小提示：{mantra}"
+        elif breakdown:
+            hint = f"审题切入点：{breakdown[:110]}"
+    if not hint:
+        node_title = lesson.node.title if lesson.node else lesson.title
+        hint = f"先用题目给的小样例手动模拟一遍输入到输出的变化，结合本节「{node_title}」的核心模板先写出最基础版本并运行自测。"
+
+    return {
+        "problem_id": problem.id,
+        "hint": hint,
+    }
+
+
 @router.post("/run-code")
 async def run_standalone_code(
     payload: RunCodeRequest,
     _: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    return await judge_client.run_code(
+    res = await judge_client.run_code(
         language=payload.language,
         code=payload.code,
         stdin=payload.stdin,
         time_limit_ms=payload.time_limit_ms,
         memory_limit_mb=payload.memory_limit_mb,
     )
+    res["friendly_error"] = translate_cpp_error(
+        verdict=str(res.get("status") or ""),
+        compile_output=str(res.get("compile_output") or ""),
+        stderr=str(res.get("stderr") or ""),
+        code=payload.code,
+    )
+    return res

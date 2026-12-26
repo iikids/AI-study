@@ -59,7 +59,11 @@ async def test_v2_4piece_lesson_quick_check_and_pptx_generation(client: httpx.As
     assert lesson["slides_md"]
     assert len(lesson["examples"]) >= 1
     assert len(lesson["examples"][0]["solutions"]) >= 2
-    assert lesson["examples"][0]["solutions"][0]["six_part_analysis"]["pattern_mantra"]
+    # V4 try-before-solution: student sees solutions locked before first attempt, coach sees full analysis
+    assert lesson["examples"][0]["solution_unlocked"] is False
+    coach_lesson = (await client.get(f"/api/v1/lessons/{bs_node['lesson_id']}", headers=coach_h)).json()
+    assert coach_lesson["examples"][0]["solution_unlocked"] is True
+    assert coach_lesson["examples"][0]["solutions"][0]["six_part_analysis"]["pattern_mantra"]
     # Quick checks strip answers before sending to student
     for qc in lesson["quick_checks"]:
         assert "expected" not in qc
