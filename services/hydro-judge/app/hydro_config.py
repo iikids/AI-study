@@ -122,6 +122,32 @@ def resolve_safe_testdata_dir(testdata_root: str, raw_dir: str | None) -> Path |
     return None
 
 
+def resolve_writable_testdata_dir(testdata_root: str, raw_dir: str) -> Path:
+    """Safely resolve a writable subdirectory strictly inside testdata_root (never root itself)."""
+    cleaned = (raw_dir or "").strip()
+    if not cleaned:
+        raise ValueError("target_dir must not be empty")
+    if "\x00" in cleaned:
+        raise ValueError("target_dir contains invalid null byte")
+
+    root = Path(testdata_root).resolve()
+    candidate = Path(cleaned)
+    if candidate.is_absolute():
+        resolved = candidate.resolve()
+    else:
+        resolved = (root / cleaned.lstrip("/\\")).resolve()
+
+    try:
+        rel = resolved.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(f"target_dir '{raw_dir}' escapes TESTDATA_ROOT '{root}'") from exc
+
+    if not rel.parts or str(rel) in (".", ""):
+        raise ValueError("target_dir must point to a subdirectory inside TESTDATA_ROOT, not root itself")
+
+    return resolved
+
+
 def _distribute_scores(total: int, count: int) -> list[int]:
     if count <= 0:
         return []
@@ -169,6 +195,7 @@ def load_problem_spec(
     default_memory_mb: int = 256,
 ) -> ResolvedProblemSpec:
     td_path = resolve_safe_testdata_dir(testdata_root, testdata_dir)
+    root_path = Path(testdata_root).resolve()
 
     cfg: dict[str, Any] = {}
     if td_path is not None:
@@ -229,13 +256,14 @@ def load_problem_spec(
                     continue
                 in_name = str(raw_c.get("input", "")).strip()
                 out_name = str(raw_c.get("output", "")).strip()
-                if not in_name or not out_name:
+                if not in_name or not out_name or ".." in Path(in_name).parts or ".." in Path(out_name).parts:
                     continue
                 in_path = (td_path / in_name).resolve()
                 out_path = (td_path / out_name).resolve()
                 try:
-                    in_path.relative_to(td_path)
-                    out_path.relative_to(td_path)
+                    # Allow hardlinks or symlinks targeting shared content-addressed _blobs inside TESTDATA_ROOT
+                    in_path.relative_to(root_path)
+                    out_path.relative_to(root_path)
                 except ValueError:
                     continue
                 if not in_path.is_file() or not out_path.is_file():

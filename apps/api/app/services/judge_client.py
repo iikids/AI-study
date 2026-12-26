@@ -95,5 +95,40 @@ class HydroJudgeClient:
         except httpx.HTTPError as exc:
             raise AppError(503, f"Hydro 判题引擎暂不可用: {exc}", "JUDGE_UNAVAILABLE") from exc
 
+    async def generate_testdata(
+        self,
+        *,
+        std_code: str,
+        language: str,
+        samples: list[dict[str, str]],
+        gen_code: str,
+        target_dir: str,
+        validator_code: str = "",
+        case_count: int = 10,
+        time_limit_ms: int = 1000,
+        memory_limit_mb: int = 256,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "std_code": std_code,
+            "language": language,
+            "samples": samples,
+            "gen_code": gen_code,
+            "validator_code": validator_code,
+            "case_count": case_count,
+            "time_limit_ms": time_limit_ms,
+            "memory_limit_mb": memory_limit_mb,
+            "target_dir": target_dir,
+        }
+        try:
+            resp = await self._get_client().post(
+                "/api/generate-testdata",
+                json=payload,
+                timeout=httpx.Timeout(90.0, connect=5.0),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            raise AppError(503, f"沙箱造数据服务暂不可用: {exc}", "JUDGE_UNAVAILABLE") from exc
+
 
 judge_client = HydroJudgeClient()

@@ -136,12 +136,13 @@ def run_electron_scenario(
             elapsed_ms = round((time.perf_counter() - t0) * 1000, 1)
             page.wait_for_timeout(400)
 
-            info = page.evaluate("""() => ({
+            info = page.evaluate("""async () => ({
                 href: location.href,
                 title: document.title,
                 bodyTextLen: (document.body.innerText || '').trim().length,
                 hasLoginForm: Boolean(document.querySelector('#login-username') && document.querySelector('#login-password')),
                 isDesktopApp: Boolean(window.desktopExam && window.desktopExam.isDesktopApp),
+                appVersion: window.desktopExam ? await window.desktopExam.getAppVersion() : null,
                 apiBase: window.__DESKTOP_API_BASE__ ?? null,
             })""")
             page.screenshot(path=str(screenshot_login), full_page=False)
@@ -173,6 +174,7 @@ def run_electron_scenario(
                 "ok": (
                     info["hasLoginForm"]
                     and info["isDesktopApp"]
+                    and info["appVersion"] == "2.0.0"
                     and info["bodyTextLen"] > 10
                     and url_ok
                     and api_base_ok
@@ -201,8 +203,8 @@ def main() -> int:
     res_live = run_electron_scenario(
         "live_47_103_86_6",
         server_url=None,
-        screenshot_login=OUT_DIR / "desktop_exe_live_login.png",
-        screenshot_dash=OUT_DIR / "desktop_exe_live_dashboard.png",
+        screenshot_login=OUT_DIR / "v2_desktop_exe_live_login.png",
+        screenshot_dash=OUT_DIR / "v2_desktop_exe_live_home.png",
         expect_bundled=False,
     )
 
@@ -215,7 +217,7 @@ def main() -> int:
         res_502 = run_electron_scenario(
             "http_502_fallback",
             server_url=f"http://127.0.0.1:{mock_port}",
-            screenshot_login=OUT_DIR / "desktop_exe_502_fallback_login.png",
+            screenshot_login=OUT_DIR / "v2_desktop_exe_502_fallback_login.png",
             expect_bundled=True,
         )
     finally:

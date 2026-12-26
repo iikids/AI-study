@@ -5,28 +5,48 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user
-from app.models.entities import KnowledgeNode, Problem, Track, User, UserMastery
-from app.schemas.api import DiagnosticSubmitRequest
-from app.services.adaptive_engine import build_adaptive_dashboard, mastery_status
+from app.models.entities import (
+    GoalTrackNode,
+    KnowledgeEdge,
+    KnowledgeNode,
+    Problem,
+    ProblemKnowledgeNode,
+    Track,
+    User,
+    UserMastery,
+    UserNodeOverride,
+)
+from app.routers.problems import (
+    execute_problem_submission,
+    serialize_problem_detail,
+    serialize_problems_detail_batch,
+)
+from app.schemas.api import (
+    DiagnosticSubmitRequest,
+    JumpTestRequest,
+    SubmitProblemRequest,
+)
+from app.services.adaptive_engine import (
+    build_adaptive_dashboard,
+    build_closed_loop_home,
+    mastery_status,
+    recommend_next_problem,
+)
 from app.services.hydro_parser import grade_objective, public_objective_schema
 
 router = APIRouter(tags=["adaptive"])
 
 
-@router.get("/adaptive/dashboard")
-async def get_adaptive_dashboard(
-    track_code: str | None = Query(default=None),
-    competition: str | None = Query(default=None, pattern="^(oi|llm)$"),
-    user: User = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-) -> dict[str, Any]:
+async def _resolve_user_track(
+    db: AsyncSession, user: User, track_code: str | None, competition: str | None
+) -> Track:
     track: Track | None = None
     target_code = track_code or (None if competition else user.target_track_code)
     if target_code:
@@ -46,6 +66,232 @@ async def get_adaptive_dashboard(
         track = (await db.execute(stmt.limit(1))).scalar_one_or_none()
     if track is None:
         raise AppError(404, "暂无可用赛项", "NOT_FOUND")
+    return track
+
+
+@router.get("/adaptive/closed-loop")
+async def get_closed_loop_home(
+    track_code: str | None = Query(default=None),
+    competition: str | None = Query(default=None, pattern="^(oi|llm)$"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    track = await _resolve_user_track(db, user, track_code, competition)
+    return await build_closed_loop_home(db, user, track)
+
+
+@router.get("/adaptive/next-problem")
+async def get_next_problem(
+    node_id: str | None = Query(default=None),
+    track_code: str | None = Query(default=None),
+    study_mode: str | None = Query(default=None, pattern="^(foundation|sprint)$"),
+    sprint_tier: str | None = Query(default=None, pattern="^(T1_T2|T3_T4|ALL)$"),
+    exclude_ids: str | None = Query(default=None),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    excl = {x.strip() for x in (exclude_ids or "").split(",") if x.strip()}
+    best_p, meta, alts = await recommend_next_problem(
+        db,
+        user=user,
+        node_id=node_id,
+        track_code=track_code,
+        study_mode=study_mode,
+        sprint_tier=sprint_tier,
+        exclude_ids=excl,
+    )
+    prob_detail = await serialize_problem_detail(db, user, best_p) if best_p else None
+    alt_items = [
+        {
+            "id": p.id,
+            "slug": p.slug,
+            "pid": p.pid,
+            "title": p.title,
+            "competition": p.competition,
+            "kind": p.kind,
+            "difficulty": p.difficulty,
+            "difficulty_rating": int(p.difficulty_rating or 1000),
+            "cognitive_level": p.cognitive_level,
+            "source_series": p.source_series,
+            "quality_tier": p.quality_tier,
+            "node_id": p.node_id,
+            "node_title": p.node.title if p.node else "",
+            "tags": p.tags or [],
+        }
+        for p in alts
+    ]
+    return {
+        "problem": prob_detail,
+        "recommendation": meta,
+        "alternatives": alt_items,
+    }
+
+
+@router.post("/adaptive/nodes/{node_id}/jump-test")
+async def node_jump_test(
+    node_id: str,
+    payload: JumpTestRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    node = (
+        await db.execute(
+            select(KnowledgeNode).where(
+                KnowledgeNode.tenant_id == user.tenant_id,
+                or_(KnowledgeNode.id == node_id, KnowledgeNode.code == node_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if node is None:
+        raise AppError(404, "未找到该知识点", "NOT_FOUND")
+
+    # Select 2-3 clean representative problems on this node (prefer objective + S/A coding)
+    pkn_pids = (
+        await db.execute(
+            select(ProblemKnowledgeNode.problem_id).where(ProblemKnowledgeNode.node_id == node.id)
+        )
+    ).scalars().all()
+    p_cond = (Problem.node_id == node.id) | (Problem.id.in_(pkn_pids)) if pkn_pids else (Problem.node_id == node.id)
+    candidates = (
+        await db.execute(
+            select(Problem)
+            .options(joinedload(Problem.track), joinedload(Problem.node))
+            .where(Problem.tenant_id == user.tenant_id, p_cond, Problem.copyright_status == "clean")
+            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .limit(10)
+        )
+    ).scalars().all()
+    candidates = [p for p in candidates if "exam_reserved" not in (p.usage_pools or [])][:3]
+
+    if not candidates:
+        # Fallback to same-phase clean objective problem
+        candidates = (
+            await db.execute(
+                select(Problem)
+                .options(joinedload(Problem.track), joinedload(Problem.node))
+                .where(
+                    Problem.tenant_id == user.tenant_id,
+                    Problem.kind.in_(["oi_objective", "llm_objective"]),
+                    Problem.copyright_status == "clean",
+                )
+                .limit(2)
+            )
+        ).scalars().all()
+
+    if payload.action == "start":
+        serialized = await serialize_problems_detail_batch(db, user, list(candidates))
+        return {
+            "node_id": node.id,
+            "node_title": node.title,
+            "pass_threshold": 80,
+            "questions": serialized,
+        }
+
+    # Submit action
+    prob_by_id = {p.id: p for p in candidates}
+    for pid in payload.answers.keys():
+        if pid not in prob_by_id:
+            extra = (
+                await db.execute(
+                    select(Problem).where(Problem.id == pid, Problem.tenant_id == user.tenant_id)
+                )
+            ).scalar_one_or_none()
+            if extra is not None:
+                prob_by_id[extra.id] = extra
+
+    total_score = 0
+    total_max = 0
+    for pid, raw_ans in payload.answers.items():
+        prob = prob_by_id.get(pid)
+        if prob is None:
+            continue
+        if prob.kind in ("oi_objective", "llm_objective"):
+            ans_dict = raw_ans.get("answers", raw_ans) if isinstance(raw_ans, dict) else {}
+            graded = grade_objective(prob.eval_spec or {}, ans_dict)
+            total_score += int(graded["score"])
+            total_max += int(graded["max_score"])
+        else:
+            sub_req = SubmitProblemRequest(**(raw_ans if isinstance(raw_ans, dict) else {}))
+            sub, *_ = await execute_problem_submission(db, user=user, problem=prob, payload=sub_req)
+            total_score += int(sub.score)
+            total_max += int(sub.max_score)
+
+    accuracy = round((total_score / total_max) * 100.0, 1) if total_max > 0 else 0.0
+    passed = accuracy >= 80.0
+    now = datetime.now(timezone.utc)
+    unlocked_node_ids: list[str] = []
+
+    mastery = (
+        await db.execute(
+            select(UserMastery).where(UserMastery.user_id == user.id, UserMastery.node_id == node.id)
+        )
+    ).scalar_one_or_none()
+
+    if passed:
+        if mastery is None:
+            mastery = UserMastery(
+                tenant_id=user.tenant_id,
+                user_id=user.id,
+                node_id=node.id,
+                mastery_score=85.0,
+                confidence=0.8,
+                attempts_count=1,
+                correct_count=1,
+                next_review_at=now + timedelta(days=14),
+                updated_at=now,
+            )
+            db.add(mastery)
+        else:
+            mastery.mastery_score = max(85.0, float(mastery.mastery_score))
+            mastery.attempts_count += 1
+            mastery.correct_count += 1
+            mastery.updated_at = now
+
+        ov = (
+            await db.execute(
+                select(UserNodeOverride).where(
+                    UserNodeOverride.user_id == user.id, UserNodeOverride.node_id == node.id
+                )
+            )
+        ).scalar_one_or_none()
+        if ov is None:
+            db.add(
+                UserNodeOverride(
+                    tenant_id=user.tenant_id,
+                    user_id=user.id,
+                    node_id=node.id,
+                    override_type="jump_test",
+                    reason=f"跳级挑战测通过 ({accuracy}%)",
+                )
+            )
+        unlocked_node_ids = [node.id]
+        # Downstream nodes now unlock naturally because node mastery >= 85!
+        down_ids = (
+            await db.execute(
+                select(KnowledgeEdge.target_node_id).where(KnowledgeEdge.source_node_id == node.id)
+            )
+        ).scalars().all()
+        unlocked_node_ids.extend(down_ids)
+
+    await db.commit()
+    return {
+        "passed": passed,
+        "score": total_score,
+        "max_score": total_max or 100,
+        "accuracy": accuracy,
+        "mastery_score": round(float(mastery.mastery_score), 1) if mastery else 0.0,
+        "unlocked_node_ids": list(dict.fromkeys(unlocked_node_ids)),
+    }
+
+
+@router.get("/adaptive/dashboard")
+async def get_adaptive_dashboard(
+    track_code: str | None = Query(default=None),
+    competition: str | None = Query(default=None, pattern="^(oi|llm)$"),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    track = await _resolve_user_track(db, user, track_code, competition)
     return await build_adaptive_dashboard(db, user, track)
 
 
@@ -63,31 +309,47 @@ async def get_diagnostic_quiz(
     if track is None:
         raise AppError(404, "未找到该赛项", "NOT_FOUND")
 
-    # Prefer objective diagnostic problems in this track; fall back to same-competition objective problems
-    problems = (
-        await db.execute(
-            select(Problem)
-            .options(joinedload(Problem.node))
-            .where(
-                Problem.tenant_id == user.tenant_id,
-                Problem.track_id == track.id,
-                Problem.kind.in_(["oi_objective", "llm_objective"]),
-            )
-            .order_by(Problem.is_diagnostic.desc(), Problem.difficulty, Problem.pid)
-            .limit(6)
-        )
+    gtn_nids = (
+        await db.execute(select(GoalTrackNode.node_id).where(GoalTrackNode.track_id == track.id))
     ).scalars().all()
+
+    base_stmt = (
+        select(Problem)
+        .options(joinedload(Problem.node))
+        .where(
+            Problem.tenant_id == user.tenant_id,
+            Problem.kind.in_(["oi_objective", "llm_objective"]),
+            Problem.copyright_status == "clean",
+        )
+    )
+    if gtn_nids:
+        problems = (
+            await db.execute(
+                base_stmt.where(
+                    or_(Problem.track_id == track.id, Problem.node_id.in_(gtn_nids))
+                )
+                .order_by(
+                    (Problem.track_id == track.id).desc(),
+                    Problem.is_diagnostic.desc(),
+                    Problem.difficulty,
+                    Problem.pid,
+                )
+                .limit(6)
+            )
+        ).scalars().all()
+    else:
+        problems = (
+            await db.execute(
+                base_stmt.where(Problem.track_id == track.id)
+                .order_by(Problem.is_diagnostic.desc(), Problem.difficulty, Problem.pid)
+                .limit(6)
+            )
+        ).scalars().all()
 
     if not problems:
         problems = (
             await db.execute(
-                select(Problem)
-                .options(joinedload(Problem.node))
-                .where(
-                    Problem.tenant_id == user.tenant_id,
-                    Problem.competition == track.competition,
-                    Problem.kind.in_(["oi_objective", "llm_objective"]),
-                )
+                base_stmt.where(Problem.competition == track.competition)
                 .order_by(Problem.is_diagnostic.desc(), Problem.difficulty, Problem.pid)
                 .limit(4)
             )
@@ -141,13 +403,27 @@ async def submit_diagnostic_quiz(
         )
     ).scalars().all() if prob_ids else []
 
-    track_nodes = (
+    gtn_nodes = (
         await db.execute(
             select(KnowledgeNode)
-            .where(KnowledgeNode.tenant_id == user.tenant_id, KnowledgeNode.track_id == track.id)
-            .order_by(KnowledgeNode.sort_order)
+            .join(GoalTrackNode, GoalTrackNode.node_id == KnowledgeNode.id)
+            .where(GoalTrackNode.track_id == track.id)
+            .order_by(GoalTrackNode.sort_order)
         )
     ).scalars().all()
+    track_nodes = (
+        list(gtn_nodes)
+        if gtn_nodes
+        else list(
+            (
+                await db.execute(
+                    select(KnowledgeNode)
+                    .where(KnowledgeNode.tenant_id == user.tenant_id, KnowledgeNode.track_id == track.id)
+                    .order_by(KnowledgeNode.sort_order)
+                )
+            ).scalars().all()
+        )
+    )
     node_map = {n.id: n for n in track_nodes}
     for p in problems:
         if p.node and p.node_id not in node_map:
@@ -218,7 +494,12 @@ async def submit_diagnostic_quiz(
             }
         )
 
-    # Also update user's target_track_code if none set
+    # Calibrate initial theory_rating & oi_rating from diagnostic accuracy
+    if track.competition == "oi" and total_max > 0:
+        diag_rating = int(700 + (avg_diag / 100.0) * 650)
+        user.theory_rating = max(600, min(2600, int(round(user.theory_rating * 0.5 + diag_rating * 0.5))))
+        user.oi_rating = max(600, min(2600, int(round(user.oi_rating * 0.6 + diag_rating * 0.4))))
+
     if not user.target_track_code:
         user.target_track_code = track.code
 

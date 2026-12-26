@@ -1,21 +1,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
+  Award,
   BookOpen,
   ChevronDown,
   ClipboardCheck,
-  Compass,
+  Flame,
   FolderKanban,
   GraduationCap,
   LogOut,
   Moon,
-  Network,
   RotateCcw,
   Server,
   Settings,
   Sun,
-  TerminalSquare,
+  Target,
   Users,
+  Wand2,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
@@ -102,8 +103,15 @@ export const AppShell: React.FC = () => {
     navigate('/login', { replace: true });
   };
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[13px] font-medium transition-colors ${
+  const stepLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-semibold transition-colors ${
+      isActive
+        ? 'bg-blue-600 text-white shadow-sm'
+        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+    }`;
+
+  const subLinkClass = ({ isActive }: { isActive: boolean }) =>
+    `inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
       isActive
         ? 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300'
         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
@@ -112,10 +120,10 @@ export const AppShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]">
       <header className="sticky top-0 z-30 h-14 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
-        <div className="h-full max-w-[1600px] mx-auto px-4 flex items-center justify-between gap-3">
-          {/* Left: Brand + Competition + Track */}
-          <div className="flex items-center gap-3 min-w-0">
-            <Link to="/" className="flex items-center gap-2 shrink-0 group">
+        <div className="h-full max-w-[1600px] mx-auto px-4 flex items-center justify-between gap-2.5">
+          {/* Left: Brand + OI/LLM + Goal Track */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Link to="/" className="flex items-center gap-2 shrink-0">
               <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
                 <GraduationCap className="w-4 h-4" />
               </div>
@@ -131,34 +139,33 @@ export const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setCompetition('oi')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+                className={`px-2 py-1 text-xs font-semibold rounded-md transition-all ${
                   competition === 'oi'
                     ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                OI 信息学
+                OI
               </button>
               <button
                 type="button"
                 onClick={() => setCompetition('llm')}
-                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${
+                className={`px-2 py-1 text-xs font-semibold rounded-md transition-all ${
                   competition === 'llm'
                     ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
                     : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
-                LLM 大赛
+                LLM
               </button>
             </div>
 
-            {/* Track Switcher */}
             {filteredTracks.length > 0 && (
               <select
-                aria-label="选择赛段"
+                aria-label="选择目标赛段"
                 value={trackCode}
                 onChange={(e) => setTrackCode(e.target.value)}
-                className="h-8 max-w-[190px] truncate rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-500"
+                className="h-8 max-w-[165px] truncate rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-500 hidden md:block"
               >
                 {filteredTracks.map((t) => (
                   <option key={t.code} value={t.code}>
@@ -169,52 +176,81 @@ export const AppShell: React.FC = () => {
             )}
           </div>
 
-          {/* Center: Navigation */}
-          <nav className="flex items-center gap-0.5 overflow-x-auto">
-            <NavLink to="/" end className={navLinkClass}>
-              <Compass className="w-3.5 h-3.5" />
-              <span>导学</span>
-            </NavLink>
-            <NavLink to="/diagnostic" className={navLinkClass}>
+          {/* Center: Clean 4-Step Closed Loop「测 → 学 → 练 → 考」+ Bootcamp + Coach/Admin */}
+          <nav className="flex items-center gap-1 overflow-x-auto">
+            <NavLink to="/diagnostic" className={stepLinkClass}>
               <ClipboardCheck className="w-3.5 h-3.5" />
-              <span>诊断</span>
+              <span>测</span>
             </NavLink>
-            <NavLink to="/map" className={navLinkClass}>
-              <Network className="w-3.5 h-3.5" />
-              <span>图谱</span>
-            </NavLink>
-            <NavLink to="/problems" className={navLinkClass}>
-              <TerminalSquare className="w-3.5 h-3.5" />
-              <span>题库</span>
-            </NavLink>
-            <NavLink to="/mistakes" className={navLinkClass}>
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>错题本</span>
-            </NavLink>
-            <NavLink to="/exams" className={navLinkClass}>
+            <NavLink to="/map" className={stepLinkClass}>
               <BookOpen className="w-3.5 h-3.5" />
-              <span>模考</span>
+              <span>学</span>
+            </NavLink>
+            <NavLink to="/practice" className={stepLinkClass}>
+              <Target className="w-3.5 h-3.5" />
+              <span>练</span>
+            </NavLink>
+            <NavLink to="/exams" className={stepLinkClass}>
+              <Award className="w-3.5 h-3.5" />
+              <span>考</span>
+            </NavLink>
+
+            <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-1 shrink-0" />
+
+            <NavLink
+              to="/bootcamp"
+              className={({ isActive }) =>
+                `inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                  isActive
+                    ? 'bg-amber-500 text-white shadow-sm'
+                    : user?.active_bootcamp_id
+                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 hover:bg-amber-100'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                }`
+              }
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>集训</span>
             </NavLink>
 
             {isCoachOrAbove && (
               <>
-                <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-1" />
-                <NavLink to="/coach" className={navLinkClass}>
+                <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 mx-1 shrink-0" />
+                <NavLink to="/coach" className={subLinkClass}>
                   <Users className="w-3.5 h-3.5" />
                   <span>督学</span>
+                </NavLink>
+                <NavLink to="/authoring" className={subLinkClass}>
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>出题</span>
                 </NavLink>
               </>
             )}
             {isAdminOrAuthor && (
-              <NavLink to="/admin" className={navLinkClass}>
+              <NavLink to="/admin" className={subLinkClass}>
                 <FolderKanban className="w-3.5 h-3.5" />
                 <span>教研</span>
               </NavLink>
             )}
           </nav>
 
-          {/* Right: Theme + User Menu */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right: Mistake Drawer Icon + Theme + User Menu */}
+          <div className="flex items-center gap-1 shrink-0">
+            <NavLink
+              to="/mistakes"
+              className={({ isActive }) =>
+                `w-8 h-8 rounded-lg flex items-center justify-center transition-colors ${
+                  isActive
+                    ? 'bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`
+              }
+              title="错题夹与避坑清单"
+              aria-label="错题夹"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </NavLink>
+
             <button
               type="button"
               onClick={toggleTheme}
@@ -229,12 +265,12 @@ export const AppShell: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setMenuOpen((o) => !o)}
-                className="flex items-center gap-2 h-8 pl-1.5 pr-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="flex items-center gap-1.5 h-8 pl-1.5 pr-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
               >
                 <span className="w-6 h-6 rounded-full bg-blue-600/10 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 text-xs font-semibold flex items-center justify-center">
                   {(user?.display_name || user?.username || 'U').slice(0, 1)}
                 </span>
-                <span className="text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[84px] truncate hidden md:inline">
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-200 max-w-[76px] truncate hidden lg:inline">
                   {user?.display_name || user?.username}
                 </span>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -246,10 +282,29 @@ export const AppShell: React.FC = () => {
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
                       {user?.display_name}
                     </div>
-                    <div className="text-[11px] text-slate-400 truncate">
-                      @{user?.username} · {user?.role}
+                    <div className="text-[11px] text-slate-400 truncate tabular-nums">
+                      @{user?.username}
+                      {user?.oi_rating ? ` · R${user.oi_rating}` : ''}
                     </div>
                   </div>
+
+                  <Link
+                    to="/"
+                    onClick={() => setMenuOpen(false)}
+                    className="w-full px-3 py-2 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 text-slate-400" />
+                    导学首页
+                  </Link>
+
+                  <Link
+                    to="/problems"
+                    onClick={() => setMenuOpen(false)}
+                    className="w-full px-3 py-2 text-left text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center gap-2"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                    全部题库
+                  </Link>
 
                   {isDesktop && (
                     <button

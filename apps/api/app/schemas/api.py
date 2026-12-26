@@ -17,6 +17,7 @@ class RegisterRequest(BaseModel):
     password: str = Field(..., min_length=6, max_length=128)
     display_name: str = Field(..., min_length=1, max_length=100)
     email: str | None = Field(default=None, max_length=160)
+    learning_pace: Literal["primary", "junior", "senior"] = "junior"
 
 
 class UserProfile(BaseModel):
@@ -29,12 +30,27 @@ class UserProfile(BaseModel):
     target_track_code: str | None = None
     exam_target_date: date | None = None
     active_exam_attempt_id: str | None = None
+    # V2 5-dim profile fields (backward-compatible)
+    oi_rating: int = 800
+    impl_rating: int = 800
+    model_rating: int = 800
+    thinking_rating: int = 800
+    opt_rating: int = 800
+    theory_rating: int = 800
+    learning_pace: str = "junior"
+    study_mode: str = "foundation"
+    sprint_target_tier: str = "T1_T2"
+    stage_label: str = "Phase 0 · C++ 编程启蒙"
+    active_bootcamp_id: str | None = None
 
 
 class UserUpdateRequest(BaseModel):
     display_name: str | None = Field(default=None, min_length=1, max_length=100)
     target_track_code: str | None = Field(default=None, max_length=64)
     exam_target_date: date | None = None
+    learning_pace: Literal["primary", "junior", "senior"] | None = None
+    study_mode: Literal["foundation", "sprint"] | None = None
+    sprint_target_tier: Literal["T1_T2", "T3_T4", "ALL"] | None = None
 
 
 class AuthResponse(BaseModel):
@@ -54,35 +70,47 @@ class RunCodeRequest(BaseModel):
 
 
 class RunProblemRequest(BaseModel):
-    # OI code fields
     language: str | None = None
     code: str | None = None
     stdin: str = ""
-    # LLM prompt fields
     system_prompt: str | None = None
     user_prompt: str | None = None
     test_input: str = ""
 
 
 class SubmitProblemRequest(BaseModel):
-    # Objective
     answers: dict[str, Any] | None = None
-    # OI code
     language: str | None = None
     code: str | None = None
-    # LLM prompt
     system_prompt: str | None = None
     user_prompt: str | None = None
 
 
-# --- Diagnostic ---
+# --- Lessons V2 Quick Check ---
+class QuickCheckSubmitRequest(BaseModel):
+    answers: dict[str, Any] = Field(default_factory=dict)
+
+
+# --- Diagnostic & Jump Test ---
 class DiagnosticSubmitRequest(BaseModel):
     answers: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
-# --- Mistakes ---
+class JumpTestRequest(BaseModel):
+    action: Literal["start", "submit"] = "start"
+    answers: dict[str, Any] = Field(default_factory=dict)
+
+
+# --- Mistakes & 1-Sec Reflection ---
 class MistakeResolveRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
+
+
+class MistakeReflectRequest(BaseModel):
+    problem_id: str
+    submission_id: str | None = None
+    tag: Literal["idea_stuck", "boundary_bug", "overflow_oob", "complexity_tle"]
+    note: str = Field(default="", max_length=500)
 
 
 # --- AI Tutor ---
@@ -134,6 +162,134 @@ class CoachReviewSubmissionRequest(BaseModel):
     coach_comment: str = Field(..., min_length=1, max_length=2000)
 
 
+class CoachUnlockNodeRequest(BaseModel):
+    node_id: str
+    reason: str = Field(default="教练评估后手动解锁", max_length=255)
+
+
+# --- Multi-Source Authoring & Curation Studio V2 ---
+class AuthoringFetchRequest(BaseModel):
+    source: Literal["codeforces", "atcoder", "usaco", "cses", "paste", "original"] = "codeforces"
+    identifier: str | None = Field(default=None, max_length=120)
+    url: str | None = Field(default=None, max_length=500)
+    raw_text: str | None = Field(default=None, max_length=100_000)
+
+
+class AuthoringAnalyzeRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+    raw_statement: str = Field(default="", max_length=100_000)
+    samples: list[dict[str, str]] = Field(default_factory=list)
+    source: str = Field(default="original", max_length=64)
+    difficulty_rating: int | None = Field(default=None, ge=600, le=3500)
+    target_node_ids: list[str] = Field(default_factory=list)
+    use_web_reference: bool = False
+
+
+class AuthoringGenerateTestdataRequest(BaseModel):
+    slug: str = Field(..., min_length=1, max_length=120)
+    std_code: str = Field(..., min_length=1, max_length=200_000)
+    language: Literal["cpp14", "cpp17", "cpp20", "c", "python3"] = "cpp17"
+    samples: list[dict[str, str]] = Field(default_factory=list)
+    gen_code: str = Field(..., min_length=1, max_length=100_000)
+    validator_code: str = Field(default="", max_length=100_000)
+    case_count: int = Field(default=10, ge=1, le=20)
+    time_limit_ms: int = Field(default=1000, ge=100, le=10000)
+    memory_limit_mb: int = Field(default=256, ge=16, le=512)
+
+
+class NodeLinkInput(BaseModel):
+    node_id: str | None = None
+    node_code: str | None = None
+    is_primary: bool = False
+    role: Literal["example", "practice"] = "practice"
+    weight: float = Field(default=1.0, ge=0.1, le=5.0)
+
+
+class SolutionInput(BaseModel):
+    approach_name: str = Field(..., min_length=1, max_length=160)
+    time_complexity: str = Field(default="", max_length=64)
+    space_complexity: str = Field(default="", max_length=64)
+    target_stage: str = Field(default="Phase 2", max_length=32)
+    required_node_ids: list[str] = Field(default_factory=list)
+    required_node_codes: list[str] = Field(default_factory=list)
+    six_part_analysis: dict[str, Any] = Field(default_factory=dict)
+    std_code: str = Field(default="", max_length=200_000)
+    is_verified: bool = False
+    sort_order: int = 0
+
+
+class AuthoringPublishRequest(BaseModel):
+    problem_id: str | None = None
+    slug: str = Field(..., min_length=1, max_length=120)
+    pid: str = Field(..., min_length=1, max_length=40)
+    title: str = Field(..., min_length=1, max_length=200)
+    competition: Literal["oi", "llm"] = "oi"
+    kind: Literal[
+        "oi_objective",
+        "oi_code",
+        "llm_objective",
+        "llm_prompt",
+        "llm_agent",
+        "llm_python_lab",
+    ] = "oi_code"
+    content_md: str = ""
+    track_code: str = "oi_csp_j"
+    node_links: list[NodeLinkInput] = Field(default_factory=list)
+    difficulty: int = Field(default=2, ge=1, le=5)
+    difficulty_rating: int = Field(default=1100, ge=600, le=3500)
+    cognitive_level: Literal["T1", "T2", "T3", "T4"] = "T2"
+    source_series: str = Field(default="original", max_length=64)
+    quality_tier: Literal["S", "A", "B"] = "A"
+    usage_pools: list[str] = Field(default_factory=lambda: ["practice_pool"])
+    copyright_status: Literal["clean", "review_required"] = "clean"
+    dimension_weights: dict[str, float] = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    time_limit_ms: int = Field(default=1000, ge=100, le=10000)
+    memory_limit_mb: int = Field(default=256, ge=16, le=2048)
+    samples: list[dict[str, str]] = Field(default_factory=list)
+    staging_testdata_dir: str | None = None
+    config_yaml: str | None = None
+    eval_spec: dict[str, Any] = Field(default_factory=dict)
+    solutions: list[SolutionInput] = Field(default_factory=list)
+
+
+class CurateProblemRequest(BaseModel):
+    quality_tier: Literal["S", "A", "B"] | None = None
+    usage_pools: list[str] | None = None
+    copyright_status: Literal["clean", "review_required"] | None = None
+    cognitive_level: Literal["T1", "T2", "T3", "T4"] | None = None
+    difficulty_rating: int | None = Field(default=None, ge=600, le=3500)
+    dimension_weights: dict[str, float] | None = None
+    source_series: str | None = Field(default=None, max_length=64)
+    node_links: list[NodeLinkInput] | None = None
+    solutions: list[SolutionInput] | None = None
+
+
+# --- AI Smart Bootcamp V2 ---
+class BootcampCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=160)
+    class_id: str | None = None
+    days: int = Field(default=12, ge=3, le=60)
+    daily_hours: float = Field(default=6.0, ge=2.0, le=12.0)
+    target_award: str = Field(default="csp_j_1", max_length=32)
+    province_tier: Literal["strong", "normal", "light"] = "normal"
+    start_date: date | None = None
+    student_ids: list[str] = Field(default_factory=list)
+
+
+class BootcampEnrollRequest(BaseModel):
+    student_ids: list[str] = Field(default_factory=list)
+
+
+class BootcampPlacementSubmitRequest(BaseModel):
+    answers: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class BootcampTierOverrideRequest(BaseModel):
+    tier: Literal["A", "B", "C"]
+    reason: str = Field(default="", max_length=255)
+
+
 # --- Admin CMS ---
 class NodeCreateRequest(BaseModel):
     track_code: str
@@ -142,6 +298,9 @@ class NodeCreateRequest(BaseModel):
     category: str = Field(default="核心考点", max_length=64)
     difficulty: int = Field(default=2, ge=1, le=5)
     exam_weight: int = Field(default=50, ge=1, le=100)
+    phase: int = Field(default=0, ge=0, le=5)
+    gesp_level: int | None = Field(default=None, ge=1, le=8)
+    estimated_hours: float = Field(default=2.5, ge=0.5, le=20.0)
     position_x: float = 0.0
     position_y: float = 0.0
     summary: str = ""
@@ -153,6 +312,9 @@ class NodeUpdateRequest(BaseModel):
     category: str | None = Field(default=None, max_length=64)
     difficulty: int | None = Field(default=None, ge=1, le=5)
     exam_weight: int | None = Field(default=None, ge=1, le=100)
+    phase: int | None = Field(default=None, ge=0, le=5)
+    gesp_level: int | None = Field(default=None, ge=1, le=8)
+    estimated_hours: float | None = Field(default=None, ge=0.5, le=20.0)
     position_x: float | None = None
     position_y: float | None = None
     summary: str | None = None
@@ -170,6 +332,10 @@ class LessonCreateRequest(BaseModel):
     node_id: str
     title: str = Field(..., min_length=1, max_length=200)
     content_md: str = ""
+    story_md: str = ""
+    knowledge_md: str = ""
+    slides_md: str = ""
+    quick_checks: list[dict[str, Any]] = Field(default_factory=list)
     interactive_blocks: list[dict[str, Any]] = Field(default_factory=list)
     video_url: str | None = None
     estimated_minutes: int = Field(default=15, ge=1, le=240)
@@ -179,6 +345,10 @@ class LessonCreateRequest(BaseModel):
 class LessonUpdateRequest(BaseModel):
     title: str | None = None
     content_md: str | None = None
+    story_md: str | None = None
+    knowledge_md: str | None = None
+    slides_md: str | None = None
+    quick_checks: list[dict[str, Any]] | None = None
     interactive_blocks: list[dict[str, Any]] | None = None
     video_url: str | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, le=240)
@@ -201,6 +371,13 @@ class ProblemCreateRequest(BaseModel):
         "llm_python_lab",
     ]
     difficulty: int = Field(default=2, ge=1, le=5)
+    difficulty_rating: int = Field(default=1000, ge=600, le=3500)
+    cognitive_level: Literal["T1", "T2", "T3", "T4"] = "T2"
+    source_series: str = Field(default="original", max_length=64)
+    quality_tier: Literal["S", "A", "B"] = "A"
+    usage_pools: list[str] = Field(default_factory=lambda: ["practice_pool"])
+    copyright_status: Literal["clean", "review_required"] = "clean"
+    dimension_weights: dict[str, float] = Field(default_factory=dict)
     content_md: str = ""
     tags: list[str] = Field(default_factory=list)
     time_limit_ms: int = Field(default=1000, ge=100, le=10000)
@@ -216,6 +393,13 @@ class ProblemUpdateRequest(BaseModel):
     title: str | None = None
     node_id: str | None = None
     difficulty: int | None = Field(default=None, ge=1, le=5)
+    difficulty_rating: int | None = Field(default=None, ge=600, le=3500)
+    cognitive_level: Literal["T1", "T2", "T3", "T4"] | None = None
+    source_series: str | None = None
+    quality_tier: Literal["S", "A", "B"] | None = None
+    usage_pools: list[str] | None = None
+    copyright_status: Literal["clean", "review_required"] | None = None
+    dimension_weights: dict[str, float] | None = None
     content_md: str | None = None
     tags: list[str] | None = None
     time_limit_ms: int | None = Field(default=None, ge=100, le=10000)
@@ -240,7 +424,7 @@ class AIProviderCreateRequest(BaseModel):
     base_url: str = Field(..., min_length=1, max_length=300)
     api_key: str = Field(default="", max_length=300)
     model_name: str = Field(..., min_length=1, max_length=120)
-    purpose: Literal["general", "tutor", "judge", "author"] = "general"
+    purpose: Literal["general", "tutor", "judge", "author", "authoring"] = "general"
     daily_token_limit_per_student: int = Field(default=50000, ge=1000, le=10_000_000)
     is_active: bool = True
     is_default: bool = False
@@ -252,7 +436,7 @@ class AIProviderUpdateRequest(BaseModel):
     base_url: str | None = None
     api_key: str | None = None
     model_name: str | None = None
-    purpose: Literal["general", "tutor", "judge", "author"] | None = None
+    purpose: Literal["general", "tutor", "judge", "author", "authoring"] | None = None
     daily_token_limit_per_student: int | None = Field(default=None, ge=1000, le=10_000_000)
     is_active: bool | None = None
     is_default: bool | None = None
@@ -265,4 +449,11 @@ class AdminCreateUserRequest(BaseModel):
     email: str | None = None
     role: Literal["super_admin", "content_author", "coach", "student"] = "student"
     target_track_code: str | None = None
+    learning_pace: Literal["primary", "junior", "senior"] = "junior"
     class_id: str | None = None
+
+
+class BulkMigrateRequest(BaseModel):
+    problems: list[dict[str, Any]] = Field(default_factory=list)
+    lesson_overlays: list[dict[str, Any]] = Field(default_factory=list)
+    exams: list[dict[str, Any]] = Field(default_factory=list)

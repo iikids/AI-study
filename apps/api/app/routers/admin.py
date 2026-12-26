@@ -1,24 +1,35 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import zipfile
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.cache import cache
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
-from app.core.security import hash_password_async, require_author, require_super_admin
+from app.core.security import (
+    hash_password_async,
+    require_author,
+    require_coach,
+    require_super_admin,
+)
 from app.models.entities import (
     AIProvider,
     ClassMember,
+    Exam,
     KnowledgeEdge,
     KnowledgeNode,
     Lesson,
     Problem,
+    ProblemKnowledgeNode,
+    ProblemSolution,
     Track,
     User,
 )
@@ -27,6 +38,7 @@ from app.schemas.api import (
     AIProviderCreateRequest,
     AIProviderUpdateRequest,
     AdminCreateUserRequest,
+    BulkMigrateRequest,
     EdgeCreateRequest,
     LessonCreateRequest,
     LessonUpdateRequest,
@@ -41,7 +53,14 @@ from app.services.ai_gateway import (
     mask_api_key,
     test_provider_connection,
 )
-from app.services.hydro_parser import parse_hydro_zip, persist_testdata_to_disk
+from app.services.hydro_parser import _safe_slug, parse_hydro_zip, persist_testdata_to_disk
+from app.services.normalizers import (
+    normalize_dimension_weights,
+    normalize_purpose,
+    normalize_quick_checks_storage,
+    normalize_six_part_analysis,
+)
+from app.services.pptx_generator import generate_pptx_from_slides
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -55,7 +74,7 @@ def _serialize_provider(p: AIProvider) -> dict[str, Any]:
         "api_key_masked": mask_api_key(p.api_key),
         "has_api_key": bool(p.api_key and not p.api_key.startswith("placeholder")),
         "model_name": p.model_name,
-        "purpose": p.purpose,
+        "purpose": normalize_purpose(p.purpose),
         "daily_token_limit_per_student": p.daily_token_limit_per_student,
         "is_active": p.is_active,
         "is_default": p.is_default,
@@ -83,7 +102,6 @@ async def import_hydro_zip(
     if not parsed_list:
         raise AppError(422, "压缩包中未检测到有效的 Hydro 题目文件", "VALIDATION_ERROR")
 
-    # Resolve default track & nodes for tag auto-mapping
     target_node: KnowledgeNode | None = None
     target_track: Track | None = None
     if node_id:
@@ -136,7 +154,6 @@ async def import_hydro_zip(
         warnings.extend(parsed.warnings)
         chosen_node = target_node
         if chosen_node is None:
-            # Tag-based auto-match against node title/category/code
             tag_blob = " ".join(parsed.tags).lower()
             for n in track_nodes:
                 if n.title.lower() in tag_blob or any(t.lower() in n.title.lower() for t in parsed.tags):
@@ -173,6 +190,7 @@ async def import_hydro_zip(
                 competition=parsed.competition,
                 kind=parsed.kind,
                 difficulty=parsed.difficulty,
+                difficulty_rating=650 + parsed.difficulty * 220,
                 content_md=parsed.content_md,
                 tags=parsed.tags,
                 time_limit_ms=parsed.time_limit_ms,
@@ -184,6 +202,15 @@ async def import_hydro_zip(
             )
             db.add(prob)
             await db.flush()
+            db.add(
+                ProblemKnowledgeNode(
+                    tenant_id=user.tenant_id,
+                    problem_id=prob.id,
+                    node_id=chosen_node.id,
+                    is_primary=True,
+                    role="practice",
+                )
+            )
         else:
             existing.track_id = chosen_node.track_id
             existing.node_id = chosen_node.id
@@ -225,6 +252,336 @@ async def import_hydro_zip(
     }
 
 
+# --- Dedicated Bulk Migration Endpoint for @curator (super_admin) ---
+@router.post("/migrate/bulk-import")
+async def bulk_import_migrated_assets(
+    payload: BulkMigrateRequest,
+    user: User = Depends(require_super_admin),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, int]:
+    """Idempotent batched upsert endpoint for old-OJ read-only migration (4,000+ problems)."""
+    tracks = (
+        await db.execute(select(Track).where(Track.tenant_id == user.tenant_id))
+    ).scalars().all()
+    track_by_code = {t.code: t for t in tracks}
+    default_track = tracks[0] if tracks else None
+
+    nodes = (
+        await db.execute(select(KnowledgeNode).where(KnowledgeNode.tenant_id == user.tenant_id))
+    ).scalars().all()
+    node_by_code = {n.code: n for n in nodes}
+    default_node = nodes[0] if nodes else None
+
+    if default_track is None or default_node is None:
+        raise AppError(400, "请先运行 seed 初始化 68 节点标准课程主干", "VALIDATION_ERROR")
+
+    # Pre-fetch existing problems by slug for zero N+1 batch lookup
+    incoming_slugs = [
+        _safe_slug(str(p.get("slug") or p.get("pid") or ""))
+        for p in payload.problems
+        if p.get("slug") or p.get("pid")
+    ]
+    existing_probs: dict[str, Problem] = {}
+    if incoming_slugs:
+        rows = (
+            await db.execute(
+                select(Problem).where(
+                    Problem.tenant_id == user.tenant_id, Problem.slug.in_(incoming_slugs)
+                )
+            )
+        ).scalars().all()
+        existing_probs = {p.slug: p for p in rows}
+
+    probs_upserted = 0
+    sols_upserted = 0
+
+    for item in payload.problems:
+        slug = _safe_slug(str(item.get("slug") or item.get("pid") or ""))
+        if not slug:
+            continue
+        p_node = node_by_code.get(str(item.get("primary_node_code") or "")) or default_node
+        tr = track_by_code.get(str(item.get("track_code") or "")) or track_by_code.get("oi_csp_j") or default_track
+
+        pools = list(dict.fromkeys([str(x) for x in (item.get("usage_pools") or ["practice_pool"]) if str(x)]))
+        c_status = str(item.get("copyright_status") or "clean")
+        if any("acwing" in str(t).lower() for t in (item.get("tags") or [])):
+            c_status = "review_required"
+
+        prob = existing_probs.get(slug)
+        if prob is None:
+            prob = Problem(
+                tenant_id=user.tenant_id,
+                track_id=tr.id,
+                node_id=p_node.id,
+                slug=slug,
+                pid=str(item.get("pid") or slug)[:40],
+                title=str(item.get("title") or slug)[:200],
+                competition=str(item.get("competition") or "oi"),
+                kind=str(item.get("kind") or "oi_code"),
+                difficulty=max(1, min(5, int(item.get("difficulty") or 2))),
+                difficulty_rating=int(item.get("difficulty_rating") or 1000),
+                cognitive_level=str(item.get("cognitive_level") or "T2"),
+                source_series=str(item.get("source_series") or "legacy_oj")[:64],
+                quality_tier=str(item.get("quality_tier") or "B")[:8],
+                usage_pools=pools,
+                copyright_status=c_status,
+                dimension_weights=normalize_dimension_weights(item.get("dimension_weights")),
+                content_md=str(item.get("content_md") or ""),
+                tags=[str(t) for t in (item.get("tags") or [])],
+                time_limit_ms=int(item.get("time_limit_ms") or 1000),
+                memory_limit_mb=int(item.get("memory_limit_mb") or 256),
+                config_yaml=item.get("config_yaml"),
+                eval_spec=item.get("eval_spec") or {},
+                testdata_path=item.get("testdata_path"),
+                samples=item.get("samples") or [],
+                is_diagnostic=bool(item.get("is_diagnostic", False)),
+            )
+            db.add(prob)
+            await db.flush()
+            existing_probs[slug] = prob
+        else:
+            prob.track_id = tr.id
+            prob.node_id = p_node.id
+            prob.title = str(item.get("title") or prob.title)[:200]
+            prob.difficulty_rating = int(item.get("difficulty_rating") or prob.difficulty_rating)
+            prob.cognitive_level = str(item.get("cognitive_level") or prob.cognitive_level)
+            prob.source_series = str(item.get("source_series") or prob.source_series)[:64]
+            prob.quality_tier = str(item.get("quality_tier") or prob.quality_tier)[:8]
+            prob.usage_pools = pools
+            prob.copyright_status = c_status
+            if item.get("dimension_weights"):
+                prob.dimension_weights = normalize_dimension_weights(item.get("dimension_weights"))
+            if item.get("content_md"):
+                prob.content_md = str(item["content_md"])
+            if item.get("testdata_path"):
+                prob.testdata_path = str(item["testdata_path"])
+            if item.get("eval_spec"):
+                prob.eval_spec = item["eval_spec"]
+            if item.get("samples"):
+                prob.samples = item["samples"]
+
+        probs_upserted += 1
+
+        # Support both `knowledge_nodes` ({node_code}) and `node_codes` ({code})
+        raw_links = item.get("knowledge_nodes") or item.get("node_codes") or [
+            {"node_code": p_node.code, "is_primary": True, "role": "practice", "weight": 1.0}
+        ]
+        old_links = (
+            await db.execute(select(ProblemKnowledgeNode).where(ProblemKnowledgeNode.problem_id == prob.id))
+        ).scalars().all()
+        for ol in old_links:
+            await db.delete(ol)
+        await db.flush()
+        seen_nids: set[str] = set()
+        for lnk in raw_links:
+            nc = str(lnk.get("node_code") or lnk.get("code") or "")
+            nd = node_by_code.get(nc)
+            if nd is None or nd.id in seen_nids:
+                continue
+            seen_nids.add(nd.id)
+            db.add(
+                ProblemKnowledgeNode(
+                    tenant_id=user.tenant_id,
+                    problem_id=prob.id,
+                    node_id=nd.id,
+                    is_primary=bool(lnk.get("is_primary", nd.id == p_node.id)),
+                    role=str(lnk.get("role") or "practice"),
+                    weight=float(lnk.get("weight") or 1.0),
+                )
+            )
+
+        # Support both `problem_solutions` and `solutions`
+        raw_sols = item.get("problem_solutions") or item.get("solutions") or []
+        if raw_sols:
+            old_sols = (
+                await db.execute(select(ProblemSolution).where(ProblemSolution.problem_id == prob.id))
+            ).scalars().all()
+            for os_row in old_sols:
+                await db.delete(os_row)
+            await db.flush()
+            for idx, s in enumerate(raw_sols):
+                req_ids = [
+                    node_by_code[rc].id
+                    for rc in (s.get("required_node_codes") or [])
+                    if rc in node_by_code
+                ]
+                db.add(
+                    ProblemSolution(
+                        tenant_id=user.tenant_id,
+                        problem_id=prob.id,
+                        approach_name=str(s.get("approach_name") or "参考题解")[:160],
+                        time_complexity=str(s.get("time_complexity") or "")[:64],
+                        space_complexity=str(s.get("space_complexity") or "")[:64],
+                        target_stage=str(s.get("target_stage") or "Phase 2")[:32],
+                        required_node_ids=req_ids,
+                        six_part_analysis=normalize_six_part_analysis(s.get("six_part_analysis")),
+                        std_code=str(s.get("std_code") or ""),
+                        is_verified=bool(s.get("is_verified", True)),
+                        sort_order=int(s.get("approach_order") or s.get("sort_order") or idx),
+                    )
+                )
+                sols_upserted += 1
+
+    # Lesson overlays (strictly allowed for Phase 0/1 self-authored packs)
+    upload_root = Path(get_settings().UPLOAD_ROOT).resolve()
+    lessons_updated = 0
+    for ov in payload.lesson_overlays:
+        nd = node_by_code.get(str(ov.get("node_code") or ""))
+        if nd is None:
+            continue
+        safe_pptx: str | None = None
+        if ov.get("pptx_path"):
+            cand = Path(str(ov["pptx_path"])).resolve()
+            try:
+                cand.relative_to(upload_root)
+                safe_pptx = str(cand)
+            except ValueError:
+                safe_pptx = None
+        ls = (
+            await db.execute(select(Lesson).where(Lesson.node_id == nd.id).order_by(Lesson.sort_order).limit(1))
+        ).scalar_one_or_none()
+        if ls is None:
+            ls = Lesson(
+                tenant_id=user.tenant_id,
+                node_id=nd.id,
+                title=str(ov.get("title") or nd.title),
+                content_md=str(ov.get("knowledge_md") or ""),
+                story_md=str(ov.get("story_md") or ""),
+                knowledge_md=str(ov.get("knowledge_md") or ""),
+                slides_md=str(ov.get("slides_md") or ""),
+                pptx_path=safe_pptx,
+                estimated_minutes=45,
+            )
+            db.add(ls)
+        else:
+            if ov.get("story_md"):
+                ls.story_md = str(ov["story_md"])
+            if ov.get("knowledge_md"):
+                ls.knowledge_md = str(ov["knowledge_md"])
+                ls.content_md = str(ov["knowledge_md"])
+            if ov.get("slides_md"):
+                ls.slides_md = str(ov["slides_md"])
+            if safe_pptx:
+                ls.pptx_path = safe_pptx
+        lessons_updated += 1
+
+    # Exams upsert (also tags included problems with exam_reserved for anti-leakage!)
+    exams_upserted = 0
+    for ex_in in payload.exams:
+        etitle = str(ex_in.get("title") or "").strip()
+        if not etitle:
+            continue
+        tr = track_by_code.get(str(ex_in.get("track_code") or "oi_csp_j")) or default_track
+        pslugs = [_safe_slug(s) for s in (ex_in.get("problem_slugs") or [])]
+        matched_probs = (
+            await db.execute(
+                select(Problem).where(Problem.tenant_id == user.tenant_id, Problem.slug.in_(pslugs))
+            )
+        ).scalars().all() if pslugs else []
+        p_by_slug = {p.slug: p for p in matched_probs}
+        pids = []
+        for s in pslugs:
+            mp = p_by_slug.get(s)
+            if mp:
+                pids.append(mp.id)
+                pools = list(mp.usage_pools or [])
+                if "exam_reserved" not in pools:
+                    pools.append("exam_reserved")
+                    mp.usage_pools = pools
+
+        ex = (
+            await db.execute(select(Exam).where(Exam.tenant_id == user.tenant_id, Exam.title == etitle))
+        ).scalar_one_or_none()
+        if ex is None:
+            db.add(
+                Exam(
+                    tenant_id=user.tenant_id,
+                    track_id=tr.id,
+                    created_by_id=user.id,
+                    title=etitle,
+                    competition=str(ex_in.get("competition") or "oi"),
+                    track_code=tr.code,
+                    duration_minutes=int(ex_in.get("duration_minutes") or 180),
+                    problem_ids=pids,
+                    strict_fullscreen=True,
+                )
+            )
+        else:
+            ex.problem_ids = pids
+            ex.duration_minutes = int(ex_in.get("duration_minutes") or ex.duration_minutes)
+        exams_upserted += 1
+
+    await db.commit()
+    await invalidate_track_cache(user.tenant_id)
+    await cache.delete_prefix(f"problem_meta:{user.tenant_id}:")
+    return {
+        "problems_upserted": probs_upserted,
+        "solutions_upserted": sols_upserted,
+        "lessons_updated": lessons_updated,
+        "exams_upserted": exams_upserted,
+    }
+
+
+# --- Lesson PPTX Upload / Generation ---
+@router.post("/lessons/{lesson_id}/pptx")
+async def upload_or_generate_lesson_pptx(
+    lesson_id: str,
+    request: Request,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到课件", "NOT_FOUND")
+
+    out_dir = (Path(get_settings().UPLOAD_ROOT) / "pptx").resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = (out_dir / f"{lesson.id}.pptx").resolve()
+
+    uploaded_raw: bytes | None = None
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        maybe_file = form.get("file")
+        if maybe_file is not None and hasattr(maybe_file, "read"):
+            uploaded_raw = await maybe_file.read()  # type: ignore[union-attr]
+
+    slide_count = 0
+    if uploaded_raw is not None:
+        if not uploaded_raw:
+            raise AppError(422, "上传的 PPTX 文件不能为空", "VALIDATION_ERROR")
+        if len(uploaded_raw) > 50 * 1024 * 1024:
+            raise AppError(422, "PPTX 文件不能超过 50MB", "VALIDATION_ERROR")
+        if not zipfile.is_zipfile(io.BytesIO(uploaded_raw)):
+            raise AppError(422, "无效的 PPTX 文件格式", "VALIDATION_ERROR")
+        with zipfile.ZipFile(io.BytesIO(uploaded_raw), "r") as zf:
+            names = zf.namelist()
+            if not any(n.startswith("ppt/") for n in names):
+                raise AppError(422, "上传文件不是合法的 PowerPoint (.pptx) 文档", "VALIDATION_ERROR")
+            slide_count = sum(1 for n in names if n.startswith("ppt/slides/slide") and n.endswith(".xml"))
+        await asyncio.to_thread(target.write_bytes, uploaded_raw)
+    else:
+        slides_src = lesson.slides_md or lesson.knowledge_md or lesson.content_md
+        if not slides_src:
+            raise AppError(422, "该课件暂无 slides_md 内容可供生成 PPTX", "VALIDATION_ERROR")
+        slide_count = await asyncio.to_thread(
+            generate_pptx_from_slides, slides_src, lesson.title, target
+        )
+
+    lesson.pptx_path = str(target)
+    await db.commit()
+    return {
+        "ok": True,
+        "pptx_path": str(target),
+        "download_url": f"/api/v1/lessons/{lesson.id}/pptx",
+        "slide_count": slide_count,
+    }
+
+
 # --- Knowledge Nodes & Edges CRUD ---
 @router.post("/nodes", status_code=201)
 async def create_node(
@@ -247,6 +604,9 @@ async def create_node(
         category=payload.category.strip(),
         difficulty=payload.difficulty,
         exam_weight=payload.exam_weight,
+        phase=payload.phase,
+        gesp_level=payload.gesp_level,
+        estimated_hours=payload.estimated_hours,
         position_x=payload.position_x,
         position_y=payload.position_y,
         summary=payload.summary.strip(),
@@ -384,7 +744,11 @@ async def create_lesson(
         tenant_id=user.tenant_id,
         node_id=node.id,
         title=payload.title.strip(),
-        content_md=payload.content_md,
+        content_md=payload.content_md or payload.knowledge_md,
+        story_md=payload.story_md,
+        knowledge_md=payload.knowledge_md or payload.content_md,
+        slides_md=payload.slides_md,
+        quick_checks=normalize_quick_checks_storage(payload.quick_checks),
         interactive_blocks=payload.interactive_blocks,
         video_url=payload.video_url,
         estimated_minutes=payload.estimated_minutes,
@@ -411,7 +775,10 @@ async def update_lesson(
     ).scalar_one_or_none()
     if lesson is None:
         raise AppError(404, "未找到课件", "NOT_FOUND")
-    for field, val in payload.model_dump(exclude_none=True).items():
+    data = payload.model_dump(exclude_none=True)
+    if "quick_checks" in data:
+        data["quick_checks"] = normalize_quick_checks_storage(data["quick_checks"])
+    for field, val in data.items():
         setattr(lesson, field, val)
     await db.commit()
     return {"id": lesson.id, "title": lesson.title}
@@ -470,6 +837,13 @@ async def create_problem(
         competition=payload.competition,
         kind=payload.kind,
         difficulty=payload.difficulty,
+        difficulty_rating=payload.difficulty_rating,
+        cognitive_level=payload.cognitive_level,
+        source_series=payload.source_series.strip() or "original",
+        quality_tier=payload.quality_tier,
+        usage_pools=payload.usage_pools,
+        copyright_status=payload.copyright_status,
+        dimension_weights=normalize_dimension_weights(payload.dimension_weights),
         content_md=payload.content_md,
         tags=payload.tags,
         time_limit_ms=payload.time_limit_ms,
@@ -481,6 +855,16 @@ async def create_problem(
         is_diagnostic=payload.is_diagnostic,
     )
     db.add(prob)
+    await db.flush()
+    db.add(
+        ProblemKnowledgeNode(
+            tenant_id=user.tenant_id,
+            problem_id=prob.id,
+            node_id=node.id,
+            is_primary=True,
+            role="practice",
+        )
+    )
     await db.commit()
     await db.refresh(prob)
     await invalidate_track_cache(user.tenant_id)
@@ -501,7 +885,10 @@ async def update_problem(
     ).scalar_one_or_none()
     if prob is None:
         raise AppError(404, "未找到题目", "NOT_FOUND")
-    for field, val in payload.model_dump(exclude_none=True).items():
+    data = payload.model_dump(exclude_none=True)
+    if "dimension_weights" in data:
+        data["dimension_weights"] = normalize_dimension_weights(data["dimension_weights"])
+    for field, val in data.items():
         setattr(prob, field, val)
     await db.commit()
     await cache.delete(f"problem_meta:{user.tenant_id}:{prob.id}")
@@ -598,7 +985,7 @@ async def create_ai_provider(
         base_url=payload.base_url.strip(),
         api_key=payload.api_key.strip(),
         model_name=payload.model_name.strip(),
-        purpose=payload.purpose,
+        purpose=normalize_purpose(payload.purpose),
         daily_token_limit_per_student=payload.daily_token_limit_per_student,
         is_active=payload.is_active,
         is_default=payload.is_default,
@@ -627,6 +1014,8 @@ async def update_ai_provider(
         raise AppError(404, "未找到该 AI 模型配置", "NOT_FOUND")
 
     data = payload.model_dump(exclude_none=True)
+    if "purpose" in data:
+        data["purpose"] = normalize_purpose(data["purpose"])
     if data.get("is_default"):
         existing_defaults = (
             await db.execute(
@@ -640,7 +1029,7 @@ async def update_ai_provider(
 
     for field, val in data.items():
         if field == "api_key" and val == "":
-            continue  # Keep existing key if blank submitted
+            continue
         setattr(provider, field, val)
     await db.commit()
     await db.refresh(provider)
@@ -706,6 +1095,8 @@ async def list_users(
             "email": u.email,
             "role": u.role,
             "target_track_code": u.target_track_code,
+            "oi_rating": int(u.oi_rating or 800),
+            "learning_pace": u.learning_pace or "junior",
             "is_active": u.is_active,
         }
         for u in users
@@ -736,6 +1127,7 @@ async def create_user(
         display_name=payload.display_name.strip(),
         role=payload.role,
         target_track_code=payload.target_track_code or "oi_csp_j",
+        learning_pace=payload.learning_pace,
     )
     db.add(new_u)
     await db.flush()

@@ -83,12 +83,12 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): () => void {
       const isOnOfflinePage = event.senderFrame?.url === offlineHtmlUrl;
       const result = configStore.setServerUrl(rawUrl);
       if (result.ok && (result.url !== prevUrl || isOnOfflinePage)) {
-        // Defer reload slightly so IPC promise resolves cleanly to the caller first
-        setImmediate(() => {
+        // Defer reload briefly so IPC promise resolves cleanly to the caller first
+        setTimeout(() => {
           if (!mainWindow.isDestroyed()) {
             onServerUrlChanged(result.url);
           }
-        });
+        }, 80);
       }
       return { ok: result.ok, url: result.url };
     },

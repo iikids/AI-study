@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.core.cache import cache
 from app.core.config import get_settings
@@ -19,13 +20,31 @@ from app.models.entities import (
     ExamAttempt,
     Lesson,
     Problem,
+    ProblemSolution,
     User,
 )
+from app.services.normalizers import normalize_purpose, normalize_six_part_analysis
 
 FULL_SOLUTION_ASK_RE = re.compile(
     r"(完整\s*的?\s*(?:ac\s*)?代码|ac\s*代码|直接给\s*我?.*?(?:答案|代码)|直接发\s*代码|给我全部代码|帮我写完|full\s+code|complete\s+solution|copy\s*paste|give\s+me\s+the\s+answer)",
     re.IGNORECASE,
 )
+
+APPROACH_FINGERPRINTS: list[tuple[tuple[str, ...], tuple[str, ...]]] = [
+    (("lower_bound", "upper_bound", "stl"), ("lower_bound", "upper_bound", "<algorithm>")),
+    (("二分", "binary"), ("mid", "while (l < r)", "while(l<r)", "l + (r - l)")),
+    (("单调队列", "单调栈", "deque"), ("deque", "monotonic", "front()", "back()")),
+    (("优先队列", "堆", "dijkstra"), ("priority_queue", "heapq", "greater<")),
+    (("动态规划", "dp", "背包", "递推"), ("dp[", "f[", "memo", "max(dp")),
+    (("dfs", "回溯", "记忆化", "搜索"), ("dfs(", "void dfs", "def dfs")),
+    (("bfs", "广搜", "0-1 bfs"), ("queue<", "q.push", "q.front", "bfs(")),
+    (("并查集", "dsu"), ("find(", "fa[", "parent[")),
+    (("树状数组", "fenwick", "bit"), ("lowbit", "i & -i", "i&-i")),
+    (("线段树", "segment"), ("build(", "pushdown", "lazy[")),
+    (("贪心", "排序", "greedy"), ("sort(", ".sort(")),
+    (("前缀和", "差分", "双指针"), ("pre[", "sum[", "diff[")),
+    (("归并", "分治"), ("merge_sort", "mergesort")),
+]
 
 
 def mask_api_key(key: str | None) -> str:
@@ -67,9 +86,18 @@ async def ensure_not_exam_locked(db: AsyncSession, user: User) -> None:
         raise AppError(403, "考试进行中，AI 伴学已锁定禁用", "EXAM_LOCKED")
 
 
+def _provider_is_callable(provider: AIProvider | None) -> bool:
+    if provider is None or not provider.base_url:
+        return False
+    if provider.provider_type == "ollama" or "localhost" in provider.base_url or "127.0.0.1" in provider.base_url:
+        return True
+    return bool(provider.api_key and not provider.api_key.startswith("placeholder"))
+
+
 async def resolve_provider(
     db: AsyncSession, tenant_id: str, purpose: str = "tutor"
 ) -> AIProvider | None:
+    norm_purpose = normalize_purpose(purpose)
     rows = (
         await db.execute(
             select(AIProvider)
@@ -78,23 +106,15 @@ async def resolve_provider(
         )
     ).scalars().all()
     for p in rows:
-        if p.purpose == purpose and _provider_is_callable(p):
+        if normalize_purpose(p.purpose) == norm_purpose and _provider_is_callable(p):
             return p
     for p in rows:
-        if p.purpose == "general" and _provider_is_callable(p):
+        if normalize_purpose(p.purpose) == "general" and _provider_is_callable(p):
             return p
     for p in rows:
         if _provider_is_callable(p):
             return p
     return rows[0] if rows else None
-
-
-def _provider_is_callable(provider: AIProvider | None) -> bool:
-    if provider is None or not provider.base_url:
-        return False
-    if provider.provider_type == "ollama" or "localhost" in provider.base_url or "127.0.0.1" in provider.base_url:
-        return True
-    return bool(provider.api_key and not provider.api_key.startswith("placeholder"))
 
 
 _ai_http_client: httpx.AsyncClient | None = None
@@ -157,6 +177,38 @@ async def call_openai_compatible(
     return content.strip(), p_tok, c_tok
 
 
+def detect_student_approach(
+    solutions: list[ProblemSolution], code: str | None, message: str
+) -> ProblemSolution | None:
+    """Identify which approach in problem_solutions[] best matches student's current code/question."""
+    if not solutions:
+        return None
+    blob = f"{code or ''}\n{message}".lower()
+    best_sol: ProblemSolution | None = None
+    best_score = 0
+
+    for sol in solutions:
+        name_low = (sol.approach_name or "").lower()
+        score = 0
+        # Direct identifier overlap with approach_name (e.g. lower_bound, kadane, dinic, kmp)
+        for tok in re.findall(r"[a-z_][a-z0-9_]{2,}", name_low):
+            if tok in blob:
+                score += 5
+        for name_tokens, code_tokens in APPROACH_FINGERPRINTS:
+            if any(nt in name_low for nt in name_tokens):
+                for ct in code_tokens:
+                    if ct.lower() in blob:
+                        score += 3
+                for nt in name_tokens:
+                    if nt in message.lower():
+                        score += 2
+        if score > best_score:
+            best_score = score
+            best_sol = sol
+
+    return best_sol if best_score > 0 else solutions[0]
+
+
 def _build_local_socratic_reply(
     *,
     level: str,
@@ -167,10 +219,11 @@ def _build_local_socratic_reply(
     prompt_draft: str | None,
     last_verdict: str | None,
     asked_full_solution: bool,
+    matched_solution: ProblemSolution | None = None,
 ) -> str:
     prefix = ""
     if asked_full_solution:
-        prefix = "为了真正掌握解题能力，伴学模式不能直接给出完整 AC 代码或可直接复制的最终答案，但我可以分步骤带你突破。\n\n"
+        prefix = "为了真正掌握解题能力，伴学模式不能直接给出完整 AC 代码或可直接复制的最终答案，但我可以顺着你的思路带你突破。\n\n"
 
     title = problem.title if problem else (lesson.title if lesson else "当前题目")
     kind = problem.kind if problem else "oi_code"
@@ -197,22 +250,29 @@ def _build_local_socratic_reply(
             return (
                 f"{prefix}【L2 漏洞定位｜{title}】\n"
                 f"结合你当前的提示词草稿，主要薄弱环节集中在：{gaps}。\n"
-                "建议逐项核对左侧 Rubric 评分维度，把模糊的形容词（如“尽量准确”）改写为可验证的硬性条款（字段名、类型、长度上限与违规兜底格式）。"
+                "建议逐项核对左侧 Rubric 评分维度，把模糊的形容词改写为可验证的硬性条款（字段名、类型、长度上限与违规兜底格式）。"
             )
         return (
             f"{prefix}【L3 结构化框架点拨｜{title}】\n"
             "建议按以下骨架自行补全（请结合本题具体字段改写）：\n"
             "1. `[角色]`：定义专业身份与核心职责\n"
             "2. `[规则与安全]`：列出 2-3 条不可违反的禁令（含越权/注入输入时返回固定安全字段）\n"
-            "3. `[输出 Schema]`：用代码块标出必须包含的 JSON 键名与数据类型，声明不要输出多余解释\n"
+            "3. `[输出 Schema]`：标出必须包含的 JSON 键名与数据类型，声明不要输出多余解释\n"
             "4. `[少量示例]`：给 1 个正常样例 + 1 个边界样例"
         )
 
-    # OI code / objective Socratic coaching
+    # Approach-aware OI Socratic coaching
+    approach_note = ""
+    pitfall_hints: list[str] = []
+    if matched_solution is not None:
+        approach_note = f"（检测到你正在尝试「{matched_solution.approach_name}」思路，时间复杂度参考 {matched_solution.time_complexity or '见题面约束'}）\n"
+        six = normalize_six_part_analysis(matched_solution.six_part_analysis)
+        pitfall_hints = six.get("pitfalls") or []
+
     hints_from_code: list[str] = []
     if code:
         if "int " in code and ("1e9" in (problem.content_md if problem else "") or "10^9" in (problem.content_md if problem else "")):
-            hints_from_code.append("数据范围可能超出 32 位 `int`，检查关键变量是否应使用 `long long`")
+            hints_from_code.append("数据范围可能超出 32 位 `int`，检查关键累加/乘积变量是否应改为 `long long`")
         if "while" in code and "mid" in code and "l = mid;" in code.replace(" ", "").replace("l=mid;", "l = mid;"):
             hints_from_code.append("二分循环中当 `l + 1 == r` 时，`mid = (l + r) / 2` 等于 `l`，若直接 `l = mid` 会导致死循环")
         if last_verdict == "TLE":
@@ -220,15 +280,23 @@ def _build_local_socratic_reply(
         elif last_verdict == "CE":
             hints_from_code.append("当前为 CE（编译错误），优先看编译器报错的第一行，检查头文件、分号与变量作用域")
         elif last_verdict == "WA":
-            hints_from_code.append("当前为 WA（答案错误），重点核对边界条件（n=0/1、最大值、负数、下标从 0 还是 1 开始）")
+            hints_from_code.append("当前为 WA（答案错误），重点核对边界条件（n=0/1、极值、负数、下标从 0 还是 1 开始）")
+
+    for pf in pitfall_hints[:2]:
+        hints_from_code.append(f"该解法高频避坑点：{pf}")
 
     if level == "L1":
+        mantra = ""
+        if matched_solution:
+            six = normalize_six_part_analysis(matched_solution.six_part_analysis)
+            if six.get("pattern_mantra"):
+                mantra = f"\n- 辨识提示：{six['pattern_mantra']}"
         return (
-            f"{prefix}【L1 方向引导｜{title}】\n"
-            "先不要急着改代码，按下面三步理清思路：\n"
-            "1. 看数据范围：本题时间/空间限制允许的最高复杂度是多少（O(N)、O(N log N) 还是 O(NW)）？\n"
-            "2. 找核心不变量或状态定义：如果把问题规模缩小到样例一半，子问题怎么表示？\n"
-            "3. 手算一个最小边界样例（如 n=1 或极值），对照你的输出验证逻辑。"
+            f"{prefix}【L1 方向引导｜{title}】\n{approach_note}"
+            "按下面三步顺着当前解法理清思路：\n"
+            "1. 看数据范围：当前解法的复杂度是否满足 1 秒约 $10^8$ 次运算上限？\n"
+            "2. 找核心不变量或状态定义：缩小样例规模后，子问题怎么递推或判定？\n"
+            f"3. 手算最小边界样例（如 n=1 或极值），对照你的输出验证逻辑。{mantra}"
         )
     if level == "L2":
         detail = "\n".join(f"- {h}" for h in hints_from_code) if hints_from_code else (
@@ -236,20 +304,20 @@ def _build_local_socratic_reply(
             "- 核对状态转移/更新顺序是否会覆盖尚未使用的旧值"
         )
         return (
-            f"{prefix}【L2 漏洞定位｜{title}】\n"
-            f"结合你的提问与当前提交状态（{last_verdict or '调试中'}），重点排查以下位置：\n{detail}\n"
-            "建议在本地自测区构造一组边界输入，打印关键中间变量观察哪一步开始偏离预期。"
+            f"{prefix}【L2 漏洞定位｜{title}】\n{approach_note}"
+            f"结合你的代码与最近状态（{last_verdict or '调试中'}），重点排查：\n{detail}\n"
+            "建议在自测区构造一组最小边界输入，打印关键中间变量定位偏离的第一步。"
         )
     return (
-        f"{prefix}【L3 伪代码思路点拨｜{title}】\n"
-        "参考解题骨架（仅提供结构思路，请自己用 C++/Python 实现细节）：\n"
+        f"{prefix}【L3 伪代码思路点拨｜{title}】\n{approach_note}"
+        "顺着该解法的参考骨架（请自行完成具体编码）：\n"
         "```text\n"
-        "1. 读入规模与数据，确认数据类型不溢出\n"
-        "2. 初始化边界状态 / 哨兵值\n"
+        "1. 读入规模与数据，确认关键变量使用 long long 防溢出\n"
+        "2. 初始化边界状态 / 哨兵值（多测注意清空）\n"
         "3. 核心迭代或状态转移：\n"
         "   - 保持搜索区间/状态集合严格收敛，避免原地死循环\n"
         "   - 仅保留满足题意约束的最优候选\n"
-        "4. 输出最终答案（核对无解/换行格式）\n"
+        "4. 输出最终答案（核对无解 -1 / 换行格式）\n"
         "```"
     )
 
@@ -301,13 +369,18 @@ async def run_socratic_tutor(
         raise AppError(429, "今日 AI 伴学 Token 配额已用完，请明日再试或联系教练调整", "QUOTA_EXCEEDED")
 
     problem = (
-        await db.execute(select(Problem).where(Problem.id == problem_id, Problem.tenant_id == user.tenant_id))
+        await db.execute(
+            select(Problem)
+            .options(selectinload(Problem.solutions))
+            .where(Problem.id == problem_id, Problem.tenant_id == user.tenant_id)
+        )
     ).scalar_one_or_none() if problem_id else None
     lesson = (
         await db.execute(select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id))
     ).scalar_one_or_none() if lesson_id else None
 
-    # Load or create AISession
+    matched_sol = detect_student_approach(list(problem.solutions or []), code, message) if problem else None
+
     session: AISession | None = None
     if session_id:
         session = (
@@ -332,7 +405,6 @@ async def run_socratic_tutor(
     c_tokens = 120
     reply = ""
 
-    # Try external OpenAI-compatible provider if configured
     settings = get_settings()
     eff_base = (provider.base_url if provider and _provider_is_callable(provider) else settings.DEFAULT_AI_BASE_URL)
     eff_key = (provider.api_key if provider and _provider_is_callable(provider) else settings.DEFAULT_AI_API_KEY)
@@ -346,11 +418,19 @@ async def run_socratic_tutor(
         }[level]
         system_prompt = (
             "你是信息学奥赛与大模型竞赛的专业苏格拉底式 AI 教练。回复必须简洁精炼（不超过 220 字），避免废话。\n"
+            "重要：如果提供了多解法参考，请优先顺着学生正在尝试的解法方向引导排错，而不是强迫学生改写别的解法。\n"
             f"硬性规定：{level_instruction}"
         )
         context_parts = []
         if problem:
             context_parts.append(f"题目：{problem.title} ({problem.kind})\n题面摘要：{problem.content_md[:600]}")
+        if matched_sol:
+            six = normalize_six_part_analysis(matched_sol.six_part_analysis)
+            context_parts.append(
+                f"【教师隐藏参考-匹配解法】{matched_sol.approach_name} ({matched_sol.time_complexity})\n"
+                f"核心思路：{six.get('core_insight_walkthrough', '')[:300]}\n"
+                f"易错点：{'; '.join(six.get('pitfalls', [])[:3])}"
+            )
         if last_verdict:
             context_parts.append(f"最近评测结果：{last_verdict}")
         if code:
@@ -384,6 +464,7 @@ async def run_socratic_tutor(
             prompt_draft=prompt_draft,
             last_verdict=last_verdict,
             asked_full_solution=asked_full,
+            matched_solution=matched_sol,
         )
         c_tokens = max(60, len(reply) // 2)
 
@@ -416,6 +497,7 @@ async def run_socratic_tutor(
         "session_id": session.id,
         "level": level,
         "reply": reply,
+        "detected_approach": matched_sol.approach_name if matched_sol else None,
         "refused_full_solution": refused_full,
         "model_used": model_used,
         "tokens_used": total_tokens,
@@ -433,7 +515,7 @@ async def generate_author_draft(
     difficulty: int,
 ) -> dict[str, Any]:
     topic_label = topic or (source_problem.title if source_problem else "基础算法与提示词工程")
-    provider = await resolve_provider(db, user.tenant_id, purpose="author")
+    provider = await resolve_provider(db, user.tenant_id, purpose="authoring")
 
     if provider and _provider_is_callable(provider):
         try:
@@ -458,7 +540,7 @@ async def generate_author_draft(
                     tenant_id=user.tenant_id,
                     user_id=user.id,
                     provider_id=provider.id,
-                    purpose="author",
+                    purpose="authoring",
                     model_name=provider.model_name,
                     prompt_tokens=p_tok,
                     completion_tokens=c_tok,

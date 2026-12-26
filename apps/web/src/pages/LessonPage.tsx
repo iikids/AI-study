@@ -3,20 +3,27 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
+  Download,
   Play,
+  Presentation,
   Sparkles,
+  XCircle,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import type {
   CodeRunResponse,
   InteractiveCodeBlock,
   InteractivePromptBlock,
   LessonDetail,
+  LessonQuickCheckResponse,
 } from '@/types/api';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
 import { AiTutorDrawer } from '@/components/AiTutorDrawer';
+import { WebSlideViewer } from '@/components/WebSlideViewer';
+import { GoldenExampleCard } from '@/components/GoldenExampleCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -148,19 +155,37 @@ const PromptDemoCard: React.FC<{ block: InteractivePromptBlock }> = ({ block }) 
   );
 };
 
+function extractChoiceKey(raw: string, idx: number): { key: string; label: string } {
+  const m = raw.trim().match(/^([A-Z])(?:\s*[.、:：)\]]\s*|\s+)(.*)$/);
+  if (m) return { key: m[1], label: m[2].trim() };
+  return { key: String.fromCharCode(65 + idx), label: raw.trim() };
+}
+
 export const LessonPage: React.FC = () => {
   const { lessonId } = useParams<{ lessonId: string }>();
   const navigate = useNavigate();
 
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [viewMode, setViewMode] = useState<'lecture' | 'slides'>('lecture');
   const [completing, setCompleting] = useState(false);
+  const [downloadingPptx, setDownloadingPptx] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
+
+  // Quick check inline state
+  const [qcAnswers, setQcAnswers] = useState<Record<string, string>>({});
+  const [qcSubmitting, setQcSubmitting] = useState(false);
+  const [qcResult, setQcResult] = useState<LessonQuickCheckResponse | null>(null);
+  const [qcError, setQcError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!lessonId) return;
     let active = true;
     setLoading(true);
+    setViewMode('lecture');
+    setQcAnswers({});
+    setQcResult(null);
+    setQcError(null);
     api
       .getLesson(lessonId)
       .then((res) => {
@@ -186,6 +211,35 @@ export const LessonPage: React.FC = () => {
     }
   };
 
+  const handleDownloadPptx = async () => {
+    if (!lesson || downloadingPptx) return;
+    setDownloadingPptx(true);
+    try {
+      await api.downloadLessonPptx(lesson.id, `${lesson.title}.pptx`);
+    } catch {
+      // ignore
+    } finally {
+      setDownloadingPptx(false);
+    }
+  };
+
+  const handleQuickCheckSubmit = async () => {
+    if (!lesson || qcSubmitting) return;
+    setQcSubmitting(true);
+    setQcError(null);
+    try {
+      const res = await api.submitLessonQuickCheck(lesson.id, qcAnswers);
+      setQcResult(res);
+      if (res.passed) {
+        setLesson({ ...lesson, quick_check_passed: true, completed: true });
+      }
+    } catch (err) {
+      setQcError(err instanceof ApiError ? err.message : '提交失败');
+    } finally {
+      setQcSubmitting(false);
+    }
+  };
+
   if (loading) return <PageLoader />;
   if (!lesson) {
     return (
@@ -195,17 +249,22 @@ export const LessonPage: React.FC = () => {
     );
   }
 
+  const hasSlides = Boolean(lesson.slides_md && lesson.slides_md.trim());
+  const mainMarkdown = lesson.knowledge_md?.trim() || lesson.content_md || '';
+  const quickChecks = lesson.quick_checks || [];
+  const examples = lesson.examples || [];
+
   return (
     <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-6 py-6 space-y-6">
+        <div className="max-w-4xl mx-auto px-6 py-6 space-y-5">
           {/* Top Action Bar */}
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => navigate(`/map?node=${lesson.node_id}`)}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white shrink-0"
                 aria-label="返回图谱"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -218,7 +277,50 @@ export const LessonPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* Lecture <-> Web PPT Segmented Switch */}
+              {hasSlides && (
+                <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('lecture')}
+                    className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition-all ${
+                      viewMode === 'lecture'
+                        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    讲义
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('slides')}
+                    className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition-all ${
+                      viewMode === 'slides'
+                        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    <Presentation className="w-3.5 h-3.5" />
+                    PPT 放映
+                  </button>
+                </div>
+              )}
+
+              {(lesson.has_pptx || hasSlides) && (
+                <button
+                  type="button"
+                  disabled={downloadingPptx}
+                  onClick={handleDownloadPptx}
+                  className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1"
+                  title="下载 .pptx"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">PPTX</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setTutorOpen((o) => !o)}
@@ -229,84 +331,245 @@ export const LessonPage: React.FC = () => {
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                AI 助教
+                AI
               </button>
+
               <button
                 type="button"
                 disabled={lesson.completed || completing}
                 onClick={handleComplete}
-                className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   lesson.completed
                     ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                     : 'bg-blue-600 hover:bg-blue-700 text-white'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                {lesson.completed ? '已完成' : '标记已学'}
+                {lesson.completed ? '已学' : '标记已学'}
               </button>
             </div>
           </div>
 
-          {/* Optional Video Player Slot */}
-          {lesson.video_url && (
-            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-              <video controls src={lesson.video_url} className="w-full max-h-[420px]" />
-            </div>
-          )}
-
-          {/* Markdown Content */}
-          <article className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card">
-            <Suspense fallback={<PageLoader compact />}>
-              <MarkdownRenderer content={lesson.content_md} />
-            </Suspense>
-          </article>
-
-          {/* Interactive Runnable Blocks */}
-          {lesson.interactive_blocks && lesson.interactive_blocks.length > 0 && (
-            <div className="space-y-4">
-              {lesson.interactive_blocks.map((block) =>
-                block.type === 'code' ? (
-                  <RunnableCodeCard key={block.id} block={block} />
-                ) : (
-                  <PromptDemoCard key={block.id} block={block} />
-                )
+          {viewMode === 'slides' && hasSlides ? (
+            <WebSlideViewer
+              slidesMd={lesson.slides_md || ''}
+              title={lesson.title}
+              onDownloadPptx={handleDownloadPptx}
+            />
+          ) : (
+            <>
+              {/* Optional Video Player */}
+              {lesson.video_url && (
+                <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
+                  <video controls src={lesson.video_url} className="w-full max-h-[420px]" />
+                </div>
               )}
-            </div>
-          )}
 
-          {/* Linked Practice Problems */}
-          {lesson.linked_problems && lesson.linked_problems.length > 0 && (
-            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-card">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-semibold text-slate-900 dark:text-white">
-                  对应练习
-                </span>
-                <Link
-                  to={`/problems/${lesson.linked_problems[0].id}`}
-                  className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                >
-                  开始对应练习
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {lesson.linked_problems.map((p) => (
-                  <Link
-                    key={p.id}
-                    to={`/problems/${p.id}`}
-                    className="py-2.5 flex items-center justify-between hover:text-blue-600 transition-colors text-sm"
-                  >
-                    <span className="font-medium text-slate-800 dark:text-slate-100">
-                      {p.title}
+              {/* 1. Story / Scenario Intro */}
+              {lesson.story_md && lesson.story_md.trim() && (
+                <section className="rounded-xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-5 py-4">
+                  <Suspense fallback={<PageLoader compact />}>
+                    <MarkdownRenderer content={lesson.story_md} className="text-sm" />
+                  </Suspense>
+                </section>
+              )}
+
+              {/* 2. Core Knowledge Markdown */}
+              <article className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card">
+                <Suspense fallback={<PageLoader compact />}>
+                  <MarkdownRenderer content={mainMarkdown} />
+                </Suspense>
+              </article>
+
+              {/* Interactive Runnable Blocks */}
+              {lesson.interactive_blocks && lesson.interactive_blocks.length > 0 && (
+                <div className="space-y-4">
+                  {lesson.interactive_blocks.map((block) =>
+                    block.type === 'code' ? (
+                      <RunnableCodeCard key={block.id} block={block} />
+                    ) : (
+                      <PromptDemoCard key={block.id} block={block} />
+                    )
+                  )}
+                </div>
+              )}
+
+              {/* 3. 6-Part Multi-Solution Golden Examples */}
+              {examples.length > 0 && (
+                <section className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                      黄金例题精讲
+                    </h2>
+                    <span className="text-xs text-slate-400 tabular-nums">
+                      {examples.length} 题
                     </span>
-                    <div className="flex items-center gap-2.5">
-                      <DifficultyStars level={p.difficulty} />
-                      {p.solved && <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+                  </div>
+                  {examples.map((ex, idx) => (
+                    <GoldenExampleCard key={ex.id} example={ex} index={idx} />
+                  ))}
+                </section>
+              )}
+
+              {/* 4. Compact 2-Question Inline Quick Check -> Unlocks「练」 */}
+              {quickChecks.length > 0 && (
+                <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 shadow-card space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                        随堂确认
+                      </h2>
+                      {lesson.quick_check_passed && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          已解锁「练」
+                        </span>
+                      )}
                     </div>
+                    <button
+                      type="button"
+                      disabled={qcSubmitting}
+                      onClick={handleQuickCheckSubmit}
+                      className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold"
+                    >
+                      {qcSubmitting ? '校验中...' : '提交确认'}
+                    </button>
+                  </div>
+
+                  {qcError && <div className="text-xs text-red-600">{qcError}</div>}
+
+                  <div className="space-y-4">
+                    {quickChecks.map((qc, qIdx) => {
+                      const promptText = qc.prompt || qc.prompt_md || '';
+                      const graded = qcResult?.items?.find((it) => it.id === qc.id);
+                      const chosen = qcAnswers[qc.id] || '';
+
+                      return (
+                        <div
+                          key={qc.id}
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2 text-sm font-medium text-slate-900 dark:text-white">
+                              <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 mt-0.5">
+                                Q{qIdx + 1}
+                              </span>
+                              <Suspense fallback={<span>{promptText}</span>}>
+                                <MarkdownRenderer
+                                  content={promptText}
+                                  className="academic-prose-inline"
+                                />
+                              </Suspense>
+                            </div>
+                            {graded &&
+                              (graded.correct ? (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                              ) : (
+                                <XCircle className="w-4 h-4 text-red-500 shrink-0" />
+                              ))}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {(qc.choices || []).map((rawChoice, cIdx) => {
+                              const { key, label } = extractChoiceKey(rawChoice, cIdx);
+                              const active = chosen === key;
+                              return (
+                                <button
+                                  key={key}
+                                  type="button"
+                                  onClick={() =>
+                                    setQcAnswers((prev) => ({ ...prev, [qc.id]: key }))
+                                  }
+                                  className={`text-left px-3 py-2 rounded-lg border text-xs flex items-start gap-2 transition-colors ${
+                                    graded && graded.expected_answer === key
+                                      ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
+                                      : active
+                                      ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40'
+                                      : 'border-slate-200 dark:border-slate-700 hover:border-blue-400'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-5 h-5 rounded flex items-center justify-center font-semibold shrink-0 ${
+                                      active
+                                        ? 'bg-blue-600 text-white'
+                                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {key}
+                                  </span>
+                                  <span className="flex-1 leading-relaxed text-slate-800 dark:text-slate-200">
+                                    <Suspense fallback={<span>{label}</span>}>
+                                      <MarkdownRenderer
+                                        content={label}
+                                        className="academic-prose-inline"
+                                      />
+                                    </Suspense>
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {graded && graded.explanation && (
+                            <div className="text-xs text-slate-500 dark:text-slate-400 pt-1">
+                              {graded.explanation}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {(qcResult?.unlocked_practice || lesson.quick_check_passed) && (
+                    <div className="pt-2 flex justify-end">
+                      <Link
+                        to={`/practice?node=${lesson.node_id}`}
+                        className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        进入「练」精准闯关
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Direct Practice Footer */}
+              <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-card">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                    对应实操闯关
+                  </span>
+                  <Link
+                    to={`/practice?node=${lesson.node_id}`}
+                    className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    进入「练」四维推题
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
-                ))}
+                </div>
+                {lesson.linked_problems && lesson.linked_problems.length > 0 && (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {lesson.linked_problems.slice(0, 6).map((p) => (
+                      <Link
+                        key={p.id}
+                        to={`/problems/${p.id}`}
+                        className="py-2.5 flex items-center justify-between hover:text-blue-600 transition-colors text-sm"
+                      >
+                        <span className="font-medium text-slate-800 dark:text-slate-100">
+                          {p.pid ? `${p.pid} · ` : ''}
+                          {p.title}
+                        </span>
+                        <div className="flex items-center gap-2.5">
+                          <DifficultyStars level={p.difficulty} />
+                          {p.solved && <CheckCircle2 className="w-4 h-4 text-emerald-500" />}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
-            </div>
+            </>
           )}
         </div>
       </div>

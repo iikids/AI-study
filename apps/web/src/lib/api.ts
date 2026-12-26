@@ -3,13 +3,25 @@ import type {
   AiQuotaResponse,
   AiSessionMessage,
   AiTutorResponse,
+  AuthoringAnalyzeResponse,
+  AuthoringFetchResponse,
+  AuthoringGenerateTestdataResponse,
   AuthResponse,
+  BootcampDetailResponse,
+  BootcampNightlyReport,
+  BootcampPlacementStartResponse,
+  BootcampPlacementSubmitResponse,
+  BootcampScheduleResponse,
+  BootcampSummary,
+  BootcampTier,
+  ClosedLoopResponse,
   CoachAssignmentItem,
   CoachClassItem,
   CoachHeatmapResponse,
   CoachStudentDetail,
   CodeRunResponse,
   CompetitionType,
+  CurationQueueResponse,
   DashboardResponse,
   DiagnosticResponse,
   DiagnosticSubmitResponse,
@@ -17,12 +29,20 @@ import type {
   ExamReport,
   ExamStartResponse,
   HydroImportResponse,
+  JumpTestStartResponse,
+  JumpTestSubmitResponse,
+  LearningPace,
   LessonDetail,
+  LessonQuickCheckResponse,
   MistakeItem,
+  NextProblemResponse,
   NodeDetailResponse,
+  PitfallsResponse,
   ProblemDetail,
   ProblemListItem,
   PromptRunResponse,
+  SprintTargetTier,
+  StudyMode,
   SubmissionDetail,
   TrackGraphResponse,
   TrackSummary,
@@ -144,6 +164,9 @@ export const api = {
     display_name?: string;
     target_track_code?: string;
     exam_target_date?: string | null;
+    learning_pace?: LearningPace;
+    study_mode?: StudyMode;
+    sprint_target_tier?: SprintTargetTier;
   }) =>
     request<User>('/auth/me', {
       method: 'PATCH',
@@ -153,8 +176,13 @@ export const api = {
   // Tracks, Graph, Lessons
   getTracks: (competition?: CompetitionType) =>
     request<TrackSummary[]>(`/tracks${qs({ competition })}`),
-  getTrackGraph: (trackCode: string) =>
-    request<TrackGraphResponse>(`/tracks/${encodeURIComponent(trackCode)}/graph`),
+  getTrackGraph: (
+    trackCode: string,
+    params?: { gesp_level?: number; phase?: number }
+  ) =>
+    request<TrackGraphResponse>(
+      `/tracks/${encodeURIComponent(trackCode)}/graph${qs(params || {})}`
+    ),
   getNodeDetail: (nodeId: string) =>
     request<NodeDetailResponse>(`/nodes/${encodeURIComponent(nodeId)}`),
   getLesson: (lessonId: string) =>
@@ -164,10 +192,83 @@ export const api = {
       `/lessons/${encodeURIComponent(lessonId)}/complete`,
       { method: 'POST' }
     ),
+  submitLessonQuickCheck: (
+    lessonId: string,
+    answers: Record<string, string | string[]>
+  ) =>
+    request<LessonQuickCheckResponse>(
+      `/lessons/${encodeURIComponent(lessonId)}/quick-check`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ answers }),
+      }
+    ),
+  downloadLessonPptx: async (lessonId: string, filename = 'slides.pptx') => {
+    const token = getStoredToken();
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const url = `${getApiBase()}/api/v1/lessons/${encodeURIComponent(lessonId)}/pptx`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) {
+      throw new ApiError(res.status, 'PPTX 下载失败', 'DOWNLOAD_ERROR');
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename.endsWith('.pptx') ? filename : `${filename}.pptx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+  },
+  uploadLessonPptx: (lessonId: string, file?: File) => {
+    if (file) {
+      const fd = new FormData();
+      fd.append('file', file);
+      return request<{
+        ok: boolean;
+        pptx_path: string;
+        download_url: string;
+        slide_count: number;
+      }>(`/admin/lessons/${encodeURIComponent(lessonId)}/pptx`, { method: 'POST', body: fd }, true);
+    }
+    return request<{
+      ok: boolean;
+      pptx_path: string;
+      download_url: string;
+      slide_count: number;
+    }>(`/admin/lessons/${encodeURIComponent(lessonId)}/pptx`, {
+      method: 'POST',
+      body: JSON.stringify({ generate_from_slides: true }),
+    });
+  },
 
-  // Adaptive Dashboard & Diagnostic
+  // Adaptive Closed-Loop Dashboard, 4-Dim Recommender, Jump-Test & Diagnostic
   getDashboard: (params: { track_code?: string; competition?: CompetitionType }) =>
     request<DashboardResponse>(`/adaptive/dashboard${qs(params)}`),
+  getClosedLoop: (params: { track_code?: string; competition?: CompetitionType }) =>
+    request<ClosedLoopResponse>(`/adaptive/closed-loop${qs(params)}`),
+  getNextProblem: (params: {
+    node_id?: string;
+    track_code?: string;
+    study_mode?: StudyMode;
+    sprint_tier?: SprintTargetTier;
+    exclude_ids?: string;
+  }) => request<NextProblemResponse>(`/adaptive/next-problem${qs(params)}`),
+  startJumpTest: (nodeId: string) =>
+    request<JumpTestStartResponse>(
+      `/adaptive/nodes/${encodeURIComponent(nodeId)}/jump-test`,
+      { method: 'POST', body: JSON.stringify({ action: 'start' }) }
+    ),
+  submitJumpTest: (
+    nodeId: string,
+    answers: Record<string, Record<string, unknown>>
+  ) =>
+    request<JumpTestSubmitResponse>(
+      `/adaptive/nodes/${encodeURIComponent(nodeId)}/jump-test`,
+      { method: 'POST', body: JSON.stringify({ action: 'submit', answers }) }
+    ),
   getDiagnostic: (trackCode: string) =>
     request<DiagnosticResponse>(`/diagnostic/${encodeURIComponent(trackCode)}`),
   submitDiagnostic: (
@@ -182,13 +283,21 @@ export const api = {
       }
     ),
 
-  // Problems & Evaluation
+  // Problems & Evaluation (4,000+ paginated pool)
   getProblems: (params: {
     competition?: CompetitionType;
     track_code?: string;
     node_id?: string;
     kind?: string;
     difficulty?: number;
+    source_series?: string;
+    quality_tier?: string;
+    cognitive_level?: string;
+    min_rating?: number;
+    max_rating?: number;
+    usage_pool?: string;
+    copyright_status?: string;
+    include_review_required?: boolean;
     q?: string;
     page?: number;
     page_size?: number;
@@ -249,6 +358,17 @@ export const api = {
     request<{ node_id: string; node_title: string; variants: ProblemListItem[] }>(
       `/mistakes/${encodeURIComponent(mistakeId)}/variants`
     ),
+  reflectMistake: (payload: {
+    problem_id: string;
+    submission_id?: string;
+    tag: 'idea_stuck' | 'boundary_bug' | 'overflow_oob' | 'complexity_tle';
+    note?: string;
+  }) =>
+    request<{ id: string; problem_id: string; tag: string; label: string; created_at: string }>(
+      '/mistakes/reflect',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+  getPitfalls: () => request<PitfallsResponse>('/mistakes/pitfalls'),
 
   // Socratic AI Tutor
   askTutor: (payload: {
@@ -354,6 +474,132 @@ export const api = {
         method: 'PATCH',
         body: JSON.stringify(payload),
       }
+    ),
+  coachUnlockNode: (studentId: string, nodeId: string, reason?: string) =>
+    request<{ ok: boolean; student_id: string; node_id: string; override_type: string }>(
+      `/coach/students/${encodeURIComponent(studentId)}/unlock-node`,
+      { method: 'POST', body: JSON.stringify({ node_id: nodeId, reason }) }
+    ),
+
+  // V2 Multi-Source Authoring Studio & Curation Queue
+  authoringFetch: (payload: {
+    source: 'codeforces' | 'atcoder' | 'usaco' | 'cses' | 'paste' | 'original';
+    identifier?: string | null;
+    url?: string | null;
+    raw_text?: string | null;
+  }) =>
+    request<AuthoringFetchResponse>('/authoring/fetch', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  authoringAnalyze: (payload: {
+    title: string;
+    raw_statement: string;
+    samples: Array<{ input: string; output: string }>;
+    source: string;
+    difficulty_rating?: number;
+    target_node_ids?: string[];
+  }) =>
+    request<AuthoringAnalyzeResponse>('/authoring/analyze', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  authoringGenerateTestdata: (payload: {
+    slug: string;
+    std_code: string;
+    language: string;
+    samples: Array<{ input: string; output: string }>;
+    gen_code: string;
+    validator_code?: string;
+    case_count?: number;
+    time_limit_ms?: number;
+    memory_limit_mb?: number;
+  }) =>
+    request<AuthoringGenerateTestdataResponse>('/authoring/generate-testdata', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  authoringPublish: (payload: Record<string, unknown>) =>
+    request<{
+      ok: boolean;
+      problem_id: string;
+      slug: string;
+      pid: string;
+      quality_tier: string;
+      usage_pools: string[];
+      testdata_path: string;
+      solution_count: number;
+    }>('/authoring/publish', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getCurationQueue: (params?: {
+    phase?: number;
+    quality_tier?: string;
+    copyright_status?: string;
+  }) => request<CurationQueueResponse>(`/authoring/curation-queue${qs(params || {})}`),
+  curateProblem: (problemId: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(
+      `/authoring/problems/${encodeURIComponent(problemId)}/curate`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    ),
+
+  // V2 AI Smart Bootcamp
+  getBootcamps: () => request<BootcampSummary[]>('/bootcamps'),
+  createBootcamp: (payload: {
+    name: string;
+    class_id?: string | null;
+    days: number;
+    daily_hours: number;
+    target_award: string;
+    province_tier: 'strong' | 'normal' | 'light';
+    start_date?: string | null;
+    student_ids?: string[];
+  }) =>
+    request<BootcampSummary>('/bootcamps', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getBootcampDetail: (bootcampId: string) =>
+    request<BootcampDetailResponse>(`/bootcamps/${encodeURIComponent(bootcampId)}`),
+  enrollBootcamp: (bootcampId: string, studentIds?: string[]) =>
+    request<Record<string, unknown>>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/enroll`,
+      { method: 'POST', body: JSON.stringify(studentIds ? { student_ids: studentIds } : {}) }
+    ),
+  startBootcampPlacement: (bootcampId: string) =>
+    request<BootcampPlacementStartResponse>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/placement/start`,
+      { method: 'POST' }
+    ),
+  submitBootcampPlacement: (
+    bootcampId: string,
+    answers: Record<string, Record<string, unknown>>
+  ) =>
+    request<BootcampPlacementSubmitResponse>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/placement/submit`,
+      { method: 'POST', body: JSON.stringify({ answers }) }
+    ),
+  getBootcampSchedule: (
+    bootcampId: string,
+    params?: { day_index?: number; student_id?: string }
+  ) =>
+    request<BootcampScheduleResponse>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/schedule${qs(params || {})}`
+    ),
+  overrideBootcampTier: (
+    bootcampId: string,
+    studentId: string,
+    tier: BootcampTier,
+    reason?: string
+  ) =>
+    request<Record<string, unknown>>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/members/${encodeURIComponent(studentId)}/tier`,
+      { method: 'PATCH', body: JSON.stringify({ tier, reason }) }
+    ),
+  getBootcampNightlyReport: (bootcampId: string, dayIndex?: number) =>
+    request<BootcampNightlyReport>(
+      `/bootcamps/${encodeURIComponent(bootcampId)}/nightly-report${qs({ day_index: dayIndex })}`
     ),
 
   // Admin & Author CMS

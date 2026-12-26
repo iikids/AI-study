@@ -311,11 +311,13 @@ class GoJudgeClient:
         memory_limit_mb: int,
         binary_file_id: str | None = None,
         source_code: str | None = None,
+        max_output_bytes: int | None = None,
     ) -> ExecResult:
         cpu_limit_ns = time_limit_ms * 1_000_000
         # Wall-clock guard ensures sleep()/blocking IO also hits TLE cleanly without hanging
         clock_limit_ns = max(cpu_limit_ns * 2 + 1_000_000_000, 3_000_000_000)
         mem_limit_bytes = memory_limit_mb * 1024 * 1024
+        out_cap = max_output_bytes if max_output_bytes is not None else self.max_output_bytes
 
         copy_in: dict[str, Any] = {}
         if spec.compiled:
@@ -332,7 +334,7 @@ class GoJudgeClient:
             "env": spec.run_env,
             "files": [
                 {"content": stdin},
-                {"name": "stdout", "max": self.max_output_bytes},
+                {"name": "stdout", "max": out_cap},
                 {"name": "stderr", "max": 65536},
             ],
             "cpuLimit": cpu_limit_ns,
@@ -477,3 +479,113 @@ class GoJudgeClient:
         if raw_status == "Nonzero Exit Status" and exit_code in (1, 2):
             return "WA", msg or "Wrong Answer"
         return "SE", msg or f"Checker failed ({raw_status}, exit={exit_code})"
+
+    async def run_python_script(
+        self,
+        script_code: str,
+        *,
+        filename: str = "script.py",
+        cli_args: list[str] | None = None,
+        extra_env: list[str] | None = None,
+        stdin: str = "",
+        time_limit_ms: int = 5000,
+        memory_limit_mb: int = 256,
+        max_output_bytes: int = 2 * 1024 * 1024,
+    ) -> ExecResult:
+        """Run a bounded Python3 script (generator / validator) inside go-judge sandbox."""
+        cpu_limit_ns = time_limit_ms * 1_000_000
+        clock_limit_ns = max(cpu_limit_ns * 2, 10_000_000_000)
+        mem_limit_bytes = memory_limit_mb * 1024 * 1024
+
+        args = ["/usr/bin/python3", "-B", filename]
+        if cli_args:
+            args.extend(cli_args)
+        env = list(_BASE_ENV) + ["PYTHONIOENCODING=utf-8"]
+        if extra_env:
+            env.extend(extra_env)
+
+        cmd: dict[str, Any] = {
+            "args": args,
+            "env": env,
+            "files": [
+                {"content": stdin},
+                {"name": "stdout", "max": max_output_bytes},
+                {"name": "stderr", "max": 65536},
+            ],
+            "cpuLimit": cpu_limit_ns,
+            "clockLimit": clock_limit_ns,
+            "memoryLimit": mem_limit_bytes,
+            "stackLimit": mem_limit_bytes,
+            "procLimit": 16,
+            "copyIn": {
+                filename: {"content": script_code},
+            },
+            "copyOut": ["stdout", "stderr"],
+        }
+
+        try:
+            res = await self._post_run(cmd)
+        except Exception as exc:
+            logger.exception("go-judge python script request failed")
+            return ExecResult(status="SE", message=f"Sandbox script error: {exc}")
+
+        raw_status = str(res.get("status", ""))
+        exit_code = int(res.get("exitStatus", 0))
+        time_ns = int(res.get("time", 0))
+        mem_bytes = int(res.get("memory", 0))
+        files = res.get("files") or {}
+        stdout = str(files.get("stdout") or "")
+        stderr = str(files.get("stderr") or "")
+        time_ms = int(round(time_ns / 1_000_000))
+        memory_kb = int(round(mem_bytes / 1024))
+
+        if raw_status == "Time Limit Exceeded" or time_ns > cpu_limit_ns:
+            return ExecResult(
+                status="TLE",
+                stdout=stdout,
+                stderr=stderr,
+                exit_code=exit_code,
+                time_ms=max(time_ms, time_limit_ms),
+                memory_kb=memory_kb,
+                message=f"Script Time Limit Exceeded ({time_limit_ms}ms)",
+            )
+        if raw_status == "Memory Limit Exceeded" or mem_bytes > mem_limit_bytes:
+            return ExecResult(
+                status="MLE",
+                stdout=stdout,
+                stderr=stderr,
+                exit_code=exit_code,
+                time_ms=time_ms,
+                memory_kb=memory_kb,
+                message=f"Script Memory Limit Exceeded ({memory_limit_mb}MB)",
+            )
+        if raw_status == "Output Limit Exceeded":
+            return ExecResult(
+                status="OLE",
+                stdout=stdout[:4096],
+                stderr=stderr,
+                exit_code=exit_code,
+                time_ms=time_ms,
+                memory_kb=memory_kb,
+                message=f"Script output exceeded {max_output_bytes} bytes",
+            )
+        if raw_status == "Accepted" and exit_code == 0:
+            return ExecResult(
+                status="OK",
+                stdout=stdout,
+                stderr=stderr,
+                exit_code=0,
+                time_ms=time_ms,
+                memory_kb=memory_kb,
+                message="ok",
+            )
+        err_msg = stderr.strip()[:300] or f"{raw_status} (exit={exit_code})"
+        return ExecResult(
+            status="RE",
+            stdout=stdout,
+            stderr=stderr,
+            exit_code=exit_code,
+            time_ms=time_ms,
+            memory_kb=memory_kb,
+            message=err_msg,
+        )

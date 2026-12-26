@@ -33,6 +33,14 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _default_usage_pools() -> list[str]:
+    return ["practice_pool"]
+
+
+def _default_dimension_weights() -> dict[str, float]:
+    return {"impl": 0.25, "model": 0.25, "thinking": 0.2, "opt": 0.15, "theory": 0.15}
+
+
 class Tenant(Base):
     __tablename__ = "tenants"
 
@@ -49,6 +57,7 @@ class User(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "username", name="uq_users_tenant_username"),
         Index("ix_users_tenant_role", "tenant_id", "role"),
+        Index("ix_users_tenant_rating", "tenant_id", "oi_rating"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -60,6 +69,16 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(32), default="student", nullable=False)
     target_track_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     exam_target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # V2 5-Dimension OI Rating & Study Profile
+    oi_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
+    impl_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
+    model_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
+    thinking_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
+    opt_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
+    theory_rating: Mapped[int] = mapped_column(Integer, default=800, nullable=False)
+    learning_pace: Mapped[str] = mapped_column(String(24), default="junior", nullable=False)
+    study_mode: Mapped[str] = mapped_column(String(24), default="foundation", nullable=False)
+    sprint_target_tier: Mapped[str] = mapped_column(String(24), default="T1_T2", nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
@@ -141,6 +160,7 @@ class KnowledgeNode(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "code", name="uq_nodes_tenant_code"),
         Index("ix_nodes_tenant_track", "tenant_id", "track_id", "sort_order"),
+        Index("ix_nodes_tenant_phase_gesp", "tenant_id", "phase", "gesp_level"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -155,8 +175,33 @@ class KnowledgeNode(Base):
     position_y: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     summary: Mapped[str] = mapped_column(Text, default="", nullable=False)
     sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # V2 Canonical 6-Stage Curriculum Metadata
+    phase: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    gesp_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    estimated_hours: Mapped[float] = mapped_column(Float, default=2.5, nullable=False)
+    is_canonical: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
 
     track: Mapped[Track] = relationship("Track")
+
+
+class GoalTrackNode(Base):
+    """Maps canonical 68-node backbone onto the 5 OI Goal Track Views (sharing user_mastery)."""
+
+    __tablename__ = "goal_track_nodes"
+    __table_args__ = (
+        UniqueConstraint("track_id", "node_id", name="uq_goal_track_nodes_track_node"),
+        Index("ix_goal_track_nodes_tenant_track", "tenant_id", "track_id", "sort_order"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    track_id: Mapped[str] = mapped_column(String(36), ForeignKey("tracks.id", ondelete="CASCADE"), nullable=False, index=True)
+    node_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    gesp_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    is_core: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
+    node: Mapped[KnowledgeNode] = relationship("KnowledgeNode")
 
 
 class KnowledgeEdge(Base):
@@ -183,6 +228,12 @@ class Lesson(Base):
     node_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     content_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    # V2 4-Piece Courseware fields
+    story_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    knowledge_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    slides_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    pptx_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    quick_checks: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     interactive_blocks: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     estimated_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
@@ -204,6 +255,8 @@ class LessonCompletion(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     lesson_id: Mapped[str] = mapped_column(String(36), ForeignKey("lessons.id", ondelete="CASCADE"), nullable=False, index=True)
+    quick_check_passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    quick_check_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
 
@@ -213,6 +266,15 @@ class Problem(Base):
         UniqueConstraint("tenant_id", "slug", name="uq_problems_tenant_slug"),
         Index("ix_problems_tenant_track_node_kind", "tenant_id", "track_id", "node_id", "kind"),
         Index("ix_problems_tenant_comp_kind", "tenant_id", "competition", "kind"),
+        Index(
+            "ix_problems_tenant_rating_tier",
+            "tenant_id",
+            "competition",
+            "copyright_status",
+            "difficulty_rating",
+            "quality_tier",
+        ),
+        Index("ix_problems_tenant_source_cog", "tenant_id", "source_series", "cognitive_level"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -223,8 +285,16 @@ class Problem(Base):
     pid: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     competition: Mapped[str] = mapped_column(String(16), nullable=False)  # oi | llm
-    kind: Mapped[str] = mapped_column(String(32), nullable=False)  # oi_objective | oi_code | llm_objective | llm_prompt | llm_agent | llm_python_lab
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
     difficulty: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
+    # V2 Curation, Rating, Cognitive Level & 5-Dim Weights
+    source_series: Mapped[str] = mapped_column(String(64), default="original", nullable=False, index=True)
+    quality_tier: Mapped[str] = mapped_column(String(8), default="A", nullable=False, index=True)  # S | A | B
+    usage_pools: Mapped[list[str]] = mapped_column(JSONType, default=_default_usage_pools, nullable=False)
+    copyright_status: Mapped[str] = mapped_column(String(24), default="clean", nullable=False, index=True)  # clean | review_required
+    cognitive_level: Mapped[str] = mapped_column(String(8), default="T2", nullable=False, index=True)  # T1 | T2 | T3 | T4
+    difficulty_rating: Mapped[int] = mapped_column(Integer, default=1000, nullable=False, index=True)
+    dimension_weights: Mapped[dict[str, float]] = mapped_column(JSONType, default=_default_dimension_weights, nullable=False)
     content_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
     tags: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     time_limit_ms: Mapped[int] = mapped_column(Integer, default=1000, nullable=False)
@@ -240,6 +310,56 @@ class Problem(Base):
 
     track: Mapped[Track] = relationship("Track")
     node: Mapped[KnowledgeNode] = relationship("KnowledgeNode")
+    node_links: Mapped[list[ProblemKnowledgeNode]] = relationship(
+        "ProblemKnowledgeNode", back_populates="problem", cascade="all, delete-orphan"
+    )
+    solutions: Mapped[list[ProblemSolution]] = relationship(
+        "ProblemSolution", back_populates="problem", cascade="all, delete-orphan", order_by="ProblemSolution.sort_order"
+    )
+
+
+class ProblemKnowledgeNode(Base):
+    """Many-to-many link between Problems and Canonical Knowledge Nodes."""
+
+    __tablename__ = "problem_knowledge_nodes"
+    __table_args__ = (
+        UniqueConstraint("problem_id", "node_id", name="uq_pkn_problem_node"),
+        Index("ix_pkn_tenant_node_role", "tenant_id", "node_id", "role"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    problem_id: Mapped[str] = mapped_column(String(36), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False, index=True)
+    node_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    role: Mapped[str] = mapped_column(String(24), default="practice", nullable=False)  # example | practice
+    weight: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+
+    problem: Mapped[Problem] = relationship("Problem", back_populates="node_links")
+    node: Mapped[KnowledgeNode] = relationship("KnowledgeNode")
+
+
+class ProblemSolution(Base):
+    """Multi-solution approaches with 6-part golden example analysis & verified std.cpp."""
+
+    __tablename__ = "problem_solutions"
+    __table_args__ = (Index("ix_psol_tenant_problem", "tenant_id", "problem_id", "sort_order"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    problem_id: Mapped[str] = mapped_column(String(36), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False, index=True)
+    approach_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    time_complexity: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    space_complexity: Mapped[str] = mapped_column(String(64), default="", nullable=False)
+    target_stage: Mapped[str] = mapped_column(String(32), default="Phase 2", nullable=False)
+    required_node_ids: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
+    six_part_analysis: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    std_code: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    problem: Mapped[Problem] = relationship("Problem", back_populates="solutions")
 
 
 class Submission(Base):
@@ -317,6 +437,43 @@ class MistakeBook(Base):
     node: Mapped[KnowledgeNode] = relationship("KnowledgeNode")
 
 
+class MistakeReflection(Base):
+    """1-second post-AC error reflection feeding personal pre-exam pitfall checklist."""
+
+    __tablename__ = "mistake_reflections"
+    __table_args__ = (Index("ix_mref_tenant_user_tag", "tenant_id", "user_id", "tag"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    problem_id: Mapped[str] = mapped_column(String(36), ForeignKey("problems.id", ondelete="CASCADE"), nullable=False, index=True)
+    submission_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("submissions.id", ondelete="SET NULL"), nullable=True)
+    tag: Mapped[str] = mapped_column(String(32), nullable=False)  # idea_stuck | boundary_bug | overflow_oob | complexity_tle
+    note: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+    problem: Mapped[Problem] = relationship("Problem")
+
+
+class UserNodeOverride(Base):
+    """Coach manual unlocks and jump-test node skips."""
+
+    __tablename__ = "user_node_overrides"
+    __table_args__ = (
+        UniqueConstraint("user_id", "node_id", name="uq_user_node_override"),
+        Index("ix_uno_tenant_user", "tenant_id", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    node_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
+    override_type: Mapped[str] = mapped_column(String(32), default="coach_override", nullable=False)  # jump_test | coach_override
+    granted_by_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    reason: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
 class Exam(Base):
     __tablename__ = "exams"
     __table_args__ = (Index("ix_exams_tenant_comp_track", "tenant_id", "competition", "track_code"),)
@@ -343,7 +500,7 @@ class ExamAttempt(Base):
     tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
     exam_id: Mapped[str] = mapped_column(String(36), ForeignKey("exams.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    status: Mapped[str] = mapped_column(String(24), default="in_progress", nullable=False)  # in_progress | submitted
+    status: Mapped[str] = mapped_column(String(24), default="in_progress", nullable=False)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -379,7 +536,7 @@ class AIProvider(Base):
     base_url: Mapped[str] = mapped_column(String(300), nullable=False)
     api_key: Mapped[str] = mapped_column(String(300), default="", nullable=False)
     model_name: Mapped[str] = mapped_column(String(120), nullable=False)
-    purpose: Mapped[str] = mapped_column(String(32), default="general", nullable=False)  # general | tutor | judge | author
+    purpose: Mapped[str] = mapped_column(String(32), default="general", nullable=False)  # general | tutor | judge | authoring
     daily_token_limit_per_student: Mapped[int] = mapped_column(Integer, default=50000, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -431,3 +588,64 @@ class Assignment(Base):
     problem_ids: Mapped[list[str]] = mapped_column(JSONType, default=list, nullable=False)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class Bootcamp(Base):
+    __tablename__ = "bootcamps"
+    __table_args__ = (Index("ix_bootcamps_tenant_coach", "tenant_id", "coach_id"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    class_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("classes.id", ondelete="SET NULL"), nullable=True, index=True)
+    coach_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    days: Mapped[int] = mapped_column(Integer, default=12, nullable=False)
+    daily_hours: Mapped[float] = mapped_column(Float, default=6.0, nullable=False)
+    target_award: Mapped[str] = mapped_column(String(32), default="csp_j_1", nullable=False)
+    province_tier: Mapped[str] = mapped_column(String(16), default="normal", nullable=False)  # strong | normal | light
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), default="active", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class BootcampMember(Base):
+    __tablename__ = "bootcamp_members"
+    __table_args__ = (
+        UniqueConstraint("bootcamp_id", "user_id", name="uq_bootcamp_member_camp_user"),
+        Index("ix_bm_tenant_camp", "tenant_id", "bootcamp_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    bootcamp_id: Mapped[str] = mapped_column(String(36), ForeignKey("bootcamps.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    tier: Mapped[str | None] = mapped_column(String(8), nullable=True)  # A | B | C
+    feasibility: Mapped[str | None] = mapped_column(String(24), nullable=True)  # reachable | borderline | foundation
+    sub_goal: Mapped[str] = mapped_column(String(255), default="", nullable=False)
+    placement_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    placement_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    gap_hours: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    award_readiness: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    promotion_suggestion: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+    user: Mapped[User] = relationship("User")
+
+
+class BootcampDailyPlan(Base):
+    __tablename__ = "bootcamp_daily_plans"
+    __table_args__ = (
+        UniqueConstraint("bootcamp_id", "user_id", "day_index", name="uq_bdp_camp_user_day"),
+        Index("ix_bdp_camp_user_day", "bootcamp_id", "user_id", "day_index"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True)
+    bootcamp_id: Mapped[str] = mapped_column(String(36), ForeignKey("bootcamps.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    day_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    day_type: Mapped[str] = mapped_column(String(24), default="study", nullable=False)  # study | exam | review
+    theme: Mapped[str] = mapped_column(String(160), default="", nullable=False)
+    blocks: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)

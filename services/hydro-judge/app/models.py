@@ -6,6 +6,15 @@ from pydantic import BaseModel, Field, AliasChoices
 
 VerdictType = Literal["AC", "WA", "TLE", "MLE", "RE", "OLE", "CE", "SE", "SKIPPED"]
 RunStatusType = Literal["OK", "CE", "TLE", "MLE", "RE", "OLE", "SE"]
+GenerateStatusType = Literal[
+    "OK",
+    "CE",
+    "SAMPLE_FAILED",
+    "GEN_FAILED",
+    "VALIDATOR_FAILED",
+    "STD_FAILED",
+    "SE",
+]
 
 
 class RunRequest(BaseModel):
@@ -104,3 +113,58 @@ class HealthResponse(BaseModel):
     languages: list[str]
     max_concurrency: int
     active_jobs: int
+
+
+class SampleCase(BaseModel):
+    input: str = Field(default="")
+    output: str = Field(
+        default="",
+        validation_alias=AliasChoices("output", "expected_output"),
+    )
+
+
+class GenerateTestdataRequest(BaseModel):
+    std_code: str = Field(..., min_length=1, max_length=256_000)
+    language: str = Field(default="cpp17", description="cpp14 | cpp17 | cpp20 | c | python3")
+    samples: list[SampleCase] = Field(default_factory=list, max_length=20)
+    gen_code: str = Field(..., min_length=1, max_length=256_000)
+    validator_code: str | None = Field(default=None, max_length=256_000)
+    case_count: int = Field(default=10, ge=1, le=20)
+    time_limit_ms: int = Field(default=1000, ge=100, le=10000)
+    memory_limit_mb: int = Field(default=256, ge=16, le=512)
+    target_dir: str = Field(..., min_length=1, max_length=256)
+    checker_type: str = Field(default="default")
+
+
+class SampleCheckResult(BaseModel):
+    sample_id: int
+    verdict: VerdictType
+    time_ms: int = 0
+    memory_kb: int = 0
+    actual_preview: str = ""
+    expected_preview: str = ""
+    message: str = ""
+
+
+class GeneratedCaseMetric(BaseModel):
+    case_id: int
+    in_bytes: int = 0
+    out_bytes: int = 0
+    time_ms: int = 0
+    memory_kb: int = 0
+    in_preview: str = ""
+    out_preview: str = ""
+    status: str = "OK"
+    message: str = ""
+
+
+class GenerateTestdataResponse(BaseModel):
+    ok: bool
+    status: GenerateStatusType
+    error: str = ""
+    compile_output: str = ""
+    target_dir: str = ""
+    config_yaml: str = ""
+    total_bytes: int = 0
+    sample_results: list[SampleCheckResult] = Field(default_factory=list)
+    cases: list[GeneratedCaseMetric] = Field(default_factory=list)

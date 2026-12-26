@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import datetime, timezone
 from typing import Any
 
@@ -11,9 +12,10 @@ from sqlalchemy.orm import joinedload
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user
-from app.models.entities import MistakeBook, Problem, User
-from app.schemas.api import MistakeResolveRequest
+from app.models.entities import MistakeBook, MistakeReflection, Problem, User
+from app.schemas.api import MistakeReflectRequest, MistakeResolveRequest
 from app.services.adaptive_engine import next_ebbinghaus_interval
+from app.services.normalizers import REFLECTION_TAG_META
 
 router = APIRouter(prefix="/mistakes", tags=["mistakes"])
 
@@ -93,6 +95,86 @@ async def list_mistakes(
     return {"items": filtered, "due_count": due_count, "total": len(filtered)}
 
 
+@router.post("/reflect", status_code=201)
+async def create_mistake_reflection(
+    payload: MistakeReflectRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """1-second post-AC reflection feeding the student's Personal Pre-Exam Pitfall Checklist."""
+    prob = (
+        await db.execute(
+            select(Problem).where(Problem.id == payload.problem_id, Problem.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if prob is None:
+        raise AppError(404, "未找到该题目", "NOT_FOUND")
+
+    ref = MistakeReflection(
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        problem_id=prob.id,
+        submission_id=payload.submission_id,
+        tag=payload.tag,
+        note=payload.note.strip(),
+    )
+    db.add(ref)
+    await db.commit()
+    await db.refresh(ref)
+    label, _ = REFLECTION_TAG_META.get(ref.tag, (ref.tag, ""))
+    return {
+        "id": ref.id,
+        "problem_id": ref.problem_id,
+        "tag": ref.tag,
+        "label": label,
+        "note": ref.note,
+        "created_at": ref.created_at.isoformat(),
+    }
+
+
+@router.get("/pitfalls")
+async def get_personal_pitfalls(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    rows = (
+        await db.execute(
+            select(MistakeReflection)
+            .options(joinedload(MistakeReflection.problem))
+            .where(MistakeReflection.tenant_id == user.tenant_id, MistakeReflection.user_id == user.id)
+            .order_by(MistakeReflection.created_at.desc())
+            .limit(200)
+        )
+    ).scalars().all()
+
+    grouped: dict[str, list[MistakeReflection]] = defaultdict(list)
+    for r in rows:
+        grouped[r.tag].append(r)
+
+    items = []
+    for tag, group in sorted(grouped.items(), key=lambda kv: len(kv[1]), reverse=True):
+        label, advice = REFLECTION_TAG_META.get(tag, (tag, ""))
+        items.append(
+            {
+                "tag": tag,
+                "label": label,
+                "count": len(group),
+                "advice": advice,
+                "recent_problems": [
+                    {
+                        "problem_id": r.problem_id,
+                        "title": r.problem.title if r.problem else "",
+                        "note": r.note,
+                        "created_at": r.created_at.isoformat(),
+                    }
+                    for r in group[:5]
+                ],
+            }
+        )
+
+    return {"total_reflections": len(rows), "items": items}
+
+
 @router.post("/{mistake_id}/resolve")
 async def resolve_mistake(
     mistake_id: str,
@@ -149,13 +231,14 @@ async def get_mistake_variants(
                 Problem.tenant_id == user.tenant_id,
                 Problem.node_id == m.node_id,
                 Problem.id != m.problem_id,
+                Problem.copyright_status == "clean",
             )
-            .order_by(Problem.difficulty)
-            .limit(4)
+            .order_by(Problem.difficulty_rating)
+            .limit(8)
         )
     ).scalars().all()
+    variants = [p for p in same_node if "exam_reserved" not in (p.usage_pools or [])][:4]
 
-    variants = list(same_node)
     if len(variants) < 3 and m.problem is not None:
         more = (
             await db.execute(
@@ -164,13 +247,18 @@ async def get_mistake_variants(
                 .where(
                     Problem.tenant_id == user.tenant_id,
                     Problem.track_id == m.problem.track_id,
+                    Problem.copyright_status == "clean",
                     Problem.id.notin_([m.problem_id, *[v.id for v in variants]]),
                 )
-                .order_by(Problem.difficulty)
-                .limit(3 - len(variants))
+                .order_by(Problem.difficulty_rating)
+                .limit(6)
             )
         ).scalars().all()
-        variants.extend(more)
+        for p in more:
+            if "exam_reserved" not in (p.usage_pools or []):
+                variants.append(p)
+                if len(variants) >= 3:
+                    break
 
     return {
         "node_id": m.node_id,
@@ -184,6 +272,9 @@ async def get_mistake_variants(
                 "competition": p.competition,
                 "kind": p.kind,
                 "difficulty": p.difficulty,
+                "difficulty_rating": int(p.difficulty_rating or 1000),
+                "cognitive_level": p.cognitive_level,
+                "quality_tier": p.quality_tier,
                 "track_code": p.track.code if p.track else "",
                 "node_id": p.node_id,
                 "node_title": p.node.title if p.node else "",

@@ -3,23 +3,31 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from pathlib import Path
 from typing import Any
 
+import yaml
 from redis.asyncio import Redis
 
 from .checkers import run_builtin_checker
 from .config import Settings
 from .go_judge_client import GoJudgeClient, LANGUAGES, resolve_language
-from .hydro_config import ResolvedSubtask, load_problem_spec
+from .hydro_config import ResolvedSubtask, load_problem_spec, resolve_writable_testdata_dir
 from .models import (
     CaseResult,
+    GenerateTestdataRequest,
+    GenerateTestdataResponse,
+    GeneratedCaseMetric,
     JudgeRequest,
     JudgeResponse,
     RunRequest,
     RunResponse,
+    SampleCheckResult,
     SubtaskResult,
     VerdictType,
 )
+
+MAX_GENERATED_CASE_BYTES = 2 * 1024 * 1024  # 2 MiB hard cap per generated .in/.out file
 
 logger = logging.getLogger(__name__)
 
@@ -393,3 +401,278 @@ class HydroJudgeService:
     @staticmethod
     def supported_languages() -> list[str]:
         return sorted(LANGUAGES.keys())
+
+    async def generate_testdata(self, req: GenerateTestdataRequest) -> GenerateTestdataResponse:
+        """
+        Authoring Studio sandbox pipeline:
+        1. Validate target_dir inside TESTDATA_ROOT
+        2. Compile std_code inside go-judge
+        3. Verify std_code passes 100% of official samples (abort cleanly on mismatch)
+        4. Run gen_code (Python3) -> optional validator_code -> std_code for 1..case_count
+        5. Write clean Hydro config.yaml + 1.in..N.in + 1.out..N.out atomically
+        """
+        spec = resolve_language(req.language)
+        resolved_dir = resolve_writable_testdata_dir(self.settings.testdata_root, req.target_dir)
+        time_ms = min(req.time_limit_ms, self.settings.max_time_limit_ms)
+        mem_mb = min(req.memory_limit_mb, self.settings.max_memory_limit_mb)
+        case_count = max(1, min(req.case_count, 20))
+        validator_code = (req.validator_code or "").strip()
+
+        async with self._sem:
+            self._active_jobs += 1
+            binary_id: str | None = None
+            try:
+                # Step 1: Compile std_code
+                comp = await self.client.compile_source(spec, req.std_code)
+                if not comp.ok:
+                    return GenerateTestdataResponse(
+                        ok=False,
+                        status="SE" if comp.system_error else "CE",
+                        error="Reference solution failed to compile" if not comp.system_error else comp.compile_output,
+                        compile_output=comp.compile_output,
+                        target_dir=str(resolved_dir),
+                    )
+                binary_id = comp.file_id
+
+                # Step 2: Verify ALL official samples before running generator
+                sample_results: list[SampleCheckResult] = []
+                first_sample_err = ""
+                for idx, sample in enumerate(req.samples, start=1):
+                    exec_res = await self.client.execute(
+                        spec,
+                        stdin=sample.input,
+                        time_limit_ms=time_ms,
+                        memory_limit_mb=mem_mb,
+                        binary_file_id=binary_id,
+                        source_code=req.std_code if not spec.compiled else None,
+                        max_output_bytes=MAX_GENERATED_CASE_BYTES,
+                    )
+                    if exec_res.status != "OK":
+                        s_verdict: VerdictType = exec_res.status  # type: ignore[assignment]
+                        s_msg = exec_res.message
+                    else:
+                        chk = run_builtin_checker(req.checker_type, exec_res.stdout, sample.output)
+                        s_verdict = "AC" if chk.ok else "WA"
+                        s_msg = chk.message
+
+                    sample_results.append(
+                        SampleCheckResult(
+                            sample_id=idx,
+                            verdict=s_verdict,
+                            time_ms=exec_res.time_ms,
+                            memory_kb=exec_res.memory_kb,
+                            actual_preview=_preview(exec_res.stdout, self.settings.preview_chars),
+                            expected_preview=_preview(sample.output, self.settings.preview_chars),
+                            message=s_msg,
+                        )
+                    )
+                    if s_verdict != "AC" and not first_sample_err:
+                        first_sample_err = f"Official sample #{idx} failed ({s_verdict}): {s_msg}"
+
+                if first_sample_err:
+                    return GenerateTestdataResponse(
+                        ok=False,
+                        status="SAMPLE_FAILED",
+                        error=first_sample_err,
+                        compile_output=comp.compile_output,
+                        target_dir=str(resolved_dir),
+                        sample_results=sample_results,
+                    )
+
+                # Step 3: Generate 1..case_count inputs, validate, and produce outputs
+                generated_pairs: list[tuple[int, str, str]] = []
+                case_metrics: list[GeneratedCaseMetric] = []
+                total_bytes = 0
+
+                for cid in range(1, case_count + 1):
+                    seed_val = cid * 10007 + 42
+                    gen_res = await self.client.run_python_script(
+                        req.gen_code,
+                        filename="gen.py",
+                        cli_args=[str(cid), str(case_count)],
+                        extra_env=[
+                            f"CASE_INDEX={cid}",
+                            f"CASE_COUNT={case_count}",
+                            f"SEED={seed_val}",
+                        ],
+                        stdin=f"{cid} {case_count}\n",
+                        time_limit_ms=5000,
+                        memory_limit_mb=256,
+                        max_output_bytes=MAX_GENERATED_CASE_BYTES,
+                    )
+                    if gen_res.status != "OK":
+                        return GenerateTestdataResponse(
+                            ok=False,
+                            status="GEN_FAILED",
+                            error=f"Generator failed on case #{cid} ({gen_res.status}): {gen_res.message}",
+                            compile_output=comp.compile_output,
+                            target_dir=str(resolved_dir),
+                            sample_results=sample_results,
+                            cases=case_metrics,
+                        )
+
+                    in_text = gen_res.stdout
+                    in_bytes = len(in_text.encode("utf-8"))
+                    if in_bytes == 0:
+                        return GenerateTestdataResponse(
+                            ok=False,
+                            status="GEN_FAILED",
+                            error=f"Generator produced empty input on case #{cid}",
+                            compile_output=comp.compile_output,
+                            target_dir=str(resolved_dir),
+                            sample_results=sample_results,
+                            cases=case_metrics,
+                        )
+                    if in_bytes > MAX_GENERATED_CASE_BYTES:
+                        return GenerateTestdataResponse(
+                            ok=False,
+                            status="GEN_FAILED",
+                            error=f"Generator input on case #{cid} exceeded 2 MiB cap ({in_bytes} bytes)",
+                            compile_output=comp.compile_output,
+                            target_dir=str(resolved_dir),
+                            sample_results=sample_results,
+                            cases=case_metrics,
+                        )
+
+                    if validator_code:
+                        val_res = await self.client.run_python_script(
+                            validator_code,
+                            filename="validator.py",
+                            cli_args=[str(cid)],
+                            extra_env=[f"CASE_INDEX={cid}", f"CASE_COUNT={case_count}"],
+                            stdin=in_text,
+                            time_limit_ms=5000,
+                            memory_limit_mb=256,
+                            max_output_bytes=65536,
+                        )
+                        if val_res.status != "OK":
+                            return GenerateTestdataResponse(
+                                ok=False,
+                                status="VALIDATOR_FAILED",
+                                error=f"Validator rejected case #{cid} ({val_res.status}): {val_res.message}",
+                                compile_output=comp.compile_output,
+                                target_dir=str(resolved_dir),
+                                sample_results=sample_results,
+                                cases=case_metrics,
+                            )
+
+                    std_res = await self.client.execute(
+                        spec,
+                        stdin=in_text,
+                        time_limit_ms=time_ms,
+                        memory_limit_mb=mem_mb,
+                        binary_file_id=binary_id,
+                        source_code=req.std_code if not spec.compiled else None,
+                        max_output_bytes=MAX_GENERATED_CASE_BYTES,
+                    )
+                    if std_res.status != "OK":
+                        case_metrics.append(
+                            GeneratedCaseMetric(
+                                case_id=cid,
+                                in_bytes=in_bytes,
+                                out_bytes=0,
+                                time_ms=std_res.time_ms,
+                                memory_kb=std_res.memory_kb,
+                                in_preview=_preview(in_text, self.settings.preview_chars),
+                                out_preview="",
+                                status=std_res.status,
+                                message=std_res.message,
+                            )
+                        )
+                        return GenerateTestdataResponse(
+                            ok=False,
+                            status="STD_FAILED",
+                            error=f"Reference solution failed on generated case #{cid} ({std_res.status}): {std_res.message}",
+                            compile_output=comp.compile_output,
+                            target_dir=str(resolved_dir),
+                            sample_results=sample_results,
+                            cases=case_metrics,
+                        )
+
+                    out_text = std_res.stdout
+                    out_bytes = len(out_text.encode("utf-8"))
+                    if out_bytes > MAX_GENERATED_CASE_BYTES:
+                        return GenerateTestdataResponse(
+                            ok=False,
+                            status="STD_FAILED",
+                            error=f"Reference output on case #{cid} exceeded 2 MiB cap ({out_bytes} bytes)",
+                            compile_output=comp.compile_output,
+                            target_dir=str(resolved_dir),
+                            sample_results=sample_results,
+                            cases=case_metrics,
+                        )
+
+                    generated_pairs.append((cid, in_text, out_text))
+                    total_bytes += in_bytes + out_bytes
+                    case_metrics.append(
+                        GeneratedCaseMetric(
+                            case_id=cid,
+                            in_bytes=in_bytes,
+                            out_bytes=out_bytes,
+                            time_ms=std_res.time_ms,
+                            memory_kb=std_res.memory_kb,
+                            in_preview=_preview(in_text, self.settings.preview_chars),
+                            out_preview=_preview(out_text, self.settings.preview_chars),
+                            status="OK",
+                            message="ok",
+                        )
+                    )
+
+                # Step 4: Write clean Hydro config.yaml + .in/.out atomically into target_dir
+                cfg_obj: dict[str, Any] = {
+                    "type": "default",
+                    "time": f"{time_ms}ms",
+                    "memory": f"{mem_mb}m",
+                    "subtasks": [
+                        {
+                            "id": 1,
+                            "type": "sum",
+                            "score": 100,
+                            "cases": [
+                                {"input": f"{cid}.in", "output": f"{cid}.out"}
+                                for cid, _, _ in generated_pairs
+                            ],
+                        }
+                    ],
+                }
+                if req.checker_type and req.checker_type.strip().lower() != "default":
+                    cfg_obj["checker_type"] = req.checker_type.strip().lower()
+
+                config_yaml = yaml.safe_dump(cfg_obj, sort_keys=False, allow_unicode=True)
+                await asyncio.to_thread(
+                    self._write_testdata_bundle, resolved_dir, generated_pairs, config_yaml
+                )
+
+                return GenerateTestdataResponse(
+                    ok=True,
+                    status="OK",
+                    compile_output=comp.compile_output,
+                    target_dir=str(resolved_dir),
+                    config_yaml=config_yaml,
+                    total_bytes=total_bytes + len(config_yaml.encode("utf-8")),
+                    sample_results=sample_results,
+                    cases=case_metrics,
+                )
+            finally:
+                self._active_jobs -= 1
+                if binary_id:
+                    await self.client.delete_file(binary_id)
+
+    @staticmethod
+    def _write_testdata_bundle(
+        resolved_dir: Path,
+        generated_pairs: list[tuple[int, str, str]],
+        config_yaml: str,
+    ) -> None:
+        resolved_dir.mkdir(parents=True, exist_ok=True)
+        # Clean stale testcase files in this target_dir before writing the fresh bundle
+        for existing in resolved_dir.iterdir():
+            if existing.is_file() and (
+                existing.suffix.lower() in (".in", ".out", ".ans")
+                or existing.name == "config.yaml"
+            ):
+                existing.unlink()
+        for cid, in_text, out_text in generated_pairs:
+            (resolved_dir / f"{cid}.in").write_text(in_text, encoding="utf-8", newline="\n")
+            (resolved_dir / f"{cid}.out").write_text(out_text, encoding="utf-8", newline="\n")
+        (resolved_dir / "config.yaml").write_text(config_yaml, encoding="utf-8", newline="\n")

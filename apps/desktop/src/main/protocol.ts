@@ -218,6 +218,9 @@ export function setupBundledCorsSupport(getServerUrl: () => string): void {
       cleaned['Access-Control-Allow-Methods'] = [
         'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       ];
+      cleaned['Access-Control-Expose-Headers'] = [
+        'Content-Disposition, Content-Length',
+      ];
       callback({ responseHeaders: cleaned });
       return;
     }

@@ -326,7 +326,7 @@ async def submit_exam(
             )
             continue
 
-        sub, _, _ = await execute_problem_submission(
+        sub, *_ = await execute_problem_submission(
             db,
             user=user,
             problem=prob,

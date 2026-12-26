@@ -10,12 +10,15 @@ const DashboardPage = lazy(() => import('@/pages/DashboardPage'));
 const DiagnosticPage = lazy(() => import('@/pages/DiagnosticPage'));
 const KnowledgeMapPage = lazy(() => import('@/pages/KnowledgeMapPage'));
 const LessonPage = lazy(() => import('@/pages/LessonPage'));
+const PracticePage = lazy(() => import('@/pages/PracticePage'));
 const ProblemsPage = lazy(() => import('@/pages/ProblemsPage'));
 const ProblemWorkspacePage = lazy(() => import('@/pages/ProblemWorkspacePage'));
 const MistakeBookPage = lazy(() => import('@/pages/MistakeBookPage'));
 const ExamsPage = lazy(() => import('@/pages/ExamsPage'));
 const MockExamPage = lazy(() => import('@/pages/MockExamPage'));
+const BootcampPage = lazy(() => import('@/pages/BootcampPage'));
 const CoachDashboardPage = lazy(() => import('@/pages/CoachDashboardPage'));
+const AuthoringStudioPage = lazy(() => import('@/pages/AuthoringStudioPage'));
 const AdminCmsPage = lazy(() => import('@/pages/AdminCmsPage'));
 
 const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -62,7 +65,7 @@ export const App: React.FC = () => {
             }
           />
 
-          {/* Main Workspace Routes with Shared Top Rail */}
+          {/* Main Workspace Routes with Clean「测 → 学 → 练 → 考」Top Rail */}
           <Route
             element={
               <RequireAuth>
@@ -74,15 +77,25 @@ export const App: React.FC = () => {
             <Route path="/diagnostic" element={<DiagnosticPage />} />
             <Route path="/map" element={<KnowledgeMapPage />} />
             <Route path="/lessons/:lessonId" element={<LessonPage />} />
+            <Route path="/practice" element={<PracticePage />} />
             <Route path="/problems" element={<ProblemsPage />} />
             <Route path="/problems/:problemId" element={<ProblemWorkspacePage />} />
             <Route path="/mistakes" element={<MistakeBookPage />} />
             <Route path="/exams" element={<ExamsPage />} />
+            <Route path="/bootcamp" element={<BootcampPage />} />
             <Route
               path="/coach"
               element={
                 <RequireRole roles={['coach', 'content_author', 'super_admin']}>
                   <CoachDashboardPage />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/authoring"
+              element={
+                <RequireRole roles={['coach', 'content_author', 'super_admin']}>
+                  <AuthoringStudioPage />
                 </RequireRole>
               }
             />

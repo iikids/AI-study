@@ -1,32 +1,51 @@
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.cache import cache
 from app.core.config import get_settings
 from app.models.entities import (
     AIProvider,
+    AIUsageLog,
     Assignment,
+    Bootcamp,
+    BootcampMember,
     ClassMember,
     ExamAttempt,
+    GoalTrackNode,
     KnowledgeEdge,
     KnowledgeNode,
     Lesson,
     LessonCompletion,
     MistakeBook,
+    MistakeReflection,
     Problem,
+    ProblemKnowledgeNode,
     Submission,
     Track,
     User,
     UserMastery,
+    UserNodeOverride,
 )
+from app.services.normalizers import DIM_LABELS, normalize_dimension_weights
 
 EBBINGHAUS_DAYS = [1, 3, 7, 15, 30]
+
+STAGE_LADDER = [
+    {"phase": 0, "code": "phase_0", "title": "Phase 0 · C++ 编程启蒙", "target_exam": "GESP 1–2 级", "rating_min": 600, "rating_max": 850, "core_phases": [0], "green_min": 0.75},
+    {"phase": 1, "code": "phase_1", "title": "Phase 1 · 思维与基础建模", "target_exam": "GESP 3–4 级", "rating_min": 850, "rating_max": 1100, "core_phases": [0, 1], "green_min": 0.75},
+    {"phase": 2, "code": "phase_2", "title": "Phase 2 · 普及核心算法", "target_exam": "GESP 5–6 级 / CSP-J 一等", "rating_min": 1100, "rating_max": 1450, "core_phases": [2], "green_min": 0.75},
+    {"phase": 3, "code": "phase_3", "title": "Phase 3 · 提高核心算法", "target_exam": "GESP 7–8 级 / CSP-S 一等", "rating_min": 1450, "rating_max": 1850, "core_phases": [3], "green_min": 0.75},
+    {"phase": 4, "code": "phase_4", "title": "Phase 4 · NOIP 联赛拔高", "target_exam": "NOIP 一等", "rating_min": 1850, "rating_max": 2150, "core_phases": [4], "green_min": 0.75},
+    {"phase": 5, "code": "phase_5", "title": "Phase 5 · 省选高阶专题", "target_exam": "省选拔高", "rating_min": 2150, "rating_max": 2600, "core_phases": [5], "green_min": 0.75},
+]
 
 
 def mastery_status(score: float, attempts: int) -> str:
@@ -56,6 +75,84 @@ def _as_utc(dt: datetime | None) -> datetime | None:
     return dt
 
 
+def _rating_to_100(rating: int) -> int:
+    # Map 600..2600 cleanly to 0..100 for radar visualization
+    return max(5, min(100, int(round((rating - 500) / 19.0))))
+
+
+def build_5dim_radar(user: User) -> list[dict[str, Any]]:
+    raw = [
+        ("impl", int(user.impl_rating or 800)),
+        ("model", int(user.model_rating or 800)),
+        ("thinking", int(user.thinking_rating or 800)),
+        ("opt", int(user.opt_rating or 800)),
+        ("theory", int(user.theory_rating or 800)),
+    ]
+    return [
+        {
+            "key": key,
+            "dimension": DIM_LABELS[key],
+            "rating": r,
+            "score": _rating_to_100(r),
+            "full_mark": 100,
+        }
+        for key, r in raw
+    ]
+
+
+def compute_stage_from_profile_and_mastery(
+    oi_rating: int,
+    canonical_nodes: list[KnowledgeNode],
+    mastery_map: dict[str, float],
+) -> dict[str, Any]:
+    """Dual-condition Stage Evaluator: OI Rating band AND core stage green-node rate >= 75%."""
+    by_phase: dict[int, list[str]] = defaultdict(list)
+    for n in canonical_nodes:
+        by_phase[int(n.phase or 0)].append(n.id)
+
+    achieved_idx = 0
+    for idx, st in enumerate(STAGE_LADDER):
+        if idx == 0:
+            achieved_idx = 0
+            continue
+        prev = STAGE_LADDER[idx - 1]
+        prev_ids = [nid for ph in prev["core_phases"] for nid in by_phase.get(ph, [])]
+        prev_green = sum(1 for nid in prev_ids if mastery_map.get(nid, 0.0) >= 80.0)
+        prev_rate = (prev_green / len(prev_ids)) if prev_ids else 1.0
+        if oi_rating >= st["rating_min"] and prev_rate >= prev["green_min"]:
+            achieved_idx = idx
+        else:
+            break
+
+    cur = STAGE_LADDER[achieved_idx]
+    cur_ids = [nid for ph in cur["core_phases"] for nid in by_phase.get(ph, [])]
+    cur_green = sum(1 for nid in cur_ids if mastery_map.get(nid, 0.0) >= 80.0)
+    cur_rate = round((cur_green / len(cur_ids)) * 100.0, 1) if cur_ids else 0.0
+    nxt = STAGE_LADDER[min(achieved_idx + 1, len(STAGE_LADDER) - 1)]
+    dual_met = (oi_rating >= cur["rating_max"]) and (cur_rate >= cur["green_min"] * 100.0)
+
+    return {
+        "phase": cur["phase"],
+        "code": cur["code"],
+        "title": cur["title"],
+        "target_exam": cur["target_exam"],
+        "oi_rating": oi_rating,
+        "next_stage_title": nxt["title"] if achieved_idx < len(STAGE_LADDER) - 1 else "省队 / NOI 巅峰",
+        "core_green_rate": cur_rate,
+        "core_green_count": cur_green,
+        "core_total_count": len(cur_ids),
+        "rating_target": cur["rating_max"],
+        "dual_condition_met": dual_met,
+    }
+
+
+def stage_label_for_rating(oi_rating: int) -> str:
+    for st in reversed(STAGE_LADDER):
+        if oi_rating >= st["rating_min"]:
+            return st["title"]
+    return STAGE_LADDER[0]["title"]
+
+
 async def update_mastery_on_submission(
     db: AsyncSession,
     *,
@@ -66,61 +163,158 @@ async def update_mastery_on_submission(
     verdict: str,
     details: dict[str, Any],
     submission_id: str | None = None,
-) -> tuple[int, bool]:
-    """Update UserMastery for problem.node_id and record/advance MistakeBook."""
+) -> tuple[int, bool, int, bool]:
+    """
+    Update UserMastery across linked canonical nodes, update ELO OI Rating + 5-dim ratings
+    (with hint penalty if tutor was used today), and sync MistakeBook.
+    Returns: (mastery_delta, added_to_mistakes, rating_delta, needs_reflection).
+    """
     now = _utcnow()
     ratio = (score / max_score) if max_score > 0 else 0.0
     is_passed = verdict in ("AC", "PASS") or ratio >= 0.8
 
-    stmt = select(UserMastery).where(
-        UserMastery.user_id == user.id,
-        UserMastery.node_id == problem.node_id,
-    )
-    mastery = (await db.execute(stmt)).scalar_one_or_none()
-    if mastery is None:
-        mastery = UserMastery(
-            tenant_id=user.tenant_id,
-            user_id=user.id,
-            node_id=problem.node_id,
-            mastery_score=0.0,
-            confidence=0.0,
-            attempts_count=0,
-            correct_count=0,
+    # Check if user had a previous failed submission / open mistake -> triggers 1-sec reflection card on AC!
+    prev_mistake = (
+        await db.execute(
+            select(MistakeBook).where(
+                MistakeBook.user_id == user.id,
+                MistakeBook.problem_id == problem.id,
+            )
         )
-        db.add(mastery)
+    ).scalar_one_or_none()
+    had_prior_fail = prev_mistake is not None and prev_mistake.status != "resolved"
+    needs_reflection = is_passed and had_prior_fail
 
-    old_score = float(mastery.mastery_score)
-    mastery.attempts_count += 1
-    if is_passed:
-        mastery.correct_count += 1
-
-    # Smooth difficulty-weighted mastery update
-    diff_bonus = min(10.0, (problem.difficulty - 1) * 2.5)
-    target = min(100.0, ratio * 100.0 + (diff_bonus if is_passed else 0.0))
-    if mastery.attempts_count == 1:
-        new_score = max(15.0 if ratio > 0 else 10.0, round(target * 0.85, 1))
-        if is_passed and new_score < 78.0:
-            new_score = 80.0
-    elif is_passed:
-        gain = max(8.0, (100.0 - old_score) * 0.45)
-        new_score = min(100.0, round(max(old_score + gain, target), 1))
-    else:
-        blended = old_score * 0.72 + target * 0.28
-        new_score = max(10.0, min(old_score, round(blended, 1)))
-
-    mastery.mastery_score = new_score
-    mastery.confidence = round(min(1.0, mastery.attempts_count / 5.0), 2)
-    mastery.next_review_at = now + (timedelta(days=7) if is_passed else timedelta(days=1))
-    mastery.updated_at = now
-
-    # Mistake Book synchronization
-    added_to_mistakes = False
-    m_stmt = select(MistakeBook).where(
-        MistakeBook.user_id == user.id,
-        MistakeBook.problem_id == problem.id,
+    # Update mastery for primary node (and lighter propagation to secondary linked nodes)
+    link_rows = (
+        await db.execute(
+            select(ProblemKnowledgeNode).where(ProblemKnowledgeNode.problem_id == problem.id)
+        )
+    ).scalars().all()
+    node_weights: list[tuple[str, float]] = (
+        [(lnk.node_id, float(lnk.weight or 1.0)) for lnk in link_rows]
+        if link_rows
+        else [(problem.node_id, 1.0)]
     )
-    mistake = (await db.execute(m_stmt)).scalar_one_or_none()
+    if all(nid != problem.node_id for nid, _ in node_weights):
+        node_weights.insert(0, (problem.node_id, 1.0))
 
+    target_nids = [nid for nid, _ in node_weights]
+    existing_masteries = (
+        await db.execute(
+            select(UserMastery).where(
+                UserMastery.user_id == user.id,
+                UserMastery.node_id.in_(target_nids),
+            )
+        )
+    ).scalars().all()
+    m_map = {m.node_id: m for m in existing_masteries}
+
+    primary_delta = 0
+    for nid, weight in node_weights:
+        is_primary = nid == problem.node_id
+        mastery = m_map.get(nid)
+        if mastery is None:
+            mastery = UserMastery(
+                tenant_id=user.tenant_id,
+                user_id=user.id,
+                node_id=nid,
+                mastery_score=0.0,
+                confidence=0.0,
+                attempts_count=0,
+                correct_count=0,
+            )
+            db.add(mastery)
+            m_map[nid] = mastery
+
+        old_score = float(mastery.mastery_score)
+        mastery.attempts_count += 1
+        if is_passed:
+            mastery.correct_count += 1
+
+        scale = 1.0 if is_primary else max(0.35, min(0.7, weight * 0.6))
+        diff_bonus = min(10.0, (problem.difficulty - 1) * 2.5)
+        target = min(100.0, ratio * 100.0 + (diff_bonus if is_passed else 0.0))
+
+        if mastery.attempts_count == 1:
+            base_new = max(15.0 if ratio > 0 else 10.0, round(target * 0.85, 1))
+            if is_passed and is_primary and base_new < 78.0:
+                base_new = 80.0
+            new_score = round(old_score + (base_new - old_score) * scale, 1)
+        elif is_passed:
+            gain = max(8.0, (100.0 - old_score) * 0.45) * scale
+            new_score = min(100.0, round(max(old_score + gain, target if is_primary else old_score + gain), 1))
+        else:
+            blended = old_score * (1.0 - 0.28 * scale) + target * (0.28 * scale)
+            new_score = max(10.0, min(old_score, round(blended, 1)))
+
+        mastery.mastery_score = new_score
+        mastery.confidence = round(min(1.0, mastery.attempts_count / 5.0), 2)
+        mastery.next_review_at = now + (timedelta(days=7) if is_passed else timedelta(days=1))
+        mastery.updated_at = now
+        if is_primary:
+            primary_delta = int(round(new_score - old_score))
+
+    # --- ELO OI Rating & 5-Dimension Sub-Rating Update (with Hint Penalty) ---
+    rating_delta = 0
+    if problem.competition == "oi":
+        p_rating = int(problem.difficulty_rating or (650 + problem.difficulty * 220))
+        u_rating = int(user.oi_rating or 800)
+        expected = 1.0 / (1.0 + math.pow(10.0, (p_rating - u_rating) / 400.0))
+
+        # Check if user used AI tutor recently (past 6 hours) for hint penalty
+        used_hint = (
+            await db.execute(
+                select(func.count(AIUsageLog.id)).where(
+                    AIUsageLog.user_id == user.id,
+                    AIUsageLog.purpose == "tutor",
+                    AIUsageLog.created_at >= now - timedelta(hours=6),
+                )
+            )
+        ).scalar() or 0
+
+        k_factor = 42.0 if is_passed else 22.0
+        if is_passed and used_hint > 0:
+            k_factor *= 0.6  # 40% hint penalty on rating gain
+
+        actual = 1.0 if is_passed else max(0.0, ratio * 0.5)
+        raw_delta = int(round(k_factor * (actual - expected)))
+        if is_passed and raw_delta < 6:
+            raw_delta = 6 if used_hint == 0 else 3
+        elif not is_passed and raw_delta > -4:
+            raw_delta = -4
+
+        new_oi = max(600, min(2600, u_rating + raw_delta))
+        rating_delta = new_oi - u_rating
+        user.oi_rating = new_oi
+
+        # Update 5-dim sub-ratings proportionally by problem.dimension_weights & verdict signal
+        weights = normalize_dimension_weights(problem.dimension_weights)
+        dim_fields = {
+            "impl": "impl_rating",
+            "model": "model_rating",
+            "thinking": "thinking_rating",
+            "opt": "opt_rating",
+            "theory": "theory_rating",
+        }
+        verdict_bias = {
+            "TLE": "opt",
+            "MLE": "opt",
+            "CE": "impl",
+            "RE": "impl",
+            "OBJECTIVE_WRONG": "theory",
+        }
+        for d_key, attr in dim_fields.items():
+            cur_val = int(getattr(user, attr, 800) or 800)
+            w = weights.get(d_key, 0.2)
+            step = int(round(rating_delta * (0.6 + 1.6 * w)))
+            if not is_passed and verdict_bias.get(verdict) == d_key:
+                step -= 6
+            setattr(user, attr, max(600, min(2600, cur_val + step)))
+
+    # --- Mistake Book synchronization ---
+    added_to_mistakes = False
+    mistake = prev_mistake
     if not is_passed:
         added_to_mistakes = True
         error_tag = verdict
@@ -129,7 +323,11 @@ async def update_mastery_on_submission(
         elif problem.kind == "llm_prompt":
             error_tag = "RUBRIC_LOW"
 
-        wrong_summary = details.get("summary") or details.get("overall_feedback") or f"评测结果: {verdict} ({score}/{max_score})"
+        wrong_summary = (
+            details.get("summary")
+            or details.get("overall_feedback")
+            or f"评测结果: {verdict} ({score}/{max_score})"
+        )
         wrong_payload = {
             "summary": str(wrong_summary)[:300],
             "verdict": verdict,
@@ -169,53 +367,109 @@ async def update_mastery_on_submission(
         mistake.next_review_at = now + next_ebbinghaus_interval(mistake.review_count)
         mistake.updated_at = now
 
-    return int(round(new_score - old_score)), added_to_mistakes
+    return primary_delta, added_to_mistakes, rating_delta, needs_reflection
 
 
-async def get_cached_track_static_graph(db: AsyncSession, tenant_id: str, track: Track) -> dict[str, Any]:
-    """Cache track's static DAG structure (nodes, edges, lesson/problem counts) in Redis."""
-    cache_key = f"graph_static:{tenant_id}:{track.id}"
+async def get_cached_track_static_graph(
+    db: AsyncSession,
+    tenant_id: str,
+    track: Track,
+    gesp_level: int | None = None,
+    phase: int | None = None,
+) -> dict[str, Any]:
+    """
+    Cache track's static DAG structure in Redis.
+    Supports GoalTrackNode multi-track views sharing canonical 68 nodes AND falls back to track_id directly.
+    """
+    cache_key = f"graph_static_v2:{tenant_id}:{track.id}:g{gesp_level or 'all'}:p{phase if phase is not None else 'all'}"
     cached = await cache.get_json(cache_key)
     if cached is not None:
         return cached
 
-    nodes = (
+    gtn_rows = (
         await db.execute(
-            select(KnowledgeNode)
-            .where(KnowledgeNode.tenant_id == tenant_id, KnowledgeNode.track_id == track.id)
-            .order_by(KnowledgeNode.sort_order, KnowledgeNode.code)
+            select(GoalTrackNode, KnowledgeNode)
+            .join(KnowledgeNode, KnowledgeNode.id == GoalTrackNode.node_id)
+            .where(GoalTrackNode.tenant_id == tenant_id, GoalTrackNode.track_id == track.id)
+            .order_by(GoalTrackNode.sort_order, KnowledgeNode.sort_order)
         )
-    ).scalars().all()
+    ).all()
+
+    if gtn_rows:
+        nodes_with_meta = [
+            (n, gtn.gesp_level if gtn.gesp_level is not None else n.gesp_level, gtn.sort_order)
+            for gtn, n in gtn_rows
+        ]
+    else:
+        direct_nodes = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant_id, KnowledgeNode.track_id == track.id)
+                .order_by(KnowledgeNode.sort_order, KnowledgeNode.code)
+            )
+        ).scalars().all()
+        nodes_with_meta = [(n, n.gesp_level, n.sort_order) for n in direct_nodes]
+
+    if gesp_level is not None:
+        nodes_with_meta = [item for item in nodes_with_meta if item[1] == gesp_level]
+    if phase is not None:
+        nodes_with_meta = [item for item in nodes_with_meta if item[0].phase == phase]
+
+    nodes = [item[0] for item in nodes_with_meta]
+    node_ids = [n.id for n in nodes]
+    node_id_set = set(node_ids)
+
     edges = (
         await db.execute(
             select(KnowledgeEdge).where(
                 KnowledgeEdge.tenant_id == tenant_id,
-                KnowledgeEdge.track_id == track.id,
+                KnowledgeEdge.source_node_id.in_(node_ids),
+                KnowledgeEdge.target_node_id.in_(node_ids),
             )
         )
-    ).scalars().all()
+    ).scalars().all() if node_ids else []
 
-    node_ids = [n.id for n in nodes]
     lesson_counts: dict[str, int] = {}
-    problem_counts: dict[str, int] = {}
+    first_lesson_id: dict[str, str] = {}
+    example_counts: dict[str, int] = {}
+    practice_counts: dict[str, int] = {}
+
     if node_ids:
         l_rows = (
             await db.execute(
-                select(Lesson.node_id, func.count(Lesson.id))
+                select(Lesson.id, Lesson.node_id)
                 .where(Lesson.node_id.in_(node_ids))
-                .group_by(Lesson.node_id)
+                .order_by(Lesson.sort_order)
             )
         ).all()
-        lesson_counts = {nid: int(cnt) for nid, cnt in l_rows}
+        for lid, nid in l_rows:
+            lesson_counts[nid] = lesson_counts.get(nid, 0) + 1
+            first_lesson_id.setdefault(nid, lid)
 
-        p_rows = (
+        pkn_rows = (
+            await db.execute(
+                select(ProblemKnowledgeNode.node_id, ProblemKnowledgeNode.role, func.count(ProblemKnowledgeNode.id))
+                .where(ProblemKnowledgeNode.node_id.in_(node_ids))
+                .group_by(ProblemKnowledgeNode.node_id, ProblemKnowledgeNode.role)
+            )
+        ).all()
+        for nid, role, cnt in pkn_rows:
+            if role == "example":
+                example_counts[nid] = int(cnt)
+            else:
+                practice_counts[nid] = practice_counts.get(nid, 0) + int(cnt)
+
+        # Fallback count from Problem.node_id for nodes without pkn rows
+        p_direct = (
             await db.execute(
                 select(Problem.node_id, func.count(Problem.id))
                 .where(Problem.node_id.in_(node_ids))
                 .group_by(Problem.node_id)
             )
         ).all()
-        problem_counts = {nid: int(cnt) for nid, cnt in p_rows}
+        for nid, cnt in p_direct:
+            if (example_counts.get(nid, 0) + practice_counts.get(nid, 0)) == 0:
+                practice_counts[nid] = int(cnt)
 
     payload = {
         "track": {
@@ -231,17 +485,23 @@ async def get_cached_track_static_graph(db: AsyncSession, tenant_id: str, track:
                 "id": n.id,
                 "code": n.code,
                 "title": n.title,
+                "phase": int(n.phase or 0),
+                "gesp_level": eff_gesp,
+                "estimated_hours": float(n.estimated_hours or 2.5),
                 "category": n.category,
                 "difficulty": n.difficulty,
                 "exam_weight": n.exam_weight,
                 "position_x": n.position_x,
                 "position_y": n.position_y,
                 "summary": n.summary,
-                "sort_order": n.sort_order,
+                "sort_order": eff_order,
                 "lesson_count": lesson_counts.get(n.id, 0),
-                "problem_count": problem_counts.get(n.id, 0),
+                "lesson_id": first_lesson_id.get(n.id),
+                "example_count": example_counts.get(n.id, 0),
+                "practice_count": practice_counts.get(n.id, 0),
+                "problem_count": example_counts.get(n.id, 0) + practice_counts.get(n.id, 0),
             }
-            for n in nodes
+            for n, eff_gesp, eff_order in nodes_with_meta
         ],
         "edges": [
             {
@@ -251,6 +511,7 @@ async def get_cached_track_static_graph(db: AsyncSession, tenant_id: str, track:
                 "relation": e.relation,
             }
             for e in edges
+            if e.source_node_id in node_id_set and e.target_node_id in node_id_set
         ],
     }
     await cache.set_json(cache_key, payload, ttl=300)
@@ -260,12 +521,23 @@ async def get_cached_track_static_graph(db: AsyncSession, tenant_id: str, track:
 async def invalidate_track_cache(tenant_id: str) -> None:
     await cache.delete_prefix(f"tracks:{tenant_id}:")
     await cache.delete_prefix(f"graph_static:{tenant_id}:")
+    await cache.delete_prefix(f"graph_static_v2:{tenant_id}:")
+    await cache.delete_prefix(f"curation_queue:{tenant_id}:")
 
 
-async def build_track_graph_for_user(db: AsyncSession, user: User, track: Track) -> dict[str, Any]:
-    static = await get_cached_track_static_graph(db, user.tenant_id, track)
+async def build_track_graph_for_user(
+    db: AsyncSession,
+    user: User,
+    track: Track,
+    gesp_level: int | None = None,
+    phase: int | None = None,
+) -> dict[str, Any]:
+    static = await get_cached_track_static_graph(db, user.tenant_id, track, gesp_level=gesp_level, phase=phase)
     node_ids = [n["id"] for n in static["nodes"]]
     mastery_map: dict[str, UserMastery] = {}
+    override_map: dict[str, str] = {}
+    qc_passed_nodes: set[str] = set()
+
     if node_ids:
         rows = (
             await db.execute(
@@ -277,28 +549,68 @@ async def build_track_graph_for_user(db: AsyncSession, user: User, track: Track)
         ).scalars().all()
         mastery_map = {m.node_id: m for m in rows}
 
+        ov_rows = (
+            await db.execute(
+                select(UserNodeOverride).where(
+                    UserNodeOverride.user_id == user.id,
+                    UserNodeOverride.node_id.in_(node_ids),
+                )
+            )
+        ).scalars().all()
+        override_map = {o.node_id: o.override_type for o in ov_rows}
+
+        qc_rows = (
+            await db.execute(
+                select(Lesson.node_id)
+                .join(LessonCompletion, LessonCompletion.lesson_id == Lesson.id)
+                .where(
+                    Lesson.node_id.in_(node_ids),
+                    LessonCompletion.user_id == user.id,
+                    LessonCompletion.quick_check_passed.is_(True),
+                )
+            )
+        ).scalars().all()
+        qc_passed_nodes = set(qc_rows)
+
     prereqs_by_target: dict[str, list[str]] = defaultdict(list)
     for e in static["edges"]:
         prereqs_by_target[e["target_node_id"]].append(e["source_node_id"])
 
     enriched_nodes = []
     for n in static["nodes"]:
-        m = mastery_map.get(n["id"])
+        nid = n["id"]
+        m = mastery_map.get(nid)
         score = round(float(m.mastery_score), 1) if m else 0.0
         attempts = int(m.attempts_count) if m else 0
-        prereqs = prereqs_by_target.get(n["id"], [])
-        unlocked = True
-        if prereqs:
+        prereqs = prereqs_by_target.get(nid, [])
+        override_src = override_map.get(nid)
+
+        if override_src is not None:
+            unlocked = True
+            unlock_source = override_src
+        elif not prereqs:
+            unlocked = True
+            unlock_source = "normal"
+        else:
             unlocked = all(
-                (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 50.0)
+                (
+                    (pid in override_map)
+                    or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 50.0)
+                )
                 for pid in prereqs
             )
+            unlock_source = "normal" if unlocked else None
+
+        is_mastered = score >= 80.0
         enriched_nodes.append(
             {
                 **n,
                 "mastery_score": score,
                 "status": mastery_status(score, attempts),
                 "unlocked": unlocked,
+                "unlock_source": unlock_source,
+                "auto_skipped": is_mastered,
+                "quick_check_passed": (nid in qc_passed_nodes) or is_mastered,
                 "next_review_at": m.next_review_at.isoformat() if m and m.next_review_at else None,
             }
         )
@@ -310,13 +622,541 @@ async def build_track_graph_for_user(db: AsyncSession, user: User, track: Track)
     }
 
 
+async def build_closed_loop_home(
+    db: AsyncSession,
+    user: User,
+    track: Track,
+) -> dict[str, Any]:
+    """V2 One-screen Closed-Loop Home (測 → 学 → 练 → 考) with zero N+1 queries."""
+    graph = await build_track_graph_for_user(db, user, track)
+    nodes = graph["nodes"]
+
+    # Fetch canonical OI nodes & full user mastery in 2 batched queries for accurate stage calculation
+    all_oi_nodes = (
+        await db.execute(
+            select(KnowledgeNode)
+            .join(Track, Track.id == KnowledgeNode.track_id)
+            .where(
+                KnowledgeNode.tenant_id == user.tenant_id,
+                Track.competition == "oi",
+                KnowledgeNode.is_canonical.is_(True),
+            )
+        )
+    ).scalars().all()
+    all_user_mastery = (
+        await db.execute(
+            select(UserMastery.node_id, UserMastery.mastery_score).where(
+                UserMastery.user_id == user.id
+            )
+        )
+    ).all()
+    full_mastery_map = {nid: float(sc) for nid, sc in all_user_mastery}
+
+    stage = compute_stage_from_profile_and_mastery(
+        int(user.oi_rating or 800), all_oi_nodes, full_mastery_map
+    )
+    radar_5dim = build_5dim_radar(user)
+
+    # Stats (batched)
+    sub_agg_rows = (
+        await db.execute(
+            select(
+                Submission.problem_id,
+                func.max(Submission.score),
+                func.max(Submission.max_score),
+            )
+            .where(Submission.user_id == user.id)
+            .group_by(Submission.problem_id)
+        )
+    ).all()
+    solved_count = sum(1 for _, bs, ms in sub_agg_rows if ms and (bs or 0) >= int(ms * 0.8))
+
+    now = _utcnow()
+    due_reviews_count = int(
+        (
+            await db.execute(
+                select(func.count(MistakeBook.id)).where(
+                    MistakeBook.user_id == user.id,
+                    MistakeBook.status != "resolved",
+                    MistakeBook.next_review_at <= now,
+                )
+            )
+        ).scalar()
+        or 0
+    )
+    pitfalls_count = int(
+        (
+            await db.execute(
+                select(func.count(MistakeReflection.id)).where(
+                    MistakeReflection.user_id == user.id
+                )
+            )
+        ).scalar()
+        or 0
+    )
+
+    # Active bootcamp summary
+    bm_row = (
+        await db.execute(
+            select(BootcampMember, Bootcamp)
+            .join(Bootcamp, Bootcamp.id == BootcampMember.bootcamp_id)
+            .where(
+                BootcampMember.user_id == user.id,
+                Bootcamp.tenant_id == user.tenant_id,
+                Bootcamp.status == "active",
+            )
+            .order_by(Bootcamp.created_at.desc())
+            .limit(1)
+        )
+    ).first()
+    active_bootcamp = None
+    if bm_row:
+        bm, camp = bm_row
+        day_idx = 1
+        if camp.start_date:
+            day_idx = max(1, min(camp.days, (date.today() - camp.start_date).days + 1))
+        active_bootcamp = {
+            "id": camp.id,
+            "name": camp.name,
+            "tier": bm.tier,
+            "feasibility": bm.feasibility,
+            "placement_completed": bm.placement_completed,
+            "award_readiness": round(float(bm.award_readiness or 0.0), 1),
+            "day_index": day_idx,
+            "days": camp.days,
+            "target_award": camp.target_award,
+        }
+
+    # Resolve ONE crisp Primary Action along 「测 → 学 → 练 → 考」
+    any_attempt_in_track = any(n["status"] != "unstarted" for n in nodes)
+    mastered_nodes = [n for n in nodes if n["mastery_score"] >= 80.0]
+    unlocked_pending = sorted(
+        [n for n in nodes if n["unlocked"] and n["mastery_score"] < 80.0],
+        key=lambda n: (n["phase"], n["sort_order"], n["mastery_score"]),
+    )
+
+    if not any_attempt_in_track and nodes:
+        primary_action = {
+            "step": "diagnose",
+            "title": f"入学诊断：{track.name}",
+            "subtitle": "15 分钟定级测评，自动生成五维能力与专属起点",
+            "node_id": nodes[0]["id"],
+            "node_title": nodes[0]["title"],
+            "target_id": track.code,
+            "route": "/diagnostic",
+            "reason": "尚未完成本赛段学情定级",
+        }
+    elif unlocked_pending:
+        focus = unlocked_pending[0]
+        if focus.get("lesson_id") and not focus["quick_check_passed"] and focus["mastery_score"] < 55.0:
+            primary_action = {
+                "step": "learn",
+                "title": f"精学：{focus['title']}",
+                "subtitle": "讲义 + PPT + 6 段式多解法例题 → 随堂确认解锁闯关",
+                "node_id": focus["id"],
+                "node_title": focus["title"],
+                "target_id": focus["lesson_id"],
+                "route": f"/lessons/{focus['lesson_id']}",
+                "reason": f"Phase {focus['phase']} 最优先薄弱节点（当前 {int(focus['mastery_score'])}%）",
+            }
+        else:
+            primary_action = {
+                "step": "practice",
+                "title": f"四维精准闯关：{focus['title']}",
+                "subtitle": "按前置门禁 + 认知爬坡 + 短板维度自动推送下一题",
+                "node_id": focus["id"],
+                "node_title": focus["title"],
+                "target_id": focus["id"],
+                "route": f"/practice?node_id={focus['id']}",
+                "reason": f"提升「{focus['title']}」至绿灯（>=80%）",
+            }
+    else:
+        primary_action = {
+            "step": "exam",
+            "title": f"进入全真模考：{track.name}",
+            "subtitle": "核心节点已全部绿灯，开启防切屏全真模拟检验",
+            "node_id": nodes[0]["id"] if nodes else None,
+            "node_title": nodes[0]["title"] if nodes else None,
+            "target_id": track.code,
+            "route": "/exams",
+            "reason": "当前目标路径核心考点全部绿灯",
+        }
+
+    # Active exam lock & AI quota
+    lock = await cache.get_exam_lock(user.id)
+    if lock is None:
+        active_att = (
+            await db.execute(
+                select(ExamAttempt)
+                .where(ExamAttempt.user_id == user.id, ExamAttempt.status == "in_progress")
+                .order_by(ExamAttempt.started_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if active_att and _as_utc(active_att.ends_at) > now:
+            lock = {"exam_id": active_att.exam_id, "attempt_id": active_att.id}
+
+    provider_limit = (
+        await db.execute(
+            select(AIProvider.daily_token_limit_per_student)
+            .where(AIProvider.tenant_id == user.tenant_id, AIProvider.is_active.is_(True))
+            .order_by(AIProvider.is_default.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    daily_limit = int(provider_limit or get_settings().DEFAULT_DAILY_TOKEN_LIMIT)
+    used_today = await cache.get_daily_tokens_used(user.id)
+
+    total_nodes = len(nodes)
+    return {
+        "stage": stage,
+        "profile": {
+            "oi_rating": int(user.oi_rating or 800),
+            "impl_rating": int(user.impl_rating or 800),
+            "model_rating": int(user.model_rating or 800),
+            "thinking_rating": int(user.thinking_rating or 800),
+            "opt_rating": int(user.opt_rating or 800),
+            "theory_rating": int(user.theory_rating or 800),
+            "learning_pace": user.learning_pace or "junior",
+            "study_mode": user.study_mode or "foundation",
+            "sprint_target_tier": user.sprint_target_tier or "T1_T2",
+        },
+        "radar_5dim": radar_5dim,
+        "primary_action": primary_action,
+        "track_view": {
+            "id": track.id,
+            "code": track.code,
+            "name": track.name,
+            "competition": track.competition,
+            "mastered_nodes": len(mastered_nodes),
+            "total_nodes": total_nodes,
+            "percent": round((len(mastered_nodes) / total_nodes) * 100.0, 1) if total_nodes else 0.0,
+            "auto_skipped_count": len(mastered_nodes),
+        },
+        "roadmap_nodes": [
+            {
+                "id": n["id"],
+                "code": n["code"],
+                "title": n["title"],
+                "phase": n["phase"],
+                "gesp_level": n["gesp_level"],
+                "category": n["category"],
+                "mastery_score": n["mastery_score"],
+                "status": n["status"],
+                "unlocked": n["unlocked"],
+                "unlock_source": n["unlock_source"],
+                "auto_skipped": n["auto_skipped"],
+                "quick_check_passed": n["quick_check_passed"],
+                "lesson_id": n.get("lesson_id"),
+                "problem_count": n["problem_count"],
+            }
+            for n in nodes
+        ],
+        "stats": {
+            "solved_count": solved_count,
+            "due_reviews_count": due_reviews_count,
+            "pitfalls_count": pitfalls_count,
+            "ai_tokens_used_today": used_today,
+            "ai_tokens_limit_today": daily_limit,
+        },
+        "active_bootcamp": active_bootcamp,
+        "active_exam_lock": {
+            "locked": lock is not None,
+            "attempt_id": lock["attempt_id"] if lock else None,
+            "exam_id": lock["exam_id"] if lock else None,
+        },
+    }
+
+
+async def recommend_next_problem(
+    db: AsyncSession,
+    *,
+    user: User,
+    node_id: str | None = None,
+    track_code: str | None = None,
+    study_mode: str | None = None,
+    sprint_tier: str | None = None,
+    exclude_ids: set[str] | None = None,
+) -> tuple[Problem | None, dict[str, Any], list[Problem]]:
+    """
+    4-Dimensional Adaptive Next-Problem Recommender:
+      Hard exclusions: NEVER 'exam_reserved' in usage_pools, NEVER copyright_status='review_required'.
+      Gate 1: Multi-Solution Prerequisite Gate (at least one solution has all non-target required_nodes >= 60 or overridden).
+      Gate 2: Cognitive Level Ramp (T1 -> T2 -> T3 -> T4) based on target node mastery & streak.
+      Gate 3: 5-Dim Weakest Sub-Skill Matching.
+      Gate 4: ZPD 65-75% Target Difficulty + Streak Adj + 20% Ebbinghaus Review Interleave + Sprint Mode.
+    """
+    eff_mode = study_mode or user.study_mode or "foundation"
+    eff_sprint = sprint_tier or user.sprint_target_tier or "T1_T2"
+    excluded = set(exclude_ids or set())
+
+    # Batched user state queries (ZERO N+1)
+    mastery_rows = (
+        await db.execute(select(UserMastery).where(UserMastery.user_id == user.id))
+    ).scalars().all()
+    mastery_map = {m.node_id: float(m.mastery_score) for m in mastery_rows}
+    now = _utcnow()
+
+    override_nids = set(
+        (
+            await db.execute(
+                select(UserNodeOverride.node_id).where(UserNodeOverride.user_id == user.id)
+            )
+        ).scalars().all()
+    )
+
+    recent_subs = (
+        await db.execute(
+            select(Submission.problem_id, Submission.verdict, Submission.score, Submission.max_score)
+            .where(Submission.user_id == user.id)
+            .order_by(Submission.created_at.desc())
+            .limit(40)
+        )
+    ).all()
+
+    solved_ids: set[str] = set()
+    best_rows = (
+        await db.execute(
+            select(Submission.problem_id, func.max(Submission.score), func.max(Submission.max_score))
+            .where(Submission.user_id == user.id)
+            .group_by(Submission.problem_id)
+        )
+    ).all()
+    for pid, bs, ms in best_rows:
+        if ms and (bs or 0) >= int(ms * 0.8):
+            solved_ids.add(pid)
+
+    # Calculate clean streak & ZPD target rating
+    win_streak = 0
+    fail_streak = 0
+    for _, verd, sc, ms in recent_subs:
+        ok = verd in ("AC", "PASS") or (ms and sc >= int(ms * 0.8))
+        if ok:
+            if fail_streak > 0:
+                break
+            win_streak += 1
+        else:
+            if win_streak > 0:
+                break
+            fail_streak += 1
+
+    u_rating = int(user.oi_rating or 800)
+    if win_streak >= 2:
+        target_rating = min(2500, u_rating + 120)
+    elif fail_streak >= 2:
+        target_rating = max(600, u_rating - 150)
+    else:
+        target_rating = u_rating + 40  # Slight positive ZPD challenge (~70% pass prob)
+
+    # Determine weakest 5-dim sub-skill (Gate 3)
+    dim_ratings = {
+        "impl": int(user.impl_rating or 800),
+        "model": int(user.model_rating or 800),
+        "thinking": int(user.thinking_rating or 800),
+        "opt": int(user.opt_rating or 800),
+        "theory": int(user.theory_rating or 800),
+    }
+    weakest_dim = min(dim_ratings.items(), key=lambda kv: kv[1])[0]
+
+    # Gate 4: 20% Ebbinghaus review interleave when no explicit node_id is forced
+    is_review = False
+    target_node_id = node_id
+    if target_node_id is None and eff_mode == "foundation" and (len(recent_subs) % 5 == 4):
+        overdue_nodes = [
+            m.node_id
+            for m in mastery_rows
+            if m.mastery_score >= 70.0 and m.next_review_at is not None and _as_utc(m.next_review_at) <= now
+        ]
+        if overdue_nodes:
+            target_node_id = overdue_nodes[0]
+            is_review = True
+
+    # Narrow candidate query by track/node efficiently (indexed query, capped to 250 best-rating candidates)
+    cand_stmt = (
+        select(Problem)
+        .options(
+            joinedload(Problem.track),
+            joinedload(Problem.node),
+            selectinload(Problem.node_links),
+            selectinload(Problem.solutions),
+        )
+        .where(
+            Problem.tenant_id == user.tenant_id,
+            Problem.competition == "oi",
+            Problem.copyright_status == "clean",
+        )
+    )
+
+    allowed_node_ids: set[str] | None = None
+    if target_node_id:
+        pkn_pids = (
+            await db.execute(
+                select(ProblemKnowledgeNode.problem_id).where(
+                    ProblemKnowledgeNode.tenant_id == user.tenant_id,
+                    ProblemKnowledgeNode.node_id == target_node_id,
+                )
+            )
+        ).scalars().all()
+        if pkn_pids:
+            cand_stmt = cand_stmt.where(
+                (Problem.node_id == target_node_id) | (Problem.id.in_(pkn_pids))
+            )
+        else:
+            cand_stmt = cand_stmt.where(Problem.node_id == target_node_id)
+    elif track_code:
+        tr = (
+            await db.execute(
+                select(Track).where(Track.tenant_id == user.tenant_id, Track.code == track_code)
+            )
+        ).scalar_one_or_none()
+        if tr is not None:
+            gtn_nids = (
+                await db.execute(
+                    select(GoalTrackNode.node_id).where(GoalTrackNode.track_id == tr.id)
+                )
+            ).scalars().all()
+            if gtn_nids:
+                allowed_node_ids = set(gtn_nids)
+                cand_stmt = cand_stmt.where(Problem.node_id.in_(gtn_nids))
+            else:
+                cand_stmt = cand_stmt.where(Problem.track_id == tr.id)
+
+    # Pull rating-ordered window (keeps 4,000+ pool blazingly fast!)
+    cand_stmt = cand_stmt.order_by(
+        func.abs(Problem.difficulty_rating - target_rating),
+        Problem.quality_tier.asc(),
+    ).limit(200)
+    raw_candidates = (await db.execute(cand_stmt)).scalars().unique().all()
+
+    # Determine desired cognitive level (Gate 2)
+    focus_mastery = mastery_map.get(target_node_id, 50.0) if target_node_id else 50.0
+    if eff_mode == "sprint":
+        desired_cogs = (
+            ["T1", "T2"] if eff_sprint == "T1_T2" else (["T3", "T4"] if eff_sprint == "T3_T4" else ["T1", "T2", "T3", "T4"])
+        )
+    elif focus_mastery < 40.0:
+        desired_cogs = ["T1", "T2"]
+    elif focus_mastery < 65.0:
+        desired_cogs = ["T2", "T1", "T3"]
+    elif focus_mastery < 85.0:
+        desired_cogs = ["T3", "T2", "T4"]
+    else:
+        desired_cogs = ["T4", "T3"]
+
+    def _node_mastered_for_gate1(nid: str, allow_target: str | None) -> bool:
+        if allow_target and nid == allow_target:
+            return True
+        if nid in override_nids:
+            return True
+        return mastery_map.get(nid, 0.0) >= 60.0
+
+    scored: list[tuple[float, Problem, str | None]] = []
+    for p in raw_candidates:
+        if p.id in excluded:
+            continue
+        if not is_review and p.id in solved_ids:
+            continue
+
+        # HARD EXCLUSION: NEVER push exam_reserved or review_required!
+        pools = [str(x).lower() for x in (p.usage_pools or [])]
+        if "exam_reserved" in pools:
+            continue
+        if p.copyright_status != "clean":
+            continue
+
+        cur_target = target_node_id or p.node_id
+        # Gate 1: Multi-Solution Prerequisite Gate
+        unlocked_via: str | None = None
+        if p.solutions:
+            for sol in p.solutions:
+                req_ids = [str(rid) for rid in (sol.required_node_ids or []) if rid]
+                if not req_ids or all(_node_mastered_for_gate1(rid, cur_target) for rid in req_ids):
+                    unlocked_via = sol.approach_name
+                    break
+            if unlocked_via is None:
+                continue  # Strictly blocked by Gate 1!
+        else:
+            req_ids = [lnk.node_id for lnk in (p.node_links or []) if lnk.node_id != cur_target]
+            if not all(_node_mastered_for_gate1(rid, cur_target) for rid in req_ids):
+                continue
+            unlocked_via = "标准解法"
+
+        # Gate 2: Cognitive alignment score
+        cog = (p.cognitive_level or "T2").upper()
+        if cog == desired_cogs[0]:
+            cog_score = 35.0
+        elif cog in desired_cogs:
+            cog_score = 22.0
+        else:
+            cog_score = 5.0
+
+        # Gate 3: 5-Dim weakest sub-skill alignment
+        d_weights = normalize_dimension_weights(p.dimension_weights)
+        dim_score = d_weights.get(weakest_dim, 0.2) * 40.0
+
+        # Gate 4: ZPD 65-75% pass probability closeness
+        p_rating = int(p.difficulty_rating or 1000)
+        rating_diff = abs(p_rating - target_rating)
+        zpd_score = max(0.0, 40.0 - rating_diff / 15.0)
+
+        # Quality boost (prefer S/A clean curated problems over B)
+        tier_bonus = 12.0 if p.quality_tier == "S" else (8.0 if p.quality_tier == "A" else 0.0)
+        if allowed_node_ids and p.node_id in allowed_node_ids:
+            tier_bonus += 4.0
+
+        total_rank = cog_score + dim_score + zpd_score + tier_bonus
+        scored.append((total_rank, p, unlocked_via))
+
+    scored.sort(key=lambda item: item[0], reverse=True)
+    if not scored:
+        return None, {
+            "mode": "ebbinghaus_review" if is_review else eff_mode,
+            "gate1_unlocked_via_solution": None,
+            "gate2_cognitive_level": desired_cogs[0],
+            "gate3_target_dimension": weakest_dim,
+            "gate3_target_dimension_label": DIM_LABELS[weakest_dim],
+            "gate4_target_rating": target_rating,
+            "problem_rating": target_rating,
+            "estimated_pass_prob": 0.7,
+            "is_review": is_review,
+            "reason": "当前范围内已无更多未过关题目，可切换知识点或进入模考",
+        }, []
+
+    _, best_p, best_sol = scored[0]
+    p_rating = int(best_p.difficulty_rating or 1000)
+    est_prob = round(1.0 / (1.0 + math.pow(10.0, (p_rating - u_rating) / 400.0)), 2)
+    alts = [item[1] for item in scored[1:4]]
+
+    reason_parts = [
+        f"前置门禁已通过（{best_sol}）",
+        f"{best_p.cognitive_level} 层级",
+        f"补强{DIM_LABELS[weakest_dim]}",
+    ]
+    if is_review:
+        reason_parts.insert(0, "遗忘曲线保鲜复刷")
+
+    meta = {
+        "mode": "ebbinghaus_review" if is_review else eff_mode,
+        "gate1_unlocked_via_solution": best_sol,
+        "gate2_cognitive_level": best_p.cognitive_level,
+        "gate3_target_dimension": weakest_dim,
+        "gate3_target_dimension_label": DIM_LABELS[weakest_dim],
+        "gate4_target_rating": target_rating,
+        "problem_rating": p_rating,
+        "estimated_pass_prob": est_prob,
+        "is_review": is_review,
+        "reason": " · ".join(reason_parts),
+    }
+    return best_p, meta, alts
+
+
 async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -> dict[str, Any]:
+    """V1-compatible adaptive dashboard kept 100% functional alongside V2 /adaptive/closed-loop."""
     graph = await build_track_graph_for_user(db, user, track)
     nodes = graph["nodes"]
     node_ids = [n["id"] for n in nodes]
     node_map = {n["id"]: n for n in nodes}
 
-    # Radar grouped by category
     cat_scores: dict[str, list[float]] = defaultdict(list)
     mastered_count = 0
     total_score = 0.0
@@ -328,20 +1168,13 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
 
     overall_mastery = round(total_score / len(nodes), 1) if nodes else 0.0
     radar = [
-        {
-            "dimension": cat,
-            "score": round(sum(vals) / len(vals), 1),
-            "full_mark": 100,
-        }
+        {"dimension": cat, "score": round(sum(vals) / len(vals), 1), "full_mark": 100}
         for cat, vals in cat_scores.items()
     ]
 
-    # Batched queries (ZERO N+1) for lessons, completions, problems, solved, due mistakes, assignments
     lessons = (
         await db.execute(
-            select(Lesson)
-            .where(Lesson.node_id.in_(node_ids))
-            .order_by(Lesson.sort_order)
+            select(Lesson).where(Lesson.node_id.in_(node_ids)).order_by(Lesson.sort_order)
         )
     ).scalars().all() if node_ids else []
     lessons_by_node: dict[str, list[Lesson]] = defaultdict(list)
@@ -359,15 +1192,16 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
     problems = (
         await db.execute(
             select(Problem)
-            .where(Problem.node_id.in_(node_ids))
+            .where(Problem.node_id.in_(node_ids), Problem.copyright_status == "clean")
             .order_by(Problem.difficulty, Problem.pid)
+            .limit(120)
         )
     ).scalars().all() if node_ids else []
     problems_by_node: dict[str, list[Problem]] = defaultdict(list)
     for p in problems:
-        problems_by_node[p.node_id].append(p)
+        if "exam_reserved" not in (p.usage_pools or []):
+            problems_by_node[p.node_id].append(p)
 
-    # Best score per problem for this user (single SQL aggregation)
     sub_agg_rows = (
         await db.execute(
             select(
@@ -379,32 +1213,26 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
             .group_by(Submission.problem_id)
         )
     ).all()
-    solved_problem_ids: set[str] = set()
-    for pid, best_s, max_s in sub_agg_rows:
-        if max_s and best_s >= int(max_s * 0.8):
-            solved_problem_ids.add(pid)
+    solved_problem_ids = {
+        pid for pid, best_s, max_s in sub_agg_rows if max_s and best_s >= int(max_s * 0.8)
+    }
 
     now = _utcnow()
     mistakes = (
         await db.execute(
             select(MistakeBook)
-            .where(
-                MistakeBook.user_id == user.id,
-                MistakeBook.status != "resolved",
-            )
+            .where(MistakeBook.user_id == user.id, MistakeBook.status != "resolved")
             .order_by(MistakeBook.next_review_at)
         )
     ).scalars().all()
     due_mistakes = [m for m in mistakes if _as_utc(m.next_review_at) <= now]
     track_mistakes = [m for m in mistakes if m.node_id in node_map]
 
-    # Active class assignments count
     class_ids = (
         await db.execute(select(ClassMember.class_id).where(ClassMember.user_id == user.id))
     ).scalars().all()
-    active_assignments_count = 0
-    if class_ids:
-        active_assignments_count = int(
+    active_assignments_count = (
+        int(
             (
                 await db.execute(
                     select(func.count(Assignment.id)).where(Assignment.class_id.in_(class_ids))
@@ -412,8 +1240,10 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
             ).scalar()
             or 0
         )
+        if class_ids
+        else 0
+    )
 
-    # Assemble adaptive today_tasks
     today_tasks: list[dict[str, Any]] = []
     any_attempt = any(n["status"] != "unstarted" for n in nodes)
 
@@ -434,7 +1264,6 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
             }
         )
 
-    # Priority 1: due / open mistakes in this track (up to 2)
     problem_lookup = {p.id: p for p in problems}
     for m in track_mistakes[:2]:
         prob = problem_lookup.get(m.problem_id)
@@ -457,13 +1286,10 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
             }
         )
 
-    # Priority 2: unlocked weak/unstarted nodes sorted by lowest mastery + highest exam_weight
     candidate_nodes = sorted(
         [n for n in nodes if n["unlocked"] and n["mastery_score"] < 80],
         key=lambda n: (n["mastery_score"], -n["exam_weight"], n["sort_order"]),
-    )
-    if not candidate_nodes:
-        candidate_nodes = sorted(nodes, key=lambda n: (n["mastery_score"], n["sort_order"]))
+    ) or sorted(nodes, key=lambda n: (n["mastery_score"], n["sort_order"]))
 
     lesson_added = 0
     for n in candidate_nodes:
@@ -489,7 +1315,6 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
                 lesson_added += 1
                 break
 
-    # Priority 3: tiered practice problems (up to 3)
     practice_added = 0
     for n in candidate_nodes:
         if practice_added >= 3:
@@ -515,7 +1340,6 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
                 if practice_added >= 3:
                     break
 
-    # Active exam lock state
     lock = await cache.get_exam_lock(user.id)
     if lock is None:
         active_att = (
@@ -529,7 +1353,6 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
         if active_att and _as_utc(active_att.ends_at) > now:
             lock = {"exam_id": active_att.exam_id, "attempt_id": active_att.id}
 
-    # AI quota limit
     provider_limit = (
         await db.execute(
             select(AIProvider.daily_token_limit_per_student)

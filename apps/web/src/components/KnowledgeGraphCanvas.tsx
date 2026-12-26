@@ -107,18 +107,31 @@ const nodeTypes = {
   mastery: MasteryNodeComponent,
 };
 
+function hasBoundingBoxOverlap(items: KnowledgeNodeWithMastery[]): boolean {
+  for (let i = 0; i < items.length; i += 1) {
+    const a = items[i];
+    for (let j = i + 1; j < items.length; j += 1) {
+      const b = items[j];
+      if (
+        Math.abs(a.position_x - b.position_x) < 250 &&
+        Math.abs(a.position_y - b.position_y) < 130
+      ) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 function computeAutoLayout(
   items: KnowledgeNodeWithMastery[],
   edges: KnowledgeEdge[]
 ): Map<string, { x: number; y: number }> {
   const coords = new Map<string, { x: number; y: number }>();
-  const uniquePositions = new Set(
-    items.map((n) => `${Math.round(n.position_x)},${Math.round(n.position_y)}`)
-  );
   const hasGoodCoords =
     items.length > 0 &&
-    uniquePositions.size === items.length &&
-    items.some((n) => n.position_x !== 0 || n.position_y !== 0);
+    items.some((n) => n.position_x !== 0 || n.position_y !== 0) &&
+    !hasBoundingBoxOverlap(items);
 
   if (hasGoodCoords) {
     items.forEach((n) => coords.set(n.id, { x: n.position_x, y: n.position_y }));
@@ -170,7 +183,7 @@ function computeAutoLayout(
     .sort(([a], [b]) => a - b)
     .forEach(([col, list]) => {
       list.forEach((n, rowIdx) => {
-        coords.set(n.id, { x: col * 300, y: rowIdx * 150 });
+        coords.set(n.id, { x: col * 290, y: rowIdx * 155 });
       });
     });
 
@@ -226,8 +239,8 @@ export const KnowledgeGraphCanvas: React.FC<KnowledgeGraphCanvasProps> = memo(
           edges={flowEdges}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.2 }}
-          minZoom={0.45}
+          fitViewOptions={{ padding: 0.16 }}
+          minZoom={0.25}
           maxZoom={1.5}
           nodesDraggable={false}
           nodesConnectable={false}

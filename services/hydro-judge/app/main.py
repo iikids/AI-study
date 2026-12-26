@@ -14,6 +14,8 @@ from .config import get_settings
 from .go_judge_client import GoJudgeClient
 from .judge_service import HydroJudgeService
 from .models import (
+    GenerateTestdataRequest,
+    GenerateTestdataResponse,
     HealthResponse,
     JudgeRequest,
     JudgeResponse,
@@ -145,6 +147,16 @@ async def judge_submission(req: JudgeRequest) -> JudgeResponse:
     service = _get_service()
     try:
         return await service.evaluate(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/generate-testdata", response_model=GenerateTestdataResponse)
+@app.post("/api/judge/generate-testdata", response_model=GenerateTestdataResponse)
+async def generate_testdata(req: GenerateTestdataRequest) -> GenerateTestdataResponse:
+    service = _get_service()
+    try:
+        return await service.generate_testdata(req)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

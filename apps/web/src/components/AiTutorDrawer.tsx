@@ -34,6 +34,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<AiSessionMessage[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [detectedApproach, setDetectedApproach] = useState<string | null>(null);
   const [quota, setQuota] = useState<AiQuotaResponse | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +108,9 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         session_id: sessionId,
       });
       setSessionId(res.session_id);
+      if (res.detected_approach) {
+        setDetectedApproach(res.detected_approach);
+      }
       setMessages((prev) => [
         ...prev,
         {
@@ -166,7 +170,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
       </div>
 
       {/* L1 / L2 / L3 Segmented Selector */}
-      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+      <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
         <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
           {LEVELS.map((lv) => (
             <button
@@ -183,6 +187,11 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
             </button>
           ))}
         </div>
+        {detectedApproach && (
+          <div className="text-[11px] text-blue-600 dark:text-blue-400 truncate px-0.5">
+            思路对齐：{detectedApproach}
+          </div>
+        )}
       </div>
 
       {/* Messages */}

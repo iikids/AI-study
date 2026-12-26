@@ -24,6 +24,8 @@ from app.routers import (
     admin,
     ai,
     auth,
+    authoring,
+    bootcamps,
     coach,
     exams,
     health,
@@ -78,6 +80,8 @@ def create_app() -> FastAPI:
     app.include_router(exams.router, prefix=prefix)
     app.include_router(coach.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
+    app.include_router(authoring.router, prefix=prefix)
+    app.include_router(bootcamps.router, prefix=prefix)
 
     @app.websocket("/ws/submissions/{submission_id}")
     async def submission_ws(

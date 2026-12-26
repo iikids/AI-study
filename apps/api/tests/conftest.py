@@ -19,6 +19,7 @@ async def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AsyncIterat
     monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
     monkeypatch.setenv("REDIS_URL", "memory://")
     monkeypatch.setenv("TESTDATA_ROOT", str(tmp_path / "testdata"))
+    monkeypatch.setenv("UPLOAD_ROOT", str(tmp_path / "uploads"))
     monkeypatch.setenv("JWT_SECRET", "test-secret-key-for-pytest-suite-only")
     get_settings.cache_clear()
 

@@ -1,31 +1,44 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, select
+from fastapi.responses import FileResponse
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.cache import cache
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user
 from app.models.entities import (
+    GoalTrackNode,
     KnowledgeEdge,
     KnowledgeNode,
     Lesson,
     LessonCompletion,
     Problem,
+    ProblemKnowledgeNode,
     Submission,
     Track,
     User,
     UserMastery,
+    UserNodeOverride,
 )
-from app.schemas.api import RunCodeRequest
+from app.schemas.api import QuickCheckSubmitRequest, RunCodeRequest
 from app.services.adaptive_engine import build_track_graph_for_user, mastery_status
 from app.services.judge_client import judge_client
+from app.services.normalizers import (
+    grade_quick_checks,
+    normalize_six_part_analysis,
+    public_quick_checks,
+)
+from app.services.pptx_generator import generate_pptx_from_slides
 
 router = APIRouter(tags=["tracks"])
 
@@ -49,16 +62,26 @@ async def list_tracks(
         tracks = (await db.execute(stmt)).scalars().all()
         track_ids = [t.id for t in tracks]
 
-        node_counts: dict[str, int] = {}
+        gtn_counts: dict[str, int] = {}
+        direct_counts: dict[str, int] = {}
         if track_ids:
-            rows = (
+            g_rows = (
+                await db.execute(
+                    select(GoalTrackNode.track_id, func.count(GoalTrackNode.id))
+                    .where(GoalTrackNode.track_id.in_(track_ids))
+                    .group_by(GoalTrackNode.track_id)
+                )
+            ).all()
+            gtn_counts = {tid: int(cnt) for tid, cnt in g_rows}
+
+            d_rows = (
                 await db.execute(
                     select(KnowledgeNode.track_id, func.count(KnowledgeNode.id))
                     .where(KnowledgeNode.track_id.in_(track_ids))
                     .group_by(KnowledgeNode.track_id)
                 )
             ).all()
-            node_counts = {tid: int(cnt) for tid, cnt in rows}
+            direct_counts = {tid: int(cnt) for tid, cnt in d_rows}
 
         static_tracks = [
             {
@@ -69,40 +92,57 @@ async def list_tracks(
                 "stage": t.stage,
                 "description": t.description,
                 "sort_order": t.sort_order,
-                "node_count": node_counts.get(t.id, 0),
+                "uses_goal_view": gtn_counts.get(t.id, 0) > 0,
+                "node_count": gtn_counts.get(t.id, 0) or direct_counts.get(t.id, 0),
             }
             for t in tracks
         ]
         await cache.set_json(cache_key, static_tracks, ttl=300)
 
-    # Single aggregated SQL query for user mastery sum per track (ZERO N+1)
-    track_ids = [t["id"] for t in static_tracks]
+    # Single batched aggregation per track sharing canonical UserMastery (ZERO N+1)
+    gtn_track_ids = [t["id"] for t in static_tracks if t.get("uses_goal_view")]
+    direct_track_ids = [t["id"] for t in static_tracks if not t.get("uses_goal_view")]
     mastery_sums: dict[str, float] = {}
-    if track_ids:
+
+    if gtn_track_ids:
+        m_rows = (
+            await db.execute(
+                select(GoalTrackNode.track_id, func.sum(UserMastery.mastery_score))
+                .join(UserMastery, UserMastery.node_id == GoalTrackNode.node_id)
+                .where(GoalTrackNode.track_id.in_(gtn_track_ids), UserMastery.user_id == user.id)
+                .group_by(GoalTrackNode.track_id)
+            )
+        ).all()
+        for tid, total in m_rows:
+            mastery_sums[tid] = float(total or 0.0)
+
+    if direct_track_ids:
         m_rows = (
             await db.execute(
                 select(KnowledgeNode.track_id, func.sum(UserMastery.mastery_score))
                 .join(UserMastery, UserMastery.node_id == KnowledgeNode.id)
-                .where(
-                    KnowledgeNode.track_id.in_(track_ids),
-                    UserMastery.user_id == user.id,
-                )
+                .where(KnowledgeNode.track_id.in_(direct_track_ids), UserMastery.user_id == user.id)
                 .group_by(KnowledgeNode.track_id)
             )
         ).all()
-        mastery_sums = {tid: float(total or 0.0) for tid, total in m_rows}
+        for tid, total in m_rows:
+            mastery_sums[tid] = float(total or 0.0)
 
     result = []
     for t in static_tracks:
         nc = int(t["node_count"])
         avg = round(mastery_sums.get(t["id"], 0.0) / nc, 1) if nc > 0 else 0.0
-        result.append({**t, "mastery_avg": avg})
+        item = {k: v for k, v in t.items() if k != "uses_goal_view"}
+        item["mastery_avg"] = avg
+        result.append(item)
     return result
 
 
 @router.get("/tracks/{track_code}/graph")
 async def get_track_graph(
     track_code: str,
+    gesp_level: int | None = Query(default=None, ge=1, le=8),
+    phase: int | None = Query(default=None, ge=0, le=5),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
@@ -113,7 +153,7 @@ async def get_track_graph(
     ).scalar_one_or_none()
     if track is None:
         raise AppError(404, "未找到该赛项赛道", "NOT_FOUND")
-    return await build_track_graph_for_user(db, user, track)
+    return await build_track_graph_for_user(db, user, track, gesp_level=gesp_level, phase=phase)
 
 
 @router.get("/nodes/{node_id}")
@@ -126,13 +166,15 @@ async def get_node_detail(
         await db.execute(
             select(KnowledgeNode)
             .options(joinedload(KnowledgeNode.track))
-            .where(KnowledgeNode.id == node_id, KnowledgeNode.tenant_id == user.tenant_id)
+            .where(
+                KnowledgeNode.tenant_id == user.tenant_id,
+                or_(KnowledgeNode.id == node_id, KnowledgeNode.code == node_id),
+            )
         )
     ).scalar_one_or_none()
     if node is None:
         raise AppError(404, "未找到该知识点", "NOT_FOUND")
 
-    # Prerequisites (batched)
     prereq_ids = (
         await db.execute(
             select(KnowledgeEdge.source_node_id).where(KnowledgeEdge.target_node_id == node.id)
@@ -153,29 +195,51 @@ async def get_node_detail(
     ).scalars().all()
     mastery_map = {m.node_id: m for m in mastery_rows}
 
+    override_rows = (
+        await db.execute(
+            select(UserNodeOverride).where(
+                UserNodeOverride.user_id == user.id,
+                UserNodeOverride.node_id.in_(all_node_ids),
+            )
+        )
+    ).scalars().all()
+    override_map = {o.node_id: o.override_type for o in override_rows}
+
     lessons = (
         await db.execute(
             select(Lesson).where(Lesson.node_id == node.id).order_by(Lesson.sort_order)
         )
     ).scalars().all()
-    completed_ids = set(
-        (
-            await db.execute(
-                select(LessonCompletion.lesson_id).where(
-                    LessonCompletion.user_id == user.id,
-                    LessonCompletion.lesson_id.in_([ls.id for ls in lessons]),
-                )
+    comp_rows = (
+        await db.execute(
+            select(LessonCompletion).where(
+                LessonCompletion.user_id == user.id,
+                LessonCompletion.lesson_id.in_([ls.id for ls in lessons]),
             )
-        ).scalars().all()
-    ) if lessons else set()
+        )
+    ).scalars().all() if lessons else []
+    comp_map = {c.lesson_id: c for c in comp_rows}
 
+    # Include problems linked via M2M ProblemKnowledgeNode OR direct Problem.node_id
+    pkn_rows = (
+        await db.execute(
+            select(ProblemKnowledgeNode.problem_id, ProblemKnowledgeNode.role).where(
+                ProblemKnowledgeNode.node_id == node.id
+            )
+        )
+    ).all()
+    pkn_role_map = {pid: role for pid, role in pkn_rows}
+    p_cond = (Problem.node_id == node.id) | (Problem.id.in_(list(pkn_role_map.keys()))) if pkn_role_map else (Problem.node_id == node.id)
     problems = (
         await db.execute(
             select(Problem)
-            .where(Problem.node_id == node.id)
-            .order_by(Problem.difficulty, Problem.pid)
+            .where(Problem.tenant_id == user.tenant_id, p_cond, Problem.copyright_status == "clean")
+            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc(), Problem.pid)
+            .limit(40)
         )
     ).scalars().all()
+    problems = [p for p in problems if "exam_reserved" not in (p.usage_pools or [])]
+
     best_scores: dict[str, tuple[int, int]] = {}
     if problems:
         sub_rows = (
@@ -197,8 +261,8 @@ async def get_node_detail(
     cur_m = mastery_map.get(node.id)
     cur_score = round(float(cur_m.mastery_score), 1) if cur_m else 0.0
     cur_attempts = int(cur_m.attempts_count) if cur_m else 0
-    unlocked = all(
-        (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 50.0)
+    unlocked = (node.id in override_map) or all(
+        (pid in override_map) or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 50.0)
         for pid in prereq_ids
     )
 
@@ -207,6 +271,9 @@ async def get_node_detail(
             "id": node.id,
             "code": node.code,
             "title": node.title,
+            "phase": int(node.phase or 0),
+            "gesp_level": node.gesp_level,
+            "estimated_hours": float(node.estimated_hours or 2.5),
             "track_code": node.track.code if node.track else "",
             "competition": node.track.competition if node.track else "oi",
             "category": node.category,
@@ -218,6 +285,8 @@ async def get_node_detail(
             "mastery_score": cur_score,
             "status": mastery_status(cur_score, cur_attempts),
             "unlocked": unlocked,
+            "unlock_source": override_map.get(node.id) or ("normal" if unlocked else None),
+            "auto_skipped": cur_score >= 80.0,
             "next_review_at": cur_m.next_review_at.isoformat() if cur_m and cur_m.next_review_at else None,
         },
         "prerequisites": [
@@ -237,7 +306,9 @@ async def get_node_detail(
                 "title": ls.title,
                 "estimated_minutes": ls.estimated_minutes,
                 "has_video": bool(ls.video_url),
-                "completed": ls.id in completed_ids,
+                "has_slides": bool(ls.slides_md),
+                "completed": ls.id in comp_map,
+                "quick_check_passed": bool(comp_map[ls.id].quick_check_passed) if ls.id in comp_map else False,
             }
             for ls in lessons
         ],
@@ -248,7 +319,12 @@ async def get_node_detail(
                 "pid": p.pid,
                 "title": p.title,
                 "kind": p.kind,
+                "role": pkn_role_map.get(p.id, "practice"),
                 "difficulty": p.difficulty,
+                "difficulty_rating": int(p.difficulty_rating or 1000),
+                "cognitive_level": p.cognitive_level,
+                "quality_tier": p.quality_tier,
+                "source_series": p.source_series,
                 "solved": (
                     p.id in best_scores
                     and best_scores[p.id][1] > 0
@@ -279,20 +355,58 @@ async def get_lesson(
 
     comp = (
         await db.execute(
-            select(LessonCompletion.id).where(
+            select(LessonCompletion).where(
                 LessonCompletion.user_id == user.id,
                 LessonCompletion.lesson_id == lesson.id,
             )
         )
     ).scalar_one_or_none()
 
+    # Load golden S/A examples linked to this node (strictly copyright clean, never exam_reserved!)
+    ex_pids = (
+        await db.execute(
+            select(ProblemKnowledgeNode.problem_id).where(
+                ProblemKnowledgeNode.node_id == lesson.node_id,
+                ProblemKnowledgeNode.role == "example",
+            )
+        )
+    ).scalars().all()
+
+    example_problems = (
+        await db.execute(
+            select(Problem)
+            .options(selectinload(Problem.solutions))
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                Problem.copyright_status == "clean",
+                or_(Problem.id.in_(ex_pids), (Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S"))
+                if ex_pids
+                else ((Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S")),
+            )
+            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc())
+            .limit(4)
+        )
+    ).scalars().unique().all()
+    example_problems = [p for p in example_problems if "exam_reserved" not in (p.usage_pools or [])]
+
+    linked_pids = (
+        await db.execute(
+            select(ProblemKnowledgeNode.problem_id).where(
+                ProblemKnowledgeNode.node_id == lesson.node_id
+            )
+        )
+    ).scalars().all()
+    p_cond = (Problem.node_id == lesson.node_id) | (Problem.id.in_(linked_pids)) if linked_pids else (Problem.node_id == lesson.node_id)
     problems = (
         await db.execute(
             select(Problem)
-            .where(Problem.node_id == lesson.node_id)
-            .order_by(Problem.difficulty, Problem.pid)
+            .where(Problem.tenant_id == user.tenant_id, p_cond, Problem.copyright_status == "clean")
+            .order_by(Problem.difficulty_rating.asc(), Problem.pid)
+            .limit(12)
         )
     ).scalars().all()
+    problems = [p for p in problems if "exam_reserved" not in (p.usage_pools or [])]
+
     solved_map: set[str] = set()
     if problems:
         sub_rows = (
@@ -309,18 +423,58 @@ async def get_lesson(
             if ms and (bs or 0) >= int(ms * 0.8):
                 solved_map.add(pid)
 
+    has_pptx = bool(lesson.pptx_path and Path(lesson.pptx_path).exists()) or bool(lesson.slides_md)
+    knowledge_md = lesson.knowledge_md or lesson.content_md
     return {
         "id": lesson.id,
         "node_id": lesson.node_id,
+        "node_code": lesson.node.code if lesson.node else "",
         "node_title": lesson.node.title if lesson.node else "",
+        "phase": int(lesson.node.phase or 0) if lesson.node else 0,
         "track_code": lesson.node.track.code if lesson.node and lesson.node.track else "",
         "competition": lesson.node.track.competition if lesson.node and lesson.node.track else "oi",
         "title": lesson.title,
-        "content_md": lesson.content_md,
+        "content_md": lesson.content_md or knowledge_md,
+        "story_md": lesson.story_md or "",
+        "knowledge_md": knowledge_md,
+        "slides_md": lesson.slides_md or "",
+        "has_pptx": has_pptx,
+        "pptx_download_url": f"/api/v1/lessons/{lesson.id}/pptx" if has_pptx else None,
+        "quick_checks": public_quick_checks(lesson.quick_checks),
+        "quick_check_passed": bool(comp.quick_check_passed) if comp else False,
         "interactive_blocks": lesson.interactive_blocks or [],
         "video_url": lesson.video_url,
         "estimated_minutes": lesson.estimated_minutes,
         "completed": comp is not None,
+        "examples": [
+            {
+                "id": ex.id,
+                "pid": ex.pid,
+                "slug": ex.slug,
+                "title": ex.title,
+                "difficulty_rating": int(ex.difficulty_rating or 1000),
+                "cognitive_level": ex.cognitive_level,
+                "source_series": ex.source_series,
+                "quality_tier": ex.quality_tier,
+                "content_md": ex.content_md,
+                "samples": ex.samples or [],
+                "solutions": [
+                    {
+                        "id": sol.id,
+                        "approach_name": sol.approach_name,
+                        "time_complexity": sol.time_complexity,
+                        "space_complexity": sol.space_complexity,
+                        "target_stage": sol.target_stage,
+                        "required_node_ids": sol.required_node_ids or [],
+                        "six_part_analysis": normalize_six_part_analysis(sol.six_part_analysis),
+                        "std_code": sol.std_code,
+                        "is_verified": sol.is_verified,
+                    }
+                    for sol in (ex.solutions or [])
+                ],
+            }
+            for ex in example_problems
+        ],
         "linked_problems": [
             {
                 "id": p.id,
@@ -328,6 +482,9 @@ async def get_lesson(
                 "title": p.title,
                 "kind": p.kind,
                 "difficulty": p.difficulty,
+                "difficulty_rating": int(p.difficulty_rating or 1000),
+                "cognitive_level": p.cognitive_level,
+                "quality_tier": p.quality_tier,
                 "solved": p.id in solved_map,
             }
             for p in problems
@@ -363,6 +520,7 @@ async def complete_lesson(
                 tenant_id=user.tenant_id,
                 user_id=user.id,
                 lesson_id=lesson.id,
+                quick_check_passed=not bool(lesson.quick_checks),
             )
         )
 
@@ -396,6 +554,122 @@ async def complete_lesson(
         "node_id": lesson.node_id,
         "mastery_score": round(float(mastery.mastery_score), 1),
     }
+
+
+@router.post("/lessons/{lesson_id}/quick-check")
+async def submit_lesson_quick_check(
+    lesson_id: str,
+    payload: QuickCheckSubmitRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到该精学课件", "NOT_FOUND")
+
+    graded = grade_quick_checks(lesson.quick_checks, payload.answers)
+    comp = (
+        await db.execute(
+            select(LessonCompletion).where(
+                LessonCompletion.user_id == user.id,
+                LessonCompletion.lesson_id == lesson.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if comp is None:
+        comp = LessonCompletion(
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            lesson_id=lesson.id,
+            quick_check_passed=graded["passed"],
+            quick_check_score=graded["score"],
+        )
+        db.add(comp)
+    else:
+        comp.quick_check_score = max(comp.quick_check_score, graded["score"])
+        if graded["passed"]:
+            comp.quick_check_passed = True
+
+    mastery = (
+        await db.execute(
+            select(UserMastery).where(
+                UserMastery.user_id == user.id,
+                UserMastery.node_id == lesson.node_id,
+            )
+        )
+    ).scalar_one_or_none()
+    target_floor = 45.0 if graded["passed"] else 25.0
+    if mastery is None:
+        mastery = UserMastery(
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            node_id=lesson.node_id,
+            mastery_score=target_floor,
+            confidence=0.3 if graded["passed"] else 0.15,
+            attempts_count=1,
+            correct_count=1 if graded["passed"] else 0,
+            updated_at=datetime.now(timezone.utc),
+        )
+        db.add(mastery)
+    elif mastery.mastery_score < target_floor:
+        mastery.mastery_score = target_floor
+        mastery.updated_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    return {
+        "passed": graded["passed"],
+        "score": graded["score"],
+        "max_score": graded["max_score"],
+        "items": graded["items"],
+        "unlocked_practice": graded["passed"],
+        "mastery_score": round(float(mastery.mastery_score), 1),
+    }
+
+
+@router.get("/lessons/{lesson_id}/pptx")
+async def download_lesson_pptx(
+    lesson_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> FileResponse:
+    lesson = (
+        await db.execute(
+            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if lesson is None:
+        raise AppError(404, "未找到该精学课件", "NOT_FOUND")
+
+    upload_root = Path(get_settings().UPLOAD_ROOT).resolve()
+    target_path: Path | None = None
+    if lesson.pptx_path:
+        cand = Path(lesson.pptx_path).resolve()
+        try:
+            cand.relative_to(upload_root)
+            if cand.exists() and cand.is_file():
+                target_path = cand
+        except ValueError:
+            target_path = None
+
+    if target_path is None:
+        slides_src = lesson.slides_md or lesson.knowledge_md or lesson.content_md
+        if not slides_src:
+            raise AppError(404, "该课件暂无可导出的 PPT 内容", "NOT_FOUND")
+        out_dir = upload_root / "pptx"
+        target_path = (out_dir / f"{lesson.id}.pptx").resolve()
+        await asyncio.to_thread(generate_pptx_from_slides, slides_src, lesson.title, target_path)
+        lesson.pptx_path = str(target_path)
+        await db.commit()
+
+    return FileResponse(
+        path=str(target_path),
+        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        filename=f"{lesson.id}.pptx",
+    )
 
 
 @router.post("/run-code")

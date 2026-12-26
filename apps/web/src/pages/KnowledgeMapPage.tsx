@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, CheckCircle2, Code2, X } from 'lucide-react';
+import { BookOpen, CheckCircle2, Code2, Lock, X, Zap } from 'lucide-react';
 import { api } from '@/lib/api';
 import type {
   KnowledgeNodeWithMastery,
@@ -10,6 +10,7 @@ import type {
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { DifficultyStars, getMasteryTier } from '@/components/ui/StatusBadge';
+import { JumpTestModal } from '@/components/JumpTestModal';
 
 const KnowledgeGraphCanvas = lazy(() => import('@/components/KnowledgeGraphCanvas'));
 
@@ -23,13 +24,20 @@ export const KnowledgeMapPage: React.FC = () => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialNodeRef.current);
   const [nodeDetail, setNodeDetail] = useState<NodeDetailResponse | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [phaseFilter, setPhaseFilter] = useState<number | undefined>(undefined);
+  const [jumpModalOpen, setJumpModalOpen] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  useEffect(() => {
+    setPhaseFilter(undefined);
+  }, [trackCode]);
 
   useEffect(() => {
     if (!trackCode) return;
     let active = true;
     setLoading(true);
     api
-      .getTrackGraph(trackCode)
+      .getTrackGraph(trackCode, phaseFilter !== undefined ? { phase: phaseFilter } : undefined)
       .then((res) => {
         if (!active) return;
         setGraph(res);
@@ -50,7 +58,7 @@ export const KnowledgeMapPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [trackCode]);
+  }, [trackCode, phaseFilter, reloadTick]);
 
   useEffect(() => {
     if (!selectedNodeId) {
@@ -85,24 +93,56 @@ export const KnowledgeMapPage: React.FC = () => {
 
   return (
     <div className="relative w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
-      {/* Compact Legend */}
-      <div className="absolute left-4 top-4 z-10 flex items-center gap-3 px-3 py-1.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700 shadow-card text-xs text-slate-600 dark:text-slate-300">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-slate-400" />
-          未学
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-red-500" />
-          薄弱
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-amber-500" />
-          进阶
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          掌握
-        </span>
+      {/* Compact Legend + Phase Filter */}
+      <div className="absolute left-4 top-4 z-10 flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-3 px-3 py-1.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700 shadow-card text-xs text-slate-600 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-slate-400" />
+            未学
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-red-500" />
+            薄弱
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            进阶
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            掌握
+          </span>
+        </div>
+
+        {trackCode.startsWith('oi_') && (
+          <div className="inline-flex p-0.5 rounded-lg bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-700 shadow-card text-xs">
+            <button
+              type="button"
+              onClick={() => setPhaseFilter(undefined)}
+              className={`px-2 py-1 rounded font-medium ${
+                phaseFilter === undefined
+                  ? 'bg-blue-600 text-white'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              全部
+            </button>
+            {[0, 1, 2, 3, 4, 5].map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPhaseFilter(p)}
+                className={`px-2 py-1 rounded font-medium tabular-nums ${
+                  phaseFilter === p
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                }`}
+              >
+                P{p}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* DAG Canvas */}
@@ -180,6 +220,18 @@ export const KnowledgeMapPage: React.FC = () => {
                     <p className="mt-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                       {nodeDetail.node.summary}
                     </p>
+                  )}
+
+                  {!nodeDetail.node.unlocked && (
+                    <button
+                      type="button"
+                      onClick={() => setJumpModalOpen(true)}
+                      className="mt-3 w-full h-8 rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <Zap className="w-3.5 h-3.5" />
+                      跳级挑战测解锁
+                    </button>
                   )}
                 </div>
 
@@ -278,6 +330,15 @@ export const KnowledgeMapPage: React.FC = () => {
             </>
           )}
         </aside>
+      )}
+
+      {jumpModalOpen && nodeDetail && (
+        <JumpTestModal
+          nodeId={nodeDetail.node.id}
+          nodeTitle={nodeDetail.node.title}
+          onClose={() => setJumpModalOpen(false)}
+          onPassed={() => setReloadTick((t) => t + 1)}
+        />
       )}
     </div>
   );

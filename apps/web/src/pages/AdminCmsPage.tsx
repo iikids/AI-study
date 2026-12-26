@@ -73,7 +73,9 @@ export const AdminCmsPage: React.FC = () => {
   const [lessonNodeId, setLessonNodeId] = useState('');
   const [lessonTitle, setLessonTitle] = useState('');
   const [lessonContent, setLessonContent] = useState('');
+  const [lessonSlidesMd, setLessonSlidesMd] = useState('');
   const [lessonVideoUrl, setLessonVideoUrl] = useState('');
+  const [lastCreatedLessonId, setLastCreatedLessonId] = useState<string | null>(null);
   const [cmsMsg, setCmsMsg] = useState<string | null>(null);
 
   // LLM Problem & Rubric Editor state
@@ -111,7 +113,7 @@ export const AdminCmsPage: React.FC = () => {
   const [provBaseUrl, setProvBaseUrl] = useState('');
   const [provModel, setProvModel] = useState('');
   const [provApiKey, setProvApiKey] = useState('');
-  const [provPurpose, setProvPurpose] = useState<'general' | 'tutor' | 'judge' | 'author'>('general');
+  const [provPurpose, setProvPurpose] = useState<'general' | 'tutor' | 'judge' | 'authoring'>('tutor');
   const [provQuota, setProvQuota] = useState(50000);
   const [provTestResult, setProvTestResult] = useState<Record<string, string>>({});
 
@@ -217,19 +219,35 @@ export const AdminCmsPage: React.FC = () => {
     e.preventDefault();
     setCmsMsg(null);
     try {
-      await api.createLesson({
+      const created = await api.createLesson({
         node_id: lessonNodeId,
         title: lessonTitle.trim(),
         content_md: lessonContent,
+        knowledge_md: lessonContent,
+        slides_md: lessonSlidesMd,
         video_url: lessonVideoUrl.trim() || null,
-        estimated_minutes: 15,
+        estimated_minutes: 45,
       });
+      if (typeof created.id === 'string') {
+        setLastCreatedLessonId(created.id);
+      }
       setLessonTitle('');
       setLessonContent('');
+      setLessonSlidesMd('');
       setLessonVideoUrl('');
       setCmsMsg('课件已保存');
     } catch (err) {
       setCmsMsg(err instanceof ApiError ? err.message : '保存失败');
+    }
+  };
+
+  const handleBuildPptx = async (lessonId: string, file?: File) => {
+    setCmsMsg(null);
+    try {
+      const res = await api.uploadLessonPptx(lessonId, file);
+      setCmsMsg(`PPTX 已就绪 (${res.slide_count} 页)`);
+    } catch (err) {
+      setCmsMsg(err instanceof ApiError ? err.message : 'PPTX 生成/上传失败');
     }
   };
 
@@ -631,13 +649,45 @@ export const AdminCmsPage: React.FC = () => {
             />
             <textarea
               required
-              rows={11}
+              rows={7}
               value={lessonContent}
               onChange={(e) => setLessonContent(e.target.value)}
               placeholder="# 课件 Markdown（支持 KaTeX 公式与代码块）"
               className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono"
             />
-            <div className="flex justify-end">
+            <textarea
+              rows={5}
+              value={lessonSlidesMd}
+              onChange={(e) => setLessonSlidesMd(e.target.value)}
+              placeholder="PPT 幻灯片 Markdown（用 --- 分页，支持一键导出 .pptx）"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 p-3 font-mono"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {lastCreatedLessonId ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleBuildPptx(lastCreatedLessonId)}
+                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 font-medium"
+                  >
+                    从 Slides 生成 .pptx
+                  </button>
+                  <label className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 font-medium inline-flex items-center cursor-pointer">
+                    上传 .pptx
+                    <input
+                      type="file"
+                      accept=".pptx"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) handleBuildPptx(lastCreatedLessonId, f);
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <span />
+              )}
               <button
                 type="submit"
                 className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold"
@@ -888,14 +938,14 @@ export const AdminCmsPage: React.FC = () => {
               <select
                 value={provPurpose}
                 onChange={(e) =>
-                  setProvPurpose(e.target.value as 'general' | 'tutor' | 'judge' | 'author')
+                  setProvPurpose(e.target.value as 'general' | 'tutor' | 'judge' | 'authoring')
                 }
                 className="h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950"
               >
-                <option value="general">通用 (general)</option>
-                <option value="tutor">伴学 (tutor)</option>
-                <option value="judge">评测 (judge)</option>
-                <option value="author">出题 (author)</option>
+                <option value="authoring">出题与多解法分析 (authoring)</option>
+                <option value="tutor">日常启发伴学 (tutor)</option>
+                <option value="judge">LLM 自动评测 (judge)</option>
+                <option value="general">通用兜底 (general)</option>
               </select>
               <input
                 type="number"

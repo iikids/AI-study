@@ -1,22 +1,33 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.core.cache import cache
 from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user
-from app.models.entities import Problem, Submission, Track, User
+from app.models.entities import (
+    GoalTrackNode,
+    KnowledgeNode,
+    Problem,
+    ProblemKnowledgeNode,
+    ProblemSolution,
+    Submission,
+    Track,
+    User,
+)
 from app.schemas.api import RunProblemRequest, SubmitProblemRequest
 from app.services.adaptive_engine import update_mastery_on_submission
 from app.services.hydro_parser import grade_objective, public_objective_schema
 from app.services.judge_client import judge_client
 from app.services.llm_evaluator import evaluate_prompt_submission, run_prompt_preview
+from app.services.normalizers import normalize_dimension_weights, normalize_six_part_analysis
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(tags=["problems"])
@@ -62,7 +73,9 @@ def _public_prompt_spec(eval_spec: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _get_or_cache_problem_meta(tenant_id: str, problem: Problem) -> dict[str, Any]:
+async def _get_or_cache_problem_meta(
+    db: AsyncSession, tenant_id: str, problem: Problem
+) -> dict[str, Any]:
     cache_key = f"problem_meta:{tenant_id}:{problem.id}"
     meta = await cache.get_json(cache_key)
     if meta is not None:
@@ -74,6 +87,21 @@ async def _get_or_cache_problem_meta(tenant_id: str, problem: Problem) -> dict[s
         starter.setdefault("cpp17", DEFAULT_CPP_STARTER)
         starter.setdefault("python3", DEFAULT_PY_STARTER)
 
+    links = (
+        await db.execute(
+            select(ProblemKnowledgeNode)
+            .options(joinedload(ProblemKnowledgeNode.node))
+            .where(ProblemKnowledgeNode.problem_id == problem.id)
+        )
+    ).scalars().all()
+    sols = (
+        await db.execute(
+            select(ProblemSolution)
+            .where(ProblemSolution.problem_id == problem.id)
+            .order_by(ProblemSolution.sort_order)
+        )
+    ).scalars().all()
+
     meta = {
         "id": problem.id,
         "slug": problem.slug,
@@ -82,9 +110,27 @@ async def _get_or_cache_problem_meta(tenant_id: str, problem: Problem) -> dict[s
         "competition": problem.competition,
         "kind": problem.kind,
         "difficulty": problem.difficulty,
+        "difficulty_rating": int(problem.difficulty_rating or 1000),
+        "cognitive_level": problem.cognitive_level or "T2",
+        "source_series": problem.source_series or "original",
+        "quality_tier": problem.quality_tier or "A",
+        "usage_pools": problem.usage_pools or ["practice_pool"],
+        "copyright_status": problem.copyright_status or "clean",
+        "dimension_weights": normalize_dimension_weights(problem.dimension_weights),
         "track_code": problem.track.code if problem.track else "",
         "node_id": problem.node_id,
         "node_title": problem.node.title if problem.node else "",
+        "node_links": [
+            {
+                "node_id": lnk.node_id,
+                "code": lnk.node.code if lnk.node else "",
+                "title": lnk.node.title if lnk.node else "",
+                "is_primary": lnk.is_primary,
+                "role": lnk.role,
+                "weight": lnk.weight,
+            }
+            for lnk in links
+        ],
         "content_md": problem.content_md,
         "tags": problem.tags or [],
         "time_limit_ms": problem.time_limit_ms,
@@ -98,9 +144,42 @@ async def _get_or_cache_problem_meta(tenant_id: str, problem: Problem) -> dict[s
             else None
         ),
         "prompt_spec": _public_prompt_spec(eval_spec) if problem.kind == "llm_prompt" else None,
+        "_solutions_full": [
+            {
+                "id": s.id,
+                "approach_name": s.approach_name,
+                "time_complexity": s.time_complexity,
+                "space_complexity": s.space_complexity,
+                "target_stage": s.target_stage,
+                "required_node_ids": s.required_node_ids or [],
+                "six_part_analysis": normalize_six_part_analysis(s.six_part_analysis),
+                "std_code": s.std_code,
+                "is_verified": s.is_verified,
+            }
+            for s in sols
+        ],
     }
     await cache.set_json(cache_key, meta, ttl=300)
     return meta
+
+
+def _filter_solutions_for_user(
+    full_sols: list[dict[str, Any]], *, can_view_std: bool
+) -> list[dict[str, Any]]:
+    if can_view_std:
+        return full_sols
+    return [
+        {
+            "id": s["id"],
+            "approach_name": s["approach_name"],
+            "time_complexity": s["time_complexity"],
+            "space_complexity": s["space_complexity"],
+            "target_stage": s["target_stage"],
+            "required_node_ids": s["required_node_ids"],
+            "is_verified": s["is_verified"],
+        }
+        for s in full_sols
+    ]
 
 
 async def serialize_problem_detail(
@@ -134,17 +213,31 @@ async def serialize_problems_detail_batch(
         for pid, cnt, bs, ms in agg_rows
     }
 
+    is_staff = user.role in ("coach", "content_author", "super_admin")
     output: list[dict[str, Any]] = []
     for p in problems:
-        meta = await _get_or_cache_problem_meta(user.tenant_id, p)
+        meta = dict(await _get_or_cache_problem_meta(db, user.tenant_id, p))
+        full_sols = meta.pop("_solutions_full", [])
         attempts, best_s, max_s = stats_map.get(p.id, (0, 0, 100))
         solved = attempts > 0 and max_s > 0 and best_s >= int(max_s * 0.8)
+        is_example = "example" in (meta.get("usage_pools") or [])
+        meta["solutions"] = _filter_solutions_for_user(
+            full_sols, can_view_std=(is_staff or solved or is_example)
+        )
         output.append({**meta, "user_status": {"solved": solved, "best_score": best_s, "attempts": attempts}})
     return output
 
 
-def serialize_submission(sub: Submission, problem_title: str = "", mastery_delta: int = 0, added_to_mistakes: bool = False) -> dict[str, Any]:
-    return {
+def serialize_submission(
+    sub: Submission,
+    problem_title: str = "",
+    mastery_delta: int = 0,
+    added_to_mistakes: bool = False,
+    rating_delta: int = 0,
+    new_oi_rating: int | None = None,
+    needs_reflection: bool = False,
+) -> dict[str, Any]:
+    out = {
         "id": sub.id,
         "problem_id": sub.problem_id,
         "problem_title": problem_title or (sub.problem.title if sub.problem else ""),
@@ -161,8 +254,13 @@ def serialize_submission(sub: Submission, problem_title: str = "", mastery_delta
         "coach_comment": sub.coach_comment,
         "mastery_delta": mastery_delta,
         "added_to_mistakes": added_to_mistakes,
+        "rating_delta": rating_delta,
+        "needs_reflection": needs_reflection,
         "created_at": sub.created_at.isoformat(),
     }
+    if new_oi_rating is not None:
+        out["new_oi_rating"] = new_oi_rating
+    return out
 
 
 async def execute_problem_submission(
@@ -172,7 +270,7 @@ async def execute_problem_submission(
     problem: Problem,
     payload: SubmitProblemRequest,
     exam_attempt_id: str | None = None,
-) -> tuple[Submission, int, bool]:
+) -> tuple[Submission, int, bool, int, bool]:
     sub = Submission(
         tenant_id=user.tenant_id,
         user_id=user.id,
@@ -245,7 +343,7 @@ async def execute_problem_submission(
     else:
         raise AppError(400, f"暂不支持的题目类型: {problem.kind}", "VALIDATION_ERROR")
 
-    mastery_delta, added_to_mistakes = await update_mastery_on_submission(
+    mastery_delta, added_to_mistakes, rating_delta, needs_reflection = await update_mastery_on_submission(
         db,
         user=user,
         problem=problem,
@@ -255,7 +353,7 @@ async def execute_problem_submission(
         details=sub.details,
         submission_id=sub.id,
     )
-    return sub, mastery_delta, added_to_mistakes
+    return sub, mastery_delta, added_to_mistakes, rating_delta, needs_reflection
 
 
 @router.get("/problems")
@@ -265,22 +363,40 @@ async def list_problems(
     node_id: str | None = Query(default=None),
     kind: str | None = Query(default=None),
     difficulty: int | None = Query(default=None, ge=1, le=5),
+    source_series: str | None = Query(default=None),
+    quality_tier: str | None = Query(default=None, pattern="^(S|A|B)$"),
+    cognitive_level: str | None = Query(default=None, pattern="^(T1|T2|T3|T4)$"),
+    min_rating: int | None = Query(default=None, ge=0, le=4000),
+    max_rating: int | None = Query(default=None, ge=0, le=4000),
+    usage_pool: str | None = Query(default=None),
+    copyright_status: str | None = Query(default=None, pattern="^(clean|review_required)$"),
+    include_review_required: bool = Query(default=False),
     q: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    stmt = (
-        select(Problem)
-        .options(joinedload(Problem.track), joinedload(Problem.node))
-        .where(Problem.tenant_id == user.tenant_id)
-    )
-    count_stmt = select(func.count(Problem.id)).where(Problem.tenant_id == user.tenant_id)
+    """High-performance paginated problem list (lean column projection, never fetches 4000 statements)."""
+    is_staff = user.role in ("coach", "content_author", "super_admin")
+    filters = [Problem.tenant_id == user.tenant_id]
 
     if competition:
-        stmt = stmt.where(Problem.competition == competition)
-        count_stmt = count_stmt.where(Problem.competition == competition)
+        filters.append(Problem.competition == competition)
+    # Strict copyright quarantine: students ALWAYS see clean problems only!
+    if not is_staff:
+        filters.append(Problem.copyright_status == "clean")
+        filters.append(~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'))
+    elif copyright_status:
+        filters.append(Problem.copyright_status == copyright_status)
+    elif not include_review_required:
+        filters.append(Problem.copyright_status == "clean")
+
+    if usage_pool:
+        clean_pool = usage_pool.strip().replace('"', "").replace("%", "")
+        if clean_pool:
+            filters.append(cast(Problem.usage_pools, String).ilike(f'%"{clean_pool}"%'))
+
     if track_code:
         track = (
             await db.execute(
@@ -289,34 +405,86 @@ async def list_problems(
         ).scalar_one_or_none()
         if track is None:
             return {"items": [], "total": 0, "page": page, "page_size": page_size}
-        stmt = stmt.where(Problem.track_id == track)
-        count_stmt = count_stmt.where(Problem.track_id == track)
+        gtn_nids = (
+            await db.execute(select(GoalTrackNode.node_id).where(GoalTrackNode.track_id == track))
+        ).scalars().all()
+        if gtn_nids:
+            filters.append(or_(Problem.track_id == track, Problem.node_id.in_(gtn_nids)))
+        else:
+            filters.append(Problem.track_id == track)
+
     if node_id:
-        stmt = stmt.where(Problem.node_id == node_id)
-        count_stmt = count_stmt.where(Problem.node_id == node_id)
+        pkn_pids = (
+            await db.execute(
+                select(ProblemKnowledgeNode.problem_id).where(
+                    ProblemKnowledgeNode.tenant_id == user.tenant_id,
+                    ProblemKnowledgeNode.node_id == node_id,
+                )
+            )
+        ).scalars().all()
+        if pkn_pids:
+            filters.append(or_(Problem.node_id == node_id, Problem.id.in_(pkn_pids)))
+        else:
+            filters.append(Problem.node_id == node_id)
+
     if kind:
-        stmt = stmt.where(Problem.kind == kind)
-        count_stmt = count_stmt.where(Problem.kind == kind)
+        filters.append(Problem.kind == kind)
     if difficulty:
-        stmt = stmt.where(Problem.difficulty == difficulty)
-        count_stmt = count_stmt.where(Problem.difficulty == difficulty)
+        filters.append(Problem.difficulty == difficulty)
+    if source_series:
+        filters.append(func.lower(Problem.source_series) == source_series.strip().lower())
+    if quality_tier:
+        filters.append(Problem.quality_tier == quality_tier)
+    if cognitive_level:
+        filters.append(Problem.cognitive_level == cognitive_level)
+    if min_rating is not None:
+        filters.append(Problem.difficulty_rating >= min_rating)
+    if max_rating is not None:
+        filters.append(Problem.difficulty_rating <= max_rating)
     if q and q.strip():
         like = f"%{q.strip()}%"
-        cond = or_(Problem.title.ilike(like), Problem.pid.ilike(like), Problem.slug.ilike(like))
-        stmt = stmt.where(cond)
-        count_stmt = count_stmt.where(cond)
+        filters.append(or_(Problem.title.ilike(like), Problem.pid.ilike(like), Problem.slug.ilike(like)))
 
-    total = int((await db.execute(count_stmt)).scalar() or 0)
-    problems = (
+    # Lean projection avoids pulling huge content_md / eval_spec blobs across thousands of rows!
+    base_cols = (
+        Problem.id,
+        Problem.slug,
+        Problem.pid,
+        Problem.title,
+        Problem.competition,
+        Problem.kind,
+        Problem.difficulty,
+        Problem.difficulty_rating,
+        Problem.cognitive_level,
+        Problem.source_series,
+        Problem.quality_tier,
+        Problem.usage_pools,
+        Problem.copyright_status,
+        Problem.dimension_weights,
+        Problem.node_id,
+        Problem.tags,
+        Track.code.label("track_code"),
+        KnowledgeNode.title.label("node_title"),
+    )
+
+    total = int((await db.execute(select(func.count(Problem.id)).where(*filters))).scalar() or 0)
+    rows = (
         await db.execute(
-            stmt.order_by(Problem.difficulty, Problem.pid)
+            select(*base_cols)
+            .join(Track, Track.id == Problem.track_id)
+            .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+            .where(*filters)
+            .order_by(Problem.quality_tier.asc(), Problem.difficulty_rating.asc(), Problem.pid)
             .offset((page - 1) * page_size)
             .limit(page_size)
         )
-    ).scalars().all()
+    ).all()
 
-    prob_ids = [p.id for p in problems]
+    prob_ids = [r.id for r in rows]
     best_map: dict[str, tuple[int, int]] = {}
+    sol_counts: dict[str, int] = {}
+    node_ids_map: dict[str, list[str]] = defaultdict(list)
+
     if prob_ids:
         sub_rows = (
             await db.execute(
@@ -331,28 +499,56 @@ async def list_problems(
         ).all()
         best_map = {pid: (int(bs or 0), int(ms or 100)) for pid, bs, ms in sub_rows}
 
+        sc_rows = (
+            await db.execute(
+                select(ProblemSolution.problem_id, func.count(ProblemSolution.id))
+                .where(ProblemSolution.problem_id.in_(prob_ids))
+                .group_by(ProblemSolution.problem_id)
+            )
+        ).all()
+        sol_counts = {pid: int(cnt) for pid, cnt in sc_rows}
+
+        pkn_rows = (
+            await db.execute(
+                select(ProblemKnowledgeNode.problem_id, ProblemKnowledgeNode.node_id).where(
+                    ProblemKnowledgeNode.problem_id.in_(prob_ids)
+                )
+            )
+        ).all()
+        for pid, nid in pkn_rows:
+            node_ids_map[pid].append(nid)
+
     return {
         "items": [
             {
-                "id": p.id,
-                "slug": p.slug,
-                "pid": p.pid,
-                "title": p.title,
-                "competition": p.competition,
-                "kind": p.kind,
-                "difficulty": p.difficulty,
-                "track_code": p.track.code if p.track else "",
-                "node_id": p.node_id,
-                "node_title": p.node.title if p.node else "",
-                "tags": p.tags or [],
+                "id": r.id,
+                "slug": r.slug,
+                "pid": r.pid,
+                "title": r.title,
+                "competition": r.competition,
+                "kind": r.kind,
+                "difficulty": r.difficulty,
+                "difficulty_rating": int(r.difficulty_rating or 1000),
+                "cognitive_level": r.cognitive_level or "T2",
+                "source_series": r.source_series or "original",
+                "quality_tier": r.quality_tier or "A",
+                "usage_pools": r.usage_pools or ["practice_pool"],
+                "copyright_status": r.copyright_status or "clean",
+                "dimension_weights": normalize_dimension_weights(r.dimension_weights),
+                "track_code": r.track_code,
+                "node_id": r.node_id,
+                "node_title": r.node_title,
+                "node_ids": node_ids_map.get(r.id) or [r.node_id],
+                "tags": r.tags or [],
+                "solution_count": sol_counts.get(r.id, 0),
                 "solved": (
-                    p.id in best_map
-                    and best_map[p.id][1] > 0
-                    and best_map[p.id][0] >= int(best_map[p.id][1] * 0.8)
+                    r.id in best_map
+                    and best_map[r.id][1] > 0
+                    and best_map[r.id][0] >= int(best_map[r.id][1] * 0.8)
                 ),
-                "best_score": best_map[p.id][0] if p.id in best_map else 0,
+                "best_score": best_map[r.id][0] if r.id in best_map else 0,
             }
-            for p in problems
+            for r in rows
         ],
         "total": total,
         "page": page,
@@ -369,7 +565,7 @@ async def get_problem(
     problem = (
         await db.execute(
             select(Problem)
-            .options(joinedload(Problem.track), joinedload(Problem.node))
+            .options(joinedload(Problem.track), joinedload(Problem.node), selectinload(Problem.solutions))
             .where(
                 Problem.tenant_id == user.tenant_id,
                 or_(Problem.id == problem_id, Problem.slug == problem_id),
@@ -377,6 +573,8 @@ async def get_problem(
         )
     ).scalar_one_or_none()
     if problem is None:
+        raise AppError(404, "未找到该题目", "NOT_FOUND")
+    if user.role == "student" and problem.copyright_status != "clean":
         raise AppError(404, "未找到该题目", "NOT_FOUND")
     return await serialize_problem_detail(db, user, problem)
 
@@ -443,13 +641,21 @@ async def submit_problem(
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
 
-    sub, mastery_delta, added_to_mistakes = await execute_problem_submission(
+    sub, mastery_delta, added_to_mistakes, rating_delta, needs_reflection = await execute_problem_submission(
         db, user=user, problem=problem, payload=payload
     )
     await db.commit()
     await db.refresh(sub)
 
-    result = serialize_submission(sub, problem.title, mastery_delta, added_to_mistakes)
+    result = serialize_submission(
+        sub,
+        problem.title,
+        mastery_delta,
+        added_to_mistakes,
+        rating_delta=rating_delta,
+        new_oi_rating=int(user.oi_rating or 800),
+        needs_reflection=needs_reflection,
+    )
     await ws_manager.broadcast(sub.id, {"type": "result", "submission": result})
     return result
 

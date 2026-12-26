@@ -18,19 +18,28 @@ from app.models.entities import (
     Exam,
     ExamAttempt,
     ExamEvent,
+    GoalTrackNode,
     KnowledgeNode,
     MistakeBook,
+    MistakeReflection,
     Submission,
     Track,
     User,
     UserMastery,
+    UserNodeOverride,
 )
 from app.schemas.api import (
     CoachReviewSubmissionRequest,
+    CoachUnlockNodeRequest,
     CreateAssignmentRequest,
     CreateExamRequest,
 )
-from app.services.adaptive_engine import mastery_status
+from app.services.adaptive_engine import (
+    build_5dim_radar,
+    mastery_status,
+    stage_label_for_rating,
+)
+from app.services.normalizers import REFLECTION_TAG_META
 
 router = APIRouter(prefix="/coach", tags=["coach"])
 
@@ -98,16 +107,31 @@ async def get_class_heatmap(
             )
         ).scalar_one_or_none()
 
-    nodes = (
-        await db.execute(
-            select(KnowledgeNode)
-            .where(KnowledgeNode.tenant_id == user.tenant_id, KnowledgeNode.track_id == track.id)
-            .order_by(KnowledgeNode.sort_order)
+    nodes: list[KnowledgeNode] = []
+    if track is not None:
+        gtn_nodes = (
+            await db.execute(
+                select(KnowledgeNode)
+                .join(GoalTrackNode, GoalTrackNode.node_id == KnowledgeNode.id)
+                .where(GoalTrackNode.track_id == track.id)
+                .order_by(GoalTrackNode.sort_order)
+            )
+        ).scalars().all()
+        nodes = (
+            list(gtn_nodes)
+            if gtn_nodes
+            else list(
+                (
+                    await db.execute(
+                        select(KnowledgeNode)
+                        .where(KnowledgeNode.tenant_id == user.tenant_id, KnowledgeNode.track_id == track.id)
+                        .order_by(KnowledgeNode.sort_order)
+                    )
+                ).scalars().all()
+            )
         )
-    ).scalars().all() if track else []
     node_ids = [n.id for n in nodes]
 
-    # Single query for all students in class
     students = (
         await db.execute(
             select(User)
@@ -118,7 +142,6 @@ async def get_class_heatmap(
     ).scalars().all()
     student_ids = [s.id for s in students]
 
-    # Single query for all masteries across (students x nodes) - ZERO N+1
     mastery_grid: dict[str, dict[str, float]] = defaultdict(dict)
     if student_ids and node_ids:
         m_rows = (
@@ -132,7 +155,6 @@ async def get_class_heatmap(
         for uid, nid, sc in m_rows:
             mastery_grid[uid][nid] = round(float(sc), 1)
 
-    # Single aggregated query for solved counts per student
     solved_counts: dict[str, int] = defaultdict(int)
     if student_ids:
         sub_rows = (
@@ -161,6 +183,8 @@ async def get_class_heatmap(
                 "user_id": s.id,
                 "username": s.username,
                 "display_name": s.display_name,
+                "oi_rating": int(s.oi_rating or 800),
+                "stage_label": stage_label_for_rating(int(s.oi_rating or 800)),
                 "avg_mastery": avg,
                 "solved_count": solved_counts.get(s.id, 0),
                 "risk_level": risk,
@@ -172,11 +196,32 @@ async def get_class_heatmap(
         "class_info": {"id": cls.id, "name": cls.name, "track_code": cls.track_code},
         "track_code": track.code if track else eff_track_code,
         "nodes": [
-            {"id": n.id, "code": n.code, "title": n.title, "category": n.category}
+            {"id": n.id, "code": n.code, "title": n.title, "category": n.category, "phase": int(n.phase or 0)}
             for n in nodes
         ],
         "students": student_rows,
     }
+
+
+async def _ensure_coach_owns_student(db: AsyncSession, coach: User, student: User) -> None:
+    if coach.role != "coach":
+        return
+    if student.role != "student":
+        raise AppError(403, "无权查看或操作非学生账号", "FORBIDDEN")
+    in_own_class = (
+        await db.execute(
+            select(ClassMember.id)
+            .join(ClassRoom, ClassRoom.id == ClassMember.class_id)
+            .where(
+                ClassMember.user_id == student.id,
+                ClassRoom.coach_id == coach.id,
+                ClassRoom.tenant_id == coach.tenant_id,
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if in_own_class is None:
+        raise AppError(403, "该学生不在您所带班级中", "FORBIDDEN")
 
 
 @router.get("/students/{student_id}")
@@ -192,23 +237,7 @@ async def get_student_drilldown(
     ).scalar_one_or_none()
     if student is None:
         raise AppError(404, "未找到该学生", "NOT_FOUND")
-    if user.role == "coach":
-        if student.role != "student":
-            raise AppError(403, "无权查看非学生账号详情", "FORBIDDEN")
-        in_own_class = (
-            await db.execute(
-                select(ClassMember.id)
-                .join(ClassRoom, ClassRoom.id == ClassMember.class_id)
-                .where(
-                    ClassMember.user_id == student.id,
-                    ClassRoom.coach_id == user.id,
-                    ClassRoom.tenant_id == user.tenant_id,
-                )
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        if in_own_class is None:
-            raise AppError(403, "该学生不在您所带班级中", "FORBIDDEN")
+    await _ensure_coach_owns_student(db, user, student)
 
     m_rows = (
         await db.execute(
@@ -216,7 +245,7 @@ async def get_student_drilldown(
             .join(KnowledgeNode, KnowledgeNode.id == UserMastery.node_id)
             .join(Track, Track.id == KnowledgeNode.track_id)
             .where(UserMastery.user_id == student.id)
-            .order_by(Track.sort_order, KnowledgeNode.sort_order)
+            .order_by(KnowledgeNode.phase, KnowledgeNode.sort_order)
         )
     ).all()
 
@@ -241,6 +270,28 @@ async def get_student_drilldown(
         ).scalar()
         or 0
     )
+
+    ref_rows = (
+        await db.execute(
+            select(MistakeReflection.tag, func.count(MistakeReflection.id))
+            .where(MistakeReflection.user_id == student.id)
+            .group_by(MistakeReflection.tag)
+        )
+    ).all()
+    pitfalls = [
+        {
+            "tag": tag,
+            "label": REFLECTION_TAG_META.get(tag, (tag, ""))[0],
+            "count": int(cnt),
+        }
+        for tag, cnt in sorted(ref_rows, key=lambda x: x[1], reverse=True)
+    ]
+
+    overrides = (
+        await db.execute(
+            select(UserNodeOverride).where(UserNodeOverride.user_id == student.id)
+        )
+    ).scalars().all()
 
     attempts = (
         await db.execute(
@@ -277,11 +328,28 @@ async def get_student_drilldown(
             "username": student.username,
             "display_name": student.display_name,
             "target_track_code": student.target_track_code,
+            "oi_rating": int(student.oi_rating or 800),
+            "stage_label": stage_label_for_rating(int(student.oi_rating or 800)),
+            "study_mode": student.study_mode or "foundation",
+            "learning_pace": student.learning_pace or "junior",
         },
+        "radar_5dim": build_5dim_radar(student),
+        "pitfalls": pitfalls,
+        "node_overrides": [
+            {
+                "node_id": o.node_id,
+                "override_type": o.override_type,
+                "reason": o.reason,
+                "created_at": o.created_at.isoformat(),
+            }
+            for o in overrides
+        ],
         "mastery": [
             {
                 "node_id": node.id,
+                "node_code": node.code,
                 "node_title": node.title,
+                "phase": int(node.phase or 0),
                 "track_code": track.code,
                 "mastery_score": round(float(m.mastery_score), 1),
                 "status": mastery_status(float(m.mastery_score), m.attempts_count),
@@ -317,6 +385,63 @@ async def get_student_drilldown(
             }
             for a in attempts
         ],
+    }
+
+
+@router.post("/students/{student_id}/unlock-node")
+async def coach_unlock_student_node(
+    student_id: str,
+    payload: CoachUnlockNodeRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    student = (
+        await db.execute(
+            select(User).where(User.id == student_id, User.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if student is None:
+        raise AppError(404, "未找到该学生", "NOT_FOUND")
+    await _ensure_coach_owns_student(db, user, student)
+
+    node = (
+        await db.execute(
+            select(KnowledgeNode).where(
+                KnowledgeNode.id == payload.node_id, KnowledgeNode.tenant_id == user.tenant_id
+            )
+        )
+    ).scalar_one_or_none()
+    if node is None:
+        raise AppError(404, "未找到该知识点", "NOT_FOUND")
+
+    existing = (
+        await db.execute(
+            select(UserNodeOverride).where(
+                UserNodeOverride.user_id == student.id, UserNodeOverride.node_id == node.id
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is None:
+        db.add(
+            UserNodeOverride(
+                tenant_id=user.tenant_id,
+                user_id=student.id,
+                node_id=node.id,
+                override_type="coach_override",
+                granted_by_id=user.id,
+                reason=payload.reason.strip(),
+            )
+        )
+    else:
+        existing.override_type = "coach_override"
+        existing.granted_by_id = user.id
+        existing.reason = payload.reason.strip()
+    await db.commit()
+    return {
+        "ok": True,
+        "student_id": student.id,
+        "node_id": node.id,
+        "override_type": "coach_override",
     }
 
 

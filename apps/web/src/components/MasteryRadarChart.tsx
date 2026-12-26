@@ -68,6 +68,7 @@ export const MasteryRadarChart: React.FC<MasteryRadarChartProps> = memo(
           splitNumber: 4,
           indicator: safeData.map((d) => ({
             name: d.dimension,
+            min: (d.full_mark || 100) >= 2000 ? 500 : 0,
             max: d.full_mark || 100,
           })),
           axisName: {

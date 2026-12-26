@@ -8,9 +8,9 @@ import pytest
 from app.checkers import run_builtin_checker
 from app.config import Settings
 from app.go_judge_client import CompileResult, ExecResult, resolve_language
-from app.hydro_config import load_problem_spec, parse_memory_mb, parse_time_ms
+from app.hydro_config import load_problem_spec, parse_memory_mb, parse_time_ms, resolve_writable_testdata_dir
 from app.judge_service import HydroJudgeService
-from app.models import InlineTestcase, JudgeRequest
+from app.models import GenerateTestdataRequest, InlineTestcase, JudgeRequest, SampleCase
 
 
 def test_parse_hydro_units() -> None:
@@ -136,3 +136,131 @@ async def test_evaluate_inline_ac_and_tle(tmp_path: Path) -> None:
     assert res.score == 50
     assert res.max_score == 100
     assert len(res.cases) == 2
+
+
+def test_writable_target_dir_guards(tmp_path: Path) -> None:
+    resolved = resolve_writable_testdata_dir(str(tmp_path), "authoring/cf-1920a")
+    assert resolved == (tmp_path / "authoring" / "cf-1920a").resolve()
+
+    with pytest.raises(ValueError):
+        resolve_writable_testdata_dir(str(tmp_path), "../escape")
+    with pytest.raises(ValueError):
+        resolve_writable_testdata_dir(str(tmp_path), ".")
+    with pytest.raises(ValueError):
+        resolve_writable_testdata_dir(str(tmp_path), str(tmp_path))
+
+
+@pytest.mark.asyncio
+async def test_generate_testdata_aborts_on_sample_mismatch(tmp_path: Path) -> None:
+    mock_client = AsyncMock()
+    mock_client.compile_source.return_value = CompileResult(ok=True, file_id="std1")
+    mock_client.execute.return_value = ExecResult(status="OK", stdout="999\n", time_ms=2, memory_kb=2048)
+
+    svc = HydroJudgeService(Settings(testdata_root=str(tmp_path)), mock_client)
+    res = await svc.generate_testdata(
+        GenerateTestdataRequest(
+            std_code="int main(){}",
+            language="cpp17",
+            samples=[SampleCase(input="1 2\n", output="3\n")],
+            gen_code="print('1 2')",
+            case_count=3,
+            target_dir="authoring/broken-std",
+        )
+    )
+    assert not res.ok
+    assert res.status == "SAMPLE_FAILED"
+    assert len(res.sample_results) == 1
+    assert res.sample_results[0].verdict == "WA"
+    assert not (tmp_path / "authoring" / "broken-std").exists()
+    mock_client.run_python_script.assert_not_called()
+    mock_client.delete_file.assert_called_with("std1")
+
+
+@pytest.mark.asyncio
+async def test_generate_testdata_aborts_on_validator_failure(tmp_path: Path) -> None:
+    mock_client = AsyncMock()
+    mock_client.compile_source.return_value = CompileResult(ok=True, file_id="std2")
+    mock_client.execute.return_value = ExecResult(status="OK", stdout="3\n", time_ms=2, memory_kb=2048)
+    mock_client.run_python_script.side_effect = [
+        ExecResult(status="OK", stdout="-5 10\n", time_ms=10, memory_kb=4096),
+        ExecResult(status="RE", stderr="AssertionError: a must be >= 0", exit_code=1, message="AssertionError: a must be >= 0"),
+    ]
+
+    svc = HydroJudgeService(Settings(testdata_root=str(tmp_path)), mock_client)
+    res = await svc.generate_testdata(
+        GenerateTestdataRequest(
+            std_code="int main(){}",
+            language="cpp17",
+            samples=[SampleCase(input="1 2\n", output="3\n")],
+            gen_code="print('-5 10')",
+            validator_code="assert int(input().split()[0]) >= 0",
+            case_count=2,
+            target_dir="authoring/bad-val",
+        )
+    )
+    assert not res.ok
+    assert res.status == "VALIDATOR_FAILED"
+    assert "case #1" in res.error
+    assert not (tmp_path / "authoring" / "bad-val").exists()
+
+
+@pytest.mark.asyncio
+async def test_generate_testdata_success_writes_hydro_bundle(tmp_path: Path) -> None:
+    # Seed a stale file to verify cleanup
+    target = tmp_path / "authoring" / "ok-prob"
+    target.mkdir(parents=True)
+    (target / "99.in").write_text("stale", encoding="utf-8")
+
+    mock_client = AsyncMock()
+    mock_client.compile_source.return_value = CompileResult(ok=True, file_id="std3")
+    mock_client.execute.side_effect = [
+        ExecResult(status="OK", stdout="3\n", time_ms=2, memory_kb=3000),   # sample 1
+        ExecResult(status="OK", stdout="11\n", time_ms=3, memory_kb=3100),  # case 1
+        ExecResult(status="OK", stdout="22\n", time_ms=4, memory_kb=3200),  # case 2
+    ]
+    mock_client.run_python_script.side_effect = [
+        ExecResult(status="OK", stdout="5 6\n", time_ms=8, memory_kb=4000),   # gen 1
+        ExecResult(status="OK", stdout="", time_ms=5, memory_kb=4000),        # val 1
+        ExecResult(status="OK", stdout="10 12\n", time_ms=8, memory_kb=4000), # gen 2
+        ExecResult(status="OK", stdout="", time_ms=5, memory_kb=4000),        # val 2
+    ]
+
+    svc = HydroJudgeService(Settings(testdata_root=str(tmp_path)), mock_client)
+    res = await svc.generate_testdata(
+        GenerateTestdataRequest(
+            std_code="int main(){}",
+            language="cpp17",
+            samples=[SampleCase(input="1 2\n", output="3\n")],
+            gen_code="print('5 6')",
+            validator_code="assert True",
+            case_count=2,
+            time_limit_ms=1500,
+            memory_limit_mb=128,
+            target_dir="authoring/ok-prob",
+        )
+    )
+    assert res.ok
+    assert res.status == "OK"
+    assert len(res.cases) == 2
+    assert (target / "1.in").read_text(encoding="utf-8") == "5 6\n"
+    assert (target / "1.out").read_text(encoding="utf-8") == "11\n"
+    assert (target / "2.in").read_text(encoding="utf-8") == "10 12\n"
+    assert (target / "2.out").read_text(encoding="utf-8") == "22\n"
+    assert not (target / "99.in").exists()
+
+    # Verify generated config.yaml parses cleanly via load_problem_spec
+    loaded = load_problem_spec(
+        testdata_root=str(tmp_path),
+        testdata_dir="authoring/ok-prob",
+        config_yaml_override=None,
+        inline_testcases=None,
+        time_limit_override=None,
+        memory_limit_override=None,
+        checker_type_override=None,
+        checker_code_override=None,
+    )
+    assert loaded.time_limit_ms == 1500
+    assert loaded.memory_limit_mb == 128
+    assert len(loaded.subtasks) == 1
+    assert len(loaded.subtasks[0].cases) == 2
+

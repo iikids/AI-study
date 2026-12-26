@@ -23,6 +23,7 @@ import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
 import { SplitPane } from '@/components/ui/SplitPane';
 import { HydroObjectiveRenderer, type ObjectiveAnswers } from '@/components/HydroObjectiveRenderer';
 import { AiTutorDrawer } from '@/components/AiTutorDrawer';
+import { MistakeReflectionBar } from '@/components/MistakeReflectionBar';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -49,7 +50,10 @@ if __name__ == "__main__":
 `;
 
 // 1. Objective Workbench (OI Objective + LLM Theory Objective)
-const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
+const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> = ({
+  problem,
+  embedded = false,
+}) => {
   const navigate = useNavigate();
   const [answers, setAnswers] = useState<ObjectiveAnswers>({});
   const [submitting, setSubmitting] = useState(false);
@@ -71,7 +75,9 @@ const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) =
   };
 
   return (
-    <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
+    <div
+      className={`w-full ${embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]'} flex overflow-hidden`}
+    >
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-4xl mx-auto px-6 py-6 space-y-5">
           {/* Header Bar */}
@@ -191,7 +197,10 @@ const ObjectiveWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) =
 };
 
 // 2. OI Coding Workbench
-const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
+const CodingWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> = ({
+  problem,
+  embedded = false,
+}) => {
   const navigate = useNavigate();
   const availableLangs =
     problem.languages && problem.languages.length > 0
@@ -213,6 +222,7 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
 
   const [submitting, setSubmitting] = useState(false);
   const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
+  const [showReflection, setShowReflection] = useState(false);
   const [history, setHistory] = useState<SubmissionDetail[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
@@ -254,6 +264,9 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
     try {
       const res = await api.submitProblem(problem.id, { language, code });
       setSubmission(res);
+      if (res.needs_reflection) {
+        setShowReflection(true);
+      }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '评测失败');
     } finally {
@@ -315,9 +328,25 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
       <div className="flex-1 overflow-y-auto px-5 py-4">
         {leftTab === 'statement' ? (
           <div className="space-y-5">
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-              {problem.time_limit_ms && <span>时间限制 {problem.time_limit_ms}ms</span>}
-              {problem.memory_limit_mb && <span>内存限制 {problem.memory_limit_mb}MB</span>}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              {problem.cognitive_level && (
+                <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 font-mono font-semibold text-slate-700 dark:text-slate-200">
+                  {problem.cognitive_level}
+                </span>
+              )}
+              {problem.difficulty_rating ? (
+                <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 font-mono font-semibold text-blue-700 dark:text-blue-300">
+                  R{problem.difficulty_rating}
+                </span>
+              ) : null}
+              {problem.quality_tier && (
+                <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 font-semibold text-amber-700 dark:text-amber-300">
+                  {problem.quality_tier}级
+                </span>
+              )}
+              {problem.source_series && <span>{problem.source_series}</span>}
+              {problem.time_limit_ms && <span>{problem.time_limit_ms}ms</span>}
+              {problem.memory_limit_mb && <span>{problem.memory_limit_mb}MB</span>}
               <DifficultyStars level={problem.difficulty} />
               {problem.node_title && <span>{problem.node_title}</span>}
             </div>
@@ -579,7 +608,31 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
                     {submission.mastery_delta}
                   </span>
                 )}
+                {submission.rating_delta !== undefined && submission.rating_delta !== 0 && (
+                  <span
+                    className={`font-mono font-semibold tabular-nums ${
+                      submission.rating_delta > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-slate-500'
+                    }`}
+                  >
+                    Rating {submission.rating_delta > 0 ? '+' : ''}
+                    {submission.rating_delta}
+                    {submission.new_oi_rating ? ` (${submission.new_oi_rating})` : ''}
+                  </span>
+                )}
               </div>
+
+              {showReflection && (
+                <MistakeReflectionBar
+                  onSelect={async (tag) => {
+                    await api.reflectMistake({
+                      problem_id: problem.id,
+                      submission_id: submission.id,
+                      tag: tag as 'idea_stuck' | 'boundary_bug' | 'overflow_oob' | 'complexity_tle',
+                    });
+                  }}
+                  onDismiss={() => setShowReflection(false)}
+                />
+              )}
 
               {submission.compile_output && (
                 <pre className="rounded-lg bg-slate-900 text-red-300 p-3 text-xs font-mono whitespace-pre-wrap overflow-x-auto">
@@ -617,7 +670,9 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
   );
 
   return (
-    <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
+    <div
+      className={`w-full ${embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]'} flex overflow-hidden`}
+    >
       <SplitPane left={leftPane} right={rightPane} initialLeftPercent={44} />
       <AiTutorDrawer
         open={tutorOpen}
@@ -631,7 +686,10 @@ const CodingWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
 };
 
 // 3. LLM Prompt Engineering Lab Workbench
-const PromptLabWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) => {
+const PromptLabWorkbench: React.FC<{ problem: ProblemDetail; embedded?: boolean }> = ({
+  problem,
+  embedded = false,
+}) => {
   const navigate = useNavigate();
   const spec = problem.prompt_spec;
 
@@ -1019,7 +1077,9 @@ const PromptLabWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) =
   );
 
   return (
-    <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
+    <div
+      className={`w-full ${embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]'} flex overflow-hidden`}
+    >
       <SplitPane left={leftPane} right={rightPane} initialLeftPercent={42} />
       <AiTutorDrawer
         open={tutorOpen}
@@ -1028,6 +1088,32 @@ const PromptLabWorkbench: React.FC<{ problem: ProblemDetail }> = ({ problem }) =
         promptDraft={`[System]\n${systemPrompt}\n\n[User]\n${userPrompt}`}
         lastVerdict={submission?.verdict ?? null}
       />
+    </div>
+  );
+};
+
+export const ProblemWorkbench: React.FC<{
+  problem: ProblemDetail;
+  heightClass?: string;
+}> = ({ problem, heightClass }) => {
+  const wrapClass = heightClass || 'h-[calc(100vh-3.5rem)]';
+  if (problem.kind === 'oi_code') {
+    return (
+      <div className={`w-full ${wrapClass} flex overflow-hidden`}>
+        <CodingWorkbench key={problem.id} problem={problem} embedded />
+      </div>
+    );
+  }
+  if (problem.kind === 'llm_prompt') {
+    return (
+      <div className={`w-full ${wrapClass} flex overflow-hidden`}>
+        <PromptLabWorkbench key={problem.id} problem={problem} embedded />
+      </div>
+    );
+  }
+  return (
+    <div className={`w-full ${wrapClass} flex overflow-hidden`}>
+      <ObjectiveWorkbench key={problem.id} problem={problem} embedded />
     </div>
   );
 };
