@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
+  BookMarked,
   CheckCircle2,
   Clock,
   Flame,
@@ -26,6 +27,8 @@ import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
 import { ProblemWorkbench } from '@/pages/ProblemWorkspacePage';
+
+const TemplateCheatsheetDrawer = lazy(() => import('@/components/TemplateCheatsheetDrawer'));
 
 /**
  * Student Portal `练` (`/student/practice`).
@@ -86,6 +89,7 @@ export const StudentPracticePage: React.FC = () => {
     variants: ProblemListItem[];
   } | null>(null);
   const [variantsLoading, setVariantsLoading] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   const loadNext = useCallback(
     async (excludes: string[]) => {
@@ -393,33 +397,47 @@ export const StudentPracticePage: React.FC = () => {
           )}
         </div>
 
-        {activeTab === 'recommend' && (
-          <div className="flex items-center gap-2 shrink-0">
-            {rec?.problem_rating ? (
-              <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
-                {rec.gate2_cognitive_level ? `${rec.gate2_cognitive_level} · ` : ''}R{rec.problem_rating}
-              </span>
-            ) : null}
-            {nodeId && (
+        <div className="flex items-center gap-2 shrink-0">
+          {activeTab === 'recommend' && (
+            <>
+              {rec?.problem_rating ? (
+                <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                  {rec.gate2_cognitive_level ? `${rec.gate2_cognitive_level} · ` : ''}R{rec.problem_rating}
+                </span>
+              ) : null}
+              {nodeId && (
+                <button
+                  type="button"
+                  onClick={() => setSearchParams({}, { replace: true })}
+                  className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                >
+                  全局推题
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setSearchParams({}, { replace: true })}
-                className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                disabled={recLoading}
+                onClick={handleSkipNext}
+                className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
               >
-                全局推题
+                <RefreshCw className={`w-3 h-3 ${recLoading ? 'animate-spin' : ''}`} />
+                换一题
               </button>
-            )}
+            </>
+          )}
+          {competition === 'oi' && (
             <button
               type="button"
-              disabled={recLoading}
-              onClick={handleSkipNext}
-              className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+              data-testid="practice-templates-btn"
+              onClick={() => setTemplatesOpen(true)}
+              className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1"
+              title="打开全站 68 节 C++17 模板速查手册"
             >
-              <RefreshCw className={`w-3 h-3 ${recLoading ? 'animate-spin' : ''}`} />
-              换一题
+              <BookMarked className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <span>模板速查</span>
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Instant Green-Light Celebration Banner when Mastery Hits >= 80% */}
@@ -476,6 +494,7 @@ export const StudentPracticePage: React.FC = () => {
             <ProblemWorkbench
               problem={recData.problem}
               heightClass="h-full"
+              showTemplatesButton={false}
               onSubmitted={handleProblemSubmitted}
             />
           )}
@@ -720,6 +739,15 @@ export const StudentPracticePage: React.FC = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {templatesOpen && (
+        <Suspense fallback={null}>
+          <TemplateCheatsheetDrawer
+            open
+            onClose={() => setTemplatesOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

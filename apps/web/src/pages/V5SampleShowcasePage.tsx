@@ -22,7 +22,7 @@ declare global {
   }
 }
 
-const LESSON_TABS = [
+const LESSON_TABS_V52 = [
   {
     code: 'p0_01_computer_env',
     shortLabel: 'Phase 0 · 零基础第 1 课',
@@ -35,13 +35,31 @@ const LESSON_TABS = [
   },
 ] as const;
 
+const LESSON_TABS_V53 = [
+  {
+    code: 'p2_12_linear_dp',
+    shortLabel: 'Phase 2 · 线性 DP (LIS)',
+    themeHint: 'V5.3 题解式微课',
+  },
+  {
+    code: 'p3_07_shortest_path',
+    shortLabel: 'Phase 3 · 堆优化 Dijkstra',
+    themeHint: 'V5.3 题解式微课',
+  },
+] as const;
+
 export const V5SampleShowcasePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
+  const packParam = (searchParams.get('pack') || '').toLowerCase();
+  const isV53 = packParam === 'v5_3' || packParam === 'v5.3';
+  const lessonTabs = isV53 ? LESSON_TABS_V53 : LESSON_TABS_V52;
+
   const exportMode = searchParams.get('export') === '1';
   const modeParam = (searchParams.get('mode') || 'vibe').toLowerCase();
-  const mode: ShowcaseMode = modeParam === 'ppt' ? 'ppt' : 'vibe';
-  const lessonCode = searchParams.get('lesson') || 'p0_01_computer_env';
+  const mode: ShowcaseMode = !isV53 && modeParam === 'ppt' ? 'ppt' : 'vibe';
+  const lessonCode =
+    searchParams.get('lesson') || (isV53 ? 'p2_12_linear_dp' : 'p0_01_computer_env');
 
   const initialSlideParam = Number.parseInt(searchParams.get('slide') || '0', 10);
   const initialStepParam = searchParams.get('step');
@@ -98,6 +116,28 @@ export const V5SampleShowcasePage: React.FC = () => {
     setError(null);
     window.__v5Ready = false;
 
+    if (isV53) {
+      fetch('/v5-samples-3/vibe_samples_v5_3.json', { cache: 'no-store' })
+        .then((r) => {
+          if (!r.ok) throw new Error(`vibe_samples_v5_3.json (${r.status})`);
+          return r.json() as Promise<VibeVideoDataset>;
+        })
+        .then((vibe) => {
+          if (cancelled) return;
+          setSlidesData(null);
+          setVibeData(vibe);
+          setLoading(false);
+        })
+        .catch((err: unknown) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : 'V5.3 样板资源加载失败');
+          setLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     Promise.all([
       fetch('/v5-samples/slides_samples_2.json', { cache: 'no-store' }).then((r) => {
         if (!r.ok) throw new Error(`slides_samples_2.json (${r.status})`);
@@ -123,7 +163,7 @@ export const V5SampleShowcasePage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isV53]);
 
   const currentSlideLesson = useMemo(() => {
     if (!slidesData?.lessons) return null;
@@ -268,7 +308,7 @@ export const V5SampleShowcasePage: React.FC = () => {
                   : 'bg-slate-100 border-slate-200'
               }`}
             >
-              {LESSON_TABS.map((tab) => {
+              {lessonTabs.map((tab) => {
                 const active = lessonCode === tab.code;
                 return (
                   <button

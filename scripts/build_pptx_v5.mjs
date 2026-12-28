@@ -637,7 +637,7 @@ function renderSummaryTakeaway(pptx, slide, T, lesson, s) {
 async function buildLesson(lesson, outDir, suffix) {
   const pptx = new PptxGenJS();
   pptx.layout = 'LAYOUT_WIDE';
-  pptx.author = '智竞学堂 V5.2 OI Slide Designer';
+  pptx.author = '智竞学堂 V5.3 OI Slide Designer';
   pptx.title = lesson.title;
   pptx.subject = lesson.stage_label || '';
 

@@ -41,6 +41,7 @@ from app.schemas.api import (
     RunCodeRequest,
 )
 from app.services.adaptive_engine import build_track_graph_for_user, mastery_status
+from app.services.ai_gateway import is_user_exam_locked
 from app.services.cpp_error_translator import (
     generate_targeted_example_hint,
     translate_cpp_error,
@@ -55,6 +56,10 @@ from app.services.normalizers import (
 )
 from app.services.pptx_generator import generate_pptx_from_slides
 from app.services.v3_helpers import build_curriculum_68, quality_tier_sort_expr
+from app.services.v53_reference_service import (
+    load_chapter_summaries,
+    load_template_cheatsheet,
+)
 
 router = APIRouter(tags=["tracks"])
 
@@ -71,6 +76,36 @@ async def get_curriculum_68_alias(
         user=user,
         include_teacher_meta=(user.role in ("coach", "content_author", "super_admin")),
     )
+
+
+@router.get("/curriculum/chapter-summaries")
+async def get_curriculum_chapter_summaries(
+    phase: int | None = Query(default=None, ge=0, le=5),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V5.3 read-only 6-chapter authoritative summaries (blocked for students during active mock exams)."""
+    if user.role == "student":
+        locked, _ = await is_user_exam_locked(db, user)
+        if locked:
+            raise AppError(403, "考试进行中，模板速查与章节总结已锁定禁用", "EXAM_LOCKED")
+    return load_chapter_summaries(phase=phase)
+
+
+@router.get("/curriculum/templates")
+async def get_curriculum_templates(
+    phase: int | None = Query(default=None, ge=0, le=5),
+    category: str | None = Query(default=None, max_length=64),
+    q: str | None = Query(default=None, max_length=120),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V5.3 read-only 68-node C++17 template cheatsheet (blocked for students during active mock exams)."""
+    if user.role == "student":
+        locked, _ = await is_user_exam_locked(db, user)
+        if locked:
+            raise AppError(403, "考试进行中，模板速查与章节总结已锁定禁用", "EXAM_LOCKED")
+    return load_template_cheatsheet(phase=phase, category=category, q=q)
 
 
 @router.get("/tracks")

@@ -1954,3 +1954,60 @@ export interface TeacherExportMp4Job {
   duration_ms?: number;
   error?: string | null;
 }
+
+// =========================================================================
+// V5.3 Chapter Summaries (Phase 0-5) & 68-Template C++17 Cheatsheet
+// =========================================================================
+
+export interface ChapterDecisionRow {
+  signal: string;
+  tool: string;
+  node_code?: string;
+  complexity?: string;
+}
+
+export interface ChapterPitfallItem {
+  title: string;
+  mistake: string;
+  fix: string;
+}
+
+export interface ChapterSummaryItem {
+  phase: number;
+  title: string;
+  subtitle?: string;
+  node_count?: number;
+  exam_anchor?: string | { label?: string; summary?: string } | null;
+  core_takeaway: string;
+  decision_table: ChapterDecisionRow[];
+  top_pitfalls: ChapterPitfallItem[];
+  study_playbook: string[];
+}
+
+export interface ChapterSummariesResponse {
+  version?: string;
+  chapters?: ChapterSummaryItem[];
+  summaries?: ChapterSummaryItem[];
+  items?: ChapterSummaryItem[];
+}
+
+export interface TemplateCheatsheetItem {
+  node_code: string;
+  title: string;
+  phase: number;
+  category: string;
+  keywords: string[];
+  when_to_use: string;
+  time_complexity: string;
+  space_complexity: string;
+  pitfall_one_liner: string;
+  code: string;
+}
+
+export interface TemplateCheatsheetResponse {
+  version?: string;
+  total?: number;
+  categories?: string[];
+  templates?: TemplateCheatsheetItem[];
+  items?: TemplateCheatsheetItem[];
+}

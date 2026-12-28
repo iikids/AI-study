@@ -15,11 +15,13 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
 import tempfile
 import uuid
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -271,6 +273,14 @@ def _draw_subtitle_bar(draw: ImageDraw.ImageDraw, subtitle: str, chapter_title: 
         y += 42
 
 
+def _has_think_prompt(beat: dict[str, Any]) -> bool:
+    return bool(str(beat.get("think_prompt") or "").strip())
+
+
+def _visual_cols(text: str) -> int:
+    return sum(2 if ord(ch) > 127 else 1 for ch in text)
+
+
 def _draw_caption_strip(
     draw: ImageDraw.ImageDraw,
     caption: str,
@@ -305,8 +315,9 @@ def _draw_title_intro(
     if not hooks and reveal == "all" and script.get("steps"):
         hooks = [str(s) for s in script.get("steps", [])[:4]]
 
-    _draw_rounded_card(draw, (88, 150, VIDEO_WIDTH - 88, 860), fill=BG_CARD, outline=ACCENT_SKY, radius=28, width=3)
-    draw.rectangle((88, 150, 108, 860), fill=ACCENT_SKY)
+    card_bottom = 770 if _has_think_prompt(beat) else 860
+    _draw_rounded_card(draw, (88, 150, VIDEO_WIDTH - 88, card_bottom), fill=BG_CARD, outline=ACCENT_SKY, radius=28, width=3)
+    draw.rectangle((88, 150, 108, card_bottom), fill=ACCENT_SKY)
 
     badge_font = _get_font("bold", 28)
     title_font = _get_font("bold", 66)
@@ -411,11 +422,12 @@ def _draw_concept_visual(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat:
                 if cy > box[3] - 32:
                     break
 
-        _draw_caption_strip(
-            draw,
-            caption,
-            accent=ACCENT_EMERALD if active_side == "right" else (ACCENT_ROSE if active_side == "left" else ACCENT_SKY),
-        )
+        if not _has_think_prompt(beat):
+            _draw_caption_strip(
+                draw,
+                caption,
+                accent=ACCENT_EMERALD if active_side == "right" else (ACCENT_ROSE if active_side == "left" else ACCENT_SKY),
+            )
         return
 
     # Pipeline mode: reads V5.2 vis["nodes"] ({id, label, sub}) + focus["active_node_id"] + focus["caption"]
@@ -471,7 +483,8 @@ def _draw_concept_visual(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat:
             ay = (y1 + y2) // 2
             draw.text((ax, ay - 22), "→", font=_get_font("bold", 38), fill=ACCENT_SKY)
 
-    _draw_caption_strip(draw, caption, accent=ACCENT_SKY)
+    if not _has_think_prompt(beat):
+        _draw_caption_strip(draw, caption, accent=ACCENT_SKY)
 
 
 def _draw_array_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: dict[str, Any]) -> None:
@@ -486,7 +499,7 @@ def _draw_array_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: d
     status_str = str(focus.get("status") or "").lower()
     if target_val is not None:
         t_chip = f"target = {target_val}"
-        tf = _get_font("mono_bold", 28)
+        tf = _font_for_text("mono_bold", 28, t_chip)
         tw = int(_text_width(draw, t_chip, tf)) + 44
         tx1 = VIDEO_WIDTH - 88 - tw
         _draw_rounded_card(draw, (tx1, 120, VIDEO_WIDTH - 88, 174), fill=(24, 52, 88), outline=ACCENT_SKY, radius=16, width=2)
@@ -524,7 +537,6 @@ def _draw_array_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: d
     cell_h = 140
 
     idx_font = _get_font("mono", 22)
-    val_font = _get_font("mono_bold", 44)
     ptr_font = _get_font("bold", 24)
 
     for idx, val in enumerate(arr):
@@ -556,8 +568,9 @@ def _draw_array_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: d
         )
         draw.text((cx1 + cell_w // 2 - 16, cell_y - 34), f"[{idx}]", font=idx_font, fill=TEXT_DIMMED if is_elim else TEXT_MUTED)
         v_str = str(val)
-        vw = _text_width(draw, v_str, val_font)
-        draw.text((cx1 + (cell_w - vw) / 2, cell_y + 44), v_str, font=val_font, fill=v_col)
+        vf = _font_for_text("mono_bold", 44, v_str)
+        vw = _text_width(draw, v_str, vf)
+        draw.text((cx1 + (cell_w - vw) / 2, cell_y + 44), v_str, font=vf, fill=v_col)
         if is_elim:
             draw.line((cx1 + 18, cell_y + cell_h - 20, cx2 - 18, cell_y + 20), fill=(120, 48, 66), width=3)
 
@@ -576,18 +589,24 @@ def _draw_array_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: d
         if focus.get(k) is not None and k not in state_vars:
             state_vars[k] = focus[k]
     caption = str(focus.get("caption") or focus.get("note") or focus.get("callout") or vis.get("caption") or "")
+    has_think = _has_think_prompt(beat)
+    panel_y1 = 632 if has_think else 650
+    panel_y2 = 772 if has_think else 864
     panel_outline = ACCENT_EMERALD if status_str == "found" else BORDER_SUBTLE
-    _draw_rounded_card(draw, (88, 650, VIDEO_WIDTH - 88, 864), fill=BG_CARD, outline=panel_outline, radius=22, width=3 if status_str == "found" else 2)
-    var_font = _get_font("mono_bold", 26)
-    note_font = _get_font("bold", 30)
+    _draw_rounded_card(draw, (88, panel_y1, VIDEO_WIDTH - 88, panel_y2), fill=BG_CARD, outline=panel_outline, radius=22, width=3 if status_str == "found" else 2)
+    note_font = _get_font("bold", 26 if has_think else 30)
 
     vx = 124
+    chip_y1 = panel_y1 + 14 if has_think else 676
+    chip_y2 = chip_y1 + (44 if has_think else 52)
     if state_vars:
+        var_sz = 24 if has_think else 26
         for k, v in list(state_vars.items())[:6]:
             chip = f"{k} = {v}"
-            cw = int(_text_width(draw, chip, var_font)) + 34
-            _draw_rounded_card(draw, (vx, 676, vx + cw, 728), fill=BG_CARD_ALT, outline=ACCENT_SKY, radius=14, width=2)
-            draw.text((vx + 17, 687), chip, font=var_font, fill=ACCENT_SKY)
+            cf = _font_for_text("mono_bold", var_sz, chip)
+            cw = int(_text_width(draw, chip, cf)) + 34
+            _draw_rounded_card(draw, (vx, chip_y1, vx + cw, chip_y2), fill=BG_CARD_ALT, outline=ACCENT_SKY, radius=14, width=2)
+            draw.text((vx + 17, chip_y1 + 8), chip, font=cf, fill=ACCENT_SKY)
             vx += cw + 16
             if vx > 1520:
                 break
@@ -599,22 +618,24 @@ def _draw_array_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: d
             "found": ("√ 命中目标答案", ACCENT_EMERALD),
         }
         st_lbl, st_col = st_labels.get(status_str, (status_str, ACCENT_AMBER))
-        st_font = _get_font("bold", 25)
+        st_font = _get_font("bold", 23 if has_think else 25)
         sw = int(_text_width(draw, st_lbl, st_font)) + 36
-        _draw_rounded_card(draw, (VIDEO_WIDTH - 124 - sw, 676, VIDEO_WIDTH - 124, 728), fill=BG_CARD_ALT, outline=st_col, radius=14, width=2)
-        draw.text((VIDEO_WIDTH - 124 - sw + 18, 687), st_lbl, font=st_font, fill=st_col)
+        _draw_rounded_card(draw, (VIDEO_WIDTH - 124 - sw, chip_y1, VIDEO_WIDTH - 124, chip_y2), fill=BG_CARD_ALT, outline=st_col, radius=14, width=2)
+        draw.text((VIDEO_WIDTH - 124 - sw + 18, chip_y1 + 8), st_lbl, font=st_font, fill=st_col)
 
     if caption:
-        ny = 758 if (state_vars or status_str) else 704
-        for ln in _wrap_text(draw, caption, note_font, VIDEO_WIDTH - 250, max_lines=2):
+        ny = (chip_y2 + 14) if (state_vars or status_str) else (panel_y1 + 40)
+        max_l = 1 if has_think else 2
+        for ln in _wrap_text(draw, caption, note_font, VIDEO_WIDTH - 250, max_lines=max_l):
             draw.text((124, ny), ln, font=note_font, fill=TEXT_PRIMARY)
-            ny += 44
+            ny += 40
 
 
 def _draw_code_walkthrough(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: dict[str, Any]) -> None:
-    """V5.2 `code_walkthrough`: reads visual.{lines, stdout_lines} + focus.{reveal_lines, highlight_lines, callout, show_stdout_count}."""
+    """V5.2/V5.3 `code_walkthrough`: auto-scales long C++ lines without chopping & clamps above think_prompt banner."""
     vis = scene.get("visual") or {}
     focus = beat.get("focus") or {}
+    has_think = _has_think_prompt(beat)
     heading = str(vis.get("heading") or scene.get("chapter_title") or "C++17 核心代码精讲")
     draw.text((88, 124), heading, font=_get_font("bold", 40), fill=TEXT_PRIMARY)
 
@@ -641,62 +662,83 @@ def _draw_code_walkthrough(draw: ImageDraw.ImageDraw, scene: dict[str, Any], bea
     if isinstance(focus.get("line"), int):
         hi_lines.add(int(focus["line"]))
 
-    # Left code window
-    _draw_rounded_card(draw, (88, 192, 1260, 868), fill=(13, 20, 36), outline=BORDER_SUBTLE, radius=22, width=2)
-    lno_font = _get_font("mono", 22)
-    y = 220
-    row_h = 36
-    for idx, line in enumerate(code_lines[:visible_limit], start=1):
+    # Auto-scale monospace font by max visual columns so 78-char C++ templates NEVER clip!
+    shown_lines = code_lines[:visible_limit]
+    max_cols = max((_visual_cols(ln) for ln in shown_lines), default=40)
+    code_size = 25 if max_cols <= 60 else (21 if max_cols <= 74 else (19 if max_cols <= 86 else 17))
+    row_h = min(36, code_size + 11)
+    if has_think and len(shown_lines) > 14:
+        row_h = max(26, (772 - 230) // max(1, len(shown_lines)))
+
+    # Left code window (clamped cleanly above y=784 think banner when active)
+    panel_bottom = 772 if has_think else 868
+    _draw_rounded_card(draw, (88, 192, 1260, panel_bottom), fill=(13, 20, 36), outline=BORDER_SUBTLE, radius=22, width=2)
+    lno_font = _get_font("mono", min(22, code_size))
+    code_inner_w = 1074
+    y = 216
+    for idx, line in enumerate(shown_lines, start=1):
+        if y + row_h > panel_bottom - 12:
+            break
+        lf = _font_for_text("mono", code_size, line)
+        wrapped = _wrap_text(draw, line, lf, code_inner_w, max_lines=2) if _text_width(draw, line, lf) > code_inner_w else [line]
+        block_h = row_h * len(wrapped)
         if idx in hi_lines:
-            draw.rectangle((96, y - 4, 1252, y + row_h - 4), fill=(26, 56, 94))
-            draw.rectangle((96, y - 4, 105, y + row_h - 4), fill=ACCENT_SKY)
-        draw.text((118, y), f"{idx:2d}", font=lno_font, fill=ACCENT_SKY if idx in hi_lines else TEXT_MUTED)
-        lf = _font_for_text("mono", 25, line)
-        draw.text((170, y), line[:66], font=lf, fill=TEXT_PRIMARY if idx in hi_lines else TEXT_SECONDARY)
-        y += row_h
+            draw.rectangle((96, y - 4, 1252, min(panel_bottom - 8, y + block_h - 4)), fill=(26, 56, 94))
+            draw.rectangle((96, y - 4, 105, min(panel_bottom - 8, y + block_h - 4)), fill=ACCENT_SKY)
+        draw.text((116, y), f"{idx:2d}", font=lno_font, fill=ACCENT_SKY if idx in hi_lines else TEXT_MUTED)
+        for w_idx, wln in enumerate(wrapped):
+            if y + row_h > panel_bottom - 10:
+                break
+            draw.text((168 + (16 if w_idx > 0 else 0), y), wln, font=lf, fill=TEXT_PRIMARY if idx in hi_lines else TEXT_SECONDARY)
+            y += row_h
 
     # Right column: top Callout Card + bottom Simulated Stdout Console
     stdout_all = [str(s) for s in (vis.get("stdout_lines") or [])]
     show_stdout_cnt = int(focus.get("show_stdout_count") or 0)
     has_console = bool(stdout_all)
-    callout_bottom = 560 if has_console else 868
+    callout_bottom = (504 if has_think else 560) if has_console else panel_bottom
 
     _draw_rounded_card(draw, (1296, 192, VIDEO_WIDTH - 88, callout_bottom), fill=BG_CARD, outline=ACCENT_SKY, radius=22, width=2)
-    draw.text((1332, 224), "逐行要点拆解", font=_get_font("bold", 30), fill=ACCENT_SKY)
+    draw.text((1332, 220), "逐行要点拆解", font=_get_font("bold", 30), fill=ACCENT_SKY)
     callout = str(focus.get("callout") or focus.get("explanation") or beat.get("subtitle") or "")
     notes = vis.get("notes") or vis.get("annotations") or []
     if isinstance(notes, str):
         notes = [notes]
-    cy = 282
-    body_font = _get_font("regular", 26)
+    cy = 276
+    body_font = _get_font("regular", 25)
     if callout:
-        for ln in _wrap_text(draw, callout, _get_font("bold", 29), 468, max_lines=5):
-            draw.text((1332, cy), ln, font=_get_font("bold", 29), fill=TEXT_PRIMARY)
-            cy += 44
-        cy += 18
+        for ln in _wrap_text(draw, callout, _get_font("bold", 28), 468, max_lines=4 if has_think else 5):
+            if cy > callout_bottom - 42:
+                break
+            draw.text((1332, cy), ln, font=_get_font("bold", 28), fill=TEXT_PRIMARY)
+            cy += 42
+        cy += 14
     for nt in notes[:4]:
-        if cy > callout_bottom - 44:
+        if cy > callout_bottom - 42:
             break
         for ln in _wrap_text(draw, f"• {nt}", body_font, 468, max_lines=2):
             draw.text((1332, cy), ln, font=body_font, fill=TEXT_SECONDARY)
-            cy += 36
-        cy += 8
+            cy += 34
+        cy += 6
 
     if has_console:
-        _draw_rounded_card(draw, (1296, 588, VIDEO_WIDTH - 88, 868), fill=(10, 22, 24), outline=ACCENT_EMERALD if show_stdout_cnt > 0 else BORDER_SUBTLE, radius=22, width=2)
-        draw.text((1332, 614), "> 运行输出（stdout）", font=_get_font("bold", 24), fill=ACCENT_EMERALD)
-        sy = 664
+        console_top = 524 if has_think else 588
+        _draw_rounded_card(draw, (1296, console_top, VIDEO_WIDTH - 88, panel_bottom), fill=(10, 22, 24), outline=ACCENT_EMERALD if show_stdout_cnt > 0 else BORDER_SUBTLE, radius=22, width=2)
+        draw.text((1332, console_top + 22), "> 运行输出（stdout）", font=_get_font("bold", 24), fill=ACCENT_EMERALD)
+        sy = console_top + 68
         if show_stdout_cnt > 0:
             for out_line in stdout_all[:show_stdout_cnt][:5]:
+                if sy > panel_bottom - 38:
+                    break
                 txt = f"$ {out_line[:36]}"
-                draw.text((1332, sy), txt, font=_font_for_text("mono_bold", 26, txt), fill=ACCENT_EMERALD)
-                sy += 38
+                draw.text((1332, sy), txt, font=_font_for_text("mono_bold", 25, txt), fill=ACCENT_EMERALD)
+                sy += 36
         else:
             draw.text((1332, sy), "（等待运行输出...）", font=_get_font("regular", 24), fill=TEXT_MUTED)
 
 
 def _draw_pitfall_fix(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: dict[str, Any]) -> None:
-    """V5.2 `pitfall_fix`: reads visual.{bad_code, bad_reason, good_code, good_tip} + focus.stage (bad|why|fix)."""
+    """V5.2/V5.3 `pitfall_fix`: reads visual.{bad_code, bad_reason, good_code, good_tip} + focus.stage with long-line auto-scaling/wrapping."""
     vis = scene.get("visual") or {}
     focus = beat.get("focus") or {}
     stage = str(focus.get("stage") or "fix").lower()
@@ -712,6 +754,14 @@ def _draw_pitfall_fix(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: di
     bad_reason = str(vis.get("bad_reason") or vis.get("reason") or "")
     good_tip = str(vis.get("good_tip") or vis.get("fix_tip") or vis.get("mantra") or "")
 
+    def _visual_cols(s: str) -> int:
+        return sum(2 if ord(ch) > 127 else 1 for ch in s)
+
+    max_cols = max((_visual_cols(ln) for ln in (*bad_lines, *good_lines)), default=30)
+    code_size = 24 if max_cols <= 42 else (20 if max_cols <= 56 else (18 if max_cols <= 70 else 16))
+    line_step = code_size + 12
+    card_inner_w = 778
+
     # Left: bad code (rose)
     bad_hi = stage in ("bad", "why")
     _draw_rounded_card(
@@ -722,18 +772,23 @@ def _draw_pitfall_fix(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: di
         radius=22,
         width=4 if bad_hi else 2,
     )
-    draw.text((120, 226), "× 易错写法（高频挂分点）", font=_get_font("bold", 30), fill=ACCENT_ROSE)
-    y = 286
+    draw.text((120, 224), "× 易错写法（高频挂分点）", font=_get_font("bold", 30), fill=ACCENT_ROSE)
+    y = 282
     for ln in bad_lines:
-        draw.text((120, y), ln[:46], font=_font_for_text("mono", 25, ln), fill=TEXT_PRIMARY)
-        y += 38
+        fnt = _font_for_text("mono", code_size, ln)
+        wrapped = _wrap_text(draw, ln, fnt, card_inner_w, max_lines=2) if _text_width(draw, ln, fnt) > card_inner_w else [ln]
+        for wln in wrapped:
+            if y > 496:
+                break
+            draw.text((120, y), wln, font=fnt, fill=TEXT_PRIMARY)
+            y += line_step
     if bad_reason and stage in ("why", "fix"):
-        y = max(y + 24, 520)
+        y = max(y + 20, 520)
         draw.text((120, y), "错因解析：", font=_get_font("bold", 25), fill=ACCENT_AMBER)
         y += 38
-        for rln in _wrap_text(draw, bad_reason, _get_font("regular", 25), 770, max_lines=3):
-            draw.text((120, y), rln, font=_get_font("regular", 25), fill=TEXT_SECONDARY)
-            y += 36
+        for rln in _wrap_text(draw, bad_reason, _get_font("regular", 24), 772, max_lines=3):
+            draw.text((120, y), rln, font=_get_font("regular", 24), fill=TEXT_SECONDARY)
+            y += 35
 
     # Right: good code (emerald)
     show_good = stage == "fix"
@@ -746,25 +801,681 @@ def _draw_pitfall_fix(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: di
         width=4 if show_good else 2,
     )
     draw.text(
-        (1020, 226),
+        (1020, 224),
         "√ 正确写法（稳健 AC 规范）" if show_good else "思考：应该如何修正？",
         font=_get_font("bold", 30),
         fill=ACCENT_EMERALD if show_good else TEXT_MUTED,
     )
     if show_good:
-        y = 286
+        y = 282
         for ln in good_lines:
-            draw.text((1020, y), ln[:46], font=_font_for_text("mono", 25, ln), fill=TEXT_PRIMARY)
-            y += 38
+            fnt = _font_for_text("mono", code_size, ln)
+            wrapped = _wrap_text(draw, ln, fnt, card_inner_w, max_lines=2) if _text_width(draw, ln, fnt) > card_inner_w else [ln]
+            for wln in wrapped:
+                if y > 690:
+                    break
+                draw.text((1020, y), wln, font=fnt, fill=TEXT_PRIMARY)
+                y += line_step
     else:
         draw.text((1020, 320), "先定位左侧代码中的语法或边界漏洞...", font=_get_font("regular", 28), fill=TEXT_MUTED)
 
-    # Bottom tip strip
-    tip_text = good_tip if show_good and good_tip else (bad_reason or beat.get("subtitle") or "")
-    tip_prefix = "避坑口诀：" if show_good else "排错提示："
-    tip_col = ACCENT_EMERALD if show_good else ACCENT_AMBER
-    _draw_rounded_card(draw, (88, 758, 1832, 868), fill=BG_CARD, outline=tip_col, radius=18, width=2)
-    draw.text((120, 792), f"{tip_prefix}{tip_text[:68]}", font=_get_font("bold", 28), fill=tip_col)
+    # Bottom tip strip (suppressed cleanly when V5.3 think_prompt banner occupies y=784..880)
+    if not _has_think_prompt(beat):
+        tip_text = good_tip if show_good and good_tip else (bad_reason or beat.get("subtitle") or "")
+        tip_prefix = "避坑口诀：" if show_good else "排错提示："
+        tip_col = ACCENT_EMERALD if show_good else ACCENT_AMBER
+        _draw_rounded_card(draw, (88, 758, 1832, 868), fill=BG_CARD, outline=tip_col, radius=18, width=2)
+        tip_lines = _wrap_text(draw, f"{tip_prefix}{tip_text}", _get_font("bold", 26), 1690, max_lines=2)
+        ty = 774 if len(tip_lines) > 1 else 796
+        for tln in tip_lines:
+            draw.text((120, ty), tln, font=_get_font("bold", 26), fill=tip_col)
+            ty += 38
+
+
+def _parse_hex_color(raw: str | None, default: tuple[int, int, int]) -> tuple[int, int, int]:
+    if not raw or not isinstance(raw, str):
+        return default
+    s = raw.strip()
+    if s.startswith("#") and len(s) == 7:
+        try:
+            return (int(s[1:3], 16), int(s[3:5], 16), int(s[5:7], 16))
+        except ValueError:
+            return default
+    return default
+
+
+def _draw_mini_svg_primitives(
+    draw: ImageDraw.ImageDraw,
+    svg_str: str,
+    target_box: tuple[int, int, int, int],
+) -> bool:
+    """Lightweight Pillow renderer for clean 420x240 V5.3 problem_brief diagram SVGs (0 Chromium)."""
+    if not svg_str or "<svg" not in svg_str:
+        return False
+    try:
+        root = ET.fromstring(svg_str)
+    except Exception:
+        return False
+
+    vb = (root.attrib.get("viewBox") or "0 0 420 240").replace(",", " ").split()
+    try:
+        vb_x, vb_y, vb_w, vb_h = float(vb[0]), float(vb[1]), max(1.0, float(vb[2])), max(1.0, float(vb[3]))
+    except Exception:
+        vb_x, vb_y, vb_w, vb_h = 0.0, 0.0, 420.0, 240.0
+
+    tx1, ty1, tx2, ty2 = target_box
+    pad = 10
+    avail_w = max(10.0, (tx2 - tx1) - 2 * pad)
+    avail_h = max(10.0, (ty2 - ty1) - 2 * pad)
+    scale = min(avail_w / vb_w, avail_h / vb_h)
+    ox = tx1 + pad + (avail_w - vb_w * scale) / 2.0
+    oy = ty1 + pad + (avail_h - vb_h * scale) / 2.0
+
+    def sx(x: float) -> float:
+        return ox + (x - vb_x) * scale
+
+    def sy(y: float) -> float:
+        return oy + (y - vb_y) * scale
+
+    def _walk(elem: ET.Element, inherited: dict[str, str]) -> None:
+        attrs = dict(inherited)
+        attrs.update(elem.attrib)
+        tag = elem.tag.split("}")[-1].lower()
+
+        if tag == "rect":
+            x = float(attrs.get("x", 0))
+            y = float(attrs.get("y", 0))
+            w = float(attrs.get("width", 0))
+            h = float(attrs.get("height", 0))
+            rx = int(float(attrs.get("rx", 0)) * scale)
+            fill_s = attrs.get("fill")
+            stroke_s = attrs.get("stroke")
+            fill_c = None if fill_s == "none" else _parse_hex_color(fill_s, (15, 23, 42))
+            stroke_c = None if (not stroke_s or stroke_s == "none") else _parse_hex_color(stroke_s, BORDER_SUBTLE)
+            sw = max(1, int(round(float(attrs.get("stroke-width", 1)) * scale)))
+            draw.rounded_rectangle(
+                (sx(x), sy(y), sx(x + w), sy(y + h)),
+                radius=max(0, rx),
+                fill=fill_c,
+                outline=stroke_c,
+                width=sw if stroke_c else 0,
+            )
+        elif tag == "line":
+            x1 = float(attrs.get("x1", 0))
+            y1 = float(attrs.get("y1", 0))
+            x2 = float(attrs.get("x2", 0))
+            y2 = float(attrs.get("y2", 0))
+            col = _parse_hex_color(attrs.get("stroke"), ACCENT_SKY)
+            sw = max(2, int(round(float(attrs.get("stroke-width", 2)) * scale)))
+            draw.line((sx(x1), sy(y1), sx(x2), sy(y2)), fill=col, width=sw)
+        elif tag == "polygon":
+            pts_raw = re.findall(r"(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", attrs.get("points", ""))
+            pts = [(sx(float(px)), sy(float(py))) for px, py in pts_raw]
+            if len(pts) >= 3:
+                col = _parse_hex_color(attrs.get("fill"), ACCENT_SKY)
+                draw.polygon(pts, fill=col)
+        elif tag == "circle":
+            cx = float(attrs.get("cx", 0))
+            cy = float(attrs.get("cy", 0))
+            r = float(attrs.get("r", 10)) * scale
+            fill_c = _parse_hex_color(attrs.get("fill"), BG_CARD)
+            stroke_c = _parse_hex_color(attrs.get("stroke"), ACCENT_SKY)
+            sw = max(2, int(round(float(attrs.get("stroke-width", 2)) * scale)))
+            draw.ellipse((sx(cx) - r, sy(cy) - r, sx(cx) + r, sy(cy) + r), fill=fill_c, outline=stroke_c, width=sw)
+        elif tag == "text":
+            txt = (elem.text or "").strip()
+            if txt:
+                tx = sx(float(attrs.get("x", 0)))
+                ty = sy(float(attrs.get("y", 0)))
+                fsize = max(12, int(round(float(attrs.get("font-size", 14)) * scale)))
+                col = _parse_hex_color(attrs.get("fill"), TEXT_PRIMARY)
+                fnt = _font_for_text("mono_bold", fsize, txt)
+                tw = _text_width(draw, txt, fnt)
+                anchor = attrs.get("text-anchor", "start")
+                dx = -tw / 2.0 if anchor == "middle" else (-tw if anchor == "end" else 0.0)
+                draw.text((tx + dx, ty - fsize * 0.85), txt, font=fnt, fill=col)
+
+        for child in elem:
+            _walk(child, attrs)
+
+    _walk(root, {})
+    return True
+
+
+def _draw_problem_brief(
+    draw: ImageDraw.ImageDraw,
+    script: dict[str, Any],
+    scene: dict[str, Any],
+    beat: dict[str, Any],
+) -> None:
+    """V5.3 `problem_brief`: Luogu/editorial-style problem statement + constraints + concrete sample card."""
+    vis = scene.get("visual") or {}
+    focus = beat.get("focus") or {}
+    stage = str(focus.get("stage") or "all").lower()
+
+    badge = str(vis.get("badge") or script.get("stage_label") or "经典模板题")
+    title = str(vis.get("title") or vis.get("problem_title") or script.get("title") or scene.get("chapter_title") or "经典模板题")
+    statement = str(vis.get("statement") or "")
+    io_summary = str(vis.get("io_summary") or "")
+    constraints = [str(c) for c in (vis.get("constraints") or [])]
+    sample_in = str(vis.get("sample_in") or "")
+    sample_out = str(vis.get("sample_out") or "")
+    sample_explain = str(vis.get("sample_explain") or "")
+    highlight_seq = vis.get("highlight_seq") or []
+    highlight_indices = {int(i) for i in (vis.get("highlight_indices") or []) if isinstance(i, int)}
+    diagram_svg = str(vis.get("diagram_svg") or "")
+
+    # Header bar (badge pill + title)
+    bf = _get_font("bold", 22)
+    bw = int(_text_width(draw, badge, bf)) + 36
+    _draw_rounded_card(draw, (88, 118, min(680, 88 + bw), 166), fill=(24, 52, 88), outline=ACCENT_SKY, radius=14, width=2)
+    draw.text((106, 128), badge[:30], font=bf, fill=ACCENT_SKY)
+    title_x = min(704, 108 + bw)
+    draw.text((title_x, 118), title[:32], font=_get_font("bold", 38), fill=TEXT_PRIMARY)
+
+    st_hi = stage in ("statement", "all")
+    con_hi = stage in ("constraints", "all")
+    smp_hi = stage in ("sample", "all")
+
+    # Left Top: Statement Card
+    _draw_rounded_card(
+        draw,
+        (88, 190, 956, 540),
+        fill=(20, 35, 62) if st_hi else BG_DIMMED,
+        outline=ACCENT_SKY if st_hi else BORDER_DIMMED,
+        radius=22,
+        width=4 if st_hi else 2,
+    )
+    draw.text((120, 214), "题目描述（大白话精简版）", font=_get_font("bold", 26), fill=ACCENT_SKY if st_hi else TEXT_MUTED)
+    sy = 264
+    st_font = _get_font("regular", 28)
+    for ln in _wrap_text(draw, statement, st_font, 800, max_lines=5):
+        draw.text((120, sy), ln, font=st_font, fill=TEXT_PRIMARY if st_hi else TEXT_DIMMED)
+        sy += 42
+    if io_summary:
+        _draw_rounded_card(draw, (120, 466, 924, 520), fill=BG_CARD_ALT if st_hi else (16, 24, 40), outline=BORDER_SUBTLE, radius=12, width=1)
+        io_lines = _wrap_text(draw, io_summary, _get_font("regular", 22), 776, max_lines=1)
+        if io_lines:
+            draw.text((136, 480), io_lines[0], font=_get_font("regular", 22), fill=TEXT_SECONDARY if st_hi else TEXT_DIMMED)
+
+    # Left Bottom: Constraints Card
+    _draw_rounded_card(
+        draw,
+        (88, 560, 956, 764),
+        fill=(38, 32, 20) if con_hi else BG_DIMMED,
+        outline=ACCENT_AMBER if con_hi else BORDER_DIMMED,
+        radius=22,
+        width=4 if con_hi else 2,
+    )
+    draw.text((120, 584), "数据规模与时限（决定算法复杂度上限）", font=_get_font("bold", 25), fill=ACCENT_AMBER if con_hi else TEXT_MUTED)
+    cx, cy = 120, 636
+    for c_item in constraints[:6]:
+        cf = _font_for_text("mono_bold", 24, c_item)
+        cw = int(_text_width(draw, c_item, cf)) + 36
+        if cx + cw > 928:
+            cx = 120
+            cy += 58
+        if cy > 710:
+            break
+        _draw_rounded_card(
+            draw,
+            (cx, cy, cx + cw, cy + 48),
+            fill=(52, 40, 18) if con_hi else (18, 26, 42),
+            outline=ACCENT_AMBER if con_hi else BORDER_DIMMED,
+            radius=14,
+            width=2,
+        )
+        draw.text((cx + 18, cy + 10), c_item, font=cf, fill=ACCENT_AMBER if con_hi else TEXT_DIMMED)
+        cx += cw + 14
+
+    # Right Card: Concrete Sample + Sequence / Mini Graph + Explain
+    _draw_rounded_card(
+        draw,
+        (988, 190, 1832, 764),
+        fill=(14, 38, 36) if smp_hi else BG_DIMMED,
+        outline=ACCENT_EMERALD if smp_hi else BORDER_DIMMED,
+        radius=22,
+        width=4 if smp_hi else 2,
+    )
+    draw.text((1020, 214), "肉眼秒懂小样例（全程复用这一组）", font=_get_font("bold", 26), fill=ACCENT_EMERALD if smp_hi else TEXT_MUTED)
+
+    # Sample In / Out side-by-side boxes
+    in_lines = [ln for ln in sample_in.splitlines() if ln.strip()][:6]
+    out_lines = [ln for ln in sample_out.splitlines() if ln.strip()][:4]
+    has_visual = bool(highlight_seq) or bool(diagram_svg)
+    io_box_h = 164 if has_visual else 280
+    io_y1, io_y2 = 258, 258 + io_box_h
+
+    _draw_rounded_card(draw, (1020, io_y1, 1460, io_y2), fill=(11, 18, 32), outline=BORDER_SUBTLE, radius=14, width=1)
+    draw.text((1038, io_y1 + 10), "输入 Input", font=_get_font("bold", 20), fill=TEXT_MUTED)
+    iy = io_y1 + 40
+    in_sz = 20 if len(in_lines) <= 4 else 17
+    for ln in in_lines:
+        draw.text((1038, iy), ln[:32], font=_font_for_text("mono", in_sz, ln), fill=TEXT_PRIMARY if smp_hi else TEXT_DIMMED)
+        iy += in_sz + 4
+
+    _draw_rounded_card(draw, (1480, io_y1, 1800, io_y2), fill=(11, 24, 24), outline=ACCENT_EMERALD if smp_hi else BORDER_DIMMED, radius=14, width=2)
+    draw.text((1498, io_y1 + 10), "输出 Output", font=_get_font("bold", 20), fill=ACCENT_EMERALD if smp_hi else TEXT_MUTED)
+    oy = io_y1 + 48
+    for ln in out_lines:
+        draw.text((1498, oy), ln[:20], font=_font_for_text("mono_bold", 30, ln), fill=ACCENT_EMERALD if smp_hi else TEXT_DIMMED)
+        oy += 38
+
+    # Optional visual highlight_seq OR SVG diagram
+    vis_y1, vis_y2 = io_y2 + 16, 636
+    if highlight_seq:
+        seq = list(highlight_seq)[:10]
+        cell_w = min(96, (780 - (len(seq) - 1) * 12) // max(1, len(seq)))
+        gap = 12
+        tot_w = len(seq) * cell_w + (len(seq) - 1) * gap
+        sx = 1020 + (780 - tot_w) // 2
+        cy_box = vis_y1 + 44
+        for idx, val in enumerate(seq):
+            is_h = idx in highlight_indices
+            c_fill = (16, 62, 52) if (is_h and smp_hi) else BG_CARD
+            c_out = ACCENT_EMERALD if (is_h and smp_hi) else BORDER_SUBTLE
+            _draw_rounded_card(draw, (sx, cy_box, sx + cell_w, cy_box + 88), fill=c_fill, outline=c_out, radius=14, width=3 if is_h else 1)
+            vs = str(val)
+            vf = _font_for_text("mono_bold", 34, vs)
+            vw = _text_width(draw, vs, vf)
+            draw.text((sx + (cell_w - vw) / 2, cy_box + 22), vs, font=vf, fill=TEXT_PRIMARY if (is_h or smp_hi) else TEXT_DIMMED)
+            sx += cell_w + gap
+    elif diagram_svg:
+        _draw_mini_svg_primitives(draw, diagram_svg, (1020, vis_y1, 1800, vis_y2))
+
+    # Sample Explain strip at bottom of right card
+    if sample_explain:
+        _draw_rounded_card(draw, (1020, 646, 1800, 742), fill=(12, 26, 36), outline=BORDER_SUBTLE, radius=14, width=1)
+        ey = 658
+        for ln in _wrap_text(draw, f"手算说明：{sample_explain}", _get_font("regular", 23), 748, max_lines=2):
+            draw.text((1038, ey), ln, font=_get_font("regular", 23), fill=TEXT_SECONDARY if smp_hi else TEXT_DIMMED)
+            ey += 36
+
+    if not _has_think_prompt(beat):
+        _draw_caption_strip(draw, str(focus.get("caption") or ""), y1=784, y2=866, accent=ACCENT_SKY)
+
+
+def _draw_dp_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: dict[str, Any]) -> None:
+    """V5.3 `dp_dryrun`: aligned a[i] / dp[i] table with active cell, predecessors, best_prev arrow, formula & ans."""
+    vis = scene.get("visual") or {}
+    focus = beat.get("focus") or {}
+    heading = str(vis.get("heading") or scene.get("chapter_title") or "动态规划状态表手算推演")
+    draw.text((88, 118), heading, font=_get_font("bold", 38), fill=TEXT_PRIMARY)
+
+    meaning = str(vis.get("dp_meaning") or vis.get("rule_hint") or "")
+    if meaning:
+        draw.text((88, 170), meaning[:68], font=_get_font("regular", 24), fill=TEXT_SECONDARY)
+
+    # Top-right ans badge
+    ans_val = focus.get("ans")
+    is_done = bool(focus.get("done")) or str(focus.get("status") or "").lower() == "done"
+    if ans_val is not None:
+        goal_lbl = str(vis.get("goal_label") or "当前最优 ans")
+        chip = f"{goal_lbl} = {ans_val}"
+        af = _get_font("bold", 26)
+        aw = int(_text_width(draw, chip, af)) + 44
+        ax1 = VIDEO_WIDTH - 88 - aw
+        a_col = ACCENT_EMERALD if is_done else ACCENT_AMBER
+        _draw_rounded_card(draw, (ax1, 118, VIDEO_WIDTH - 88, 174), fill=(18, 48, 42) if is_done else (48, 36, 16), outline=a_col, radius=16, width=3)
+        draw.text((ax1 + 22, 130), chip, font=af, fill=a_col)
+
+    arr = list(vis.get("array") or [2, 5, 3, 4, 7])[:12]
+    dp_raw = focus.get("dp") if focus.get("dp") is not None else (focus.get("dp_values") or [])
+    dp_vals = list(dp_raw) + [None] * max(0, len(arr) - len(dp_raw))
+    active_idx = focus.get("active_idx")
+    preds = {int(i) for i in (focus.get("predecessors") or []) if isinstance(i, int)}
+    best_prev = focus.get("best_prev")
+    idx_base = int(vis.get("index_base") or 0)
+
+    arr_lbl = str(vis.get("array_label") or "a[i]")
+    dp_lbl = str(vis.get("dp_label") or "dp[i]")
+
+    label_col_w = 220
+    gap = 14
+    avail_w = (VIDEO_WIDTH - 176) - label_col_w - 20
+    cell_w = min(164, (avail_w - gap * max(0, len(arr) - 1)) // max(1, len(arr)))
+    row_x0 = 88 + label_col_w + 20
+
+    # Row Y positions
+    y_idx = 248
+    y_arr = 294
+    h_arr = 104
+    y_dp = 418
+    h_dp = 112
+
+    draw.text((88, y_arr + 34), arr_lbl[:12], font=_get_font("bold", 26), fill=TEXT_SECONDARY)
+    draw.text((88, y_dp + 38), dp_lbl[:12], font=_get_font("bold", 26), fill=ACCENT_SKY)
+
+    cell_centers: dict[int, int] = {}
+    for idx, val in enumerate(arr):
+        cx1 = row_x0 + idx * (cell_w + gap)
+        cx2 = cx1 + cell_w
+        cell_centers[idx] = (cx1 + cx2) // 2
+
+        is_act = active_idx == idx
+        is_best = best_prev == idx
+        is_pred = idx in preds
+
+        # Index label
+        idx_s = f"[{idx + idx_base}]"
+        iw = _text_width(draw, idx_s, _get_font("mono", 22))
+        draw.text((cell_centers[idx] - iw / 2, y_idx), idx_s, font=_get_font("mono", 22), fill=ACCENT_SKY if is_act else TEXT_MUTED)
+
+        # Row 1: a[i]
+        a_fill = (24, 52, 86) if is_act else ((44, 34, 18) if is_best else BG_CARD)
+        a_out = ACCENT_SKY if is_act else (ACCENT_AMBER if is_best else (ACCENT_VIOLET if is_pred else BORDER_SUBTLE))
+        _draw_rounded_card(draw, (cx1, y_arr, cx2, y_arr + h_arr), fill=a_fill, outline=a_out, radius=16, width=3 if (is_act or is_best) else 2)
+        vs = str(val)
+        vf = _font_for_text("mono_bold", 38, vs)
+        vw = _text_width(draw, vs, vf)
+        draw.text((cx1 + (cell_w - vw) / 2, y_arr + 28), vs, font=vf, fill=TEXT_PRIMARY)
+
+        # Row 2: dp[i]
+        dv = dp_vals[idx]
+        d_str = "—" if dv is None else str(dv)
+        if is_act:
+            d_fill, d_out, d_col = (16, 62, 52) if is_done else (22, 58, 96), ACCENT_EMERALD if is_done else ACCENT_SKY, TEXT_PRIMARY
+        elif is_best:
+            d_fill, d_out, d_col = (52, 38, 16), ACCENT_AMBER, ACCENT_AMBER
+        elif is_pred:
+            d_fill, d_out, d_col = (30, 26, 54), ACCENT_VIOLET, TEXT_PRIMARY
+        elif dv is not None:
+            d_fill, d_out, d_col = BG_CARD_ALT, BORDER_SUBTLE, TEXT_PRIMARY
+        else:
+            d_fill, d_out, d_col = BG_DIMMED, BORDER_DIMMED, TEXT_DIMMED
+
+        _draw_rounded_card(draw, (cx1, y_dp, cx2, y_dp + h_dp), fill=d_fill, outline=d_out, radius=16, width=4 if (is_act or is_best) else 2)
+        df = _font_for_text("mono_bold", 42, d_str)
+        dw = _text_width(draw, d_str, df)
+        draw.text((cx1 + (cell_w - dw) / 2, y_dp + 30), d_str, font=df, fill=d_col)
+
+        # Small tag beneath dp[i]
+        if is_act:
+            lbl = "当前 i"
+            lw = _text_width(draw, lbl, _get_font("bold", 20))
+            draw.text((cell_centers[idx] - lw / 2, y_dp + h_dp + 10), lbl, font=_get_font("bold", 20), fill=ACCENT_EMERALD if is_done else ACCENT_SKY)
+        elif is_best:
+            lbl = "最优前驱"
+            lw = _text_width(draw, lbl, _get_font("bold", 20))
+            draw.text((cell_centers[idx] - lw / 2, y_dp + h_dp + 10), lbl, font=_get_font("bold", 20), fill=ACCENT_AMBER)
+
+    # Stepped transition connector from best_prev -> active_idx
+    if isinstance(best_prev, int) and isinstance(active_idx, int) and best_prev in cell_centers and active_idx in cell_centers and best_prev != active_idx:
+        x1 = cell_centers[best_prev]
+        x2 = cell_centers[active_idx]
+        y_top = y_dp + h_dp + 44
+        y_bot = y_top + 28
+        draw.line((x1, y_top - 4, x1, y_bot), fill=ACCENT_AMBER, width=4)
+        draw.line((x1, y_bot, x2, y_bot), fill=ACCENT_AMBER, width=4)
+        draw.line((x2, y_bot, x2, y_top + 6), fill=ACCENT_AMBER, width=4)
+        draw.polygon([(x2, y_top - 4), (x2 - 9, y_top + 10), (x2 + 9, y_top + 10)], fill=ACCENT_AMBER)
+
+    # Bottom Formula + Caption Card (clamped cleanly above y=784 when think_prompt banner is active)
+    has_think = _has_think_prompt(beat)
+    formula = str(focus.get("formula") or "")
+    caption = str(focus.get("caption") or "")
+    card_y1 = 620 if has_think else 636
+    card_y2 = 772 if has_think else 864
+    _draw_rounded_card(draw, (88, card_y1, VIDEO_WIDTH - 88, card_y2), fill=BG_CARD, outline=ACCENT_EMERALD if is_done else ACCENT_SKY, radius=22, width=3 if is_done else 2)
+    fy = card_y1 + (22 if has_think else 32)
+    if formula:
+        ff = _font_for_text("mono_bold", 30 if has_think else 36, formula)
+        draw.text((124, fy), formula[:68], font=ff, fill=ACCENT_AMBER if not is_done else ACCENT_EMERALD)
+        fy += 48 if has_think else 66
+    if caption:
+        cap_font = _get_font("bold", 26 if has_think else 30)
+        for ln in _wrap_text(draw, caption, cap_font, VIDEO_WIDTH - 250, max_lines=1 if has_think else 2):
+            draw.text((124, fy), ln, font=cap_font, fill=TEXT_PRIMARY)
+            fy += 38
+
+
+def _draw_graph_dryrun(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: dict[str, Any]) -> None:
+    """V5.3 `graph_dryrun`: parametric weighted graph + arrows + live dist[] diff & min-heap pills."""
+    vis = scene.get("visual") or {}
+    focus = beat.get("focus") or {}
+    heading = str(vis.get("heading") or scene.get("chapter_title") or "图论算法分步推演")
+    draw.text((88, 120), heading, font=_get_font("bold", 38), fill=TEXT_PRIMARY)
+
+    nodes = [n for n in (vis.get("nodes") or []) if isinstance(n, dict)]
+    edges = [e for e in (vis.get("edges") or []) if isinstance(e, dict)]
+    directed = bool(vis.get("directed", True))
+    source_id = str(vis.get("source") if vis.get("source") is not None else vis.get("source_node", ""))
+
+    settled = {str(x) for x in (focus.get("settled_nodes") or [])}
+    active_node = str(focus.get("active_node")) if focus.get("active_node") is not None else ""
+    raw_ae = focus.get("active_edge")
+    active_edge: tuple[str, str] | None = None
+    if isinstance(raw_ae, (list, tuple)) and len(raw_ae) >= 2:
+        active_edge = (str(raw_ae[0]), str(raw_ae[1]))
+    elif isinstance(raw_ae, dict) and raw_ae.get("u") is not None and raw_ae.get("v") is not None:
+        active_edge = (str(raw_ae["u"]), str(raw_ae["v"]))
+
+    dist_map = {str(k): v for k, v in (focus.get("dist") or {}).items()}
+    prev_dist_map = {str(k): v for k, v in (focus.get("prev_dist") or {}).items()}
+    raw_upd = focus.get("updated_nodes")
+    updated_set: set[str] = set()
+    updated_diff_text: dict[str, str] = {}
+    if isinstance(raw_upd, dict):
+        for k, v in raw_upd.items():
+            updated_set.add(str(k))
+            updated_diff_text[str(k)] = str(v)
+    elif isinstance(raw_upd, list):
+        for x in raw_upd:
+            updated_set.add(str(x))
+
+    # Left Graph Canvas
+    gx1, gy1, gx2, gy2 = 88, 190, 1080, 764
+    _draw_rounded_card(draw, (gx1, gy1, gx2, gy2), fill=(13, 21, 37), outline=BORDER_SUBTLE, radius=22, width=2)
+
+    pos_map: dict[str, tuple[float, float]] = {}
+    if nodes:
+        xs = [float(n.get("x", 0)) for n in nodes]
+        ys = [float(n.get("y", 0)) for n in nodes]
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+        span_x = max(1.0, max_x - min_x)
+        span_y = max(1.0, max_y - min_y)
+        pad_x, pad_y = 110.0, 96.0
+        avail_w = (gx2 - gx1) - 2 * pad_x
+        avail_h = (gy2 - gy1) - 2 * pad_y
+        for n in nodes:
+            nid = str(n.get("id"))
+            nx = gx1 + pad_x + ((float(n.get("x", 0)) - min_x) / span_x) * avail_w if max_x > min_x else (gx1 + gx2) / 2.0
+            ny = gy1 + pad_y + ((float(n.get("y", 0)) - min_y) / span_y) * avail_h if max_y > min_y else (gy1 + gy2) / 2.0
+            pos_map[nid] = (nx, ny)
+
+    node_r = 36.0
+    # Draw edges first
+    for e in edges:
+        u, v = str(e.get("u")), str(e.get("v"))
+        if u not in pos_map or v not in pos_map:
+            continue
+        x1, y1 = pos_map[u]
+        x2, y2 = pos_map[v]
+        dx, dy = x2 - x1, y2 - y1
+        dist_len = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / dist_len, dy / dist_len
+        sx, sy = x1 + ux * (node_r + 3), y1 + uy * (node_r + 3)
+        ex, ey = x2 - ux * (node_r + 5), y2 - uy * (node_r + 5)
+
+        is_act_e = active_edge is not None and (active_edge == (u, v) or (not directed and active_edge == (v, u)))
+        is_set_e = u in settled and v in settled
+        e_col = ACCENT_AMBER if is_act_e else (ACCENT_SKY if is_set_e else (86, 108, 140))
+        e_w = 5 if is_act_e else (3 if is_set_e else 2)
+        draw.line((sx, sy, ex, ey), fill=e_col, width=e_w)
+
+        if directed:
+            ah_len = 16.0
+            ah_w = 8.0
+            bx, by = ex - ux * ah_len, ey - uy * ah_len
+            px, py = -uy * ah_w, ux * ah_w
+            draw.polygon([(ex, ey), (bx + px, by + py), (bx - px, by - py)], fill=e_col)
+
+        # Edge weight pill at midpoint
+        if e.get("w") is not None:
+            mx, my = (sx + ex) / 2.0, (sy + ey) / 2.0
+            ws = str(e["w"])
+            wf = _font_for_text("mono_bold", 22, ws)
+            ww = max(34, int(_text_width(draw, ws, wf)) + 18)
+            _draw_rounded_card(
+                draw,
+                (int(mx - ww / 2), int(my - 17), int(mx + ww / 2), int(my + 17)),
+                fill=(48, 36, 14) if is_act_e else (18, 34, 58),
+                outline=e_col,
+                radius=10,
+                width=2,
+            )
+            tw = _text_width(draw, ws, wf)
+            draw.text((mx - tw / 2, my - 13), ws, font=wf, fill=ACCENT_AMBER if is_act_e else TEXT_PRIMARY)
+
+    # Draw nodes
+    for n in nodes:
+        nid = str(n.get("id"))
+        if nid not in pos_map:
+            continue
+        nx, ny = pos_map[nid]
+        lbl = str(n.get("label") or nid)
+        is_act = nid == active_node
+        is_set = nid in settled
+        is_upd = nid in updated_set
+
+        if is_act:
+            fill, out, sw = (22, 64, 108), ACCENT_SKY, 5
+        elif is_set:
+            fill, out, sw = (16, 56, 48), ACCENT_EMERALD, 4
+        elif is_upd:
+            fill, out, sw = (48, 36, 16), ACCENT_AMBER, 4
+        else:
+            fill, out, sw = BG_CARD_ALT, BORDER_SUBTLE, 2
+
+        if is_act:
+            draw.ellipse((nx - node_r - 7, ny - node_r - 7, nx + node_r + 7, ny + node_r + 7), outline=ACCENT_AMBER, width=3)
+        draw.ellipse((nx - node_r, ny - node_r, nx + node_r, ny + node_r), fill=fill, outline=out, width=sw)
+        nf = _font_for_text("mono_bold", 30, lbl)
+        nw = _text_width(draw, lbl, nf)
+        draw.text((nx - nw / 2, ny - 18), lbl, font=nf, fill=TEXT_PRIMARY)
+
+        if nid == source_id:
+            sf = _get_font("bold", 19)
+            sw_txt = _text_width(draw, "起点", sf)
+            draw.text((nx - sw_txt / 2, ny + node_r + 8), "起点", font=sf, fill=ACCENT_SKY)
+
+    # Right Top: dist[] table
+    rx1, rx2 = 1112, 1832
+    _draw_rounded_card(draw, (rx1, 190, rx2, 502), fill=BG_CARD, outline=BORDER_SUBTLE, radius=22, width=2)
+    dist_title = str(vis.get("dist_label") or "最短路表 dist[]")
+    draw.text((rx1 + 28, 212), dist_title, font=_get_font("bold", 26), fill=ACCENT_SKY)
+
+    node_ids_ordered = [str(n.get("id")) for n in nodes] or sorted(dist_map.keys())
+    dy = 264
+    row_h = min(54, 224 // max(1, len(node_ids_ordered)))
+    for nid in node_ids_ordered[:6]:
+        is_set = nid in settled
+        is_upd = nid in updated_set
+        cur_v = dist_map.get(nid)
+        cur_s = "∞" if cur_v is None else str(cur_v)
+
+        if nid in updated_diff_text:
+            val_txt = updated_diff_text[nid]
+        elif is_upd and nid in prev_dist_map and prev_dist_map[nid] != cur_v:
+            prev_s = "∞" if prev_dist_map[nid] is None else str(prev_dist_map[nid])
+            val_txt = f"{prev_s} -> {cur_s}"
+        else:
+            val_txt = cur_s
+
+        r_fill = (44, 34, 16) if is_upd else ((16, 44, 38) if is_set else BG_CARD_ALT)
+        r_out = ACCENT_AMBER if is_upd else (ACCENT_EMERALD if is_set else BORDER_SUBTLE)
+        _draw_rounded_card(draw, (rx1 + 28, dy, rx2 - 28, dy + row_h - 8), fill=r_fill, outline=r_out, radius=12, width=2)
+        tag_s = f"点 {nid}" + ("  √已定" if is_set else "")
+        draw.text((rx1 + 48, dy + 10), tag_s, font=_get_font("bold", 22), fill=ACCENT_EMERALD if is_set else TEXT_PRIMARY)
+        vf = _font_for_text("mono_bold", 26, val_txt)
+        vw = _text_width(draw, val_txt, vf)
+        draw.text((rx2 - 52 - vw, dy + 8), val_txt, font=vf, fill=ACCENT_AMBER if is_upd else (ACCENT_EMERALD if is_set else TEXT_PRIMARY))
+        dy += row_h
+
+    # Right Bottom: Min-Heap / Queue / State Tracker pills
+    _draw_rounded_card(draw, (rx1, 522, rx2, 764), fill=BG_CARD, outline=BORDER_SUBTLE, radius=22, width=2)
+    heap_items = list(focus.get("heap") or [])
+    is_structured_heap = any(isinstance(item, (dict, list, tuple)) for item in heap_items) or ("最短路" in dist_title)
+    heap_title = str(vis.get("heap_label") or ("小根堆 priority_queue（堆顶最小）" if is_structured_heap else "当前队列 / 状态追踪"))
+    draw.text((rx1 + 28, 544), heap_title, font=_get_font("bold", 24), fill=ACCENT_VIOLET)
+    if not heap_items:
+        empty_msg = "（堆已空 · 全部可达点最短路已确定）" if is_structured_heap else "（推演步骤已全部完成）"
+        draw.text((rx1 + 28, 616), empty_msg, font=_get_font("regular", 24), fill=TEXT_MUTED)
+    else:
+        hx, hy = rx1 + 28, 598
+        max_pill_w = (rx2 - 28) - (rx1 + 28)
+        for h_idx, h_item in enumerate(heap_items[:8]):
+            if isinstance(h_item, dict):
+                h_txt = f"(d={h_item.get('dist')}, #{h_item.get('node')})"
+                if h_idx == 0:
+                    h_txt = f"TOP {h_txt}"
+            elif isinstance(h_item, (list, tuple)) and len(h_item) >= 2:
+                h_txt = f"({h_item[0]}, #{h_item[1]})"
+                if h_idx == 0:
+                    h_txt = f"TOP {h_txt}"
+            else:
+                h_txt = str(h_item)
+            hf = _font_for_text("mono_bold", 22, h_txt)
+            hw = int(_text_width(draw, h_txt, hf)) + 30
+            if hw > max_pill_w:
+                hf = _font_for_text("mono_bold", 19, h_txt)
+                hw = min(max_pill_w, int(_text_width(draw, h_txt, hf)) + 26)
+            if hx > rx1 + 28 and hx + hw > rx2 - 28:
+                hx = rx1 + 28
+                hy += 56
+            if hy > 704:
+                break
+            _draw_rounded_card(
+                draw,
+                (hx, hy, hx + hw, hy + 46),
+                fill=(24, 52, 88) if h_idx == 0 else BG_CARD_ALT,
+                outline=ACCENT_SKY if h_idx == 0 else BORDER_SUBTLE,
+                radius=14,
+                width=3 if h_idx == 0 else 1,
+            )
+            draw.text((hx + 15, hy + 10), h_txt, font=hf, fill=ACCENT_SKY if h_idx == 0 else TEXT_SECONDARY)
+            hx += hw + 12
+
+    if not _has_think_prompt(beat):
+        _draw_caption_strip(draw, str(focus.get("caption") or ""), y1=784, y2=866, accent=ACCENT_EMERALD if focus.get("done") else ACCENT_SKY)
+
+
+def _draw_think_prompt_banner(draw: ImageDraw.ImageDraw, beat: dict[str, Any]) -> None:
+    """V5.3 active thinking prompt banner rendered cleanly above subtitle bar during think_pause_ms."""
+    prompt = str(beat.get("think_prompt") or "").strip()
+    if not prompt:
+        return
+    pause_ms = int(beat.get("think_pause_ms") or 0)
+    _draw_rounded_card(
+        draw,
+        (88, 784, VIDEO_WIDTH - 88, 880),
+        fill=(48, 33, 12),
+        outline=ACCENT_AMBER,
+        radius=18,
+        width=3,
+    )
+    badge = f"思考留白 {pause_ms / 1000.0:.1f}s" if pause_ms > 0 else "停下来想一想"
+    bf = _get_font("bold", 22)
+    bw = int(_text_width(draw, badge, bf)) + 34
+    _draw_rounded_card(
+        draw,
+        (114, 804, 114 + bw, 858),
+        fill=(84, 54, 14),
+        outline=ACCENT_AMBER,
+        radius=14,
+        width=2,
+    )
+    draw.text((131, 816), badge, font=bf, fill=ACCENT_AMBER)
+
+    tx = 132 + bw
+    max_w = (VIDEO_WIDTH - 114) - tx
+    pf = _get_font("bold", 27)
+    lines = _wrap_text(draw, prompt, pf, max_w, max_lines=2)
+    ty = 800 if len(lines) > 1 else 814
+    for ln in lines:
+        draw.text((tx, ty), ln, font=pf, fill=TEXT_PRIMARY)
+        ty += 36
 
 
 def _draw_summary_close(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: dict[str, Any]) -> None:
@@ -816,7 +1527,7 @@ def _draw_summary_close(draw: ImageDraw.ImageDraw, scene: dict[str, Any], beat: 
 
     show_closing = focus.get("show_closing", True)
     closing = str(vis.get("closing") or "完成随堂检验与例题实操，即可解锁本节实战练题！")
-    if show_closing and closing:
+    if show_closing and closing and not _has_think_prompt(beat):
         _draw_rounded_card(draw, (88, 782, 1832, 868), fill=(19, 46, 42), outline=ACCENT_EMERALD, radius=18, width=2)
         draw.text((124, 808), closing[:68], font=_get_font("bold", 28), fill=ACCENT_EMERALD)
 
@@ -840,16 +1551,24 @@ def render_vibe_beat_frame(
     scene_type = str(scene.get("type") or "title_intro").lower()
     if scene_type == "title_intro":
         _draw_title_intro(draw, script, scene, beat)
+    elif scene_type == "problem_brief":
+        _draw_problem_brief(draw, script, scene, beat)
     elif scene_type == "concept_visual":
         _draw_concept_visual(draw, scene, beat)
     elif scene_type == "array_dryrun":
         _draw_array_dryrun(draw, scene, beat)
+    elif scene_type == "dp_dryrun":
+        _draw_dp_dryrun(draw, scene, beat)
+    elif scene_type == "graph_dryrun":
+        _draw_graph_dryrun(draw, scene, beat)
     elif scene_type == "code_walkthrough":
         _draw_code_walkthrough(draw, scene, beat)
     elif scene_type == "pitfall_fix":
         _draw_pitfall_fix(draw, scene, beat)
     else:
         _draw_summary_close(draw, scene, beat)
+
+    _draw_think_prompt_banner(draw, beat)
 
     _draw_subtitle_bar(
         draw,

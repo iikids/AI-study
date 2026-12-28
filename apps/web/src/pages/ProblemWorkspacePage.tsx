@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  BookMarked,
   Check,
   CheckCircle2,
   Copy,
@@ -28,6 +29,7 @@ import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
+const TemplateCheatsheetDrawer = lazy(() => import('@/components/TemplateCheatsheetDrawer'));
 
 const DEFAULT_CPP = `#include <iostream>
 using namespace std;
@@ -203,8 +205,9 @@ const ObjectiveWorkbench: React.FC<{
 const CodingWorkbench: React.FC<{
   problem: ProblemDetail;
   embedded?: boolean;
+  showTemplatesButton?: boolean;
   onSubmitted?: (sub: SubmissionDetail) => void;
-}> = ({ problem, embedded = false, onSubmitted }) => {
+}> = ({ problem, embedded = false, showTemplatesButton = true, onSubmitted }) => {
   const navigate = useNavigate();
   const availableLangs =
     problem.languages && problem.languages.length > 0
@@ -231,6 +234,7 @@ const CodingWorkbench: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [tutorOpen, setTutorOpen] = useState(false);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   useEffect(() => {
     if (leftTab === 'history') {
@@ -499,6 +503,18 @@ const CodingWorkbench: React.FC<{
             <Send className="w-3 h-3" />
             {submitting ? '评测中...' : '提交评测'}
           </button>
+          {showTemplatesButton && (
+            <button
+              type="button"
+              data-testid="workspace-templates-btn"
+              onClick={() => setTemplatesOpen(true)}
+              className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+              title="打开全站 68 节 C++17 模板速查手册"
+            >
+              <BookMarked className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+              <span className="hidden sm:inline">模板速查</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setTutorOpen((o) => !o)}
@@ -704,6 +720,14 @@ const CodingWorkbench: React.FC<{
         code={code}
         lastVerdict={submission?.verdict ?? null}
       />
+      {showTemplatesButton && templatesOpen && (
+        <Suspense fallback={null}>
+          <TemplateCheatsheetDrawer
+            open
+            onClose={() => setTemplatesOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };
@@ -1120,8 +1144,9 @@ const PromptLabWorkbench: React.FC<{
 export const ProblemWorkbench: React.FC<{
   problem: ProblemDetail;
   heightClass?: string;
+  showTemplatesButton?: boolean;
   onSubmitted?: (sub: SubmissionDetail) => void;
-}> = ({ problem, heightClass, onSubmitted }) => {
+}> = ({ problem, heightClass, showTemplatesButton = true, onSubmitted }) => {
   const wrapClass = heightClass || 'h-[calc(100vh-3.5rem)]';
   if (problem.kind === 'oi_code') {
     return (
@@ -1130,6 +1155,7 @@ export const ProblemWorkbench: React.FC<{
           key={problem.id}
           problem={problem}
           embedded
+          showTemplatesButton={showTemplatesButton}
           onSubmitted={onSubmitted}
         />
       </div>

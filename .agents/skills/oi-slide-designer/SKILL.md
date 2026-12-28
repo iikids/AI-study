@@ -1,11 +1,11 @@
 ---
 name: oi-slide-designer
-description: Dual-track structured OI (Olympiad in Informatics) courseware design system (V3: Grammar 4-Step Track + Algorithm Template-Problem Editorial 4-Step Track) with minimalist one-idea-per-slide layout, native-editable PptxGenJS export, and 0ms beat-synced pronunciation guard for 智竞学堂 V5.2.
+description: Dual-track structured OI (Olympiad in Informatics) courseware design system (V3.1 / 智竞学堂 V5.3: Grammar 4-Step Track + Algorithm Top-Editorial 6-Scene Track with problem_brief/dp_dryrun/graph_dryrun + Active-Thinking Pauses) with minimalist one-idea-per-slide layout, native-editable PptxGenJS export, and 0ms beat-synced pronunciation guard.
 ---
 
-# OI Slide Designer V3 — 双轨结构化教学（语法一套 × 算法一套）× 极简板书规范
+# OI Slide Designer V3.1 — 双轨结构化教学 × 高赞题解镜头 × 主动思考留白规范
 
-本 Skill 定义 **智竞学堂 V5.2** 面向中小学生与信奥竞赛生的**双轨结构化课程设计规范（语法一套、算法一套 + 是什么 / 为什么 / 怎么做）**、**极简清透一页一重点 PPT 规范**、**PptxGenJS 原生可编辑导出铁律**，以及 **柔和磁性 0ms 原子节拍口播与多音字防错读标准**。
+本 Skill 定义 **智竞学堂 V5.3** 面向中小学生与信奥竞赛生的**双轨结构化课程设计规范（语法一套、算法一套高赞题解式）**、**极简清透一页一重点 PPT 规范**、**视频/PPT/讲义三端主动思考留白规范**、**PptxGenJS 原生可编辑导出铁律**，以及 **柔和磁性 0ms 原子节拍口播与多音字防错读标准**。
 
 > 核心原则：**条理极度清晰、简单明了、一眼看懂、直击本质。** 坚决摒弃花哨视觉噪音、牵强编故事、满屏信息拼盘与 AI 营销废话。
 
@@ -55,12 +55,26 @@ description: Dual-track structured OI (Olympiad in Informatics) courseware desig
 
 ---
 
-## 三、V5.2 结构化 Schema（`slides_samples_2.json` & `vibe_samples_2.json`）
+## 三、V5.3 题解式微课镜头与三端主动思考留白规范
 
-- 顶层每节课新增：`track: "grammar" | "algorithm"`、`steps: string[4]`。
-- 每页 `slide` 与每个 `scene` 新增：`step_index: 0 | 1 | 2 | 3`（用于顶部 Step Ribbon）。
-- 继续沿用 6 种聚焦版式：`cover`、`concept_focus`（算法第 1 步支持可选 `problem_card: { title, statement, constraints[], sample_in, sample_out }` 配合 `comparison`）、`code_focus`、`step_dryrun`、`pitfall_single`、`summary_takeaway`。
-- 微课继续沿用 6 种镜头类型与 100% 兼容的 `beats[*].focus` 0ms 节拍同步契约。
+1. **算法课 6 镜一题到底（绝不凭空冒数字、绝不报菜名）**：
+   - **第 1 镜 `problem_brief`（`step_index: 0`）**：开场直接把经典模板题端上屏幕（`badge`、`title`、`statement`、`io_summary`、`constraints[]`、`sample_in`、`sample_out`、`sample_explain`，可选 `highlight_seq`/`highlight_indices` 或 `420×240` `diagram_svg`），按 `focus.stage`（`statement` / `sample` / `constraints`）分拍讲清题意与小样例答案。
+   - **第 2 镜 `concept_visual`（`mode: "compare"`, `step_index: 0`）**：紧承第 1 镜同一道题和数据范围，对比朴素暴力/错贪心为何超时或算错。
+   - **第 3 镜 同一小样例动态推演（`step_index: 1`）**：
+     - **`dp_dryrun`**：用于 DP/表格递推，携带 `array`、`dp_meaning`、每拍 `focus: { dp[], active_idx, predecessors[], best_prev, ans, formula, caption }`。
+     - **`graph_dryrun`**：用于图论/树论/搜索，携带 `directed`、`nodes[{id,label,x,y}]`（`420×240` 坐标系）、`edges[{u,v,w}]`、`source`、每拍 `focus: { active_node, settled_nodes[], active_edge, dist{}, prev_dist{}, updated_nodes[], heap[], caption }`。
+     - 数组/二分/指针类沿用 `array_dryrun` 或 `concept_visual`。
+     - **铁律**：第 3 镜必须手算推演第 1 镜**完全相同的小样例**！
+   - **第 4 镜 `code_walkthrough`（`step_index: 2`）**：写出完整 C++17 AC 模板核心代码，右窗印出与第 1 镜完全一致的 `sample_out`；所有完整代码必须通过 `g++ -std=c++17 -O2 -Wall -Wextra` 0 警告编译且实跑精确匹配 `sample_in -> sample_out`。
+   - **第 5 镜 `pitfall_fix` + 第 6 镜 `summary_close`（`step_index: 3`）**：聚焦本题最致命 1 个考场真坑 + 3 句复盘（次要拓展算法仅在结尾轻提一句）。
+
+2. **三端主动思考留白（Active-Thinking Pauses）**：
+   - **视频微课**：每节在最关键转折拍给对应 `beat` 配置 `think_prompt: "先停 2 秒想一想：..."` 与 `think_pause_ms: 1800`；`scripts/generate_vibe_audio.py` 自动在人声结束后拼入精确 `think_pause_ms` 毫秒真实静音并写入 `beat.speech_end_ms`（使 `duration_ms = speech_ms + think_pause_ms`），前端在静音思考段自动点亮思考胶囊与「暂停细想」按钮，下一拍平滑揭晓答案。
+   - **PPT 课件**：第 8 页 `summary_takeaway.summary.think_question` 附 1 道「先别翻页·想一想」变式思考题，网页端默认折叠隐藏答案，点击交互后才展开解析；PPTX 导出保留原生可编辑思考题卡。
+   - **文字讲义**：每节 `knowledge_md` 末尾统一追加 2 道「合上讲义想一想」费曼自检思考题（第 1 题追问「为什么这样写」、第 2 题追问「改条件会怎样」），使用标准 `<details><summary>...</summary>...</details>` 默认折叠答案与提示。
+
+3. **Schema 兼容**：
+   - 顶层每节课保留 `track: "grammar" | "algorithm"`、`steps: string[4]`、`step_index: 0 | 1 | 2 | 3`，PPT 沿用 6 种聚焦版式，微课向下兼容全部 6 种原有镜头与 `problem_brief` / `dp_dryrun` / `graph_dryrun` 3 种 V5.3 题解镜头。
 
 ---
 
@@ -76,7 +90,7 @@ description: Dual-track structured OI (Olympiad in Informatics) courseware desig
 
 1. **主音色选型（柔和 + 磁性 + 不低沉）**：
    - 经 `voice_audition/` 三组实耳对比，主音色采用 **`zh-CN-YunyangNeural`**（`pitch="+1Hz"`，语法课 `rate="+6%"` / 算法课 `rate="+13%"`）：柔和知性、微带磁性、条理清透且告别低沉压抑；同时保留 `YunxiNeural`（清朗年轻）与提亮 `YunjianNeural` 试音样片供按需切换。
-2. **0ms 原子节拍拼接**：
-   - 每个 `beat`（3–5.5 秒）独立合成、经 FFmpeg `-48dB` 去除 Edge-TTS 尾部死静音并补自然呼吸（`180ms` 节拍 / `340ms` 换镜 / `450ms` 收尾），精确回写 `start_ms` / `end_ms` / `duration_ms`，单课总长控制在 **70–95 秒**。
+2. **0ms 原子节拍拼接与思考留白**：
+   - 每个 `beat`（3–5.5 秒）独立合成、经 FFmpeg `-48dB` 去除 Edge-TTS 尾部死静音并补自然呼吸（普通节拍 `180ms` / 换镜 `340ms` / 收尾 `450ms`；含 `think_pause_ms > 0` 的思考拍拼入精确 `think_pause_ms` 真实静音并记录 `speech_end_ms`），精确回写 `start_ms` / `speech_end_ms` / `end_ms` / `duration_ms`，算法题解课总长控制在 **95–115 秒**，语法入门课控制在 **75–100 秒**。
 3. **双轨文本 + 多音字与同音歧义守护（`scripts/tts_pronunciation_guard.py`）**：
    - `subtitle` 供屏幕展示规范代码与数学记号；`tts_text` 专供口播，严禁直喂原始 C++ 符号/缩写（`<<`、`mid`、`cout`、`O(log N)` 等）、严禁高危多音字（如 `新的一行` 误读 `xíng`、`单调性` 在 Yunyang 下误读 `dān tiáo xìng` → 改为 `有序性`/`升序性质`、`分子` 易误读 `fèn zǐ` → 改为 `差值加一`）与同音歧义（如 `按是什么` 易听成 `暗示什么`、`十亿页` 易听成 `十一页`），必须通过脚本 0 告警并经亲耳试听验收。

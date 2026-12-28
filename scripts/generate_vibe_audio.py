@@ -135,10 +135,15 @@ async def _process_one_lesson(
     save_cb: Any,
 ) -> tuple[str, int, int, bool]:
     final_mp3 = audio_out_dir / f"{node_code}.mp3"
-    # Resume check: skip if valid MP3 & synced beat timestamps already exist
+    # Resume check: skip if valid MP3 & synced beat timestamps (including V5.3 speech_end_ms) already exist
     if not force and final_mp3.exists() and final_mp3.stat().st_size > 20000:
         existing_ms = int(lesson.get("total_duration_ms") or 0)
-        if existing_ms > 20000:
+        has_all_speech_end = all(
+            "speech_end_ms" in b
+            for sc in lesson.get("scenes", [])
+            for b in sc.get("beats", [])
+        )
+        if existing_ms > 20000 and has_all_speech_end:
             try:
                 mp3_ms = _measure_mp3_ms(final_mp3)
                 if abs(mp3_ms - existing_ms) <= 150:
@@ -166,6 +171,7 @@ async def _process_one_lesson(
             await asyncio.to_thread(_make_silence_wav, ffmpeg_exe, BEAT_GAP_MS, beat_gap_wav)
             await asyncio.to_thread(_make_silence_wav, ffmpeg_exe, SCENE_GAP_MS, scene_gap_wav)
             await asyncio.to_thread(_make_silence_wav, ffmpeg_exe, TAIL_PAD_MS, tail_wav)
+            think_wav_cache: dict[int, Path] = {}
 
             seg_wavs: list[Path] = []
             cursor_ms = 0
@@ -183,7 +189,16 @@ async def _process_one_lesson(
 
                     is_last_overall = (s_idx == len(scenes) - 1 and b_idx == len(beats) - 1)
                     is_last_in_scene = (b_idx == len(beats) - 1)
-                    if is_last_overall:
+                    think_pause_ms = max(0, int(beat.get("think_pause_ms") or 0))
+
+                    if think_pause_ms > 0:
+                        pad_ms = max(think_pause_ms, TAIL_PAD_MS) if is_last_overall else think_pause_ms
+                        pad_wav = think_wav_cache.get(pad_ms)
+                        if pad_wav is None:
+                            pad_wav = tdir / f"think_{pad_ms}.wav"
+                            await asyncio.to_thread(_make_silence_wav, ffmpeg_exe, pad_ms, pad_wav)
+                            think_wav_cache[pad_ms] = pad_wav
+                    elif is_last_overall:
                         pad_ms, pad_wav = TAIL_PAD_MS, tail_wav
                     elif is_last_in_scene:
                         pad_ms, pad_wav = SCENE_GAP_MS, scene_gap_wav
@@ -191,6 +206,7 @@ async def _process_one_lesson(
                         pad_ms, pad_wav = BEAT_GAP_MS, beat_gap_wav
 
                     beat["start_ms"] = cursor_ms
+                    beat["speech_end_ms"] = cursor_ms + speech_ms
                     beat["duration_ms"] = speech_ms + pad_ms
                     beat["end_ms"] = cursor_ms + beat["duration_ms"]
                     cursor_ms = beat["end_ms"]
@@ -218,7 +234,12 @@ async def _process_one_lesson(
 
 
 async def generate_all(args: argparse.Namespace) -> None:
-    if args.batch:
+    if args.input:
+        json_path = Path(args.input).resolve()
+        audio_out_dir = Path(args.audio_dir).resolve() if args.audio_dir else json_path.parent / "audio"
+        sync_web_dir = None
+        audio_url_prefix = args.url_prefix or "/uploads/audio/vibe"
+    elif args.batch:
         json_path = BATCH_VIBE_JSON
         audio_out_dir = BATCH_AUDIO_DIR
         sync_web_dir = None
@@ -274,6 +295,9 @@ async def generate_all(args: argparse.Namespace) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description="V5.2 Atomic Beat-Synced Edge-TTS Synthesizer")
     ap.add_argument("--batch", action="store_true", help="Batch synthesize all 68 lessons from vibe_scripts_68_v5.json")
+    ap.add_argument("--input", type=str, default=None, help="Custom vibe JSON path")
+    ap.add_argument("--audio-dir", type=str, default=None, help="Custom output audio dir (used with --input)")
+    ap.add_argument("--url-prefix", type=str, default=None, help="Custom audio_url prefix (used with --input)")
     ap.add_argument("--concurrency", type=int, default=6, help="Max concurrent lessons (default 6)")
     ap.add_argument("--force", action="store_true", help="Re-synthesize even if valid MP3 already exists")
     ap.add_argument("codes", nargs="*", help="Optional node_code filter")

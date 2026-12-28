@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   Award,
+  BookMarked,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -46,6 +47,8 @@ const CodeEditor = lazy(() => import('@/components/CodeEditor'));
 const KeyboardDojo = lazy(() => import('@/components/KeyboardDojo'));
 const RichSlideViewer = lazy(() => import('@/components/RichSlideViewer'));
 const VibeVideoPlayer = lazy(() => import('@/components/VibeVideoPlayer'));
+const ChapterSummaryModal = lazy(() => import('@/components/ChapterSummaryModal'));
+const TemplateCheatsheetDrawer = lazy(() => import('@/components/TemplateCheatsheetDrawer'));
 
 type LearnTab = 'vibe' | 'ppt' | 'lecture' | 'drill';
 
@@ -231,6 +234,8 @@ export const StudentLearnPage: React.FC = () => {
   const [downloadingPptx, setDownloadingPptx] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [dojoModalOpen, setDojoModalOpen] = useState(false);
+  const [summaryModalPhase, setSummaryModalPhase] = useState<number | null>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
 
   // Quick check state (supports single_choice / code_bug_hunt / fill_blank)
   const [qcAnswers, setQcAnswers] = useState<Record<string, string | number>>({});
@@ -564,18 +569,18 @@ export const StudentLearnPage: React.FC = () => {
                 const isOpen = searchQuery.trim() ? true : openPhases[phase.phase] ?? true;
                 return (
                   <div key={phase.phase} className="space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setOpenPhases((prev) => ({
-                          ...prev,
-                          [phase.phase]: !isOpen,
-                        }))
-                      }
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 text-left space-y-0.5"
-                    >
+                    <div className="px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 space-y-0.5">
                       <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenPhases((prev) => ({
+                              ...prev,
+                              [phase.phase]: !isOpen,
+                            }))
+                          }
+                          className="flex items-center gap-1.5 min-w-0 flex-1 text-left"
+                        >
                           {isOpen ? (
                             <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           ) : (
@@ -584,17 +589,33 @@ export const StudentLearnPage: React.FC = () => {
                           <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
                             {phase.title}
                           </span>
+                        </button>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+                            {phase.mastered_nodes}/{phase.total_nodes}
+                          </span>
+                          {competition === 'oi' && (
+                            <button
+                              type="button"
+                              data-testid={`phase-summary-btn-${phase.phase}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSummaryModalPhase(phase.phase);
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/70 text-[10px] font-semibold text-blue-600 dark:text-sky-400 transition-colors"
+                              title={`查看 Phase ${phase.phase} 章节权威总结与选型决策表`}
+                            >
+                              总结
+                            </button>
+                          )}
                         </div>
-                        <span className="text-[10px] font-mono text-slate-400 tabular-nums shrink-0">
-                          {phase.mastered_nodes}/{phase.total_nodes}
-                        </span>
                       </div>
                       {phase.stage_benchmark?.label && (
                         <div className="pl-5 text-[10px] text-blue-600/90 dark:text-sky-400/90 font-medium truncate">
                           → {phase.stage_benchmark.label}
                         </div>
                       )}
-                    </button>
+                    </div>
 
                     {isOpen && (
                       <div className="pl-2 space-y-0.5">
@@ -716,6 +737,19 @@ export const StudentLearnPage: React.FC = () => {
                   >
                     <Keyboard className="w-3.5 h-3.5" />
                     键盘道场
+                  </button>
+                )}
+
+                {competition === 'oi' && (
+                  <button
+                    type="button"
+                    data-testid="open-templates-btn"
+                    onClick={() => setTemplatesOpen(true)}
+                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:text-blue-600 dark:hover:text-sky-400 text-xs font-semibold inline-flex items-center gap-1.5"
+                    title="打开全站 68 节 C++17 模板速查手册"
+                  >
+                    <BookMarked className="w-3.5 h-3.5" />
+                    <span>模板速查</span>
                   </button>
                 )}
 
@@ -1108,6 +1142,32 @@ export const StudentLearnPage: React.FC = () => {
           onClose={() => setTutorOpen(false)}
           lessonId={lesson.id}
         />
+      )}
+
+      {/* Lazy V5.3 Chapter Summary Modal */}
+      {summaryModalPhase !== null && (
+        <Suspense fallback={null}>
+          <ChapterSummaryModal
+            open
+            initialPhase={summaryModalPhase}
+            onClose={() => setSummaryModalPhase(null)}
+            onJumpToNodeCode={(nodeCode) => {
+              const target = allNodes.find((n) => n.code === nodeCode);
+              if (target) handleSelectNode(target);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Lazy V5.3 C++17 Template Cheatsheet Drawer */}
+      {templatesOpen && (
+        <Suspense fallback={null}>
+          <TemplateCheatsheetDrawer
+            open
+            initialNodeCode={activeNode?.code || lesson?.node_code || null}
+            onClose={() => setTemplatesOpen(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

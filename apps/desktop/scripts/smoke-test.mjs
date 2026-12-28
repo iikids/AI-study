@@ -163,7 +163,7 @@ async function main() {
     assert.equal(report.isDesktopApp, true);
     assert.equal(report.nodeIsolated, true, 'nodeIntegration must be false & contextIsolation true');
     assert.equal(report.apiBase, '');
-    assert.equal(report.appVersion, '5.0.0');
+    assert.equal(report.appVersion, '5.3.0');
     assert.equal(report.webAudioAvailable, true, 'Web Audio API must be available in renderer');
     assert.equal(report.mp3CanPlay, true, '<audio> must support audio/mpeg playback');
     assert.equal(report.initialServerUrl, 'http://47.103.86.6');

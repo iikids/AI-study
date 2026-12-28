@@ -990,6 +990,28 @@ const PitfallSingleLayout: React.FC<{
   );
 };
 
+function renderInlineCode(text: string, light: boolean): React.ReactNode {
+  if (!text || !text.includes('`')) return text;
+  const parts = text.split(/(`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code
+          key={idx}
+          className={`font-mono px-1.5 py-0.5 mx-0.5 rounded text-[0.9em] ${
+            light
+              ? 'bg-slate-200/80 text-blue-700'
+              : 'bg-slate-800/95 text-sky-300 border border-slate-700/70'
+          }`}
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 const SummaryTakeawayLayout: React.FC<{
   slide: V5Slide;
   light: boolean;
@@ -1000,15 +1022,23 @@ const SummaryTakeawayLayout: React.FC<{
     (slide.cards || []).map((c) => `${c.title}：${c.body}`);
   const quiz = slide.summary?.think_question || slide.quiz;
   const [chosen, setChosen] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
     setChosen(null);
+    setRevealed(false);
   }, [slide.id]);
 
   const expectedKey = quiz ? quiz.answer.trim().toUpperCase().slice(0, 1) : '';
+  const showAnswer = Boolean(chosen) || revealed;
+  const compact = Boolean(quiz);
 
   return (
-    <div className="flex-1 flex flex-col justify-center gap-6 min-h-0">
+    <div
+      className={`flex-1 flex flex-col justify-center min-h-0 ${
+        compact ? 'gap-2.5 pb-2' : 'gap-6'
+      }`}
+    >
       {/* 3 Calm Typographic Takeaways */}
       {points.length > 0 && (
         <div
@@ -1019,97 +1049,133 @@ const SummaryTakeawayLayout: React.FC<{
           }`}
         >
           {points.slice(0, 3).map((pt, idx) => (
-            <div key={idx} className="px-7 py-5 flex items-baseline gap-5">
+            <div
+              key={idx}
+              className={`flex items-baseline gap-4 ${compact ? 'px-5 py-2' : 'px-7 py-5'}`}
+            >
               <span
-                className={`font-mono text-[18px] font-extrabold shrink-0 ${
-                  light ? 'text-[#2563EB]' : 'text-[#38BDF8]'
-                }`}
+                className={`font-mono font-extrabold shrink-0 ${
+                  compact ? 'text-[15px]' : 'text-[18px]'
+                } ${light ? 'text-[#2563EB]' : 'text-[#38BDF8]'}`}
               >
                 0{idx + 1}
               </span>
               <p
-                className={`text-[21px] font-semibold leading-snug ${
-                  light ? 'text-[#1E293B]' : 'text-slate-100'
-                }`}
+                className={`font-semibold leading-snug ${
+                  compact ? 'text-[16.5px]' : 'text-[21px]'
+                } ${light ? 'text-[#1E293B]' : 'text-slate-100'}`}
               >
-                {pt}
+                {renderInlineCode(pt, light)}
               </p>
             </div>
           ))}
         </div>
       )}
 
-      {/* Optional Compact Interactive Think Question */}
+      {/* Collapsed-by-Default Active Thinking Question (Think Before Reveal) */}
       {quiz && (
         <div
-          className={`rounded-2xl border px-7 py-5 space-y-3.5 ${
+          className={`rounded-2xl border px-5 py-3 space-y-2 ${
             light
-              ? 'bg-blue-50/50 border-blue-200/80'
-              : 'bg-[#131D31]/90 border-slate-700/80'
+              ? 'bg-amber-50/55 border-amber-200/90'
+              : 'bg-[#131D31]/90 border-amber-400/35'
           }`}
         >
-          <div className="flex items-baseline gap-3">
-            <span
-              className={`text-[13px] font-bold px-2.5 py-0.5 rounded shrink-0 ${
-                light ? 'bg-[#EA580C] text-white' : 'bg-[#38BDF8] text-slate-950'
-              }`}
-            >
-              随堂思考
-            </span>
-            <p
-              className={`text-[18px] font-bold leading-snug ${
-                light ? 'text-[#1E293B]' : 'text-white'
-              }`}
-            >
-              {quiz.question}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
-            {quiz.options.map((opt, idx) => {
-              const key = opt.trim().toUpperCase().slice(0, 1) || String.fromCharCode(65 + idx);
-              const isSelected = chosen === key;
-              const isCorrect = key === expectedKey;
-              let cls = light
-                ? 'bg-white border-slate-200 text-slate-800 hover:border-blue-400'
-                : 'bg-[#0B1220] border-slate-700 text-slate-200 hover:border-sky-400';
-              if (chosen) {
-                if (isCorrect) {
-                  cls = light
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold'
-                    : 'bg-emerald-500/18 border-emerald-400 text-emerald-200 font-semibold';
-                } else if (isSelected) {
-                  cls = light
-                    ? 'bg-rose-50 border-rose-400 text-rose-900'
-                    : 'bg-rose-500/18 border-rose-400 text-rose-200';
-                } else {
-                  cls += ' opacity-45';
-                }
-              }
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setChosen(key)}
-                  className={`px-4 py-2.5 rounded-xl border text-left font-mono text-[14px] transition-all ${cls}`}
-                >
-                  {opt}
-                </button>
-              );
-            })}
-          </div>
-
-          {chosen && (
-            <p
-              className={`text-[15px] leading-relaxed pt-1 ${
-                light ? 'text-slate-700' : 'text-slate-200'
-              }`}
-            >
-              <span className="font-bold mr-1.5">
-                {chosen === expectedKey ? '回答正确：' : `正确答案 ${expectedKey}：`}
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-baseline gap-2.5 min-w-0">
+              <span
+                className={`text-[12px] font-bold px-2.5 py-0.5 rounded shrink-0 ${
+                  light ? 'bg-amber-600 text-white' : 'bg-amber-400 text-slate-950'
+                }`}
+              >
+                先别翻页 · 想一想
               </span>
-              {quiz.explanation}
-            </p>
+              <p
+                className={`text-[15.5px] font-bold leading-snug ${
+                  light ? 'text-[#1E293B]' : 'text-white'
+                }`}
+              >
+                {renderInlineCode(quiz.question, light)}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setRevealed((r) => !r)}
+              className={`shrink-0 px-3 py-1 rounded-lg text-[12px] font-semibold border ${
+                showAnswer
+                  ? light
+                    ? 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                  : light
+                  ? 'bg-amber-600 border-amber-600 text-white hover:bg-amber-700'
+                  : 'bg-amber-400 border-amber-400 text-slate-950 hover:bg-amber-300'
+              }`}
+            >
+              {showAnswer ? '收起解析' : '我已想好，查看解析'}
+            </button>
+          </div>
+
+          {quiz.options && quiz.options.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {quiz.options.map((opt, idx) => {
+                const key = opt.trim().toUpperCase().slice(0, 1) || String.fromCharCode(65 + idx);
+                const isSelected = chosen === key;
+                const isCorrect = key === expectedKey;
+                let cls = light
+                  ? 'bg-white border-slate-200 text-slate-800 hover:border-blue-400'
+                  : 'bg-[#0B1220] border-slate-700 text-slate-200 hover:border-sky-400';
+                if (showAnswer) {
+                  if (isCorrect) {
+                    cls = light
+                      ? 'bg-emerald-50 border-emerald-500 text-emerald-900 font-semibold'
+                      : 'bg-emerald-500/18 border-emerald-400 text-emerald-200 font-semibold';
+                  } else if (isSelected) {
+                    cls = light
+                      ? 'bg-rose-50 border-rose-400 text-rose-900'
+                      : 'bg-rose-500/18 border-rose-400 text-rose-200';
+                  } else {
+                    cls += ' opacity-45';
+                  }
+                }
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => {
+                      setChosen(key);
+                      setRevealed(true);
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border text-left font-mono text-[13px] leading-snug ${cls}`}
+                  >
+                    {renderInlineCode(opt, light)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {showAnswer && (
+            <div
+              className={`rounded-xl px-3.5 py-2 text-[13.5px] leading-snug border ${
+                light
+                  ? 'bg-emerald-50/85 border-emerald-200 text-slate-800'
+                  : 'bg-emerald-950/35 border-emerald-500/35 text-slate-100'
+              }`}
+            >
+              <span
+                className={`font-bold mr-1.5 ${
+                  light ? 'text-emerald-700' : 'text-emerald-300'
+                }`}
+              >
+                {chosen
+                  ? chosen === expectedKey
+                    ? '回答正确：'
+                    : `正确答案 ${expectedKey}：`
+                  : `参考答案 ${expectedKey}：`}
+              </span>
+              {renderInlineCode(quiz.explanation, light)}
+            </div>
           )}
         </div>
       )}

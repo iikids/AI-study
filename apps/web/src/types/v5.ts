@@ -148,9 +148,12 @@ export type VibeVideoStyle = 'clean_dark' | 'clean_light' | 'vibe_warm_dark' | '
 
 export type VibeSceneType =
   | 'title_intro'
+  | 'problem_brief'
   | 'concept_visual'
   | 'code_walkthrough'
   | 'array_dryrun'
+  | 'dp_dryrun'
+  | 'graph_dryrun'
   | 'pitfall_fix'
   | 'summary_close'
   // Legacy V5.0 fallbacks
@@ -164,6 +167,19 @@ export type VibeSceneType =
   | 'takeaway_cards';
 
 export type VibeBeatSfx = 'soft_whoosh' | 'soft_tap' | 'soft_ding' | 'soft_alert' | string | null;
+
+export interface VibeGraphNode {
+  id: number | string;
+  label?: string;
+  x: number;
+  y: number;
+}
+
+export interface VibeGraphEdge {
+  u: number | string;
+  v: number | string;
+  w: number | string;
+}
 
 export interface VibeBeatFocus {
   // title_intro
@@ -181,9 +197,30 @@ export interface VibeBeatFocus {
   r?: number;
   mid?: number | null;
   eliminated?: number[];
-  status?: 'init' | 'check_mid' | 'narrow_right' | 'narrow_left' | 'found' | string;
-  // pitfall_fix
-  stage?: 'bad' | 'why' | 'fix';
+  status?: 'init' | 'check_mid' | 'narrow_right' | 'narrow_left' | 'found' | 'step' | 'pop' | 'relax' | 'done' | string;
+  // dp_dryrun (V5.3)
+  active_idx?: number | null;
+  dp?: Array<number | string | null>;
+  dp_values?: Array<number | string | null>;
+  predecessors?: number[];
+  best_prev?: number | null;
+  formula?: string;
+  ans?: number | string | null;
+  done?: boolean;
+  // graph_dryrun (V5.3)
+  settled_nodes?: Array<number | string>;
+  active_node?: number | string | null;
+  active_edge?: [number | string, number | string] | { u: number | string; v: number | string } | null;
+  dist?: Record<string, number | string | null>;
+  prev_dist?: Record<string, number | string | null>;
+  updated_nodes?: Array<number | string> | Record<string, string>;
+  heap?: Array<
+    | string
+    | [number | string, number | string]
+    | { dist: number | string; node: number | string }
+  >;
+  // pitfall_fix & problem_brief (V5.3)
+  stage?: 'bad' | 'why' | 'fix' | 'statement' | 'sample' | 'constraints' | 'all' | string;
   // summary_close
   visible_count?: number;
   show_closing?: boolean;
@@ -199,6 +236,9 @@ export interface VibeBeat {
   start_ms: number;
   end_ms: number;
   duration_ms: number;
+  speech_end_ms?: number;
+  think_prompt?: string | null;
+  think_pause_ms?: number;
   focus?: VibeBeatFocus;
 }
 

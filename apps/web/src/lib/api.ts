@@ -16,6 +16,7 @@ import type {
   BootcampSummary,
   BootcampTier,
   CampusItem,
+  ChapterSummariesResponse,
   ClosedLoopResponse,
   CoachAssignmentItem,
   CoachClassItem,
@@ -74,6 +75,7 @@ import type {
   TeacherExamSummary,
   TeacherExportMp4Job,
   TeacherLessonSaveResponse,
+  TemplateCheatsheetResponse,
   TrackGraphResponse,
   TrackSummary,
   User,
@@ -1219,4 +1221,12 @@ export const api = {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
   },
+
+  // =========================================================================
+  // V5.3 Chapter Summaries (Phase 0-5) & 68-Template C++17 Cheatsheet
+  // =========================================================================
+  getChapterSummaries: (phase?: number) =>
+    request<ChapterSummariesResponse>(`/curriculum/chapter-summaries${qs({ phase })}`),
+  getTemplateCheatsheet: (params?: { phase?: number; category?: string; q?: string }) =>
+    request<TemplateCheatsheetResponse>(`/curriculum/templates${qs(params || {})}`),
 };
