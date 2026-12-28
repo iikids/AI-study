@@ -74,7 +74,7 @@ export const StudentShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]">
       <header className="sticky top-0 z-30 h-14 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
-        <div className="h-full max-w-[1600px] mx-auto px-4 flex items-center justify-between gap-3">
+        <div className="h-full w-full max-w-[1800px] mx-auto px-6 flex items-center justify-between gap-3">
           {/* Left: Brand + Conditional Dual-Subject Switcher ONLY */}
           <div className="flex items-center gap-3 shrink-0">
             <Link to="/student" className="flex items-center gap-2 shrink-0">

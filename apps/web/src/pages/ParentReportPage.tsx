@@ -11,6 +11,7 @@ import {
 import { api, ApiError } from '@/lib/api';
 import type { PublicParentReport } from '@/types/api';
 import { PageLoader } from '@/components/ui/PageLoader';
+import { ExamReadinessCard } from '@/components/ExamReadinessCard';
 
 const MasteryRadarChart = lazy(() => import('@/components/MasteryRadarChart'));
 
@@ -79,11 +80,12 @@ export const ParentReportPage: React.FC = () => {
     recent_exams,
     pitfall_checklist,
     bootcamp_readiness,
+    exam_readiness,
   } = report;
 
   return (
-    <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)] py-8 px-4">
-      <div className="max-w-4xl mx-auto space-y-5">
+    <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--text-primary)] py-8 px-6">
+      <div className="max-w-5xl mx-auto space-y-5">
         {/* Clean Brand + Student Identity Header */}
         <header className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
@@ -146,6 +148,11 @@ export const ParentReportPage: React.FC = () => {
               </div>
             </div>
           </section>
+        )}
+
+        {/* Real-Time Competition Exam Readiness Summary */}
+        {exam_readiness && (
+          <ExamReadinessCard data={exam_readiness} compact readOnly />
         )}
 
         {/* Row: 5-Dim Radar + 6-Phase 68-Node Progress */}

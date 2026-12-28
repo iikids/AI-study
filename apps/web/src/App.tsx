@@ -10,6 +10,7 @@ import { PageLoader } from '@/components/ui/PageLoader';
 // Auth & Public Routes
 const LoginPage = lazy(() => import('@/pages/LoginPage'));
 const ParentReportPage = lazy(() => import('@/pages/ParentReportPage'));
+const V5SampleShowcasePage = lazy(() => import('@/pages/V5SampleShowcasePage'));
 const MockExamPage = lazy(() => import('@/pages/MockExamPage'));
 const ProblemWorkspacePage = lazy(() => import('@/pages/ProblemWorkspacePage'));
 
@@ -110,6 +111,7 @@ export const App: React.FC = () => {
           {/* Public Routes */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/parent-report/:token" element={<ParentReportPage />} />
+          <Route path="/v5-samples" element={<V5SampleShowcasePage />} />
 
           {/* Standalone Fullscreen Mock Exam Route (Zero Nav Chrome, Zero AI Tutor) */}
           <Route

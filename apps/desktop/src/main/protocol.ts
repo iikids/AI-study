@@ -21,6 +21,8 @@ const MIME_TYPES: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
   '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -217,13 +219,13 @@ export function setupBundledCorsSupport(getServerUrl: () => string): void {
       cleaned['Access-Control-Allow-Origin'] = [APP_ORIGIN];
       cleaned['Access-Control-Allow-Credentials'] = ['true'];
       cleaned['Access-Control-Allow-Headers'] = [
-        'Authorization, Content-Type, X-Requested-With, Accept',
+        'Authorization, Content-Type, X-Requested-With, Accept, Range',
       ];
       cleaned['Access-Control-Allow-Methods'] = [
-        'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+        'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS',
       ];
       cleaned['Access-Control-Expose-Headers'] = [
-        'Content-Disposition, Content-Length',
+        'Content-Disposition, Content-Length, Content-Range, Accept-Ranges',
       ];
       callback({ responseHeaders: cleaned });
       return;

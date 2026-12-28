@@ -11,9 +11,10 @@ import {
   Target,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
-import type { StudentHomeResponse } from '@/types/api';
+import type { ExamReadinessResponse, StudentHomeResponse } from '@/types/api';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { PageLoader } from '@/components/ui/PageLoader';
+import { ExamReadinessCard } from '@/components/ExamReadinessCard';
 
 const MasteryRadarChart = lazy(() => import('@/components/MasteryRadarChart'));
 
@@ -79,6 +80,7 @@ export const StudentHomePage: React.FC = () => {
   const navigate = useNavigate();
 
   const [data, setData] = useState<StudentHomeResponse | null>(null);
+  const [readiness, setReadiness] = useState<ExamReadinessResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -86,10 +88,16 @@ export const StudentHomePage: React.FC = () => {
     let active = true;
     setLoading(true);
     setError(null);
-    api
-      .getStudentHome({ competition })
-      .then((res) => {
-        if (active) setData(res);
+    Promise.all([
+      api.getStudentHome({ competition }),
+      competition === 'oi'
+        ? api.getStudentExamReadiness().catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([homeRes, readinessRes]) => {
+        if (!active) return;
+        setData(homeRes);
+        setReadiness(readinessRes);
       })
       .catch((err) => {
         if (active) {
@@ -133,7 +141,7 @@ export const StudentHomePage: React.FC = () => {
   const ctaUrl = resolveCtaRoute(primary_cta);
 
   return (
-    <div className="max-w-[1280px] w-full mx-auto px-5 py-6 space-y-5">
+    <div className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-6 space-y-5">
       {/* Row 1: Primary Learning Focus + 5-Dim Capability Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Assigned Stage + Single Primary CTA + Today's Progress */}
@@ -298,6 +306,14 @@ export const StudentHomePage: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {/* Row 1.5: V5.2 Real-Time Competition Exam Readiness & Top Boost Nodes */}
+      {readiness && (
+        <ExamReadinessCard
+          data={readiness}
+          onStartNode={(nodeId) => navigate(`/student/learn?node=${encodeURIComponent(nodeId)}`)}
+        />
+      )}
 
       {/* Row 2 (Conditional): Embedded Today's Bootcamp Schedule — ONLY if enrolled */}
       {active_bootcamp && (

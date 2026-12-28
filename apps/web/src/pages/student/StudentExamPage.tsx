@@ -180,7 +180,7 @@ export const StudentExamPage: React.FC = () => {
   // LLM Dual-Subject fallback view
   if (competition === 'llm') {
     return (
-      <div className="max-w-[1100px] w-full mx-auto px-5 py-6 space-y-4">
+      <div className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-6 space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">LLM 仿真模考</h1>
           <span className="text-xs text-slate-400 tabular-nums">{llmExams.length} 场</span>
@@ -233,7 +233,7 @@ export const StudentExamPage: React.FC = () => {
   const mySmartExams = center?.my_smart_exams || [];
 
   return (
-    <div className="max-w-[1160px] w-full mx-auto px-5 py-6 space-y-6">
+    <div className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-6 space-y-6">
       {error && (
         <div className="text-xs text-red-600 bg-red-50 dark:bg-red-950/40 px-4 py-2.5 rounded-xl">
           {error}

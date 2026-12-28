@@ -30,6 +30,7 @@ from app.services.adaptive_engine import (
     stage_label_for_rating,
 )
 from app.services.bootcamp_service import get_benchmark
+from app.services.exam_score_estimator import estimate_student_exam_readiness
 from app.services.v3_helpers import (
     build_curriculum_68,
     compute_days_until_expiry,
@@ -316,6 +317,15 @@ async def get_student_curriculum_68(
     return await build_curriculum_68(
         db, tenant_id=user.tenant_id, user=user, include_teacher_meta=False
     )
+
+
+@router.get("/exam-readiness")
+async def get_student_exam_readiness(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Real-time official exam score estimation across all 12 GESP/CSP/NOIP/Provincial exams."""
+    return await estimate_student_exam_readiness(db, user)
 
 
 KEYBOARD_STAGES = [

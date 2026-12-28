@@ -15,10 +15,10 @@ export interface WorkAreaRect {
   height: number;
 }
 
-export const MIN_WINDOW_WIDTH = 960;
-export const MIN_WINDOW_HEIGHT = 640;
-export const DEFAULT_WINDOW_WIDTH = 1360;
-export const DEFAULT_WINDOW_HEIGHT = 860;
+export const MIN_WINDOW_WIDTH = 1180;
+export const MIN_WINDOW_HEIGHT = 740;
+export const DEFAULT_WINDOW_WIDTH = 1440;
+export const DEFAULT_WINDOW_HEIGHT = 900;
 
 const VALID_LOAD_MODES: ReadonlySet<LoadMode> = new Set(['auto', 'remote', 'bundled']);
 

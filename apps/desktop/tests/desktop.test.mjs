@@ -179,6 +179,11 @@ describe('ConfigStore persistence', () => {
       const store = new ConfigStore(cfgPath);
       assert.equal(store.getServerUrl(), DEFAULT_SERVER_URL);
       assert.equal(store.getLoadMode(), 'auto');
+      assert.deepEqual(store.getWindowBounds(), {
+        width: 1440,
+        height: 900,
+        isMaximized: false,
+      });
 
       const bad = store.setServerUrl('javascript:alert(1)');
       assert.equal(bad.ok, false);

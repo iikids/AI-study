@@ -311,7 +311,7 @@ export const StudentTestPage: React.FC = () => {
   // =========================================================================
   if (report) {
     return (
-      <div className="max-w-[1160px] w-full mx-auto px-5 py-6 space-y-5">
+      <div className="w-full max-w-[1520px] mx-auto px-6 xl:px-8 py-6 space-y-5">
         {/* Header & Score Summary */}
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
@@ -693,7 +693,7 @@ export const StudentTestPage: React.FC = () => {
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
             {currentObj ? (
               <div className="flex-1 overflow-y-auto p-6">
-                <div className="max-w-3xl mx-auto space-y-5">
+                <div className="max-w-5xl mx-auto space-y-5">
                   <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-6 space-y-5">
                     <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
                       <div className="flex items-center gap-2 text-xs">
@@ -1151,7 +1151,7 @@ export const StudentTestPage: React.FC = () => {
   if (loadingPresets) return <PageLoader />;
 
   return (
-    <div className="max-w-[1160px] w-full mx-auto px-5 py-6 space-y-5">
+    <div className="w-full max-w-[1520px] mx-auto px-6 xl:px-8 py-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-bold text-slate-900 dark:text-white">
           综合能力测评（客观理论 + C++ 复赛编程）

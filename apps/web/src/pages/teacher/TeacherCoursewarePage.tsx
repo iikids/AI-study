@@ -3,9 +3,11 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  Clapperboard,
   Download,
   Edit3,
   Eye,
+  Film,
   Layers,
   Loader2,
   Presentation,
@@ -16,14 +18,22 @@ import {
   X,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
-import type { Curriculum68Node, Curriculum68Response, LessonDetail } from '@/types/api';
+import type {
+  Curriculum68Node,
+  Curriculum68Response,
+  LessonDetail,
+  TeacherExportMp4Job,
+} from '@/types/api';
+import type { V5SlideLesson, VibeLessonVideo } from '@/types/v5';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { WebSlideViewer, parseSlidesMarkdown } from '@/components/WebSlideViewer';
 import { GoldenExampleCard } from '@/components/GoldenExampleCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
+const RichSlideViewer = lazy(() => import('@/components/RichSlideViewer'));
+const VibeVideoPlayer = lazy(() => import('@/components/VibeVideoPlayer'));
 
-type StudioTab = 'slides' | 'lecture' | 'edit';
+type StudioTab = 'slides' | 'vibe' | 'lecture' | 'edit';
 
 export const TeacherCoursewarePage: React.FC = () => {
   const [curriculum, setCurriculum] = useState<Curriculum68Response | null>(null);
@@ -45,10 +55,13 @@ export const TeacherCoursewarePage: React.FC = () => {
   // Batch build 68 PPTX
   const [batchBuilding, setBatchBuilding] = useState(false);
 
-  // Upload & Download PPTX
+  // Upload & Download PPTX + Async 1080p MP4 Export
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploadingPptx, setUploadingPptx] = useState(false);
   const [downloadingPptx, setDownloadingPptx] = useState(false);
+  const [exportJob, setExportJob] = useState<TeacherExportMp4Job | null>(null);
+  const [exportStarting, setExportStarting] = useState(false);
+  const autoDownloadedJobRef = useRef<string | null>(null);
 
   // AI Generate / Redo PPT modal
   const [aiModalOpen, setAiModalOpen] = useState(false);
@@ -141,8 +154,77 @@ export const TeacherCoursewarePage: React.FC = () => {
 
   useEffect(() => {
     setActionNotice(null);
+    setExportJob(null);
     loadSelectedLesson(selectedNode?.lesson_id || null);
   }, [selectedNode?.lesson_id, loadSelectedLesson]);
+
+  // Poll active async 1080p MP4 export job until completed/failed
+  useEffect(() => {
+    if (!exportJob || (exportJob.status !== 'queued' && exportJob.status !== 'rendering')) {
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setInterval(async () => {
+      try {
+        const updated = await api.getTeacherExportMp4Job(exportJob.job_id);
+        if (cancelled) return;
+        setExportJob(updated);
+        if (updated.status === 'completed') {
+          window.clearInterval(timer);
+          if (autoDownloadedJobRef.current !== updated.job_id) {
+            autoDownloadedJobRef.current = updated.job_id;
+            const filename = `${updated.node_code || 'vibe_lesson'}_1080p.mp4`;
+            setActionNotice(
+              `1080p 视频已就绪${updated.cached ? '（命中缓存秒下）' : ''}，正在下载 ${filename}`
+            );
+            void api.downloadTeacherExportMp4(updated.job_id, filename).catch((e) => {
+              setActionError(e instanceof ApiError ? e.message : '视频下载失败');
+            });
+          }
+        } else if (updated.status === 'failed') {
+          window.clearInterval(timer);
+          setActionError(updated.error || '1080p 视频导出失败');
+        }
+      } catch (err) {
+        if (!cancelled) {
+          window.clearInterval(timer);
+          setActionError(err instanceof ApiError ? err.message : '查询导出进度失败');
+        }
+      }
+    }, 1200);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [exportJob]);
+
+  const handleExportMp4 = async () => {
+    if (!selectedNode || exportStarting) return;
+    setExportStarting(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const job = await api.startTeacherExportMp4(selectedNode.id, {
+        force_rebuild: false,
+        include_narration: true,
+      });
+      setExportJob(job);
+      if (job.status === 'completed') {
+        autoDownloadedJobRef.current = job.job_id;
+        const filename = `${job.node_code || selectedNode.code}_1080p.mp4`;
+        setActionNotice(
+          `1080p 视频已就绪${job.cached ? '（命中缓存秒下）' : ''}，正在下载 ${filename}`
+        );
+        await api.downloadTeacherExportMp4(job.job_id, filename);
+      } else if (job.status === 'failed') {
+        setActionError(job.error || '1080p 视频导出失败');
+      }
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : '启动 1080p 视频导出失败');
+    } finally {
+      setExportStarting(false);
+    }
+  };
 
   // Smoothly debounce live slide preview while editing slides_md
   useEffect(() => {
@@ -306,6 +388,23 @@ export const TeacherCoursewarePage: React.FC = () => {
 
   const editSlideCount = useMemo(() => parseSlidesMarkdown(editSlidesMd).length, [editSlidesMd]);
   const mainKnowledge = lesson?.knowledge_md?.trim() || lesson?.content_md || '';
+  const richSlidesLesson: V5SlideLesson | null = useMemo(
+    () => (lesson?.slides_json?.slides?.length ? lesson.slides_json : null),
+    [lesson]
+  );
+  const vibeLesson: VibeLessonVideo | null = useMemo(() => {
+    if (!lesson?.vibe_script_json?.scenes?.length) return null;
+    return {
+      ...lesson.vibe_script_json,
+      audio_url: lesson.vibe_audio_url || lesson.vibe_script_json.audio_url || '',
+      total_duration_ms:
+        lesson.vibe_duration_ms || lesson.vibe_script_json.total_duration_ms || 0,
+    };
+  }, [lesson]);
+  const isExportingMp4 =
+    exportStarting ||
+    exportJob?.status === 'queued' ||
+    exportJob?.status === 'rendering';
 
   return (
     <div className="w-full h-screen flex overflow-hidden">
@@ -392,21 +491,28 @@ export const TeacherCoursewarePage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => togglePhase(phaseGroup.phase)}
-                    className="w-full px-2 py-1.5 rounded-lg flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    className="w-full px-2 py-1.5 rounded-lg text-left hover:bg-slate-50 dark:hover:bg-slate-800/60 space-y-0.5"
                   >
-                    <span className="inline-flex items-center gap-1 truncate">
-                      {collapsed ? (
-                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        P{phaseGroup.phase} · {phaseGroup.title}
+                    <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1 truncate">
+                        {collapsed ? (
+                          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span className="truncate">
+                          P{phaseGroup.phase} · {phaseGroup.title}
+                        </span>
                       </span>
-                    </span>
-                    <span className="font-mono tabular-nums shrink-0 ml-1">
-                      {phaseGroup.nodes.length}
-                    </span>
+                      <span className="font-mono tabular-nums shrink-0 ml-1">
+                        {phaseGroup.nodes.length}
+                      </span>
+                    </div>
+                    {phaseGroup.stage_benchmark?.label && (
+                      <div className="pl-4 text-[10px] text-blue-600/85 dark:text-sky-400/85 font-medium truncate">
+                        → {phaseGroup.stage_benchmark.label}
+                      </div>
+                    )}
                   </button>
 
                   {!collapsed && (
@@ -489,7 +595,7 @@ export const TeacherCoursewarePage: React.FC = () => {
             )}
           </div>
 
-          {/* 3-Tab Switcher */}
+          {/* 4-Tab Switcher: 互动 PPT | Vibe 视频课 | 讲义与例题 | 在线编辑 */}
           <div className="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-semibold">
             <button
               type="button"
@@ -501,7 +607,19 @@ export const TeacherCoursewarePage: React.FC = () => {
               }`}
             >
               <Presentation className="w-3.5 h-3.5" />
-              PPT 放映
+              互动 PPT
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioTab('vibe')}
+              className={`px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                studioTab === 'vibe'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400'
+              }`}
+            >
+              <Clapperboard className="w-3.5 h-3.5" />
+              Vibe 视频课
             </button>
             <button
               type="button"
@@ -530,7 +648,7 @@ export const TeacherCoursewarePage: React.FC = () => {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <input
               ref={fileInputRef}
               type="file"
@@ -538,6 +656,22 @@ export const TeacherCoursewarePage: React.FC = () => {
               onChange={handleUploadFileChange}
               className="hidden"
             />
+            <button
+              type="button"
+              disabled={!selectedNode || !lesson || isExportingMp4}
+              onClick={() => void handleExportMp4()}
+              className="h-8 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 dark:bg-sky-500 dark:hover:bg-sky-400 dark:text-slate-950 disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              title="将本节 Vibe 视频课合成导出为 1080p MP4"
+            >
+              {isExportingMp4 ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Film className="w-3.5 h-3.5" />
+              )}
+              {isExportingMp4
+                ? `导出中 ${exportJob?.progress ?? 0}%`
+                : '导出 1080p 视频 (.mp4)'}
+            </button>
             <button
               type="button"
               disabled={!lesson}
@@ -571,6 +705,44 @@ export const TeacherCoursewarePage: React.FC = () => {
           </div>
         </header>
 
+        {/* Async 1080p MP4 Export Progress Bar */}
+        {exportJob && (exportJob.status === 'queued' || exportJob.status === 'rendering' || exportJob.status === 'completed') && (
+          <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-900/90 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs shrink-0">
+            <div className="flex items-center gap-3 flex-1 min-w-[260px]">
+              <span className="font-semibold text-slate-700 dark:text-slate-200 shrink-0">
+                {exportJob.status === 'completed'
+                  ? `1080p MP4 导出完成${exportJob.cached ? '（缓存命中）' : ''}`
+                  : exportJob.status === 'queued'
+                  ? '排队等待渲染 1080p MP4...'
+                  : `正在合成 1080p 视频 · ${exportJob.progress}%`}
+              </span>
+              <div className="flex-1 max-w-md h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    exportJob.status === 'completed' ? 'bg-emerald-500' : 'bg-blue-600'
+                  }`}
+                  style={{ width: `${exportJob.status === 'completed' ? 100 : Math.max(6, exportJob.progress)}%` }}
+                />
+              </div>
+            </div>
+            {exportJob.status === 'completed' && (
+              <button
+                type="button"
+                onClick={() =>
+                  void api.downloadTeacherExportMp4(
+                    exportJob.job_id,
+                    `${exportJob.node_code || 'vibe_lesson'}_1080p.mp4`
+                  )
+                }
+                className="h-7 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1"
+              >
+                <Download className="w-3.5 h-3.5" />
+                下载 .mp4
+              </button>
+            )}
+          </div>
+        )}
+
         {/* Transient Error / Success Strip */}
         {(actionError || actionNotice) && (
           <div
@@ -603,27 +775,45 @@ export const TeacherCoursewarePage: React.FC = () => {
               当前节点尚未绑定课件
             </div>
           ) : studioTab === 'slides' ? (
-            <div className="max-w-5xl mx-auto p-6">
-              <WebSlideViewer
-                slidesMd={lesson.slides_md || ''}
-                title={lesson.title}
-                onDownloadPptx={handleDownloadPptx}
-              />
+            <div className="w-full max-w-[1440px] mx-auto px-6 xl:px-8 py-6">
+              {richSlidesLesson ? (
+                <Suspense fallback={<PageLoader compact />}>
+                  <RichSlideViewer key={lesson.id} lesson={richSlidesLesson} />
+                </Suspense>
+              ) : (
+                <WebSlideViewer
+                  slidesMd={lesson.slides_md || ''}
+                  title={lesson.title}
+                  onDownloadPptx={handleDownloadPptx}
+                />
+              )}
+            </div>
+          ) : studioTab === 'vibe' ? (
+            <div className="w-full max-w-[1440px] mx-auto px-6 xl:px-8 py-6">
+              {vibeLesson ? (
+                <Suspense fallback={<PageLoader compact />}>
+                  <VibeVideoPlayer key={lesson.id} video={vibeLesson} />
+                </Suspense>
+              ) : (
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-16 text-center text-sm text-slate-400">
+                  当前节点尚未生成 V5.2 Vibe 视频脚本
+                </div>
+              )}
             </div>
           ) : studioTab === 'lecture' ? (
-            <div className="max-w-4xl mx-auto p-6 space-y-5">
+            <div className="w-full max-w-[1440px] mx-auto px-6 xl:px-8 py-6 space-y-5">
               {lesson.story_md && lesson.story_md.trim() && (
-                <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-5 py-4 shadow-card">
+                <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-5 shadow-card">
                   <Suspense fallback={<PageLoader compact />}>
-                    <MarkdownRenderer content={lesson.story_md} className="text-sm" />
+                    <MarkdownRenderer content={lesson.story_md} className="text-[15px] leading-relaxed" />
                   </Suspense>
                 </section>
               )}
 
-              <article className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card">
+              <article className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-7 py-6 shadow-card">
                 {mainKnowledge ? (
                   <Suspense fallback={<PageLoader compact />}>
-                    <MarkdownRenderer content={mainKnowledge} />
+                    <MarkdownRenderer content={mainKnowledge} className="text-[15.5px] leading-[1.8]" />
                   </Suspense>
                 ) : (
                   <div className="py-10 text-center text-xs text-slate-400">暂无讲义正文</div>
@@ -647,8 +837,8 @@ export const TeacherCoursewarePage: React.FC = () => {
               )}
             </div>
           ) : (
-            /* Tab 3: Online Editor with live side-by-side WebSlideViewer preview */
-            <div className="p-5 space-y-4 max-w-[1440px] mx-auto">
+            /* Tab 4: Online Editor with live side-by-side WebSlideViewer preview */
+            <div className="p-6 space-y-4 w-full max-w-[1600px] mx-auto">
               {/* Title + Save & Rebuild PPTX */}
               <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-card flex flex-wrap items-center gap-3">
                 <label className="text-xs font-semibold text-slate-500 shrink-0">课件标题</label>

@@ -45,16 +45,32 @@ from app.services.cpp_error_translator import (
     generate_targeted_example_hint,
     translate_cpp_error,
 )
+from app.services.exam_score_estimator import get_node_exam_value_meta
 from app.services.judge_client import judge_client
 from app.services.normalizers import (
+    DRILL_TIER_LABELS,
     grade_quick_checks,
     normalize_six_part_analysis,
     public_quick_checks,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
-from app.services.v3_helpers import quality_tier_sort_expr
+from app.services.v3_helpers import build_curriculum_68, quality_tier_sort_expr
 
 router = APIRouter(tags=["tracks"])
+
+
+@router.get("/curriculum/68-nodes")
+async def get_curriculum_68_alias(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Unified 68-node curriculum tree with V5.2 stage benchmarks & exam-value badges."""
+    return await build_curriculum_68(
+        db,
+        tenant_id=user.tenant_id,
+        user=user,
+        include_teacher_meta=(user.role in ("coach", "content_author", "super_admin")),
+    )
 
 
 @router.get("/tracks")
@@ -381,15 +397,24 @@ async def get_lesson(
         )
     ).scalar_one_or_none()
 
-    # Load golden S/A examples linked to this node (strictly copyright clean, never exam_reserved!)
-    ex_pids = (
+    # Load golden S/A examples linked to this node (ordered by V5.2 sort_order, quality_tier, rating; never exam_reserved!)
+    ex_pkn_rows = (
         await db.execute(
-            select(ProblemKnowledgeNode.problem_id).where(
+            select(
+                ProblemKnowledgeNode.problem_id,
+                ProblemKnowledgeNode.drill_tier,
+                ProblemKnowledgeNode.sort_order,
+            )
+            .where(
                 ProblemKnowledgeNode.node_id == lesson.node_id,
                 ProblemKnowledgeNode.role == "example",
             )
+            .order_by(ProblemKnowledgeNode.sort_order.asc())
         )
-    ).scalars().all()
+    ).all()
+    ex_pids = [pid for pid, _, _ in ex_pkn_rows]
+    ex_tier_map: dict[str, str | None] = {pid: tier for pid, tier, _ in ex_pkn_rows}
+    ex_sort_map: dict[str, int] = {pid: int(so or 0) for pid, _, so in ex_pkn_rows}
 
     example_problems = (
         await db.execute(
@@ -404,10 +429,22 @@ async def get_lesson(
                 else ((Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S")),
             )
             .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc())
-            .limit(4)
+            .limit(10)
         )
     ).scalars().unique().all()
+    tier_rank = {"S": 0, "A": 1, "B": 2}
     example_problems = [p for p in example_problems if "exam_reserved" not in (p.usage_pools or [])]
+    example_problems.sort(
+        key=lambda p: (
+            (0, ex_sort_map[p.id])
+            if (p.id in ex_sort_map and ex_sort_map[p.id] > 0)
+            else ((1, 0) if p.id in ex_sort_map else (2, 0)),
+            tier_rank.get(p.quality_tier, 3),
+            int(p.difficulty_rating or 1000),
+            p.pid,
+        )
+    )
+    example_problems = example_problems[:6]
 
     linked_pids = (
         await db.execute(
@@ -489,7 +526,7 @@ async def get_lesson(
         return out
 
     examples_out: list[dict[str, Any]] = []
-    for ex in example_problems:
+    for ex_idx, ex in enumerate(example_problems):
         atts = attempts_by_prob.get(ex.id, [])
         att_cnt = len(atts)
         ex_passed = (ex.id in solved_map) or any(
@@ -501,6 +538,7 @@ async def get_lesson(
         starter = dict(ex.starter_code or {})
         starter.setdefault("cpp17", DEFAULT_CPP_STARTER)
         starter.setdefault("python3", DEFAULT_PY_STARTER)
+        d_tier = ex_tier_map.get(ex.id)
         examples_out.append(
             {
                 "id": ex.id,
@@ -511,6 +549,9 @@ async def get_lesson(
                 "cognitive_level": ex.cognitive_level,
                 "source_series": ex.source_series,
                 "quality_tier": ex.quality_tier,
+                "drill_tier": d_tier,
+                "drill_tier_label": DRILL_TIER_LABELS.get(d_tier, "核心实战") if d_tier else None,
+                "sort_order": int(ex_sort_map.get(ex.id) or (ex_idx + 1)),
                 "content_md": ex.content_md,
                 "samples": ex.samples or [],
                 "time_limit_ms": ex.time_limit_ms,
@@ -538,12 +579,29 @@ async def get_lesson(
             }
         )
 
-    has_pptx = bool(lesson.pptx_path and Path(lesson.pptx_path).exists()) or bool(lesson.slides_md)
+    upload_root = Path(get_settings().UPLOAD_ROOT).resolve()
+    node_code = lesson.node.code if lesson.node else ""
+    code_pptx_exists = bool(node_code and (upload_root / "pptx" / f"{node_code}.pptx").exists())
+    has_rich_slides = bool(isinstance(lesson.slides_json, dict) and lesson.slides_json.get("slides"))
+    has_vibe_video = bool(isinstance(lesson.vibe_script_json, dict) and lesson.vibe_script_json.get("scenes"))
+    has_pptx = (
+        code_pptx_exists
+        or bool(lesson.pptx_path and Path(lesson.pptx_path).exists())
+        or has_rich_slides
+        or bool(lesson.slides_md)
+    )
+    exam_value_meta = get_node_exam_value_meta(
+        node_code,
+        phase=int(lesson.node.phase or 0) if lesson.node else 0,
+        gesp_level=lesson.node.gesp_level if lesson.node else None,
+        exam_weight=int(lesson.node.exam_weight or 75) if lesson.node else 75,
+        db_override=lesson.exam_value_meta,
+    )
     knowledge_md = lesson.knowledge_md or lesson.content_md
     return {
         "id": lesson.id,
         "node_id": lesson.node_id,
-        "node_code": lesson.node.code if lesson.node else "",
+        "node_code": node_code,
         "node_title": lesson.node.title if lesson.node else "",
         "phase": int(lesson.node.phase or 0) if lesson.node else 0,
         "track_code": lesson.node.track.code if lesson.node and lesson.node.track else "",
@@ -553,6 +611,13 @@ async def get_lesson(
         "story_md": lesson.story_md or "",
         "knowledge_md": knowledge_md,
         "slides_md": lesson.slides_md or "",
+        "slides_json": lesson.slides_json,
+        "vibe_script_json": lesson.vibe_script_json,
+        "vibe_audio_url": lesson.vibe_audio_url,
+        "vibe_duration_ms": int(lesson.vibe_duration_ms or 0),
+        "exam_value_meta": exam_value_meta,
+        "has_vibe_video": has_vibe_video,
+        "has_rich_slides": has_rich_slides,
         "has_pptx": has_pptx,
         "pptx_download_url": f"/api/v1/lessons/{lesson.id}/pptx" if has_pptx else None,
         "quick_checks": public_quick_checks(lesson.quick_checks),
@@ -711,10 +776,31 @@ async def submit_lesson_quick_check(
         "passed": graded["passed"],
         "score": graded["score"],
         "max_score": graded["max_score"],
+        "correct_count": graded["correct_count"],
+        "total_count": graded["total_count"],
         "items": graded["items"],
         "unlocked_practice": graded["passed"],
         "mastery_score": round(float(mastery.mastery_score), 1),
     }
+
+
+def _slides_json_to_fallback_md(slides_json: dict[str, Any] | None) -> str:
+    if not isinstance(slides_json, dict) or not slides_json.get("slides"):
+        return ""
+    chunks: list[str] = []
+    for sl in slides_json.get("slides") or []:
+        if not isinstance(sl, dict):
+            continue
+        title = str(sl.get("title") or sl.get("heading") or "课堂幻灯片")
+        lines = [f"## {title}"]
+        if sl.get("subtitle"):
+            lines.append(f"- {sl['subtitle']}")
+        for b in sl.get("bullets") or sl.get("points") or []:
+            lines.append(f"- {b}")
+        if sl.get("code"):
+            lines.append(f"```cpp\n{sl['code']}\n```")
+        chunks.append("\n".join(lines))
+    return "\n\n---\n\n".join(chunks)
 
 
 @router.get("/lessons/{lesson_id}/pptx")
@@ -725,15 +811,30 @@ async def download_lesson_pptx(
 ) -> FileResponse:
     lesson = (
         await db.execute(
-            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+            select(Lesson)
+            .options(joinedload(Lesson.node))
+            .where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
         )
     ).scalar_one_or_none()
     if lesson is None:
         raise AppError(404, "未找到该精学课件", "NOT_FOUND")
 
     upload_root = Path(get_settings().UPLOAD_ROOT).resolve()
+    node_code = lesson.node.code if lesson.node else ""
     target_path: Path | None = None
-    if lesson.pptx_path:
+
+    # 1. Prefer V5.2 PptxGenJS native editable deck synced to /data/uploads/pptx/{node_code}.pptx
+    if node_code:
+        v5_cand = (upload_root / "pptx" / f"{node_code}.pptx").resolve()
+        try:
+            v5_cand.relative_to(upload_root)
+            if v5_cand.exists() and v5_cand.is_file():
+                target_path = v5_cand
+        except ValueError:
+            target_path = None
+
+    # 2. Next check explicit lesson.pptx_path
+    if target_path is None and lesson.pptx_path:
         cand = Path(lesson.pptx_path).resolve()
         try:
             cand.relative_to(upload_root)
@@ -742,8 +843,14 @@ async def download_lesson_pptx(
         except ValueError:
             target_path = None
 
+    # 3. Fallback on-demand python-pptx build
     if target_path is None:
-        slides_src = lesson.slides_md or lesson.knowledge_md or lesson.content_md
+        slides_src = (
+            lesson.slides_md
+            or _slides_json_to_fallback_md(lesson.slides_json)
+            or lesson.knowledge_md
+            or lesson.content_md
+        )
         if not slides_src:
             raise AppError(404, "该课件暂无可导出的 PPT 内容", "NOT_FOUND")
         out_dir = upload_root / "pptx"
@@ -755,7 +862,7 @@ async def download_lesson_pptx(
     return FileResponse(
         path=str(target_path),
         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-        filename=f"{lesson.id}.pptx",
+        filename=f"{node_code or lesson.id}.pptx",
     )
 
 

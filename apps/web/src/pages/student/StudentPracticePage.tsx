@@ -482,7 +482,7 @@ export const StudentPracticePage: React.FC = () => {
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto">
-          <div className="max-w-[1200px] mx-auto px-5 py-5 space-y-4">
+          <div className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-5 space-y-4">
             {/* Sub-bar: Mistake List | Pitfall Checklist */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">

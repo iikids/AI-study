@@ -257,7 +257,7 @@ export const LessonPage: React.FC = () => {
   return (
     <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
       <div className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto px-6 py-6 space-y-5">
+        <div className="w-full max-w-[1520px] mx-auto px-6 xl:px-8 py-6 space-y-5">
           {/* Top Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-3 min-w-0">

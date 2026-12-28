@@ -26,6 +26,7 @@ from app.models.entities import (
     UserNodeOverride,
 )
 from app.services.adaptive_engine import mastery_status
+from app.services.exam_score_estimator import get_node_exam_value_meta, get_phase_benchmarks
 
 TZ_SHANGHAI = timezone(timedelta(hours=8))
 
@@ -204,10 +205,11 @@ async def write_audit_log(
 
 async def invalidate_v3_curriculum_cache(tenant_id: str) -> None:
     await cache.delete(f"curriculum68_static:{tenant_id}")
+    await cache.delete(f"curriculum68_static_v5:{tenant_id}")
 
 
 async def _load_curriculum_68_static(db: AsyncSession, tenant_id: str) -> list[dict[str, Any]]:
-    cache_key = f"curriculum68_static:{tenant_id}"
+    cache_key = f"curriculum68_static_v5:{tenant_id}"
     cached = await cache.get_json(cache_key)
     if cached is not None:
         return cached
@@ -289,16 +291,32 @@ async def _load_curriculum_68_static(db: AsyncSession, tenant_id: str) -> list[d
     items: list[dict[str, Any]] = []
     for n in nodes:
         ls = lesson_by_node.get(n.id)
-        slides_cnt = count_slides_md(ls.slides_md) if ls else 0
+        has_rich_slides = bool(ls and isinstance(ls.slides_json, dict) and ls.slides_json.get("slides"))
+        has_vibe_video = bool(ls and isinstance(ls.vibe_script_json, dict) and ls.vibe_script_json.get("scenes"))
+        slides_cnt = (
+            len(ls.slides_json.get("slides") or [])
+            if has_rich_slides and ls and isinstance(ls.slides_json, dict)
+            else (count_slides_md(ls.slides_md) if ls else 0)
+        )
         pptx_prebuilt = False
-        if ls and ls.pptx_path:
+        code_pptx = (upload_root / "pptx" / f"{n.code}.pptx").resolve()
+        if code_pptx.exists() and code_pptx.is_file():
+            pptx_prebuilt = True
+        elif ls and ls.pptx_path:
             try:
                 p = Path(ls.pptx_path).resolve()
                 p.relative_to(upload_root)
                 pptx_prebuilt = p.exists() and p.is_file()
             except Exception:
                 pptx_prebuilt = False
-        has_pptx = pptx_prebuilt or (slides_cnt > 0)
+        has_pptx = pptx_prebuilt or has_rich_slides or (slides_cnt > 0)
+        exam_value_meta = get_node_exam_value_meta(
+            n.code,
+            phase=int(n.phase or 0),
+            gesp_level=n.gesp_level,
+            exam_weight=int(n.exam_weight or 75),
+            db_override=ls.exam_value_meta if ls else None,
+        )
         items.append(
             {
                 "id": n.id,
@@ -316,6 +334,11 @@ async def _load_curriculum_68_static(db: AsyncSession, tenant_id: str) -> list[d
                 "slides_count": slides_cnt,
                 "has_pptx": has_pptx,
                 "pptx_prebuilt": pptx_prebuilt,
+                "has_rich_slides": has_rich_slides,
+                "has_vibe_video": has_vibe_video,
+                "vibe_duration_ms": int(ls.vibe_duration_ms or 0) if ls else 0,
+                "vibe_audio_url": ls.vibe_audio_url if ls else None,
+                "exam_value_meta": exam_value_meta,
                 "pptx_download_url": f"/api/v1/lessons/{ls.id}/pptx" if ls and has_pptx else None,
                 "knowledge_len": len((ls.knowledge_md or ls.content_md or "") if ls else ""),
                 "updated_at": ls.updated_at.isoformat() if ls and ls.updated_at else None,
@@ -427,6 +450,11 @@ async def build_curriculum_68(
             "slides_count": item["slides_count"],
             "has_pptx": item["has_pptx"],
             "pptx_prebuilt": item["pptx_prebuilt"],
+            "has_rich_slides": item.get("has_rich_slides", False),
+            "has_vibe_video": item.get("has_vibe_video", False),
+            "vibe_duration_ms": item.get("vibe_duration_ms", 0),
+            "vibe_audio_url": item.get("vibe_audio_url"),
+            "exam_value_meta": item.get("exam_value_meta"),
             "example_count": item["example_count"],
             "practice_count": item["practice_count"],
         }
@@ -441,6 +469,7 @@ async def build_curriculum_68(
     if current_node_id is None and static_nodes:
         current_node_id = static_nodes[0]["id"]
 
+    phase_benchmarks = get_phase_benchmarks()
     phases_out: list[dict[str, Any]] = []
     for ph in range(6):
         p_nodes = phases_bucket.get(ph, [])
@@ -455,6 +484,7 @@ async def build_curriculum_68(
                 "phase": ph,
                 "title": p_title,
                 "subtitle": p_sub,
+                "stage_benchmark": phase_benchmarks.get(ph),
                 "total_nodes": len(p_nodes),
                 "mastered_nodes": m_cnt,
                 "learning_nodes": l_cnt,

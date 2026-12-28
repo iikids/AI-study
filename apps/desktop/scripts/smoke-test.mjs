@@ -60,6 +60,14 @@ function runElectronAndCollectReport({ url, userDataDir, extraEnv = {} }) {
     out.apiBase = window.__DESKTOP_API_BASE__;
     out.appVersion = await api.getAppVersion();
     out.initialServerUrl = await api.getServerUrl();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    out.webAudioAvailable = typeof AudioCtx === 'function';
+    if (out.webAudioAvailable) {
+      const ctx = new AudioCtx();
+      out.webAudioState = ctx.state;
+      await ctx.close();
+    }
+    out.mp3CanPlay = Boolean(new Audio().canPlayType('audio/mpeg'));
 
     const unsub = api.onFocusViolation(() => {});
     out.unsubIsFunction = typeof unsub === 'function';
@@ -155,7 +163,9 @@ async function main() {
     assert.equal(report.isDesktopApp, true);
     assert.equal(report.nodeIsolated, true, 'nodeIntegration must be false & contextIsolation true');
     assert.equal(report.apiBase, '');
-    assert.equal(report.appVersion, '4.0.0');
+    assert.equal(report.appVersion, '5.0.0');
+    assert.equal(report.webAudioAvailable, true, 'Web Audio API must be available in renderer');
+    assert.equal(report.mp3CanPlay, true, '<audio> must support audio/mpeg playback');
     assert.equal(report.initialServerUrl, 'http://47.103.86.6');
     assert.equal(report.unsubIsFunction, true);
     assert.deepEqual(report.enterExam, { ok: true });
@@ -207,6 +217,14 @@ async function runBundledModeSmokeTest() {
       res.end();
       return;
     }
+    if (req.method === 'GET' && req.url === '/uploads/audio/vibe/smoke.mp3') {
+      res.writeHead(200, {
+        'Content-Type': 'audio/mpeg',
+        'Accept-Ranges': 'bytes',
+      });
+      res.end(Buffer.from('ID3\x03\x00\x00\x00\x00\x00\x00'));
+      return;
+    }
     if (req.method === 'POST' && req.url === '/api/smoke-bundled') {
       let body = '';
       req.on('data', (c) => {
@@ -242,11 +260,16 @@ async function runBundledModeSmokeTest() {
 <html><head><meta charset="utf-8"><title>Bundled Smoke</title></head>
 <body><script>
 (async () => {
+  const audioRes = await fetch('/uploads/audio/vibe/smoke.mp3', {
+    headers: { Range: 'bytes=0-9' },
+  });
   const payload = {
     locationHref: window.location.href,
     isDesktopApp: window.desktopExam?.isDesktopApp,
     apiBase: window.__DESKTOP_API_BASE__,
     serverUrl: await window.desktopExam.getServerUrl(),
+    audioProxyStatus: audioRes.status,
+    audioProxyAcceptRanges: audioRes.headers.get('accept-ranges'),
   };
   // Call configured server directly using injected __DESKTOP_API_BASE__ (proves dynamic base + CORS!)
   await fetch(window.__DESKTOP_API_BASE__ + '/api/smoke-bundled', {
@@ -286,6 +309,8 @@ async function runBundledModeSmokeTest() {
     assert.equal(report.isDesktopApp, true);
     assert.equal(report.apiBase, configuredUrl);
     assert.equal(report.serverUrl, configuredUrl);
+    assert.equal(report.audioProxyStatus, 200, 'Bundled app://local/ must proxy /uploads/audio/* cleanly');
+    assert.equal(report.audioProxyAcceptRanges, 'bytes');
     console.log('[smoke-test] Bundled app://local/ mode PASS:', JSON.stringify(report));
   } finally {
     await stopProcessAndWait(child);

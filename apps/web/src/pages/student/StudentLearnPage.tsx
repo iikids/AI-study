@@ -2,11 +2,15 @@ import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
+  Award,
   BookOpen,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Clapperboard,
+  Code2,
   Download,
+  Keyboard,
   Lock,
   PanelLeftClose,
   PanelLeftOpen,
@@ -14,18 +18,20 @@ import {
   Presentation,
   Search,
   Sparkles,
-  XCircle,
+  X,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type {
   CodeRunResponse,
   Curriculum68Node,
   Curriculum68Phase,
+  ExamValueMeta,
   InteractiveCodeBlock,
   InteractivePromptBlock,
   LessonDetail,
   LessonQuickCheckResponse,
 } from '@/types/api';
+import type { V5SlideLesson, VibeLessonVideo } from '@/types/v5';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { VerdictBadge } from '@/components/ui/StatusBadge';
@@ -33,10 +39,25 @@ import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 import { WebSlideViewer } from '@/components/WebSlideViewer';
 import { GoldenExampleCard } from '@/components/GoldenExampleCard';
 import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
+import { QuickCheckPanel } from '@/components/QuickCheckPanel';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
 const KeyboardDojo = lazy(() => import('@/components/KeyboardDojo'));
+const RichSlideViewer = lazy(() => import('@/components/RichSlideViewer'));
+const VibeVideoPlayer = lazy(() => import('@/components/VibeVideoPlayer'));
+
+type LearnTab = 'vibe' | 'ppt' | 'lecture' | 'drill';
+
+function formatExamValueTag(meta?: ExamValueMeta | null): string | null {
+  if (!meta) return null;
+  if (meta.label && meta.label.trim()) return meta.label.trim();
+  if (meta.representative_exam) {
+    return meta.points ? `${meta.representative_exam} · ${meta.points}分` : meta.representative_exam;
+  }
+  if (meta.tags && meta.tags.length > 0) return meta.tags[0];
+  return null;
+}
 
 const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) => {
   const [code, setCode] = useState(block.code);
@@ -84,7 +105,7 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
         </button>
       </div>
 
-      <div className="relative h-[220px] border-b border-slate-200 dark:border-slate-800">
+      <div className="relative h-[240px] border-b border-slate-200 dark:border-slate-800">
         <div className="absolute inset-0">
           <Suspense fallback={<PageLoader compact />}>
             <CodeEditor value={code} onChange={setCode} language={block.language} height="100%" />
@@ -174,12 +195,6 @@ const PromptDemoCard: React.FC<{ block: InteractivePromptBlock }> = ({ block }) 
   </div>
 );
 
-function extractChoiceKey(raw: string, idx: number): { key: string; label: string } {
-  const m = raw.trim().match(/^([A-Z])(?:\s*[.、:：)\]]\s*|\s+)(.*)$/);
-  if (m) return { key: m[1], label: m[2].trim() };
-  return { key: String.fromCharCode(65 + idx), label: raw.trim() };
-}
-
 export const StudentLearnPage: React.FC = () => {
   const competition = useWorkspaceStore((s) => s.competition);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -187,6 +202,7 @@ export const StudentLearnPage: React.FC = () => {
   const urlNodeId = searchParams.get('node') || searchParams.get('node_id');
   const urlLessonId = searchParams.get('lesson');
   const urlPhase = searchParams.get('phase');
+  const urlTab = searchParams.get('tab') as LearnTab | null;
 
   const [phases, setPhases] = useState<Curriculum68Phase[]>([]);
   const [totalNodes, setTotalNodes] = useState(0);
@@ -210,18 +226,22 @@ export const StudentLearnPage: React.FC = () => {
   const [lessonLoading, setLessonLoading] = useState(false);
   const [lessonError, setLessonError] = useState<string | null>(null);
 
-  const [viewMode, setViewMode] = useState<'lecture' | 'slides'>('lecture');
+  const [activeTab, setActiveTab] = useState<LearnTab>('vibe');
   const [completing, setCompleting] = useState(false);
   const [downloadingPptx, setDownloadingPptx] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
+  const [dojoModalOpen, setDojoModalOpen] = useState(false);
 
-  // Quick check inline state
-  const [qcAnswers, setQcAnswers] = useState<Record<string, string>>({});
+  // Quick check state (supports single_choice / code_bug_hunt / fill_blank)
+  const [qcAnswers, setQcAnswers] = useState<Record<string, string | number>>({});
   const [qcSubmitting, setQcSubmitting] = useState(false);
   const [qcResult, setQcResult] = useState<LessonQuickCheckResponse | null>(null);
   const [qcError, setQcError] = useState<string | null>(null);
 
-  // Load 68-Node Syllabus (OI) or LLM Track Syllabus (dual-subject LLM)
+  // Track live passed examples inside 随堂练
+  const [passedExampleIds, setPassedExampleIds] = useState<Record<string, boolean>>({});
+
+  // Load 68-Node Syllabus (OI) or LLM Track Syllabus
   const loadSyllabus = useCallback(async () => {
     setSyllabusLoading(true);
     setSyllabusError(null);
@@ -323,23 +343,25 @@ export const StudentLearnPage: React.FC = () => {
     () => allNodes.find((n) => n.id === selectedNodeId) || null,
     [allNodes, selectedNodeId]
   );
+  const activeNodeId = activeNode?.id || null;
+  const activeNodeLessonId = activeNode?.lesson_id || null;
 
-  // Load selected node's lesson
+  // Load selected node's lesson (keyed on primitive IDs so completing quick-check/lesson never resets state or tab)
   useEffect(() => {
-    if (!activeNode && !urlLessonId) return;
+    if (!activeNodeId && !urlLessonId) return;
     let active = true;
     setLessonLoading(true);
     setLessonError(null);
-    setViewMode('lecture');
     setQcAnswers({});
     setQcResult(null);
     setQcError(null);
+    setDojoModalOpen(false);
 
     const resolveAndLoad = async () => {
       try {
-        let targetLessonId = activeNode?.lesson_id || null;
-        if (!targetLessonId && activeNode) {
-          const detail = await api.getNodeDetail(activeNode.id);
+        let targetLessonId = activeNodeLessonId || null;
+        if (!targetLessonId && activeNodeId) {
+          const detail = await api.getNodeDetail(activeNodeId);
           targetLessonId = detail.lessons?.[0]?.id || null;
         }
         if (!targetLessonId && urlLessonId) {
@@ -350,7 +372,26 @@ export const StudentLearnPage: React.FC = () => {
           return;
         }
         const res = await api.getLesson(targetLessonId);
-        if (active) setLesson(res);
+        if (!active) return;
+        setLesson(res);
+
+        // Initialize passed map for 随堂练 examples
+        const passedMap: Record<string, boolean> = {};
+        (res.examples || []).forEach((ex) => {
+          if (ex.passed) passedMap[ex.id] = true;
+        });
+        setPassedExampleIds(passedMap);
+
+        // Choose default tab cleanly: Vibe Video first when present, else PPT or Lecture
+        if (urlTab && ['vibe', 'ppt', 'lecture', 'drill'].includes(urlTab)) {
+          setActiveTab(urlTab);
+        } else if (res.vibe_script_json?.scenes?.length) {
+          setActiveTab('vibe');
+        } else if (res.slides_json?.slides?.length || res.slides_md?.trim()) {
+          setActiveTab('ppt');
+        } else {
+          setActiveTab('lecture');
+        }
       } catch (err) {
         if (active) {
           setLesson(null);
@@ -365,7 +406,7 @@ export const StudentLearnPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [activeNode, urlLessonId]);
+  }, [activeNodeId, activeNodeLessonId, urlLessonId, urlTab]);
 
   const handleSelectNode = (node: Curriculum68Node) => {
     setSelectedNodeId(node.id);
@@ -448,18 +489,40 @@ export const StudentLearnPage: React.FC = () => {
       .filter((p) => p.nodes.length > 0);
   }, [phases, searchQuery]);
 
+  // Resolve Vibe lesson payload cleanly (merging vibe_audio_url if set separately)
+  const vibeLesson: VibeLessonVideo | null = useMemo(() => {
+    if (!lesson?.vibe_script_json || !lesson.vibe_script_json.scenes?.length) return null;
+    return {
+      ...lesson.vibe_script_json,
+      audio_url: lesson.vibe_audio_url || lesson.vibe_script_json.audio_url || '',
+      total_duration_ms:
+        lesson.vibe_duration_ms || lesson.vibe_script_json.total_duration_ms || 0,
+    };
+  }, [lesson]);
+
+  const richSlidesLesson: V5SlideLesson | null = useMemo(() => {
+    if (!lesson?.slides_json || !lesson.slides_json.slides?.length) return null;
+    return lesson.slides_json;
+  }, [lesson]);
+
   if (syllabusLoading) return <PageLoader />;
 
-  const hasSlides = Boolean(lesson?.slides_md && lesson.slides_md.trim());
+  const hasVibe = Boolean(vibeLesson);
+  const hasRichSlides = Boolean(richSlidesLesson);
+  const hasMdSlides = Boolean(lesson?.slides_md && lesson.slides_md.trim());
+  const hasAnySlides = hasRichSlides || hasMdSlides;
   const mainMarkdown = lesson?.knowledge_md?.trim() || lesson?.content_md || '';
   const quickChecks = lesson?.quick_checks || [];
   const examples = lesson?.examples || [];
+  const passedExamplesCount = examples.filter((ex) => passedExampleIds[ex.id]).length;
+  const examValueTag = formatExamValueTag(lesson?.exam_value_meta || activeNode?.exam_value_meta);
+  const isPhase0 = (activeNode?.phase ?? lesson?.phase) === 0;
 
   return (
     <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
       {/* Persistent Collapsible Left 6-Phase 68-Node Syllabus Tree */}
       {sidebarOpen && (
-        <aside className="w-72 shrink-0 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
+        <aside className="w-72 xl:w-80 shrink-0 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
           <div className="px-3.5 py-3 border-b border-slate-100 dark:border-slate-800 space-y-2.5 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -493,7 +556,7 @@ export const StudentLearnPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
+          <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {syllabusError ? (
               <div className="p-3 text-xs text-red-600">{syllabusError}</div>
             ) : (
@@ -509,21 +572,28 @@ export const StudentLearnPage: React.FC = () => {
                           [phase.phase]: !isOpen,
                         }))
                       }
-                      className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 flex items-center justify-between text-left"
+                      className="w-full px-2.5 py-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 text-left space-y-0.5"
                     >
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        {isOpen ? (
-                          <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                        )}
-                        <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {phase.title}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          )}
+                          <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                            {phase.title}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-mono text-slate-400 tabular-nums shrink-0">
+                          {phase.mastered_nodes}/{phase.total_nodes}
                         </span>
                       </div>
-                      <span className="text-[10px] font-mono text-slate-400 tabular-nums shrink-0 ml-1">
-                        {phase.mastered_nodes}/{phase.total_nodes}
-                      </span>
+                      {phase.stage_benchmark?.label && (
+                        <div className="pl-5 text-[10px] text-blue-600/90 dark:text-sky-400/90 font-medium truncate">
+                          → {phase.stage_benchmark.label}
+                        </div>
+                      )}
                     </button>
 
                     {isOpen && (
@@ -554,11 +624,19 @@ export const StudentLearnPage: React.FC = () => {
                                 )}
                                 <span className="text-xs truncate">{node.title}</span>
                               </div>
-                              {node.slides_count > 0 && (
-                                <span className="text-[10px] font-mono text-slate-400 shrink-0 tabular-nums">
-                                  {node.slides_count}p
-                                </span>
-                              )}
+                              <div className="flex items-center gap-1 shrink-0">
+                                {node.has_vibe_video && (
+                                  <Clapperboard
+                                    className="w-3 h-3 text-slate-400"
+                                    aria-label="含 Vibe 视频课"
+                                  />
+                                )}
+                                {node.slides_count > 0 && (
+                                  <span className="text-[10px] font-mono text-slate-400 tabular-nums">
+                                    {node.slides_count}p
+                                  </span>
+                                )}
+                              </div>
                             </button>
                           );
                         })}
@@ -572,7 +650,7 @@ export const StudentLearnPage: React.FC = () => {
         </aside>
       )}
 
-      {/* Right 4-Piece Lesson Workspace */}
+      {/* Right Widescreen V5.2 4-Tab Workspace */}
       <div className="flex-1 min-w-0 overflow-y-auto">
         {lessonLoading ? (
           <PageLoader />
@@ -593,8 +671,8 @@ export const StudentLearnPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="max-w-4xl mx-auto px-6 py-5 space-y-5">
-            {/* Slim Top Action Bar */}
+          <div className="w-full max-w-[1520px] mx-auto px-6 xl:px-8 py-5 space-y-5">
+            {/* Compact Top Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5 min-w-0">
                 {!sidebarOpen && (
@@ -609,52 +687,45 @@ export const StudentLearnPage: React.FC = () => {
                   </button>
                 )}
                 <div className="min-w-0">
-                  <div className="text-xs text-slate-400 truncate">
-                    {activeNode ? `Phase ${activeNode.phase} · ${activeNode.category}` : lesson.node_title}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs text-slate-400">
+                      {activeNode
+                        ? `Phase ${activeNode.phase} · ${activeNode.category}`
+                        : lesson.node_title}
+                    </span>
+                    {examValueTag && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
+                        <Award className="w-3 h-3 shrink-0" />
+                        {examValueTag}
+                      </span>
+                    )}
                   </div>
-                  <h1 className="text-lg font-bold text-slate-900 dark:text-white truncate">
+                  <h1 className="text-xl font-bold text-slate-900 dark:text-white truncate mt-0.5">
                     {lesson.title}
                   </h1>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {hasSlides && (
-                  <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('lecture')}
-                      className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition-all ${
-                        viewMode === 'lecture'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      讲义
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('slides')}
-                      className={`px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition-all ${
-                        viewMode === 'slides'
-                          ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
-                          : 'text-slate-500'
-                      }`}
-                    >
-                      <Presentation className="w-3.5 h-3.5" />
-                      PPT 放映
-                    </button>
-                  </div>
+                {/* Phase 0 ONLY: Compact Keyboard Dojo Modal Trigger */}
+                {isPhase0 && (
+                  <button
+                    type="button"
+                    onClick={() => setDojoModalOpen(true)}
+                    className="h-8 px-3 rounded-lg border border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <Keyboard className="w-3.5 h-3.5" />
+                    键盘道场
+                  </button>
                 )}
 
-                {(lesson.has_pptx || hasSlides) && (
+                {(lesson.has_pptx || hasAnySlides) && (
                   <button
                     type="button"
                     disabled={downloadingPptx}
                     onClick={handleDownloadPptx}
-                    className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1"
-                    title="下载 .pptx"
+                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1"
+                    title="下载原生可编辑 .pptx"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">PPTX</span>
@@ -678,7 +749,7 @@ export const StudentLearnPage: React.FC = () => {
                   type="button"
                   disabled={lesson.completed || completing}
                   onClick={handleComplete}
-                  className={`h-8 px-3 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                  className={`h-8 px-3.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                     lesson.completed
                       ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
                       : 'bg-blue-600 hover:bg-blue-700 text-white'
@@ -690,44 +761,194 @@ export const StudentLearnPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Clean 4-Tab Switcher: Vibe 视频课 | 互动 PPT | 精读讲义 | 随堂练 */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div
+                className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-xs font-semibold"
+                role="tablist"
+                aria-label="学习模式切换"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'vibe'}
+                  onClick={() => setActiveTab('vibe')}
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                    activeTab === 'vibe'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Clapperboard className="w-3.5 h-3.5" />
+                  <span>Vibe 视频课</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'ppt'}
+                  onClick={() => setActiveTab('ppt')}
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                    activeTab === 'ppt'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Presentation className="w-3.5 h-3.5" />
+                  <span>互动 PPT</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'lecture'}
+                  onClick={() => setActiveTab('lecture')}
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                    activeTab === 'lecture'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>精读讲义</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'drill'}
+                  onClick={() => setActiveTab('drill')}
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                    activeTab === 'drill'
+                      ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  }`}
+                >
+                  <Code2 className="w-3.5 h-3.5" />
+                  <span>随堂练</span>
+                  {(quickChecks.length > 0 || examples.length > 0) && (
+                    <span className="ml-0.5 px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-700 text-[10px] font-mono tabular-nums">
+                      {quickChecks.length + examples.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              <Link
+                to={`/student/practice?node=${encodeURIComponent(lesson.node_id)}`}
+                className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+              >
+                去「练」题库刷题
+                <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+
             {lessonError && (
               <div className="text-xs text-red-600 bg-red-50 dark:bg-red-950/40 px-3.5 py-2 rounded-lg">
                 {lessonError}
               </div>
             )}
 
-            {viewMode === 'slides' && hasSlides ? (
-              <WebSlideViewer
-                slidesMd={lesson.slides_md || ''}
-                title={lesson.title}
-                onDownloadPptx={handleDownloadPptx}
-              />
-            ) : (
-              <>
-                {/* Phase 0 ONLY: Beginner Keyboard & C++ Symbol Trainer (Hidden on Phase 1-5) */}
-                {activeNode?.phase === 0 && (
-                  <Suspense fallback={null}>
-                    <KeyboardDojo />
+            {/* TAB 1: Vibe 视频课 (Default Above-the-Fold 16:9 Stage) */}
+            {activeTab === 'vibe' && (
+              <div className="w-full max-w-[980px] min-[1800px]:max-w-[1240px] mx-auto space-y-3.5">
+                {hasVibe && vibeLesson ? (
+                  <Suspense fallback={<PageLoader compact />}>
+                    <VibeVideoPlayer key={lesson.id} video={vibeLesson} />
                   </Suspense>
-                )}
-
-                {lesson.video_url && (
-                  <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
-                    <video controls src={lesson.video_url} className="w-full max-h-[420px]" />
+                ) : lesson.video_url ? (
+                  <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black">
+                    <video controls src={lesson.video_url} className="w-full max-h-[680px]" />
+                  </div>
+                ) : (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center space-y-3">
+                    <div className="text-sm text-slate-500">本节 Vibe 视频课暂未生成</div>
+                    <div className="flex items-center justify-center gap-2">
+                      {hasAnySlides && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('ppt')}
+                          className="h-9 px-4 rounded-lg bg-blue-600 text-white text-xs font-semibold"
+                        >
+                          查看互动 PPT
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('lecture')}
+                        className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                      >
+                        阅读精读讲义
+                      </button>
+                    </div>
                   </div>
                 )}
 
+                {/* Quick next-step bar below video */}
+                <div className="flex flex-wrap items-center justify-end gap-2.5">
+                  {hasAnySlides && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('ppt')}
+                      className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                    >
+                      <Presentation className="w-3.5 h-3.5" />
+                      翻阅互动 PPT
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('drill')}
+                    className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    进入随堂练
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 2: 互动 PPT (V5.2 RichSlideViewer with WebSlideViewer fallback) */}
+            {activeTab === 'ppt' && (
+              <div className="w-full max-w-[980px] min-[1800px]:max-w-[1240px] mx-auto space-y-3.5">
+                {hasRichSlides && richSlidesLesson ? (
+                  <Suspense fallback={<PageLoader compact />}>
+                    <RichSlideViewer key={lesson.id} lesson={richSlidesLesson} />
+                  </Suspense>
+                ) : hasMdSlides ? (
+                  <WebSlideViewer
+                    slidesMd={lesson.slides_md || ''}
+                    title={lesson.title}
+                    onDownloadPptx={handleDownloadPptx}
+                  />
+                ) : (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center text-sm text-slate-400">
+                    本节暂无互动 PPT
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 3: 精读讲义 (Spacious 15.5px Reading Layout) */}
+            {activeTab === 'lecture' && (
+              <div className="w-full max-w-[1180px] mx-auto space-y-5">
                 {lesson.story_md && lesson.story_md.trim() && (
-                  <section className="rounded-xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-5 py-4">
+                  <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-7 py-5">
                     <Suspense fallback={<PageLoader compact />}>
-                      <MarkdownRenderer content={lesson.story_md} className="text-sm" />
+                      <MarkdownRenderer
+                        content={lesson.story_md}
+                        className="text-[15.5px] leading-relaxed"
+                      />
                     </Suspense>
                   </section>
                 )}
 
-                <article className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card">
+                <article className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-8 py-7 shadow-card">
                   <Suspense fallback={<PageLoader compact />}>
-                    <MarkdownRenderer content={mainMarkdown} />
+                    <MarkdownRenderer
+                      content={mainMarkdown}
+                      className="text-[15.5px] leading-[1.8]"
+                    />
                   </Suspense>
                 </article>
 
@@ -743,16 +964,72 @@ export const StudentLearnPage: React.FC = () => {
                   </div>
                 )}
 
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('drill')}
+                    className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    进入随堂练
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 4: 随堂练 (3-Type Interactive Quick Checks + Widescreen Tiered Coding Drills) */}
+            {activeTab === 'drill' && (
+              <div className="space-y-6">
+                {/* Part A: 3-Type Interactive Quick Check */}
+                <QuickCheckPanel
+                  lessonNodeId={lesson.node_id}
+                  items={quickChecks}
+                  answers={qcAnswers}
+                  onChangeAnswer={(id, val) =>
+                    setQcAnswers((prev) => ({ ...prev, [id]: val }))
+                  }
+                  onSubmit={() => void handleQuickCheckSubmit()}
+                  submitting={qcSubmitting}
+                  result={qcResult}
+                  passed={Boolean(lesson.quick_check_passed)}
+                  error={qcError}
+                />
+
+                {/* Part B: Tiered Interactive Coding Drills (Widescreen 42%/58% Split) */}
                 {examples.length > 0 && (
                   <section className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                        边学边练 · 互动例题舱
-                      </h2>
-                      <span className="text-xs text-slate-400 tabular-nums">
-                        {examples.length} 题
-                      </span>
+                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-5 py-4 shadow-card flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex items-center gap-3">
+                        <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                          阶梯编程练
+                        </h2>
+                        <span className="text-xs font-mono font-semibold text-blue-600 dark:text-sky-400 tabular-nums">
+                          通关 {passedExamplesCount} / {examples.length}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3 flex-1 max-w-md">
+                        <div className="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                            style={{
+                              width: `${
+                                examples.length > 0
+                                  ? Math.round((passedExamplesCount / examples.length) * 100)
+                                  : 0
+                              }%`,
+                            }}
+                          />
+                        </div>
+                        <span className="text-xs font-mono text-slate-500 tabular-nums">
+                          {examples.length > 0
+                            ? Math.round((passedExamplesCount / examples.length) * 100)
+                            : 0}
+                          %
+                        </span>
+                      </div>
                     </div>
+
                     {examples.map((ex, idx) => (
                       <GoldenExampleCard
                         key={ex.id}
@@ -760,151 +1037,70 @@ export const StudentLearnPage: React.FC = () => {
                         index={idx}
                         lessonId={lesson.id}
                         interactiveMode
+                        onPassedChange={(problemId, ok) => {
+                          if (ok) {
+                            setPassedExampleIds((prev) => ({ ...prev, [problemId]: true }));
+                          }
+                        }}
                       />
                     ))}
                   </section>
                 )}
 
-                {quickChecks.length > 0 && (
-                  <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-5 shadow-card space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-                          随堂确认
-                        </h2>
-                        {lesson.quick_check_passed && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            已解锁「练」
-                          </span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={qcSubmitting}
-                        onClick={handleQuickCheckSubmit}
-                        className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold"
-                      >
-                        {qcSubmitting ? '校验中...' : '提交确认'}
-                      </button>
-                    </div>
-
-                    {qcError && <div className="text-xs text-red-600">{qcError}</div>}
-
-                    <div className="space-y-4">
-                      {quickChecks.map((qc, qIdx) => {
-                        const promptText = qc.prompt || qc.prompt_md || '';
-                        const graded = qcResult?.items?.find((it) => it.id === qc.id);
-                        const chosen = qcAnswers[qc.id] || '';
-
-                        return (
-                          <div
-                            key={qc.id}
-                            className="rounded-lg border border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="flex items-start gap-2 text-sm font-medium text-slate-900 dark:text-white">
-                                <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 mt-0.5">
-                                  Q{qIdx + 1}
-                                </span>
-                                <Suspense fallback={<span>{promptText}</span>}>
-                                  <MarkdownRenderer
-                                    content={promptText}
-                                    className="academic-prose-inline"
-                                  />
-                                </Suspense>
-                              </div>
-                              {graded &&
-                                (graded.correct ? (
-                                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                                ) : (
-                                  <XCircle className="w-4 h-4 text-red-500 shrink-0" />
-                                ))}
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {(qc.choices || []).map((rawChoice, cIdx) => {
-                                const { key, label } = extractChoiceKey(rawChoice, cIdx);
-                                const active = chosen === key;
-                                return (
-                                  <button
-                                    key={key}
-                                    type="button"
-                                    onClick={() =>
-                                      setQcAnswers((prev) => ({ ...prev, [qc.id]: key }))
-                                    }
-                                    className={`text-left px-3 py-2 rounded-lg border text-xs flex items-start gap-2 transition-colors ${
-                                      graded && graded.expected_answer === key
-                                        ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/30'
-                                        : active
-                                        ? 'border-blue-600 bg-blue-50/70 dark:bg-blue-950/40'
-                                        : 'border-slate-200 dark:border-slate-700 hover:border-blue-400'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`w-5 h-5 rounded flex items-center justify-center font-semibold shrink-0 ${
-                                        active
-                                          ? 'bg-blue-600 text-white'
-                                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                                      }`}
-                                    >
-                                      {key}
-                                    </span>
-                                    <span className="flex-1 leading-relaxed text-slate-800 dark:text-slate-200">
-                                      <Suspense fallback={<span>{label}</span>}>
-                                        <MarkdownRenderer
-                                          content={label}
-                                          className="academic-prose-inline"
-                                        />
-                                      </Suspense>
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-
-                            {graded && graded.explanation && (
-                              <div className="text-xs text-slate-500 dark:text-slate-400 pt-1">
-                                {graded.explanation}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    {(qcResult?.unlocked_practice || lesson.quick_check_passed) && (
-                      <div className="pt-2 flex justify-end">
-                        <Link
-                          to={`/student/practice?node=${encodeURIComponent(lesson.node_id)}`}
-                          className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-                        >
-                          进入「练」精准闯关
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </Link>
-                      </div>
-                    )}
-                  </section>
+                {quickChecks.length === 0 && examples.length === 0 && (
+                  <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center text-sm text-slate-400">
+                    本节暂无随堂练题目
+                  </div>
                 )}
 
-                {/* Direct Practice CTA Footer */}
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-5 py-4 shadow-card flex items-center justify-between gap-3">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-4 shadow-card flex items-center justify-between gap-3">
                   <div className="text-sm font-semibold text-slate-900 dark:text-white">
                     学完本节，进入智能推题巩固
                   </div>
                   <Link
                     to={`/student/practice?node=${encodeURIComponent(lesson.node_id)}`}
-                    className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+                    className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
                   >
                     开始对应练习
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-              </>
+              </div>
             )}
           </div>
         )}
       </div>
+
+      {/* Phase 0 ONLY Keyboard Dojo Modal */}
+      {isPhase0 && dojoModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
+          onClick={() => setDojoModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-elevated p-5 space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
+                <Keyboard className="w-4 h-4 text-amber-500" />
+                Phase 0 键盘道场 · C++ 符号盲打热身
+              </span>
+              <button
+                type="button"
+                onClick={() => setDojoModalOpen(false)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+                aria-label="关闭键盘道场"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <Suspense fallback={<PageLoader compact />}>
+              <KeyboardDojo />
+            </Suspense>
+          </div>
+        </div>
+      )}
 
       {lesson && (
         <AiTutorDrawer

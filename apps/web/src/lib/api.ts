@@ -40,6 +40,7 @@ import type {
   DiagnosticSubmitCodeResponse,
   DiagnosticSubmitResponse,
   ExamListItem,
+  ExamReadinessResponse,
   ExamReport,
   ExamStartResponse,
   ExampleSubmitResponse,
@@ -71,6 +72,7 @@ import type {
   TeacherAiGeneratePptResponse,
   TeacherExamDetail,
   TeacherExamSummary,
+  TeacherExportMp4Job,
   TeacherLessonSaveResponse,
   TrackGraphResponse,
   TrackSummary,
@@ -251,7 +253,7 @@ export const api = {
     ),
   submitLessonQuickCheck: (
     lessonId: string,
-    answers: Record<string, string | string[]>
+    answers: Record<string, string | number | string[]>
   ) =>
     request<LessonQuickCheckResponse>(
       `/lessons/${encodeURIComponent(lessonId)}/quick-check`,
@@ -1169,4 +1171,52 @@ export const api = {
       `/teacher/exams/${encodeURIComponent(examId)}/publish`,
       { method: 'POST', body: JSON.stringify(payload) }
     ),
+
+  // =========================================================================
+  // V5.2 Exam Readiness Estimator & Teacher Async 1080p MP4 Export
+  // =========================================================================
+  getStudentExamReadiness: () =>
+    request<ExamReadinessResponse>('/student/exam-readiness'),
+  getTeacherStudentExamReadiness: (studentId: string) =>
+    request<ExamReadinessResponse>(
+      `/teacher/students/${encodeURIComponent(studentId)}/exam-readiness`
+    ),
+  startTeacherExportMp4: (
+    nodeIdOrCode: string,
+    payload: { force_rebuild?: boolean; include_narration?: boolean } = {}
+  ) =>
+    request<TeacherExportMp4Job>(
+      `/teacher/courseware/${encodeURIComponent(nodeIdOrCode)}/export-mp4`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          force_rebuild: false,
+          include_narration: true,
+          ...payload,
+        }),
+      }
+    ),
+  getTeacherExportMp4Job: (jobId: string) =>
+    request<TeacherExportMp4Job>(
+      `/teacher/courseware/export-jobs/${encodeURIComponent(jobId)}`
+    ),
+  downloadTeacherExportMp4: async (jobId: string, filename = 'vibe_lesson_1080p.mp4') => {
+    const token = getStoredToken();
+    const headers = new Headers();
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    const url = `${getApiBase()}/api/v1/teacher/courseware/export-jobs/${encodeURIComponent(jobId)}/download`;
+    const res = await fetch(url, { headers });
+    if (!res.ok) {
+      throw new ApiError(res.status, '1080p 视频下载失败', 'DOWNLOAD_ERROR');
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = filename.endsWith('.mp4') ? filename : `${filename}.mp4`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+  },
 };

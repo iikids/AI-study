@@ -265,6 +265,12 @@ class Lesson(Base):
     knowledge_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
     slides_md: Mapped[str] = mapped_column(Text, default="", nullable=False)
     pptx_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # V5.2 Structured Slides, Vibe Script/Audio & Exam Value Metadata
+    slides_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    vibe_script_json: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    vibe_audio_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    vibe_duration_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    exam_value_meta: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
     quick_checks: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     interactive_blocks: Mapped[list[dict[str, Any]]] = mapped_column(JSONType, default=list, nullable=False)
     video_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
@@ -359,6 +365,7 @@ class ProblemKnowledgeNode(Base):
     __table_args__ = (
         UniqueConstraint("problem_id", "node_id", name="uq_pkn_problem_node"),
         Index("ix_pkn_tenant_node_role", "tenant_id", "node_id", "role"),
+        Index("ix_pkn_tenant_node_role_sort", "tenant_id", "node_id", "role", "sort_order"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
@@ -367,6 +374,8 @@ class ProblemKnowledgeNode(Base):
     node_id: Mapped[str] = mapped_column(String(36), ForeignKey("knowledge_nodes.id", ondelete="CASCADE"), nullable=False, index=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     role: Mapped[str] = mapped_column(String(24), default="practice", nullable=False)  # example | practice
+    drill_tier: Mapped[str | None] = mapped_column(String(32), nullable=True)  # imitation | core | variation | challenge
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     weight: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
 
     problem: Mapped[Problem] = relationship("Problem", back_populates="node_links")

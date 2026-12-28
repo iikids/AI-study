@@ -516,11 +516,21 @@ class TeacherLessonUpdateRequest(BaseModel):
     story_md: str | None = None
     knowledge_md: str | None = None
     slides_md: str | None = None
+    slides_json: dict[str, Any] | None = None
+    vibe_script_json: dict[str, Any] | None = None
+    vibe_audio_url: str | None = None
+    vibe_duration_ms: int | None = Field(default=None, ge=0)
+    exam_value_meta: dict[str, Any] | None = None
     quick_checks: list[dict[str, Any]] | None = None
     interactive_blocks: list[dict[str, Any]] | None = None
     video_url: str | None = None
     estimated_minutes: int | None = Field(default=None, ge=1, le=240)
     rebuild_pptx: bool = True
+
+
+class ExportMp4Request(BaseModel):
+    force_rebuild: bool = False
+    include_narration: bool = True
 
 
 class AIGeneratePPTRequest(BaseModel):

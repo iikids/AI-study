@@ -50,6 +50,25 @@ if __name__ == "__main__":
     main()
 `;
 
+const DRILL_TIER_STYLE: Record<string, { label: string; cls: string }> = {
+  imitation: {
+    label: '热身模仿',
+    cls: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800',
+  },
+  core: {
+    label: '核心实战',
+    cls: 'bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800',
+  },
+  variation: {
+    label: '变式巩固',
+    cls: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800',
+  },
+  challenge: {
+    label: '进阶挑战',
+    cls: 'bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 border border-violet-200/80 dark:border-violet-800',
+  },
+};
+
 interface GoldenExampleCardProps {
   example: LessonExampleProblem;
   index: number;
@@ -60,6 +79,7 @@ interface GoldenExampleCardProps {
    * non-spoiler conceptual clue. Defaults to false (Teacher Portal always sees full solutions).
    */
   interactiveMode?: boolean;
+  onPassedChange?: (problemId: string, passed: boolean) => void;
 }
 
 export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
@@ -67,6 +87,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
   index,
   lessonId,
   interactiveMode = false,
+  onPassedChange,
 }) => {
   const isInteractive = Boolean(interactiveMode && lessonId);
 
@@ -220,6 +241,9 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
       setStudentSubOut(res);
       setAttemptsCount(res.attempts_count);
       setPassed(res.passed);
+      if (res.passed) {
+        onPassedChange?.(example.id, true);
+      }
       setLatestVerdict(res.verdict);
       setLatestFriendlyErr(res.friendly_error ?? null);
       setLatestAiHint(res.ai_error_hint ?? null);
@@ -282,10 +306,24 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
     >
       {/* Header */}
       <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-800/30">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
           <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-semibold tabular-nums shrink-0">
             例 {index + 1}
           </span>
+          {(example.drill_tier || example.drill_tier_label) && (() => {
+            const tierMeta = example.drill_tier ? DRILL_TIER_STYLE[example.drill_tier] : null;
+            const tierText = example.drill_tier_label || tierMeta?.label || example.drill_tier;
+            return (
+              <span
+                className={`px-2 py-0.5 rounded text-[11px] font-semibold shrink-0 ${
+                  tierMeta?.cls ||
+                  'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {tierText}
+              </span>
+            );
+          })()}
           <span className="font-mono text-xs text-slate-400 shrink-0">{example.pid}</span>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
             {example.title}
@@ -320,13 +358,13 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
         </div>
       </div>
 
-      {/* Main Area: Interactive Split (Student `学`) OR Statement-Only (Teacher Prep) */}
+      {/* Main Area: Widescreen 42%/58% Interactive Split (Student `学`) OR Statement-Only (Teacher Prep) */}
       {isInteractive ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80 dark:divide-slate-800 border-b border-slate-100 dark:border-slate-800">
-          {/* Left 5 cols: Statement & Samples */}
-          <div className="lg:col-span-5 p-5 space-y-4 max-h-[540px] overflow-y-auto">
+          {/* Left 5 cols (~42%): Spacious Statement & Samples */}
+          <div className="lg:col-span-5 p-6 space-y-4 max-h-[640px] overflow-y-auto">
             <Suspense fallback={<PageLoader compact />}>
-              <MarkdownRenderer content={example.content_md} className="text-sm" />
+              <MarkdownRenderer content={example.content_md} className="text-[15px] leading-relaxed" />
             </Suspense>
 
             {example.samples && example.samples.length > 0 && (
@@ -417,8 +455,8 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
               </div>
             </div>
 
-            {/* Embedded Monaco Editor (strict relative + absolute inset-0) */}
-            <div className="relative h-[300px] border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950">
+            {/* Embedded Monaco Editor (strict relative + absolute inset-0, spacious widescreen height) */}
+            <div className="relative h-[380px] xl:h-[420px] border-b border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950">
               <div className="absolute inset-0">
                 <Suspense fallback={<PageLoader compact />}>
                   <CodeEditor

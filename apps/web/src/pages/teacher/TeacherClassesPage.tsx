@@ -19,6 +19,7 @@ import type {
   CoachClassItem,
   CoachHeatmapResponse,
   CoachStudentDetail,
+  ExamReadinessResponse,
   LearningPace,
   ParentReportLinkItem,
   RadarPoint,
@@ -26,6 +27,7 @@ import type {
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { VerdictBadge } from '@/components/ui/StatusBadge';
+import { ExamReadinessCard } from '@/components/ExamReadinessCard';
 import { StudentPoolPickerModal } from './StudentPoolPickerModal';
 
 const MasteryRadarChart = lazy(() => import('@/components/MasteryRadarChart'));
@@ -96,6 +98,7 @@ export const TeacherClassesPage: React.FC = () => {
   // Student detail drawer
   const [studentId, setStudentId] = useState<string | null>(null);
   const [studentDetail, setStudentDetail] = useState<ExtendedCoachStudentDetail | null>(null);
+  const [studentReadiness, setStudentReadiness] = useState<ExamReadinessResponse | null>(null);
   const [studentLoading, setStudentLoading] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
@@ -196,12 +199,14 @@ export const TeacherClassesPage: React.FC = () => {
     setDrawerNotice(null);
     setReviewSubId(null);
     try {
-      const [detailRes, linksRes] = await Promise.all([
+      const [detailRes, linksRes, readinessRes] = await Promise.all([
         api.getCoachStudent(id),
         api.getParentReportLinks(id).catch(() => [] as ParentReportLinkItem[]),
+        api.getTeacherStudentExamReadiness(id).catch(() => null),
       ]);
       const ext = detailRes as ExtendedCoachStudentDetail;
       setStudentDetail(ext);
+      setStudentReadiness(readinessRes);
       setStageTrack(
         ext.student.assigned_track_code || ext.student.target_track_code || 'oi_csp_j'
       );
@@ -222,6 +227,7 @@ export const TeacherClassesPage: React.FC = () => {
   useEffect(() => {
     if (!studentId) {
       setStudentDetail(null);
+      setStudentReadiness(null);
       setParentLinks([]);
       setDrawerError(null);
       setDrawerNotice(null);
@@ -738,6 +744,11 @@ export const TeacherClassesPage: React.FC = () => {
                     <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-300 font-medium">
                       {drawerNotice}
                     </div>
+                  )}
+
+                  {/* Real-Time Competition Exam Readiness */}
+                  {studentReadiness && (
+                    <ExamReadinessCard data={studentReadiness} compact readOnly />
                   )}
 
                   {/* 5-Dim Radar Chart (if available) */}

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
@@ -37,6 +38,7 @@ from app.models.entities import (
 from app.routers.coach import _ensure_coach_owns_student
 from app.schemas.api import (
     AIGeneratePPTRequest,
+    ExportMp4Request,
     ParentReportLinkCreateRequest,
     TeacherExamPublishRequest,
     TeacherExamReplaceSlotRequest,
@@ -56,6 +58,7 @@ from app.services.ai_gateway import (
     resolve_provider,
 )
 from app.services.bootcamp_service import get_benchmark
+from app.services.exam_score_estimator import estimate_student_exam_readiness
 from app.services.normalizers import (
     REFLECTION_TAG_META,
     normalize_quick_checks_storage,
@@ -68,6 +71,11 @@ from app.services.smart_exam_service import (
     hydrate_teacher_exam,
     list_public_presets,
     select_problem_for_slot,
+)
+from app.services.v5_mp4_exporter import (
+    get_export_job,
+    get_export_job_file,
+    start_mp4_export_job,
 )
 from app.services.v3_helpers import (
     PHASE_META,
@@ -637,7 +645,26 @@ async def revoke_parent_report_link(
     return {"ok": True, "id": row.id, "revoked": True}
 
 
+@router.get("/teacher/students/{student_id}/exam-readiness")
+async def get_teacher_student_exam_readiness(
+    student_id: str,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Coach view of a student's real-time 12-exam readiness estimation."""
+    student = (
+        await db.execute(
+            select(User).where(User.id == student_id, User.tenant_id == user.tenant_id)
+        )
+    ).scalar_one_or_none()
+    if student is None:
+        raise AppError(404, "未找到该学生", "NOT_FOUND")
+    await _ensure_coach_owns_student(db, user, student)
+    return await estimate_student_exam_readiness(db, student)
+
+
 @router.get("/public/parent-report/{token}")
+@router.get("/parent/report/{token}")
 async def get_public_parent_report(
     token: str,
     db: AsyncSession = Depends(get_db),
@@ -771,6 +798,8 @@ async def get_public_parent_report(
             "days": camp.days,
         }
 
+    exam_readiness = await estimate_student_exam_readiness(db, student)
+
     return {
         "student": {
             "display_name": student.display_name,
@@ -780,6 +809,7 @@ async def get_public_parent_report(
             "assigned_track_code": student.assigned_track_code or student.target_track_code or "oi_csp_j",
         },
         "radar_5dim": build_5dim_radar(student),
+        "exam_readiness": exam_readiness,
         "curriculum_progress": {
             "mastered_nodes": curr["mastered_count"],
             "learning_nodes": curr["learning_count"],
@@ -1117,3 +1147,201 @@ async def publish_teacher_exam(
     await db.commit()
     await db.refresh(exam)
     return await hydrate_teacher_exam(db, user.tenant_id, exam)
+
+
+# --- V5.2 Teacher 1-Click 1080p MP4 Export (Async Job + Content-Hash Cache + 500MB LRU) ---
+def _build_fallback_vibe_script(node: KnowledgeNode, lesson: Lesson) -> dict[str, Any]:
+    """Synthesize a clean 4-scene V5.2 fallback Vibe script when a lesson has slides only."""
+    phase_title, phase_sub = PHASE_META.get(int(node.phase or 0), (f"Phase {node.phase}", "OI 精讲"))
+    stage_label = f"GESP {node.gesp_level}级" if node.gesp_level else phase_sub
+    summary = (node.summary or lesson.title or node.title).strip()
+    badge_txt = f"{phase_title.split('·')[0].strip()} · {stage_label}"
+    return {
+        "node_code": node.code,
+        "title": lesson.title or node.title,
+        "phase": int(node.phase or 0),
+        "track": "grammar" if int(node.phase or 0) <= 1 else "algorithm",
+        "steps": ["① 是什么", "② 核心模型", "③ 代码精讲", "④ 避坑总结"],
+        "theme": "clean_dark",
+        "stage_label": badge_txt,
+        "total_duration_ms": 12000,
+        "scenes": [
+            {
+                "id": "s1",
+                "type": "title_intro",
+                "step_index": 0,
+                "chapter_title": f"① {lesson.title or node.title}",
+                "start_ms": 0,
+                "duration_ms": 3000,
+                "visual": {
+                    "badge": badge_txt,
+                    "headline": lesson.title or node.title,
+                    "subtitle": summary,
+                },
+                "beats": [
+                    {
+                        "id": "b1",
+                        "subtitle": f"欢迎来到本节精讲：{lesson.title or node.title}",
+                        "duration_ms": 3000,
+                        "focus": {"reveal": "all"},
+                    }
+                ],
+            },
+            {
+                "id": "s2",
+                "type": "concept_visual",
+                "step_index": 1,
+                "chapter_title": "② 核心思想与解题步骤",
+                "start_ms": 3000,
+                "duration_ms": 3000,
+                "visual": {
+                    "mode": "pipeline",
+                    "nodes": [
+                        {"id": "n1", "label": "审题看数据范围", "sub": "由规模上限反推目标复杂度"},
+                        {"id": "n2", "label": f"应用 {node.title}", "sub": summary[:42]},
+                        {"id": "n3", "label": "核对边界提交", "sub": "检查溢出、下标与极端样例"},
+                    ],
+                },
+                "beats": [
+                    {
+                        "id": "b2",
+                        "subtitle": summary,
+                        "duration_ms": 3000,
+                        "focus": {"active_node_id": "n2", "caption": summary[:60]},
+                    }
+                ],
+            },
+            {
+                "id": "s3",
+                "type": "pitfall_fix",
+                "step_index": 2,
+                "chapter_title": "③ 考场高频避坑对比",
+                "start_ms": 6000,
+                "duration_ms": 3000,
+                "visual": {
+                    "bad_code": ["// 易错：未防溢出或漏判边界", "int ans = a * b;"],
+                    "bad_reason": "中间乘积超过 2e9 时 32 位 int 会直接溢出为负数",
+                    "good_code": ["// 推荐：使用 long long 防溢出", "long long ans = 1LL * a * b;"],
+                    "good_tip": "写代码前先估算中间结果范围，谨防 32 位整型溢出与越界。",
+                },
+                "beats": [
+                    {
+                        "id": "b3",
+                        "subtitle": "考场务必留意整型溢出、边界越界与多测清空。",
+                        "duration_ms": 3000,
+                        "focus": {"stage": "fix"},
+                    }
+                ],
+            },
+            {
+                "id": "s4",
+                "type": "summary_close",
+                "step_index": 3,
+                "chapter_title": "④ 本节核心复盘",
+                "start_ms": 9000,
+                "duration_ms": 3000,
+                "visual": {
+                    "points": [
+                        f"掌握「{node.title}」核心原理与标准写法",
+                        "完成随堂 3 题即时检验",
+                        "手敲通过本节配套经典例题",
+                    ],
+                    "closing": "完成随堂检验与例题实操，即可解锁本节实战练题！",
+                },
+                "beats": [
+                    {
+                        "id": "b4",
+                        "subtitle": "完成随堂检验与例题实操，即可解锁本节实战练题！",
+                        "duration_ms": 3000,
+                        "focus": {"visible_count": 3, "show_closing": True},
+                    }
+                ],
+            },
+        ],
+    }
+
+
+@router.post("/teacher/courseware/{node_id}/export-mp4")
+async def export_courseware_mp4(
+    node_id: str,
+    payload: ExportMp4Request | None = None,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Queue (or instantly return cached) 1080p MP4 micro-lecture export for classroom offline use."""
+    req = payload or ExportMp4Request()
+    node = (
+        await db.execute(
+            select(KnowledgeNode).where(
+                KnowledgeNode.tenant_id == user.tenant_id,
+                or_(KnowledgeNode.id == node_id, KnowledgeNode.code == node_id),
+            )
+        )
+    ).scalar_one_or_none()
+
+    lesson: Lesson | None = None
+    if node is not None:
+        lesson = (
+            await db.execute(
+                select(Lesson)
+                .where(Lesson.tenant_id == user.tenant_id, Lesson.node_id == node.id)
+                .order_by(Lesson.sort_order.asc(), Lesson.created_at.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    else:
+        lesson = (
+            await db.execute(
+                select(Lesson)
+                .options(joinedload(Lesson.node))
+                .where(Lesson.tenant_id == user.tenant_id, Lesson.id == node_id)
+            )
+        ).scalar_one_or_none()
+        if lesson is not None:
+            node = lesson.node
+
+    if node is None or lesson is None:
+        raise AppError(404, "未找到对应的知识点课件", "NOT_FOUND")
+
+    vibe_script = (
+        lesson.vibe_script_json
+        if isinstance(lesson.vibe_script_json, dict) and lesson.vibe_script_json.get("scenes")
+        else _build_fallback_vibe_script(node, lesson)
+    )
+    return start_mp4_export_job(
+        tenant_id=user.tenant_id,
+        node_id=node.id,
+        node_code=node.code,
+        title=lesson.title or node.title,
+        vibe_script=vibe_script,
+        vibe_audio_url=lesson.vibe_audio_url,
+        force_rebuild=req.force_rebuild,
+        include_narration=req.include_narration,
+    )
+
+
+@router.get("/teacher/courseware/export-jobs/{job_id}")
+async def poll_courseware_mp4_job(
+    job_id: str,
+    user: User = Depends(require_coach),
+) -> dict[str, Any]:
+    job = get_export_job(job_id, tenant_id=user.tenant_id)
+    if job is None:
+        raise AppError(404, "未找到该导出任务或任务已过期", "NOT_FOUND")
+    return job
+
+
+@router.get("/teacher/courseware/export-jobs/{job_id}/download")
+async def download_courseware_mp4_job(
+    job_id: str,
+    user: User = Depends(require_coach),
+) -> FileResponse:
+    found = get_export_job_file(job_id, tenant_id=user.tenant_id)
+    if found is None:
+        raise AppError(404, "导出视频尚未完成或缓存已清理，请重新导出", "NOT_FOUND")
+    file_path, filename = found
+    return FileResponse(
+        path=str(file_path),
+        media_type="video/mp4",
+        filename=filename,
+    )

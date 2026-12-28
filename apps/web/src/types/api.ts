@@ -1,3 +1,5 @@
+import type { V5SlideLesson, VibeLessonVideo } from '@/types/v5';
+
 export type UserRole = 'super_admin' | 'content_author' | 'coach' | 'student';
 export type CompetitionType = 'oi' | 'llm';
 export type ProblemKind = 'oi_objective' | 'oi_code' | 'llm_objective' | 'llm_prompt';
@@ -202,6 +204,26 @@ export interface ExampleAttemptSummary {
   created_at: string;
 }
 
+export type DrillTier = 'imitation' | 'core' | 'variation' | 'challenge';
+
+export interface ExamValueMeta {
+  label?: string;
+  representative_exam?: string;
+  points?: number;
+  frequency?: string;
+  tags?: string[];
+  exams?: string[];
+}
+
+export interface StageBenchmark {
+  phase: number;
+  label: string;
+  summary?: string;
+  target_exam?: string;
+  expected_min?: number;
+  expected_max?: number;
+}
+
 export interface LessonExampleProblem {
   id: string;
   pid: string;
@@ -211,6 +233,9 @@ export interface LessonExampleProblem {
   cognitive_level?: CognitiveLevel;
   source_series?: string;
   quality_tier?: QualityTier;
+  drill_tier?: DrillTier | string | null;
+  drill_tier_label?: string | null;
+  sort_order?: number;
   content_md: string;
   samples?: Array<{ input: string; output: string }>;
   time_limit_ms?: number | null;
@@ -225,22 +250,31 @@ export interface LessonExampleProblem {
 
 export interface LessonQuickCheckItem {
   id: string;
-  type: 'select' | 'multiselect' | 'input';
+  type: 'select' | 'multiselect' | 'input' | 'single_choice' | 'code_bug_hunt' | 'fill_blank' | string;
   prompt?: string;
   prompt_md?: string;
   choices?: string[];
+  code_snippet?: string;
+}
+
+export interface LessonQuickCheckGradedItem {
+  id: string;
+  type?: string;
+  correct: boolean;
+  user_answer?: string | number | string[] | null;
+  expected_answer: string;
+  bug_line?: number | null;
+  accepted_answers?: string[];
+  explanation?: string;
 }
 
 export interface LessonQuickCheckResponse {
   passed: boolean;
   score: number;
   max_score: number;
-  items: Array<{
-    id: string;
-    correct: boolean;
-    expected_answer: string;
-    explanation?: string;
-  }>;
+  correct_count?: number;
+  total_count?: number;
+  items: LessonQuickCheckGradedItem[];
   unlocked_practice: boolean;
   mastery_score: number;
 }
@@ -249,6 +283,8 @@ export interface LessonDetail {
   id: string;
   node_id: string;
   node_title: string;
+  node_code?: string;
+  phase?: number;
   track_code: string;
   competition: CompetitionType;
   title: string;
@@ -256,6 +292,13 @@ export interface LessonDetail {
   story_md?: string;
   knowledge_md?: string;
   slides_md?: string;
+  slides_json?: V5SlideLesson | null;
+  vibe_script_json?: VibeLessonVideo | null;
+  vibe_audio_url?: string | null;
+  vibe_duration_ms?: number;
+  exam_value_meta?: ExamValueMeta | null;
+  has_vibe_video?: boolean;
+  has_rich_slides?: boolean;
   has_pptx?: boolean;
   pptx_download_url?: string | null;
   quick_checks?: LessonQuickCheckItem[];
@@ -1228,6 +1271,9 @@ export interface Curriculum68Node {
   quick_check_passed?: boolean;
   slides_count: number;
   has_pptx: boolean;
+  has_vibe_video?: boolean;
+  has_rich_slides?: boolean;
+  exam_value_meta?: ExamValueMeta | null;
   pptx_prebuilt?: boolean;
   example_count: number;
   practice_count: number;
@@ -1242,6 +1288,7 @@ export interface Curriculum68Phase {
   phase: number;
   title: string;
   subtitle: string;
+  stage_benchmark?: StageBenchmark | null;
   total_nodes: number;
   mastered_nodes: number;
   nodes: Curriculum68Node[];
@@ -1547,6 +1594,7 @@ export interface PublicParentReport {
     sub_goal?: string;
     award_readiness: number;
   } | null;
+  exam_readiness?: ExamReadinessResponse | null;
   generated_at: string;
   expires_at: string;
 }
@@ -1842,4 +1890,67 @@ export interface TeacherExamDetail extends TeacherExamSummary {
   slots: TeacherExamSlot[];
   paper_blueprint?: unknown[];
   replaced_slot?: TeacherExamSlot | null;
+}
+
+// =========================================================================
+// V5.2 Real-Time Exam Readiness Estimator & Teacher Async 1080p MP4 Export
+// =========================================================================
+
+export interface ExamReadinessItem {
+  exam_code: string;
+  exam_name: string;
+  category: string;
+  full_score: number;
+  estimated_score: number;
+  score_low: number;
+  score_high: number;
+  pass_line: number | null;
+  skip_line: number | null;
+  first_prize_line: number | null;
+  strong_province_line: number | null;
+  status_label: string;
+  status_level: 'strong' | 'first_prize' | 'skip' | 'pass' | 'building' | string;
+  calibrated_by_mock: boolean;
+  mock_score: number | null;
+  calibration_hint?: string | null;
+  coverage_pct: number;
+  mastered_nodes: number;
+  total_nodes: number;
+}
+
+export interface ExamReadinessBoostNode {
+  node_id: string;
+  node_code: string;
+  node_title: string;
+  lesson_id?: string | null;
+  phase: number;
+  current_mastery: number;
+  estimated_gain: number;
+  target_exam_code: string;
+  target_exam_name: string;
+  exam_value_tag?: string | null;
+}
+
+export interface ExamReadinessResponse {
+  current_phase: number;
+  current_phase_title: string;
+  current_phase_benchmark: StageBenchmark | null;
+  primary_targets: ExamReadinessItem[];
+  exams: ExamReadinessItem[];
+  top_boost_nodes: ExamReadinessBoostNode[];
+  computed_at?: string;
+}
+
+export interface TeacherExportMp4Job {
+  job_id: string;
+  node_id: string;
+  node_code: string;
+  status: 'queued' | 'rendering' | 'completed' | 'failed' | string;
+  progress: number;
+  cached: boolean;
+  download_url?: string | null;
+  api_download_url?: string | null;
+  file_size_bytes?: number;
+  duration_ms?: number;
+  error?: string | null;
 }

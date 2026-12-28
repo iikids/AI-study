@@ -1,9 +1,100 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
 
+const MIME_BY_EXT: Record<string, string> = {
+  '.json': 'application/json; charset=utf-8',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+function serveV5SamplesPlugin(): Plugin {
+  const sharedSamplesDir = path.resolve(__dirname, '../../packages/shared-specs/v5/samples');
+  const publicSamplesDir = path.resolve(__dirname, 'public/v5-samples');
+
+  return {
+    name: 'serve-v5-samples',
+    configureServer(server) {
+      server.middlewares.use('/v5-samples', (req, res, next) => {
+        const rawUrl = (req.url || '/').split('?')[0];
+        let relPath = '';
+        try {
+          relPath = decodeURIComponent(rawUrl).replace(/^\/+/, '');
+        } catch {
+          res.statusCode = 400;
+          res.end('Bad Request');
+          return;
+        }
+        if (!relPath || relPath.includes('..') || path.isAbsolute(relPath)) {
+          next();
+          return;
+        }
+
+        let filePath: string | null = null;
+        for (const baseDir of [sharedSamplesDir, publicSamplesDir]) {
+          const candidate = path.resolve(baseDir, relPath);
+          if (
+            candidate.startsWith(baseDir + path.sep) &&
+            fs.existsSync(candidate) &&
+            fs.statSync(candidate).isFile()
+          ) {
+            filePath = candidate;
+            break;
+          }
+        }
+
+        if (!filePath) {
+          next();
+          return;
+        }
+
+        const stat = fs.statSync(filePath);
+        const ext = path.extname(filePath).toLowerCase();
+        const contentType = MIME_BY_EXT[ext] || 'application/octet-stream';
+        const range = req.headers.range;
+
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'no-cache');
+
+        if (range && range.startsWith('bytes=')) {
+          const [startStr, endStr] = range.replace(/^bytes=/, '').split('-');
+          const start = Number.parseInt(startStr, 10);
+          const end = endStr ? Number.parseInt(endStr, 10) : stat.size - 1;
+          if (
+            Number.isNaN(start) ||
+            Number.isNaN(end) ||
+            start < 0 ||
+            end >= stat.size ||
+            start > end
+          ) {
+            res.statusCode = 416;
+            res.setHeader('Content-Range', `bytes */${stat.size}`);
+            res.end();
+            return;
+          }
+          res.statusCode = 206;
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
+          res.setHeader('Content-Length', String(end - start + 1));
+          fs.createReadStream(filePath, { start, end }).pipe(res);
+          return;
+        }
+
+        res.statusCode = 200;
+        res.setHeader('Content-Length', String(stat.size));
+        fs.createReadStream(filePath).pipe(res);
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), serveV5SamplesPlugin()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),

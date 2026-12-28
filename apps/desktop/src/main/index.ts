@@ -30,6 +30,7 @@ import { DesktopTray } from './tray';
 
 // Must run before app.whenReady()
 registerAppSchemePrivileges();
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
 const IS_SMOKE_TEST = process.env.DESKTOP_SMOKE_TEST === '1';
 
@@ -121,8 +122,8 @@ function createMainWindow(): void {
     y: initialBounds.y,
     width: initialBounds.width,
     height: initialBounds.height,
-    minWidth: MIN_WINDOW_WIDTH,
-    minHeight: MIN_WINDOW_HEIGHT,
+    minWidth: Math.min(MIN_WINDOW_WIDTH, targetDisplay.workArea.width),
+    minHeight: Math.min(MIN_WINDOW_HEIGHT, targetDisplay.workArea.height),
     show: false,
     backgroundColor: '#f8fafc',
     autoHideMenuBar: true,
