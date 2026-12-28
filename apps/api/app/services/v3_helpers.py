@@ -403,6 +403,16 @@ async def build_curriculum_68(
         ).scalars().all()
         override_ids = set(ov_rows)
 
+    lid_by_nid = {item["id"]: item["lesson_id"] for item in static_nodes}
+
+    def _prereq_satisfied(pid: str) -> bool:
+        if pid in override_ids:
+            return True
+        if mastery_map.get(pid, (0.0, 0))[0] >= 40.0:
+            return True
+        p_lid = lid_by_nid.get(pid)
+        return bool(p_lid and (quick_passed_map.get(p_lid, False) or comp_map.get(p_lid, False)))
+
     phases_bucket: dict[int, list[dict[str, Any]]] = defaultdict(list)
     mastered_total = 0
     learning_total = 0
@@ -424,7 +434,7 @@ async def build_curriculum_68(
             (user is None)
             or (nid in override_ids)
             or (not prereqs)
-            or all((pid in override_ids) or (mastery_map.get(pid, (0.0, 0))[0] >= 50.0) for pid in prereqs)
+            or all(_prereq_satisfied(pid) for pid in prereqs)
         )
         if current_node_id is None and unlocked and score_r < 80.0:
             current_node_id = nid

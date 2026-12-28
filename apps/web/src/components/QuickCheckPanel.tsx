@@ -93,15 +93,6 @@ export const QuickCheckPanel: React.FC<QuickCheckPanelProps> = ({
             </span>
           )}
         </div>
-
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={onSubmit}
-          className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
-        >
-          {submitting ? '判分中...' : result ? '重新提交校验' : '提交小测'}
-        </button>
       </div>
 
       {error && (
@@ -360,17 +351,48 @@ export const QuickCheckPanel: React.FC<QuickCheckPanelProps> = ({
         })}
       </div>
 
-      {(result?.unlocked_practice || passed) && (
-        <div className="pt-2 flex justify-end">
-          <Link
-            to={`/student/practice?node=${encodeURIComponent(lessonNodeId)}`}
-            className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
-          >
-            进入「练」精准闯关
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
+      {/* Bottom-right Submit Toolbar (natural flow after finishing all questions) */}
+      <div
+        data-testid="quick-check-footer"
+        className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3"
+      >
+        <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <span>
+            已答 <strong className="font-mono text-slate-800 dark:text-slate-100">{answeredCount}</strong> / {items.length} 题
+          </span>
+          {result && (
+            <span
+              className={`font-semibold ${
+                result.passed ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'
+              }`}
+            >
+              · 正确 {result.correct_count ?? result.score} / {result.total_count ?? result.max_score}
+            </span>
+          )}
         </div>
-      )}
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            data-testid="quick-check-submit-btn"
+            disabled={submitting}
+            onClick={onSubmit}
+            className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+          >
+            {submitting ? '判分中...' : result ? '重新提交校验' : '提交小测'}
+          </button>
+
+          {(result?.unlocked_practice || passed) && (
+            <Link
+              to={`/student/practice?node=${encodeURIComponent(lessonNodeId)}`}
+              className="h-9 px-5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              进入「练」闯关
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          )}
+        </div>
+      </div>
     </section>
   );
 };

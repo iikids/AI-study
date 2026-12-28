@@ -10,7 +10,6 @@ import {
   ChevronRight,
   Clapperboard,
   Code2,
-  Download,
   Keyboard,
   Lock,
   PanelLeftClose,
@@ -19,6 +18,7 @@ import {
   Presentation,
   Search,
   Sparkles,
+  Star,
   X,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
@@ -49,8 +49,28 @@ const RichSlideViewer = lazy(() => import('@/components/RichSlideViewer'));
 const VibeVideoPlayer = lazy(() => import('@/components/VibeVideoPlayer'));
 const ChapterSummaryModal = lazy(() => import('@/components/ChapterSummaryModal'));
 const TemplateCheatsheetDrawer = lazy(() => import('@/components/TemplateCheatsheetDrawer'));
+const JumpTestModal = lazy(() => import('@/components/JumpTestModal'));
 
 type LearnTab = 'vibe' | 'ppt' | 'lecture' | 'drill';
+
+function isNodeMastered(node: Curriculum68Node): boolean {
+  return node.status === 'mastered' || (node.mastery_score ?? 0) >= 80;
+}
+
+function isNodeLearned(node: Curriculum68Node): boolean {
+  return Boolean(node.lesson_completed || node.quick_check_passed || isNodeMastered(node));
+}
+
+function formatPhaseBreadcrumb(phase: number, category: string): string {
+  const cat = (category || '').trim();
+  if (phase === 0) {
+    return !cat || cat === '入门起步' ? '第 0 阶 · 入门起步' : `入门起步 · ${cat}`;
+  }
+  if (phase === 1) {
+    return !cat || cat === '语法基础' ? '第 1 阶 · 语法基础' : `语法基础 · ${cat}`;
+  }
+  return cat ? `Phase ${phase} · ${cat}` : `Phase ${phase}`;
+}
 
 function formatExamValueTag(meta?: ExamValueMeta | null): string | null {
   if (!meta) return null;
@@ -231,11 +251,12 @@ export const StudentLearnPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<LearnTab>('vibe');
   const [completing, setCompleting] = useState(false);
-  const [downloadingPptx, setDownloadingPptx] = useState(false);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [dojoModalOpen, setDojoModalOpen] = useState(false);
   const [summaryModalPhase, setSummaryModalPhase] = useState<number | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [lockedModalNode, setLockedModalNode] = useState<Curriculum68Node | null>(null);
+  const [jumpTestNode, setJumpTestNode] = useState<Curriculum68Node | null>(null);
 
   // Quick check state (supports single_choice / code_bug_hunt / fill_blank)
   const [qcAnswers, setQcAnswers] = useState<Record<string, string | number>>({});
@@ -413,7 +434,12 @@ export const StudentLearnPage: React.FC = () => {
     };
   }, [activeNodeId, activeNodeLessonId, urlLessonId, urlTab]);
 
-  const handleSelectNode = (node: Curriculum68Node) => {
+  const handleSelectNode = (node: Curriculum68Node, bypassLock = false) => {
+    if (!bypassLock && !node.unlocked && !isNodeLearned(node)) {
+      setLockedModalNode(node);
+      return;
+    }
+    setLockedModalNode(null);
     setSelectedNodeId(node.id);
     setSearchParams({ node: node.id }, { replace: true });
   };
@@ -436,18 +462,6 @@ export const StudentLearnPage: React.FC = () => {
       setLessonError(err instanceof ApiError ? err.message : '标记失败');
     } finally {
       setCompleting(false);
-    }
-  };
-
-  const handleDownloadPptx = async () => {
-    if (!lesson || downloadingPptx) return;
-    setDownloadingPptx(true);
-    try {
-      await api.downloadLessonPptx(lesson.id, `${lesson.title}.pptx`);
-    } catch (err) {
-      setLessonError(err instanceof ApiError ? err.message : '下载 PPTX 失败');
-    } finally {
-      setDownloadingPptx(false);
     }
   };
 
@@ -510,6 +524,23 @@ export const StudentLearnPage: React.FC = () => {
     return lesson.slides_json;
   }, [lesson]);
 
+  const learnedNodesCount = useMemo(
+    () => allNodes.filter((n) => isNodeLearned(n)).length,
+    [allNodes]
+  );
+
+  const prevNodeForLockedModal = useMemo(() => {
+    if (!lockedModalNode) return null;
+    const idx = allNodes.findIndex((n) => n.id === lockedModalNode.id);
+    if (idx <= 0) return allNodes.find((n) => n.unlocked) || allNodes[0] || null;
+    for (let i = idx - 1; i >= 0; i--) {
+      if (allNodes[i].unlocked || isNodeLearned(allNodes[i])) {
+        return allNodes[i];
+      }
+    }
+    return allNodes[idx - 1] || null;
+  }, [lockedModalNode, allNodes]);
+
   if (syllabusLoading) return <PageLoader />;
 
   const hasVibe = Boolean(vibeLesson);
@@ -521,7 +552,10 @@ export const StudentLearnPage: React.FC = () => {
   const examples = lesson?.examples || [];
   const passedExamplesCount = examples.filter((ex) => passedExampleIds[ex.id]).length;
   const examValueTag = formatExamValueTag(lesson?.exam_value_meta || activeNode?.exam_value_meta);
-  const isPhase0 = (activeNode?.phase ?? lesson?.phase) === 0;
+  const activePhase = activeNode?.phase ?? lesson?.phase;
+  const isPhase0 = activePhase === 0;
+  const isBeginnerPhase = activePhase !== undefined && activePhase <= 1;
+  const displayProgressCount = Math.max(learnedNodesCount, masteredCount);
 
   return (
     <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
@@ -534,8 +568,12 @@ export const StudentLearnPage: React.FC = () => {
                 课程大纲（{totalNodes} 节）
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums">
-                  {masteredCount}/{totalNodes}
+                <span
+                  data-testid="syllabus-learned-counter"
+                  className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-semibold tabular-nums"
+                  title="已学 / 总节数"
+                >
+                  已学 {displayProgressCount}/{totalNodes}
                 </span>
                 <button
                   type="button"
@@ -592,7 +630,11 @@ export const StudentLearnPage: React.FC = () => {
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="text-[10px] font-mono text-slate-400 tabular-nums">
-                            {phase.mastered_nodes}/{phase.total_nodes}
+                            {Math.max(
+                              phase.nodes.filter((n) => isNodeLearned(n)).length,
+                              phase.mastered_nodes
+                            )}
+                            /{phase.total_nodes}
                           </span>
                           {competition === 'oi' && (
                             <button
@@ -621,22 +663,29 @@ export const StudentLearnPage: React.FC = () => {
                       <div className="pl-2 space-y-0.5">
                         {phase.nodes.map((node) => {
                           const isSelected = node.id === selectedNodeId;
-                          const isMastered = node.status === 'mastered';
+                          const mastered = isNodeMastered(node);
+                          const learned = isNodeLearned(node);
+                          const locked = !node.unlocked && !learned;
                           return (
                             <button
                               key={node.id}
                               type="button"
+                              data-testid={`syllabus-node-${node.code}`}
+                              data-locked={locked ? 'true' : 'false'}
+                              data-learned={learned ? 'true' : 'false'}
                               onClick={() => handleSelectNode(node)}
                               className={`w-full px-2.5 py-2 rounded-lg text-left flex items-center justify-between gap-2 transition-colors ${
                                 isSelected
                                   ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold'
+                                  : locked
+                                  ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                                   : 'text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/40'
                               }`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
-                                {isMastered ? (
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                                ) : !node.unlocked ? (
+                                {learned ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 fill-emerald-500/15 shrink-0" />
+                                ) : locked ? (
                                   <Lock className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
                                 ) : isSelected ? (
                                   <span className="w-2 h-2 rounded-full bg-blue-600 shrink-0 ml-0.5" />
@@ -646,10 +695,16 @@ export const StudentLearnPage: React.FC = () => {
                                 <span className="text-xs truncate">{node.title}</span>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
+                                {mastered && (
+                                  <Star
+                                    className="w-3 h-3 text-amber-400 fill-amber-400"
+                                    aria-label="已掌握绿灯"
+                                  />
+                                )}
                                 {node.has_vibe_video && (
                                   <Clapperboard
                                     className="w-3 h-3 text-slate-400"
-                                    aria-label="含 Vibe 视频课"
+                                    aria-label="含视频课"
                                   />
                                 )}
                                 {node.slides_count > 0 && (
@@ -711,7 +766,7 @@ export const StudentLearnPage: React.FC = () => {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs text-slate-400">
                       {activeNode
-                        ? `Phase ${activeNode.phase} · ${activeNode.category}`
+                        ? formatPhaseBreadcrumb(activeNode.phase, activeNode.category)
                         : lesson.node_title}
                     </span>
                     {examValueTag && (
@@ -746,23 +801,10 @@ export const StudentLearnPage: React.FC = () => {
                     data-testid="open-templates-btn"
                     onClick={() => setTemplatesOpen(true)}
                     className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-blue-500 hover:text-blue-600 dark:hover:text-sky-400 text-xs font-semibold inline-flex items-center gap-1.5"
-                    title="打开全站 68 节 C++17 模板速查手册"
+                    title="打开 C++17 代码模板速查"
                   >
                     <BookMarked className="w-3.5 h-3.5" />
                     <span>模板速查</span>
-                  </button>
-                )}
-
-                {(lesson.has_pptx || hasAnySlides) && (
-                  <button
-                    type="button"
-                    disabled={downloadingPptx}
-                    onClick={handleDownloadPptx}
-                    className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1"
-                    title="下载原生可编辑 .pptx"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">PPTX</span>
                   </button>
                 )}
 
@@ -795,7 +837,7 @@ export const StudentLearnPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Clean 4-Tab Switcher: Vibe 视频课 | 互动 PPT | 精读讲义 | 随堂练 */}
+            {/* Clean 4-Tab Switcher: 视频课 | PPT | 讲义 | 随堂练 */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
                 className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-xs font-semibold"
@@ -807,14 +849,14 @@ export const StudentLearnPage: React.FC = () => {
                   role="tab"
                   aria-selected={activeTab === 'vibe'}
                   onClick={() => setActiveTab('vibe')}
-                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-colors duration-75 ${
                     activeTab === 'vibe'
                       ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   <Clapperboard className="w-3.5 h-3.5" />
-                  <span>Vibe 视频课</span>
+                  <span>视频课</span>
                 </button>
 
                 <button
@@ -822,14 +864,14 @@ export const StudentLearnPage: React.FC = () => {
                   role="tab"
                   aria-selected={activeTab === 'ppt'}
                   onClick={() => setActiveTab('ppt')}
-                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-colors duration-75 ${
                     activeTab === 'ppt'
                       ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   <Presentation className="w-3.5 h-3.5" />
-                  <span>互动 PPT</span>
+                  <span>PPT</span>
                 </button>
 
                 <button
@@ -837,14 +879,14 @@ export const StudentLearnPage: React.FC = () => {
                   role="tab"
                   aria-selected={activeTab === 'lecture'}
                   onClick={() => setActiveTab('lecture')}
-                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-colors duration-75 ${
                     activeTab === 'lecture'
                       ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                   }`}
                 >
                   <BookOpen className="w-3.5 h-3.5" />
-                  <span>精读讲义</span>
+                  <span>讲义</span>
                 </button>
 
                 <button
@@ -852,7 +894,7 @@ export const StudentLearnPage: React.FC = () => {
                   role="tab"
                   aria-selected={activeTab === 'drill'}
                   onClick={() => setActiveTab('drill')}
-                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-all ${
+                  className={`px-4 py-2 rounded-lg inline-flex items-center gap-1.5 transition-colors duration-75 ${
                     activeTab === 'drill'
                       ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
@@ -872,7 +914,7 @@ export const StudentLearnPage: React.FC = () => {
                 to={`/student/practice?node=${encodeURIComponent(lesson.node_id)}`}
                 className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
               >
-                去「练」题库刷题
+                {isBeginnerPhase ? '去做课后练习' : '去「练」题库刷题'}
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -896,7 +938,7 @@ export const StudentLearnPage: React.FC = () => {
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center space-y-3">
-                    <div className="text-sm text-slate-500">本节 Vibe 视频课暂未生成</div>
+                    <div className="text-sm text-slate-500">本节视频课暂未生成</div>
                     <div className="flex items-center justify-center gap-2">
                       {hasAnySlides && (
                         <button
@@ -904,7 +946,7 @@ export const StudentLearnPage: React.FC = () => {
                           onClick={() => setActiveTab('ppt')}
                           className="h-9 px-4 rounded-lg bg-blue-600 text-white text-xs font-semibold"
                         >
-                          查看互动 PPT
+                          查看 PPT
                         </button>
                       )}
                       <button
@@ -912,7 +954,7 @@ export const StudentLearnPage: React.FC = () => {
                         onClick={() => setActiveTab('lecture')}
                         className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold"
                       >
-                        阅读精读讲义
+                        阅读讲义
                       </button>
                     </div>
                   </div>
@@ -927,7 +969,7 @@ export const StudentLearnPage: React.FC = () => {
                       className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
                     >
                       <Presentation className="w-3.5 h-3.5" />
-                      翻阅互动 PPT
+                      翻阅 PPT
                     </button>
                   )}
                   <button
@@ -942,7 +984,7 @@ export const StudentLearnPage: React.FC = () => {
               </div>
             )}
 
-            {/* TAB 2: 互动 PPT (V5.2 RichSlideViewer with WebSlideViewer fallback) */}
+            {/* TAB 2: PPT (V5.2 RichSlideViewer with WebSlideViewer fallback) */}
             {activeTab === 'ppt' && (
               <div className="w-full max-w-[980px] min-[1800px]:max-w-[1240px] mx-auto space-y-3.5">
                 {hasRichSlides && richSlidesLesson ? (
@@ -953,11 +995,10 @@ export const StudentLearnPage: React.FC = () => {
                   <WebSlideViewer
                     slidesMd={lesson.slides_md || ''}
                     title={lesson.title}
-                    onDownloadPptx={handleDownloadPptx}
                   />
                 ) : (
                   <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 text-center text-sm text-slate-400">
-                    本节暂无互动 PPT
+                    本节暂无 PPT
                   </div>
                 )}
               </div>
@@ -1070,6 +1111,7 @@ export const StudentLearnPage: React.FC = () => {
                         example={ex}
                         index={idx}
                         lessonId={lesson.id}
+                        phase={activePhase}
                         interactiveMode
                         onPassedChange={(problemId, ok) => {
                           if (ok) {
@@ -1118,7 +1160,7 @@ export const StudentLearnPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
                 <Keyboard className="w-4 h-4 text-amber-500" />
-                Phase 0 键盘道场 · C++ 符号盲打热身
+                键盘道场 · C++ 符号打字热身
               </span>
               <button
                 type="button"
@@ -1130,10 +1172,101 @@ export const StudentLearnPage: React.FC = () => {
               </button>
             </div>
             <Suspense fallback={<PageLoader compact />}>
-              <KeyboardDojo />
+              <KeyboardDojo defaultOpen />
             </Suspense>
           </div>
         </div>
+      )}
+
+      {/* Gentle Guided Modal when clicking a Locked Node */}
+      {lockedModalNode && (
+        <div
+          data-testid="locked-node-modal"
+          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setLockedModalNode(null)}
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-elevated p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Lock className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    {lockedModalNode.title}
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    需先完成前置知识，或通过跳级测直接解锁
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLockedModalNode(null)}
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+                aria-label="关闭"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {prevNodeForLockedModal && (
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300">
+                建议先学：<strong className="text-slate-900 dark:text-white">{prevNodeForLockedModal.title}</strong>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              {prevNodeForLockedModal && (
+                <button
+                  type="button"
+                  data-testid="locked-modal-goto-prev"
+                  onClick={() => {
+                    const target = prevNodeForLockedModal;
+                    setLockedModalNode(null);
+                    handleSelectNode(target, true);
+                  }}
+                  className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  去学上一节
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="locked-modal-jump-test"
+                onClick={() => {
+                  const target = lockedModalNode;
+                  setLockedModalNode(null);
+                  setJumpTestNode(target);
+                }}
+                className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                我已掌握 → 跳级免修测试
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Jump-Test Modal for Locked Node Unlock */}
+      {jumpTestNode && (
+        <Suspense fallback={null}>
+          <JumpTestModal
+            nodeId={jumpTestNode.id}
+            nodeTitle={jumpTestNode.title}
+            onClose={() => setJumpTestNode(null)}
+            onPassed={() => {
+              const target = jumpTestNode;
+              setJumpTestNode(null);
+              void loadSyllabus().then(() => {
+                handleSelectNode({ ...target, unlocked: true }, true);
+              });
+            }}
+          />
+        </Suspense>
       )}
 
       {lesson && (
@@ -1165,6 +1298,7 @@ export const StudentLearnPage: React.FC = () => {
           <TemplateCheatsheetDrawer
             open
             initialNodeCode={activeNode?.code || lesson?.node_code || null}
+            initialPhase={activePhase ?? null}
             onClose={() => setTemplatesOpen(false)}
           />
         </Suspense>

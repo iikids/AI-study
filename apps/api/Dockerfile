@@ -36,9 +36,10 @@ RUN if python -c "import socket; s=socket.create_connection(('mirrors.cloud.aliy
 
 COPY apps/api /app
 COPY scripts/audit_prerequisite_alignment.py /app/scripts/audit_prerequisite_alignment.py
+COPY scripts/clean_v6_problems_db.py /app/scripts/clean_v6_problems_db.py
 COPY packages/shared-specs /packages/shared-specs
 
-RUN mkdir -p /data/testdata /data/uploads /data/uploads/audio/vibe /data/uploads/videos/vibe /data/uploads/pptx /data/uploads/images
+RUN mkdir -p /data/testdata /data/uploads /data/uploads/audio/vibe /data/uploads/videos/vibe /data/uploads/pptx /data/uploads/images /data/uploads/images/handouts
 
 EXPOSE 8000
 

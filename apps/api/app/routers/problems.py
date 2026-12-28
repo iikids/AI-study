@@ -26,8 +26,15 @@ from app.models.entities import (
 )
 from app.schemas.api import RunProblemRequest, SubmitProblemRequest
 from app.services.adaptive_engine import update_mastery_on_submission
+from app.services.ai_gateway import is_user_exam_locked
 from app.services.cpp_error_translator import translate_cpp_error
-from app.services.hydro_parser import grade_objective, public_objective_schema
+from app.services.hydro_parser import (
+    extract_samples_from_md,
+    grade_objective,
+    needs_legacy_html_cleanup,
+    normalize_legacy_html_md,
+    public_objective_schema,
+)
 from app.services.judge_client import judge_client
 from app.services.llm_evaluator import evaluate_prompt_submission, run_prompt_preview
 from app.services.normalizers import normalize_dimension_weights, normalize_six_part_analysis
@@ -83,6 +90,11 @@ async def _get_or_cache_problem_meta(
     cache_key = f"problem_meta:{tenant_id}:{problem.id}"
     meta = await cache.get_json(cache_key)
     if meta is not None:
+        if needs_legacy_html_cleanup(meta.get("content_md")):
+            meta = dict(meta)
+            meta["content_md"] = normalize_legacy_html_md(meta.get("content_md"))
+            if not meta.get("samples") and meta["content_md"]:
+                meta["samples"] = extract_samples_from_md(meta["content_md"])
         return meta
 
     eval_spec = problem.eval_spec or {}
@@ -90,6 +102,15 @@ async def _get_or_cache_problem_meta(
     if problem.kind == "oi_code":
         starter.setdefault("cpp17", DEFAULT_CPP_STARTER)
         starter.setdefault("python3", DEFAULT_PY_STARTER)
+
+    clean_content_md = (
+        normalize_legacy_html_md(problem.content_md)
+        if needs_legacy_html_cleanup(problem.content_md)
+        else (problem.content_md or "")
+    )
+    clean_samples = list(problem.samples or [])
+    if not clean_samples and clean_content_md:
+        clean_samples = extract_samples_from_md(clean_content_md)
 
     links = (
         await db.execute(
@@ -136,11 +157,11 @@ async def _get_or_cache_problem_meta(
             }
             for lnk in links
         ],
-        "content_md": problem.content_md,
+        "content_md": clean_content_md,
         "tags": problem.tags or [],
         "time_limit_ms": problem.time_limit_ms,
         "memory_limit_mb": problem.memory_limit_mb,
-        "samples": problem.samples or [],
+        "samples": clean_samples,
         "languages": ["cpp17", "cpp20", "cpp14", "python3"] if problem.kind == "oi_code" else [],
         "starter_code": starter,
         "objective_schema": (
@@ -195,7 +216,11 @@ async def serialize_problem_detail(
 
 
 async def serialize_problems_detail_batch(
-    db: AsyncSession, user: User, problems: list[Problem]
+    db: AsyncSession,
+    user: User,
+    problems: list[Problem],
+    *,
+    hide_solutions: bool = False,
 ) -> list[dict[str, Any]]:
     """Batch-serialize multiple problem details with ONE SQL aggregation query (ZERO N+1)."""
     if not problems:
@@ -219,6 +244,10 @@ async def serialize_problems_detail_batch(
     }
 
     is_staff = user.role in ("coach", "content_author", "super_admin")
+    exam_locked = False
+    if not is_staff and not hide_solutions:
+        exam_locked, _ = await is_user_exam_locked(db, user)
+
     output: list[dict[str, Any]] = []
     for p in problems:
         meta = dict(await _get_or_cache_problem_meta(db, user.tenant_id, p))
@@ -226,9 +255,15 @@ async def serialize_problems_detail_batch(
         attempts, best_s, max_s = stats_map.get(p.id, (0, 0, 100))
         solved = attempts > 0 and max_s > 0 and best_s >= int(max_s * 0.8)
         is_example = "example" in (meta.get("usage_pools") or [])
-        meta["solutions"] = _filter_solutions_for_user(
-            full_sols, can_view_std=(is_staff or solved or is_example)
+        can_view = (
+            is_staff
+            or (
+                not hide_solutions
+                and not exam_locked
+                and (solved or attempts >= 1 or is_example)
+            )
         )
+        meta["solutions"] = _filter_solutions_for_user(full_sols, can_view_std=can_view)
         output.append({**meta, "user_status": {"solved": solved, "best_score": best_s, "attempts": attempts}})
     return output
 

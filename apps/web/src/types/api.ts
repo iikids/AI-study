@@ -558,6 +558,8 @@ export interface DiagnosticSubmitResponse {
     title: string;
     mastery_score: number;
   } | null;
+  exempted_phases?: number[];
+  exempted_nodes_count?: number;
 }
 
 export interface ProblemListItem {
@@ -625,6 +627,9 @@ export interface ProblemDetail {
   starter_code: Record<string, string>;
   objective_schema: ObjectiveSchemaItem[] | null;
   prompt_spec: PromptSpec | null;
+  phase?: number;
+  solutions?: ProblemSolutionItem[];
+  solution_unlocked?: boolean;
   user_status: {
     solved: boolean;
     best_score: number;
@@ -832,6 +837,9 @@ export interface ExamReport {
     score: number;
     max_score: number;
     submission_id: string;
+    node_id?: string | null;
+    node_title?: string | null;
+    subtasks?: CodeSubtaskResult[];
   }>;
   node_breakdown: Array<{
     node_id: string;
@@ -1235,6 +1243,13 @@ export interface StudentHomeResponse {
     exam_id?: string | null;
   };
   phase_summary: StudentHomePhaseSummary[];
+  needs_onboarding?: boolean;
+  first_node?: {
+    id: string;
+    code: string;
+    title: string;
+    lesson_id?: string | null;
+  } | null;
   active_bootcamp: {
     id: string;
     name: string;
@@ -1303,7 +1318,13 @@ export interface Curriculum68Response {
 }
 
 // --- V3 Real Mixed Objective + C++ Coding Diagnostic ---
-export type DiagnosticPresetCode = 'beginner_45' | 'csp_j_90' | 'csp_s_120' | 'unit_30';
+export type DiagnosticPresetCode =
+  | 'beginner_45'
+  | 'csp_j_90'
+  | 'csp_s_120'
+  | 'noip_150'
+  | 'provincial_180'
+  | 'unit_30';
 
 export interface DiagnosticPresetItem {
   code: DiagnosticPresetCode;
@@ -1436,6 +1457,8 @@ export interface DiagnosticFinishReport {
     title: string;
     mastery_score: number;
   } | null;
+  exempted_phases?: number[];
+  exempted_nodes_count?: number;
 }
 
 export interface DiagnosticSessionDetail {
@@ -1785,6 +1808,8 @@ export interface ExampleSubmitResponse {
   passed: boolean;
   solution_unlocked: boolean;
   solutions: ProblemSolutionItem[];
+  mastery_score?: number;
+  mastery_delta?: number;
 }
 
 export interface SmartExamPreset {
@@ -2010,4 +2035,50 @@ export interface TemplateCheatsheetResponse {
   categories?: string[];
   templates?: TemplateCheatsheetItem[];
   items?: TemplateCheatsheetItem[];
+}
+
+// =========================================================================
+// V6 Student Onboarding & Practice Topic Picker
+// =========================================================================
+
+export interface StudentOnboardingResponse {
+  ok: boolean;
+  mode: 'zero_basis' | 'experienced';
+  assigned_track_code: string;
+  oi_rating: number;
+  recommended_route: string;
+  first_node?: {
+    id: string;
+    code: string;
+    title: string;
+    lesson_id?: string | null;
+  } | null;
+}
+
+export interface PracticeTopicItem {
+  id: string;
+  slug: string;
+  pid: string;
+  title: string;
+  kind: ProblemKind;
+  difficulty: number;
+  difficulty_rating?: number;
+  cognitive_level?: CognitiveLevel;
+  quality_tier?: QualityTier;
+  source_series?: string;
+  phase?: number | null;
+  node_id: string | null;
+  node_code?: string | null;
+  node_title?: string | null;
+  tags: string[];
+  solved: boolean;
+  best_score: number;
+  attempts?: number;
+}
+
+export interface PracticeTopicsResponse {
+  items: PracticeTopicItem[];
+  total: number;
+  limit: number;
+  offset: number;
 }

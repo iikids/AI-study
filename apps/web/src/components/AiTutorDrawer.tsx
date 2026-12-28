@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Lock, Send, Sparkles, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
-import type { AiQuotaResponse, AiSessionMessage } from '@/types/api';
+import type { AiSessionMessage } from '@/types/api';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 
@@ -16,9 +16,21 @@ interface AiTutorDrawerProps {
 }
 
 const LEVELS: Array<{ key: 'L1' | 'L2' | 'L3'; label: string }> = [
-  { key: 'L1', label: 'L1 方向' },
-  { key: 'L2', label: 'L2 定位' },
-  { key: 'L3', label: 'L3 伪代码' },
+  { key: 'L1', label: '给点提示' },
+  { key: 'L2', label: '帮我找错' },
+  { key: 'L3', label: '讲讲步骤' },
+];
+
+const LEVEL_LABEL_MAP: Record<'L1' | 'L2' | 'L3', string> = {
+  L1: '给点提示',
+  L2: '帮我找错',
+  L3: '讲讲步骤',
+};
+
+const QUICK_QUESTION_CHIPS = [
+  '这段代码啥意思？',
+  '帮我看看哪写错了',
+  '举个生活例子',
 ];
 
 export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
@@ -35,11 +47,19 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
   const [messages, setMessages] = useState<AiSessionMessage[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [detectedApproach, setDetectedApproach] = useState<string | null>(null);
-  const [quota, setQuota] = useState<AiQuotaResponse | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [examLocked, setExamLocked] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  // Reset conversation cleanly whenever the active lesson or problem changes
+  useEffect(() => {
+    setMessages([]);
+    setSessionId(null);
+    setDetectedApproach(null);
+    setError(null);
+    setInput('');
+  }, [problemId, lessonId]);
 
   useEffect(() => {
     if (!open) return;
@@ -48,7 +68,6 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
       .getAiQuota()
       .then((q) => {
         if (!active) return;
-        setQuota(q);
         setExamLocked(q.locked_by_exam);
       })
       .catch(() => {});
@@ -72,7 +91,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     return () => {
       active = false;
     };
-  }, [open, problemId]);
+  }, [open, problemId, lessonId]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -80,9 +99,8 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
 
   if (!open) return null;
 
-  const handleSend = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const text = input.trim();
+  const sendMessage = async (rawText: string) => {
+    const text = rawText.trim();
     if (!text || sending || examLocked) return;
 
     setError(null);
@@ -120,15 +138,6 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           created_at: new Date().toISOString(),
         },
       ]);
-      setQuota((prev) =>
-        prev
-          ? {
-              ...prev,
-              remaining: res.tokens_remaining_today,
-              used_today: Math.max(0, prev.daily_limit - res.tokens_remaining_today),
-            }
-          : prev
-      );
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'EXAM_LOCKED' || err.status === 403)) {
         setExamLocked(true);
@@ -143,8 +152,16 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     }
   };
 
+  const handleSend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    await sendMessage(input);
+  };
+
   return (
-    <aside className="w-[360px] shrink-0 h-full border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col">
+    <aside
+      data-testid="ai-tutor-drawer"
+      className="w-[360px] shrink-0 h-full border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col"
+    >
       <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
@@ -152,30 +169,24 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
             AI 助教
           </span>
         </div>
-        <div className="flex items-center gap-2">
-          {quota && (
-            <span className="text-[11px] text-slate-400 tabular-nums">
-              余 {Math.round(quota.remaining / 1000)}k
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-            aria-label="关闭"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+          aria-label="关闭"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
-      {/* L1 / L2 / L3 Segmented Selector */}
+      {/* Friendly 3-Step Guidance Selector */}
       <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
         <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800">
           {LEVELS.map((lv) => (
             <button
               key={lv.key}
               type="button"
+              data-testid={`ai-tutor-level-${lv.key}`}
               onClick={() => setLevel(lv.key)}
               className={`py-1.5 text-xs font-medium rounded-md transition-all ${
                 level === lv.key
@@ -202,8 +213,22 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
             <span className="text-xs">模考中已锁定 AI 助教</span>
           </div>
         ) : messages.length === 0 ? (
-          <div className="h-full flex items-center justify-center text-xs text-slate-400">
-            选择阶梯并提问
+          <div className="h-full flex flex-col items-center justify-center gap-3 px-2">
+            <div className="text-xs text-slate-400">点一下快捷提问，或直接输入问题</div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {QUICK_QUESTION_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  data-testid="ai-tutor-quick-chip"
+                  disabled={sending}
+                  onClick={() => void sendMessage(chip)}
+                  className="px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs text-slate-700 dark:text-slate-200 transition-colors"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           messages.map((m, idx) => (
@@ -227,7 +252,9 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
                 )}
               </div>
               {m.level && m.role === 'assistant' && (
-                <span className="mt-1 text-[10px] text-slate-400">{m.level}</span>
+                <span className="mt-1 text-[10px] text-slate-400">
+                  {LEVEL_LABEL_MAP[m.level] || m.level}
+                </span>
               )}
             </div>
           ))

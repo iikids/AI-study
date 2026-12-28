@@ -19,6 +19,7 @@ from app.models.entities import (
     Exam,
     ExamAttempt,
     ExamEvent,
+    MistakeBook,
     Problem,
     User,
     UserMastery,
@@ -262,7 +263,9 @@ async def start_exam(
     ).scalars().all() if p_ids else []
     prob_by_id = {p.id: p for p in problems}
     ordered_entities = [prob_by_id[pid] for pid in p_ids if pid in prob_by_id]
-    ordered_problems = await serialize_problems_detail_batch(db, user, ordered_entities)
+    ordered_problems = await serialize_problems_detail_batch(
+        db, user, ordered_entities, hide_solutions=True
+    )
     slot_label_by_pid = {
         str(s["problem_id"]): s.get("slot_label", "") for s in blueprint if s.get("problem_id")
     }
@@ -372,20 +375,94 @@ async def submit_exam(
         str(s["problem_id"]): int(s.get("score", 100)) for s in blueprint if s.get("problem_id")
     }
 
+    now = datetime.now(timezone.utc)
     total_score = 0
     total_max = 0
     item_results: list[dict[str, Any]] = []
     node_scores: dict[str, list[tuple[int, int]]] = defaultdict(list)
     node_titles: dict[str, str] = {}
 
+    async def _record_unanswered_feedback(prob: Problem) -> None:
+        """V6: Record unanswered/blank exam problems into MistakeBook and gently pull back node mastery."""
+        mb = (
+            await db.execute(
+                select(MistakeBook).where(
+                    MistakeBook.user_id == user.id,
+                    MistakeBook.problem_id == prob.id,
+                )
+            )
+        ).scalar_one_or_none()
+        payload_detail = {
+            "summary": "模考未作答或提交空代码，已自动收入错题本回流「学/练」补强",
+            "verdict": "UNANSWERED",
+            "wrong_items": [],
+            "failed_rules": [],
+        }
+        if mb is None:
+            db.add(
+                MistakeBook(
+                    tenant_id=user.tenant_id,
+                    user_id=user.id,
+                    problem_id=prob.id,
+                    node_id=prob.node_id,
+                    last_submission_id=None,
+                    error_tag="UNANSWERED",
+                    last_score=0,
+                    wrong_detail=payload_detail,
+                    status="open",
+                    review_count=0,
+                    next_review_at=now + timedelta(days=1),
+                )
+            )
+        else:
+            mb.error_tag = "UNANSWERED"
+            mb.last_score = 0
+            mb.wrong_detail = payload_detail
+            mb.status = "open"
+            mb.next_review_at = now + timedelta(days=1)
+            mb.updated_at = now
+
+        if prob.node_id:
+            um = (
+                await db.execute(
+                    select(UserMastery).where(
+                        UserMastery.user_id == user.id,
+                        UserMastery.node_id == prob.node_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if um is None:
+                db.add(
+                    UserMastery(
+                        tenant_id=user.tenant_id,
+                        user_id=user.id,
+                        node_id=prob.node_id,
+                        mastery_score=15.0,
+                        confidence=0.2,
+                        attempts_count=1,
+                        correct_count=0,
+                        next_review_at=now + timedelta(days=1),
+                        updated_at=now,
+                    )
+                )
+            else:
+                old_sc = float(um.mastery_score or 0.0)
+                if old_sc > 20.0:
+                    um.mastery_score = max(20.0, round(old_sc - 8.0, 1))
+                um.attempts_count += 1
+                um.next_review_at = now + timedelta(days=1)
+                um.updated_at = now
+
     for pid in p_ids:
         prob = prob_by_id.get(pid)
         if prob is None:
             continue
         slot_max = slot_score_by_pid.get(prob.id, 100)
-        node_titles[prob.node_id] = prob.node.title if prob.node else ""
+        n_title = prob.node.title if prob.node else ""
+        node_titles[prob.node_id] = n_title
         ans_raw = payload.answers.get(pid)
         if not ans_raw:
+            await _record_unanswered_feedback(prob)
             total_max += slot_max
             node_scores[prob.node_id].append((0, slot_max))
             item_results.append(
@@ -393,10 +470,13 @@ async def submit_exam(
                     "problem_id": prob.id,
                     "title": prob.title,
                     "kind": prob.kind,
+                    "node_id": prob.node_id,
+                    "node_title": n_title,
                     "verdict": "UNANSWERED",
                     "score": 0,
                     "max_score": slot_max,
                     "submission_id": None,
+                    "subtasks": [],
                 }
             )
             continue
@@ -407,8 +487,9 @@ async def submit_exam(
         else:
             sub_req = SubmitProblemRequest(**ans_raw)
 
-        # Skip blank code/prompt answers cleanly as 0 score instead of 422
+        # Skip blank code/prompt answers cleanly as 0 score + MistakeBook feedback instead of 422
         if prob.kind == "oi_code" and not (sub_req.code or "").strip():
+            await _record_unanswered_feedback(prob)
             total_max += slot_max
             node_scores[prob.node_id].append((0, slot_max))
             item_results.append(
@@ -416,15 +497,19 @@ async def submit_exam(
                     "problem_id": prob.id,
                     "title": prob.title,
                     "kind": prob.kind,
+                    "node_id": prob.node_id,
+                    "node_title": n_title,
                     "verdict": "UNANSWERED",
                     "score": 0,
                     "max_score": slot_max,
                     "submission_id": None,
+                    "subtasks": [],
                 }
             )
             continue
 
         if prob.kind == "llm_prompt" and not (sub_req.system_prompt or "").strip() and not (sub_req.user_prompt or "").strip():
+            await _record_unanswered_feedback(prob)
             total_max += slot_max
             node_scores[prob.node_id].append((0, slot_max))
             item_results.append(
@@ -432,10 +517,13 @@ async def submit_exam(
                     "problem_id": prob.id,
                     "title": prob.title,
                     "kind": prob.kind,
+                    "node_id": prob.node_id,
+                    "node_title": n_title,
                     "verdict": "UNANSWERED",
                     "score": 0,
                     "max_score": slot_max,
                     "submission_id": None,
+                    "subtasks": [],
                 }
             )
             continue
@@ -456,19 +544,22 @@ async def submit_exam(
         total_score += scaled_s
         total_max += eff_max
         node_scores[prob.node_id].append((scaled_s, eff_max))
+        sub_details = sub.details or {}
         item_results.append(
             {
                 "problem_id": prob.id,
                 "title": prob.title,
                 "kind": prob.kind,
+                "node_id": prob.node_id,
+                "node_title": n_title,
                 "verdict": sub.verdict,
                 "score": scaled_s,
                 "max_score": eff_max,
                 "submission_id": sub.id,
+                "subtasks": list(sub_details.get("subtasks") or []),
             }
         )
 
-    now = datetime.now(timezone.utc)
     # Fetch updated mastery for nodes in one query
     n_ids = list(node_scores.keys())
     masteries = (

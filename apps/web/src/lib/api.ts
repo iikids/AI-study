@@ -67,7 +67,9 @@ import type {
   SprintTargetTier,
   StudentExamCenterResponse,
   StudentHomeResponse,
+  StudentOnboardingResponse,
   StudentPoolResponse,
+  PracticeTopicsResponse,
   StudyMode,
   SubmissionDetail,
   TeacherAiGeneratePptResponse,
@@ -775,6 +777,21 @@ export const api = {
   // =========================================================================
   getStudentHome: (params?: { competition?: CompetitionType }) =>
     request<StudentHomeResponse>(`/student/home${qs(params || {})}`),
+  submitStudentOnboarding: (mode: 'zero_basis' | 'experienced') =>
+    request<StudentOnboardingResponse>('/student/onboarding', {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    }),
+  getPracticeTopics: (params?: {
+    phase?: number;
+    node_id?: string;
+    min_rating?: number;
+    max_rating?: number;
+    solved?: 'all' | 'solved' | 'unsolved' | 'true' | 'false';
+    q?: string;
+    limit?: number;
+    offset?: number;
+  }) => request<PracticeTopicsResponse>(`/student/practice/topics${qs(params || {})}`),
   getStudentCurriculum68: () => request<Curriculum68Response>('/student/curriculum-68'),
   getDiagnosticPresets: () => request<DiagnosticPresetsResponse>('/diagnostic/presets'),
   startDiagnosticSession: (payload: {

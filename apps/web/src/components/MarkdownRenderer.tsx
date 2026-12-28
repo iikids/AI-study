@@ -1,10 +1,11 @@
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
-import { Check, ChevronRight, Copy, Lightbulb } from 'lucide-react';
+import { Check, ChevronRight, Copy, Lightbulb, X, ZoomIn } from 'lucide-react';
+import { highlightCppLine } from '@/lib/cppHighlight';
 
 interface MarkdownRendererProps {
   content: string;
@@ -14,6 +15,169 @@ interface MarkdownRendererProps {
 type MarkdownSegment =
   | { kind: 'markdown'; text: string }
   | { kind: 'details'; summary: string; body: string };
+
+const HTML_ENTITY_MAP: Record<string, string> = {
+  '&lt;': '<',
+  '&gt;': '>',
+  '&amp;': '&',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&apos;': "'",
+  '&nbsp;': ' ',
+};
+
+function decodeHtmlEntities(str: string): string {
+  return str.replace(/&(lt|gt|amp|quot|#39|apos|nbsp);/gi, (m) => {
+    const low = m.toLowerCase();
+    return HTML_ENTITY_MAP[low] ?? m;
+  });
+}
+
+function isSafeUrl(url: string): boolean {
+  const trimmed = url.trim().toLowerCase();
+  return (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('./') ||
+    trimmed.startsWith('data:image/')
+  );
+}
+
+function detectCodeLang(rawLang: string | undefined, body: string): string {
+  const norm = (rawLang || '').trim().toLowerCase();
+  if (!norm || norm === 'language' || norm === 'plain' || norm === 'none') {
+    if (/(#include\s*<|\bint\s+main\s*\(|\bstd::|\bcout\s*<<|\bcin\s*>>)/.test(body)) {
+      return 'cpp';
+    }
+    return 'text';
+  }
+  if (norm === 'c++' || norm === 'cxx' || norm === 'cc') return 'cpp';
+  return norm;
+}
+
+/**
+ * Zero-XSS double-insurance fallback converting legacy raw HTML fragments
+ * (`<h2>`, `<p>`, `<br />`, `<pre><code class="language-input1">`, `<strong>`, `<ul>/<li>`,
+ * `&lt;/&gt;/&nbsp;`, literal ```` ```language ```` fences) into clean Markdown without
+ * enabling `rehype-raw`. Preserves fenced code blocks and C++ `#include <iostream>`.
+ */
+function normalizeLegacyHtmlToMarkdown(raw: string): string {
+  if (!raw) return '';
+
+  // Step 1: Split around existing fenced code blocks so C++ headers like <iostream> stay intact
+  const parts = raw.split(/(```[^\n]*\n[\s\S]*?```)/g);
+
+  return parts
+    .map((part, idx) => {
+      // Odd indices are existing fenced blocks: only fix literal ```language labels
+      if (idx % 2 === 1) {
+        return part.replace(/^```([^\n]*)\n([\s\S]*?)```$/, (_m, lang: string, body: string) => {
+          const cleanLang = detectCodeLang(lang, body);
+          return `\`\`\`${cleanLang}\n${body}\`\`\``;
+        });
+      }
+
+      const hasLegacyHtml =
+        /<\/?(?:h[1-6]|p|br|pre|code|strong|b|em|i|ul|ol|li|div|span|section|blockquote|hr|img|a|table|thead|tbody|tr|td|th)\b/i.test(
+          part
+        );
+      const hasEntities = /&(lt|gt|nbsp|quot|#39|apos);/i.test(part);
+
+      if (!hasLegacyHtml && !hasEntities) {
+        return part;
+      }
+
+      let s = part;
+
+      // Convert <pre><code class="language-xxx">...</code></pre> first
+      s = s.replace(
+        /<pre\b[^>]*>\s*<code\b(?:\s+[^>]*?class=["'][^"']*language-([a-zA-Z0-9_+-]+)[^"']*["'])?[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi,
+        (_m, lang: string | undefined, inner: string) => {
+          const decoded = decodeHtmlEntities(inner.replace(/<br\s*\/?>/gi, '\n')).replace(
+            /^\n+|\n+$/g,
+            ''
+          );
+          const cleanLang = detectCodeLang(lang, decoded);
+          return `\n\n\`\`\`${cleanLang}\n${decoded}\n\`\`\`\n\n`;
+        }
+      );
+
+      // Convert standalone <pre>...</pre>
+      s = s.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_m, inner: string) => {
+        const decoded = decodeHtmlEntities(
+          inner.replace(/<br\s*\/?>/gi, '\n').replace(/<\/?code\b[^>]*>/gi, '')
+        ).replace(/^\n+|\n+$/g, '');
+        const cleanLang = detectCodeLang('', decoded);
+        return `\n\n\`\`\`${cleanLang}\n${decoded}\n\`\`\`\n\n`;
+      });
+
+      // Convert headings <h1>..<h6>
+      s = s.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lv: string, inner: string) => {
+        const hashes = '#'.repeat(Number(lv));
+        return `\n\n${hashes} ${inner.trim()}\n\n`;
+      });
+
+      // Inline formatting
+      s = s.replace(/<(?:strong|b)\b[^>]*>([\s\S]*?)<\/(?:strong|b)>/gi, '**$1**');
+      s = s.replace(/<(?:em|i)\b[^>]*>([\s\S]*?)<\/(?:em|i)>/gi, '*$1*');
+      s = s.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, inner: string) => {
+        return `\`${decodeHtmlEntities(inner)}\``;
+      });
+
+      // Safe images & links
+      s = s.replace(/<img\b([^>]*?)\/?>/gi, (_m, attrs: string) => {
+        const srcMatch = attrs.match(/src=["']([^"']+)["']/i);
+        const altMatch = attrs.match(/alt=["']([^"']*)["']/i);
+        if (srcMatch && isSafeUrl(srcMatch[1])) {
+          return `\n\n![${altMatch?.[1] || ''}](${srcMatch[1]})\n\n`;
+        }
+        return '';
+      });
+      s = s.replace(
+        /<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
+        (_m, href: string, label: string) => {
+          if (!isSafeUrl(href)) return label;
+          return `[${label.trim()}](${href})`;
+        }
+      );
+
+      // Lists, blockquotes, paragraphs, line breaks
+      s = s.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
+      s = s.replace(/<br\s*\/?>/gi, '\n');
+      s = s.replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner: string) => {
+        return `\n- ${inner.trim()}`;
+      });
+      s = s.replace(/<\/?(?:ul|ol)\b[^>]*>/gi, '\n');
+      s = s.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_m, inner: string) => {
+        const quoted = inner
+          .trim()
+          .split('\n')
+          .map((line) => `> ${line}`)
+          .join('\n');
+        return `\n\n${quoted}\n\n`;
+      });
+      s = s.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_m, inner: string) => `\n\n${inner.trim()}\n\n`);
+      s = s.replace(/<\/?(?:div|span|section|article|header|footer)\b[^>]*>/gi, '\n');
+
+      // Decode entities safely (ReactMarkdown never executes raw HTML)
+      s = decodeHtmlEntities(s);
+      s = s.replace(/\n{3,}/g, '\n\n');
+      return s;
+    })
+    .join('');
+}
+
+function cleanThinkSummary(rawSummary?: string): string {
+  const stripped = (rawSummary || '').replace(/<\/?[^>]+>/g, '').trim();
+  if (!stripped) return '想一想';
+  const cleaned = stripped
+    .replace(/^先合上(?:讲义|书本|课本|笔记)?想一想/g, '想一想')
+    .replace(/^合上(?:讲义|书本|课本|笔记)想一想/g, '想一想')
+    .replace(/^先想一想[，,：:\s]*点击查看参考思路$/g, '想一想')
+    .trim();
+  return cleaned || '想一想';
+}
 
 /**
  * Safely splits `<details><summary>...</summary>...</details>` and `:::think ... :::`
@@ -31,15 +195,15 @@ function parseCollapsibleSegments(raw: string): MarkdownSegment[] {
     if (match.index > lastIndex) {
       const before = raw.slice(lastIndex, match.index);
       if (before.trim()) {
-        segments.push({ kind: 'markdown', text: before });
+        segments.push({ kind: 'markdown', text: normalizeLegacyHtmlToMarkdown(before) });
       }
     }
     const isHtmlDetails = match[0].startsWith('<');
-    const summaryText = (isHtmlDetails ? match[1] : match[3])?.trim() || '先想一想，点击查看参考思路';
-    const bodyText = (isHtmlDetails ? match[2] : match[4])?.trim() || '';
+    const summaryText = cleanThinkSummary(isHtmlDetails ? match[1] : match[3]);
+    const bodyText = normalizeLegacyHtmlToMarkdown((isHtmlDetails ? match[2] : match[4])?.trim() || '');
     segments.push({
       kind: 'details',
-      summary: summaryText.replace(/<\/?[^>]+>/g, ''),
+      summary: summaryText,
       body: bodyText,
     });
     lastIndex = pattern.lastIndex;
@@ -48,33 +212,132 @@ function parseCollapsibleSegments(raw: string): MarkdownSegment[] {
   if (lastIndex < raw.length) {
     const tail = raw.slice(lastIndex);
     if (tail.trim() || segments.length === 0) {
-      segments.push({ kind: 'markdown', text: tail });
+      segments.push({ kind: 'markdown', text: normalizeLegacyHtmlToMarkdown(tail) });
     }
   }
 
   return segments;
 }
 
-const CodeBlock: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
-  const [copied, setCopied] = useState(false);
-
+function extractCodeMeta(children: React.ReactNode): { text: string; lang: string } {
+  let lang = '';
   const extractText = (node: React.ReactNode): string => {
     if (typeof node === 'string') return node;
     if (typeof node === 'number') return String(node);
     if (Array.isArray(node)) return node.map(extractText).join('');
     if (React.isValidElement(node)) {
-      return extractText((node.props as { children?: React.ReactNode }).children);
+      const props = node.props as { className?: string; children?: React.ReactNode };
+      if (!lang && typeof props.className === 'string') {
+        const m = props.className.match(/language-([a-zA-Z0-9_+-]+)/i);
+        if (m) lang = m[1].toLowerCase();
+      }
+      return extractText(props.children);
     }
     return '';
   };
+  const text = extractText(children).replace(/\n$/, '');
+  return { text, lang };
+}
+
+function formatCodeBadge(lang: string): string | null {
+  if (!lang || lang === 'text' || lang === 'plain' || lang === 'language') return null;
+  if (lang === 'cpp' || lang === 'c++' || lang === 'cc' || lang === 'cxx' || lang === 'c') {
+    return 'C++';
+  }
+  if (lang === 'python' || lang === 'py' || lang === 'python3') return 'Python';
+  const inputM = lang.match(/^input(\d*)$/i);
+  if (inputM) return inputM[1] ? `样例输入 ${inputM[1]}` : '样例输入';
+  const outputM = lang.match(/^output(\d*)$/i);
+  if (outputM) return outputM[1] ? `样例输出 ${outputM[1]}` : '样例输出';
+  return lang.toUpperCase();
+}
+
+const CodeBlock: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
+  const [copied, setCopied] = useState(false);
+  const { text, lang } = useMemo(() => extractCodeMeta(children), [children]);
+
+  const isCpp =
+    lang === 'cpp' ||
+    lang === 'c++' ||
+    lang === 'c' ||
+    lang === 'cc' ||
+    lang === 'cxx' ||
+    ((!lang || lang === 'language') &&
+      /(#include\s*<|\bint\s+main\s*\(|\bcout\s*<<|\bcin\s*>>)/.test(text));
+
+  const badge = formatCodeBadge(isCpp ? 'cpp' : lang);
 
   const handleCopy = () => {
-    const text = extractText(children).replace(/\n$/, '');
     navigator.clipboard?.writeText(text).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     });
   };
+
+  if (isCpp) {
+    const lines = text.replace(/\r\n/g, '\n').split('\n');
+    return (
+      <div
+        data-testid="markdown-cpp-codeblock"
+        className="not-prose my-3.5 rounded-xl bg-[#0F172A] border border-slate-800 overflow-hidden shadow-sm"
+      >
+        <div className="px-3.5 py-1.5 border-b border-slate-800/90 bg-slate-900/90 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-mono font-semibold text-sky-300">
+            {badge || 'C++'}
+          </span>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+            title="复制代码"
+          >
+            {copied ? (
+              <Check className="w-3 h-3 text-emerald-400" />
+            ) : (
+              <Copy className="w-3 h-3" />
+            )}
+            {copied ? '已复制' : '复制'}
+          </button>
+        </div>
+        <div className="overflow-x-auto py-3 px-2 font-mono text-[13px] leading-6">
+          {lines.map((line, i) => (
+            <div key={i} className="flex items-start gap-3 px-2 hover:bg-slate-800/45 rounded">
+              <span className="w-7 text-right text-slate-500 select-none shrink-0 tabular-nums text-xs leading-6">
+                {i + 1}
+              </span>
+              <span className="whitespace-pre text-slate-100">{highlightCppLine(line)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (badge) {
+    return (
+      <div className="not-prose my-3 rounded-xl bg-[#0F172A] border border-slate-800 overflow-hidden shadow-sm">
+        <div className="px-3.5 py-1.5 border-b border-slate-800/90 bg-slate-900/90 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-mono font-semibold text-slate-300">{badge}</span>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors"
+            title="复制"
+          >
+            {copied ? (
+              <Check className="w-3 h-3 text-emerald-400" />
+            ) : (
+              <Copy className="w-3 h-3" />
+            )}
+            {copied ? '已复制' : '复制'}
+          </button>
+        </div>
+        <pre className="p-3.5 text-[13px] leading-6 font-mono text-slate-100 overflow-x-auto whitespace-pre">
+          {text}
+        </pre>
+      </div>
+    );
+  }
 
   return (
     <div className="relative group my-3">
@@ -92,12 +355,46 @@ const CodeBlock: React.FC<{ children?: React.ReactNode }> = ({ children }) => {
   );
 };
 
-const MarkdownChunk: React.FC<{ text: string }> = ({ text }) => (
+interface LightboxImage {
+  src: string;
+  alt: string;
+}
+
+const MarkdownChunk: React.FC<{
+  text: string;
+  onZoomImage: (img: LightboxImage) => void;
+}> = ({ text, onZoomImage }) => (
   <ReactMarkdown
     remarkPlugins={[remarkGfm, remarkMath]}
     rehypePlugins={[rehypeKatex]}
     components={{
       pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+      img: ({ src, alt }) => {
+        if (!src) return null;
+        const safeAlt = alt || '';
+        return (
+          <span className="block my-4 text-center">
+            <span className="relative inline-block group/img max-w-full">
+              <img
+                src={src}
+                alt={safeAlt}
+                loading="lazy"
+                onClick={() => onZoomImage({ src, alt: safeAlt })}
+                className="rounded-xl border border-slate-200/80 dark:border-slate-700/80 shadow-sm max-w-full max-h-[460px] object-contain mx-auto bg-white p-2 cursor-zoom-in transition-shadow hover:shadow-md"
+              />
+              <span className="pointer-events-none absolute right-3 bottom-3 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/70 text-white text-[11px] opacity-0 group-hover/img:opacity-100 transition-opacity">
+                <ZoomIn className="w-3 h-3" />
+                点击放大
+              </span>
+            </span>
+            {safeAlt && (
+              <span className="block mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {safeAlt}
+              </span>
+            )}
+          </span>
+        );
+      },
     }}
   >
     {text}
@@ -122,11 +419,18 @@ function renderInlineSummaryText(text: string): React.ReactNode {
   });
 }
 
-const CollapsibleThinkCard: React.FC<{ summary: string; body: string }> = ({ summary, body }) => {
+const CollapsibleThinkCard: React.FC<{
+  summary: string;
+  body: string;
+  onZoomImage: (img: LightboxImage) => void;
+}> = ({ summary, body, onZoomImage }) => {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="not-prose my-3.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/45 dark:bg-amber-950/20 overflow-hidden">
+    <div
+      data-testid="collapsible-think-card"
+      className="not-prose my-3.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/45 dark:bg-amber-950/20 overflow-hidden"
+    >
       <button
         type="button"
         aria-expanded={open}
@@ -140,7 +444,7 @@ const CollapsibleThinkCard: React.FC<{ summary: string; body: string }> = ({ sum
           </span>
         </div>
         <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300 shrink-0">
-          <span>{open ? '收起' : '点击查看思路'}</span>
+          <span>{open ? '收起' : '查看思路'}</span>
           <ChevronRight
             className={`w-4 h-4 transition-transform ${open ? 'rotate-90' : ''}`}
           />
@@ -148,7 +452,7 @@ const CollapsibleThinkCard: React.FC<{ summary: string; body: string }> = ({ sum
       </button>
       {open && (
         <div className="px-4 pb-4 pt-3 border-t border-amber-200/70 dark:border-amber-800/50 bg-white/80 dark:bg-slate-900/75 academic-prose text-[14.5px]">
-          <MarkdownChunk text={body} />
+          <MarkdownChunk text={body} onZoomImage={onZoomImage} />
         </div>
       )}
     </div>
@@ -158,21 +462,70 @@ const CollapsibleThinkCard: React.FC<{ summary: string; body: string }> = ({ sum
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
   ({ content, className = '' }) => {
     const segments = useMemo(() => parseCollapsibleSegments(content || ''), [content]);
+    const [zoomImage, setZoomImage] = useState<LightboxImage | null>(null);
+
+    useEffect(() => {
+      if (!zoomImage) return;
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setZoomImage(null);
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => window.removeEventListener('keydown', onKeyDown);
+    }, [zoomImage]);
 
     if (segments.length === 0) {
       return <div className={`academic-prose ${className}`} />;
     }
 
     return (
-      <div className={`academic-prose ${className}`}>
-        {segments.map((seg, idx) =>
-          seg.kind === 'details' ? (
-            <CollapsibleThinkCard key={idx} summary={seg.summary} body={seg.body} />
-          ) : (
-            <MarkdownChunk key={idx} text={seg.text} />
-          )
+      <>
+        <div className={`academic-prose ${className}`}>
+          {segments.map((seg, idx) =>
+            seg.kind === 'details' ? (
+              <CollapsibleThinkCard
+                key={idx}
+                summary={seg.summary}
+                body={seg.body}
+                onZoomImage={setZoomImage}
+              />
+            ) : (
+              <MarkdownChunk key={idx} text={seg.text} onZoomImage={setZoomImage} />
+            )
+          )}
+        </div>
+
+        {/* Click-to-zoom Image Lightbox */}
+        {zoomImage && (
+          <div
+            data-testid="markdown-image-lightbox"
+            role="dialog"
+            aria-modal="true"
+            aria-label={zoomImage.alt || '图片预览'}
+            onClick={() => setZoomImage(null)}
+            className="fixed inset-0 z-[70] bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center p-6 cursor-zoom-out"
+          >
+            <button
+              type="button"
+              onClick={() => setZoomImage(null)}
+              aria-label="关闭预览"
+              className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={zoomImage.src}
+              alt={zoomImage.alt}
+              onClick={(e) => e.stopPropagation()}
+              className="max-w-[92vw] max-h-[84vh] object-contain rounded-2xl bg-white p-3 shadow-2xl cursor-default"
+            />
+            {zoomImage.alt && (
+              <div className="mt-3 px-4 py-1.5 rounded-full bg-slate-900/75 text-white text-xs max-w-2xl text-center">
+                {zoomImage.alt}
+              </div>
+            )}
+          </div>
         )}
-      </div>
+      </>
     );
   }
 );

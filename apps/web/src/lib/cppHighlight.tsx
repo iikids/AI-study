@@ -5,6 +5,9 @@ const CPP_KEYWORDS = new Set([
   'namespace',
   'int',
   'long',
+  'short',
+  'unsigned',
+  'signed',
   'double',
   'float',
   'char',
@@ -13,6 +16,11 @@ const CPP_KEYWORDS = new Set([
   'string',
   'auto',
   'const',
+  'constexpr',
+  'static',
+  'extern',
+  'inline',
+  'typedef',
   'return',
   'if',
   'else',
@@ -23,22 +31,120 @@ const CPP_KEYWORDS = new Set([
   'continue',
   'switch',
   'case',
+  'default',
   'struct',
   'class',
+  'public',
+  'private',
+  'operator',
+  'template',
+  'typename',
+  'new',
+  'delete',
+  'sizeof',
   'true',
   'false',
-  'vector',
+  'nullptr',
+  'NULL',
   'std',
 ]);
 
-const CPP_STREAMS = new Set(['cout', 'cin', 'endl', 'printf', 'scanf', 'min', 'max', 'sort', 'lower_bound', 'upper_bound']);
+const CPP_STL_TYPES = new Set([
+  'vector',
+  'queue',
+  'priority_queue',
+  'deque',
+  'stack',
+  'map',
+  'unordered_map',
+  'multimap',
+  'set',
+  'unordered_set',
+  'multiset',
+  'pair',
+  'tuple',
+  'array',
+  'bitset',
+  'list',
+  'size_t',
+  'll',
+  'pii',
+]);
+
+const CPP_STREAMS = new Set([
+  'cout',
+  'cin',
+  'cerr',
+  'endl',
+  'ios',
+  'sync_with_stdio',
+  'tie',
+  'fixed',
+  'setprecision',
+  'getline',
+  'printf',
+  'scanf',
+  'puts',
+  'getchar',
+  'putchar',
+  'freopen',
+  'min',
+  'max',
+  'swap',
+  'abs',
+  'fabs',
+  'sqrt',
+  'pow',
+  'gcd',
+  '__gcd',
+  'sort',
+  'stable_sort',
+  'reverse',
+  'unique',
+  'lower_bound',
+  'upper_bound',
+  'binary_search',
+  'next_permutation',
+  'nth_element',
+  'fill',
+  'memset',
+  'memcpy',
+  'push_back',
+  'emplace_back',
+  'pop_back',
+  'push',
+  'pop',
+  'top',
+  'front',
+  'back',
+  'size',
+  'empty',
+  'clear',
+  'resize',
+  'reserve',
+  'begin',
+  'end',
+  'insert',
+  'erase',
+  'find',
+  'count',
+  'make_pair',
+  'first',
+  'second',
+  'substr',
+  'length',
+  'stoi',
+  'stoll',
+  'to_string',
+]);
 
 const TOKEN_RE =
-  /(\/\/[^\n]*|#\s*[a-zA-Z_]+|<[a-zA-Z0-9_./]+>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b\d+(?:\.\d+)?\b|\b[a-zA-Z_][a-zA-Z0-9_]*\b|<<|>>|<=|>=|==|!=|&&|\|\|)/g;
+  /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|#\s*[a-zA-Z_]+|<[a-zA-Z0-9_./]+>|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b0x[0-9a-fA-F]+\b|\b\d+(?:\.\d+)?(?:e[+-]?\d+)?(?:LL|ll|ULL|ull)?\b|\b[a-zA-Z_][a-zA-Z0-9_]*\b|<<|>>|<=|>=|==|!=|&&|\|\||->|::)/g;
 
 /**
  * Lightweight zero-dependency C++ syntax highlighter returning React spans.
- * Safe for both dark editor windows and deterministic Vibe video frames.
+ * Safe for dark code blocks, MarkdownRenderer, GoldenExampleCard, QuickCheckPanel,
+ * TemplateCheatsheetDrawer, and deterministic Vibe video frames.
  */
 export function highlightCppLine(line: string): React.ReactNode[] {
   if (!line) return ['\u00A0'];
@@ -55,7 +161,7 @@ export function highlightCppLine(line: string): React.ReactNode[] {
     const token = match[0];
     let cls = 'text-slate-100';
 
-    if (token.startsWith('//')) {
+    if (token.startsWith('//') || token.startsWith('/*')) {
       cls = 'text-emerald-400/85 italic';
     } else if (token.startsWith('#')) {
       cls = 'text-fuchsia-400 font-semibold';
@@ -67,9 +173,11 @@ export function highlightCppLine(line: string): React.ReactNode[] {
       cls = 'text-cyan-300 font-semibold';
     } else if (CPP_KEYWORDS.has(token)) {
       cls = 'text-violet-300 font-semibold';
+    } else if (CPP_STL_TYPES.has(token)) {
+      cls = 'text-teal-300 font-semibold';
     } else if (CPP_STREAMS.has(token)) {
       cls = 'text-sky-300 font-semibold';
-    } else if (/^(<<|>>|<=|>=|==|!=|&&|\|\|)$/.test(token)) {
+    } else if (/^(<<|>>|<=|>=|==|!=|&&|\|\||->|::)$/.test(token)) {
       cls = 'text-rose-300 font-bold';
     }
 

@@ -194,12 +194,19 @@ async def test_v3_mixed_objective_and_cpp_coding_diagnostic(
     monkeypatch.setattr(judge_client, "run_code", _fake_run_code)
     monkeypatch.setattr(judge_client, "judge_submission", _fake_judge)
 
-    # 1. Presets (4 realistic durations: 45, 90, 120, 30 min)
+    # 1. Presets (6 realistic durations: 45, 90, 120, 150, 180, 30 min)
     presets_r = await client.get("/api/v1/diagnostic/presets", headers=student_h)
     assert presets_r.status_code == 200, presets_r.text
     presets_data = presets_r.json()
     durations = {p["code"]: p["duration_minutes"] for p in presets_data["presets"]}
-    assert durations == {"beginner_45": 45, "csp_j_90": 90, "csp_s_120": 120, "unit_30": 30}
+    assert durations == {
+        "beginner_45": 45,
+        "csp_j_90": 90,
+        "csp_s_120": 120,
+        "noip_150": 150,
+        "provincial_180": 180,
+        "unit_30": 30,
+    }
     assert presets_data["zero_basis_entry"] is not None
 
     # 2. Start mixed session

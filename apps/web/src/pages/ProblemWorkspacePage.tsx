@@ -1,11 +1,18 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   BookMarked,
+  BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Code2,
   Copy,
+  Lightbulb,
+  Lock,
   Play,
   RotateCcw,
   Send,
@@ -16,9 +23,11 @@ import { api, ApiError } from '@/lib/api';
 import type {
   CodeRunResponse,
   ProblemDetail,
+  ProblemSolutionItem,
   PromptRunResponse,
   SubmissionDetail,
 } from '@/types/api';
+import { highlightCppLine } from '@/lib/cppHighlight';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
 import { SplitPane } from '@/components/ui/SplitPane';
@@ -51,6 +60,228 @@ def main():
 if __name__ == "__main__":
     main()
 `;
+
+function formatPublicSourceSeries(series?: string): string | null {
+  if (!series) return null;
+  const trimmed = series.trim();
+  if (!trimmed) return null;
+  if (/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(trimmed)) return null;
+  return trimmed;
+}
+
+function isCppLanguage(lang: string): boolean {
+  const low = lang.toLowerCase();
+  return low.startsWith('cpp') || low === 'c' || low.startsWith('cc');
+}
+
+const ProblemSolutionPanel: React.FC<{
+  solutions: ProblemSolutionItem[];
+  unlocked: boolean;
+  onOpenTutor: () => void;
+}> = ({ solutions, unlocked, onOpenTutor }) => {
+  const [solIdx, setSolIdx] = useState(0);
+  const [openStep, setOpenStep] = useState<number>(0);
+  const [copiedStd, setCopiedStd] = useState(false);
+
+  if (!unlocked) {
+    return (
+      <div
+        data-testid="problem-solution-locked"
+        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-8 text-center space-y-3"
+      >
+        <div className="w-10 h-10 rounded-full bg-slate-200/80 dark:bg-slate-800 text-slate-500 flex items-center justify-center mx-auto">
+          <Lock className="w-5 h-5" />
+        </div>
+        <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+          提交 1 次后解锁完整题解
+        </div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">
+          先自己动手写一版并提交评测，系统将立即开放完整 6 步解析与参考代码
+        </div>
+        <button
+          type="button"
+          onClick={onOpenTutor}
+          className="h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+          卡住了？找 AI 助教给点提示
+        </button>
+      </div>
+    );
+  }
+
+  if (!solutions || solutions.length === 0) {
+    return (
+      <div className="py-12 text-center text-xs text-slate-400">
+        本题暂未收录官方题解，可打开右上角 AI 助教获取分步思路
+      </div>
+    );
+  }
+
+  const activeSol = solutions[solIdx] || solutions[0];
+  const analysis = activeSol?.six_part_analysis || {};
+  const breakdown = analysis.problem_breakdown || '';
+  const bottleneck = analysis.brute_force_bottleneck || analysis.naive_bottleneck || '';
+  const derivation = analysis.core_insight_walkthrough || analysis.core_derivation || '';
+  const pitfalls = Array.isArray(analysis.pitfalls) ? analysis.pitfalls : [];
+  const codeNotes = analysis.annotated_code_notes || analysis.code_walkthrough || '';
+  const mantra = analysis.pattern_mantra || '';
+  const fallbackEditorial = analysis.editorial_md || '';
+
+  const steps = [
+    { key: 'breakdown', label: '1. 题意拆解', content: breakdown },
+    { key: 'bottleneck', label: '2. 直观想法', content: bottleneck },
+    { key: 'derivation', label: '3. 解题思路', content: derivation },
+    {
+      key: 'pitfalls',
+      label: '4. 避坑提醒',
+      content: pitfalls.length > 0 ? pitfalls.map((p) => `- ${p}`).join('\n') : '',
+    },
+    {
+      key: 'code',
+      label: '5. 参考代码',
+      content: activeSol?.std_code || codeNotes ? '__CODE__' : '',
+    },
+    { key: 'mantra', label: '6. 做题口诀', content: mantra },
+  ].filter((s) => Boolean(s.content));
+
+  return (
+    <div data-testid="problem-solution-unlocked" className="space-y-4">
+      {solutions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {solutions.map((s, idx) => (
+            <button
+              key={s.id || idx}
+              type="button"
+              onClick={() => {
+                setSolIdx(idx);
+                setOpenStep(0);
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                idx === solIdx
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+              }`}
+            >
+              {s.approach_name || `解法 ${idx + 1}`}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {activeSol && (activeSol.time_complexity || activeSol.space_complexity) && (
+        <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
+          {activeSol.time_complexity && <span>时间 {activeSol.time_complexity}</span>}
+          {activeSol.space_complexity && <span>空间 {activeSol.space_complexity}</span>}
+        </div>
+      )}
+
+      {steps.length > 0 ? (
+        <div className="rounded-xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+          {steps.map((step, idx) => {
+            const isOpen = openStep === idx;
+            return (
+              <div key={step.key}>
+                <button
+                  type="button"
+                  onClick={() => setOpenStep(isOpen ? -1 : idx)}
+                  className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                >
+                  <span className="inline-flex items-center gap-2 text-xs font-semibold text-slate-800 dark:text-slate-100">
+                    {step.key === 'pitfalls' ? (
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+                    ) : step.key === 'code' ? (
+                      <Code2 className="w-3.5 h-3.5 text-blue-600" />
+                    ) : step.key === 'mantra' ? (
+                      <Sparkles className="w-3.5 h-3.5 text-indigo-500" />
+                    ) : step.key === 'derivation' ? (
+                      <Lightbulb className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <BookOpen className="w-3.5 h-3.5 text-slate-400" />
+                    )}
+                    {step.label}
+                  </span>
+                  {isOpen ? (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
+                {isOpen && (
+                  <div className="px-4 pb-4 pt-1">
+                    {step.key === 'code' ? (
+                      <div className="space-y-3">
+                        {codeNotes && (
+                          <Suspense fallback={<PageLoader compact />}>
+                            <MarkdownRenderer content={codeNotes} className="text-sm" />
+                          </Suspense>
+                        )}
+                        {activeSol.std_code && (
+                          <div className="rounded-xl bg-[#0F172A] border border-slate-800 overflow-hidden shadow-sm">
+                            <div className="px-3.5 py-2 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-mono font-semibold text-sky-300">
+                                C++17 参考代码
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard
+                                    ?.writeText(activeSol.std_code || '')
+                                    .then(() => {
+                                      setCopiedStd(true);
+                                      setTimeout(() => setCopiedStd(false), 1400);
+                                    });
+                                }}
+                                className="h-6 px-2 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium inline-flex items-center gap-1"
+                              >
+                                {copiedStd ? (
+                                  <Check className="w-3 h-3 text-emerald-400" />
+                                ) : (
+                                  <Copy className="w-3 h-3" />
+                                )}
+                                {copiedStd ? '已复制' : '复制代码'}
+                              </button>
+                            </div>
+                            <div className="overflow-x-auto py-3 px-2 font-mono text-[13px] leading-6">
+                              {activeSol.std_code
+                                .replace(/\r\n/g, '\n')
+                                .split('\n')
+                                .map((line, lIdx) => (
+                                  <div
+                                    key={lIdx}
+                                    className="flex items-start gap-3 px-2 hover:bg-slate-800/45 rounded"
+                                  >
+                                    <span className="w-7 text-right text-slate-500 select-none shrink-0 tabular-nums text-xs leading-6">
+                                      {lIdx + 1}
+                                    </span>
+                                    <span className="whitespace-pre text-slate-100">
+                                      {highlightCppLine(line)}
+                                    </span>
+                                  </div>
+                                ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <Suspense fallback={<PageLoader compact />}>
+                        <MarkdownRenderer content={step.content} className="text-sm" />
+                      </Suspense>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      ) : fallbackEditorial ? (
+        <Suspense fallback={<PageLoader compact />}>
+          <MarkdownRenderer content={fallbackEditorial} className="text-sm" />
+        </Suspense>
+      ) : null}
+    </div>
+  );
+};
 
 // 1. Objective Workbench (OI Objective + LLM Theory Objective)
 const ObjectiveWorkbench: React.FC<{
@@ -88,14 +319,16 @@ const ObjectiveWorkbench: React.FC<{
           {/* Header Bar */}
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                aria-label="返回"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
+              {!embedded && (
+                <button
+                  type="button"
+                  onClick={() => navigate(-1)}
+                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                  aria-label="返回"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-xs text-slate-400">
                   <span className="font-mono">{problem.pid}</span>
@@ -221,7 +454,7 @@ const CodingWorkbench: React.FC<{
     return availableLangs[0].startsWith('py') ? DEFAULT_PY : DEFAULT_CPP;
   });
 
-  const [leftTab, setLeftTab] = useState<'statement' | 'history'>('statement');
+  const [leftTab, setLeftTab] = useState<'statement' | 'solution' | 'history'>('statement');
   const [bottomTab, setBottomTab] = useState<'run' | 'result'>('run');
   const [stdin, setStdin] = useState<string>(problem.samples?.[0]?.input || '');
   const [runResult, setRunResult] = useState<CodeRunResponse | null>(null);
@@ -231,10 +464,30 @@ const CodingWorkbench: React.FC<{
   const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
   const [showReflection, setShowReflection] = useState(false);
   const [history, setHistory] = useState<SubmissionDetail[]>([]);
+  const [solutions, setSolutions] = useState<ProblemSolutionItem[]>(problem.solutions || []);
+  const [solutionUnlocked, setSolutionUnlocked] = useState<boolean>(
+    Boolean(
+      problem.solution_unlocked ||
+        problem.user_status?.solved ||
+        (problem.user_status?.attempts ?? 0) >= 1
+    )
+  );
+  const [pendingLangSwitch, setPendingLangSwitch] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+
+  useEffect(() => {
+    setSolutions(problem.solutions || []);
+    setSolutionUnlocked(
+      Boolean(
+        problem.solution_unlocked ||
+          problem.user_status?.solved ||
+          (problem.user_status?.attempts ?? 0) >= 1
+      )
+    );
+  }, [problem]);
 
   useEffect(() => {
     if (leftTab === 'history') {
@@ -245,10 +498,33 @@ const CodingWorkbench: React.FC<{
     }
   }, [leftTab, problem.id, submission]);
 
-  const handleLanguageChange = (nextLang: string) => {
-    setLanguage(nextLang);
-    const starter = problem.starter_code?.[nextLang];
-    setCode(starter || (nextLang.startsWith('py') ? DEFAULT_PY : DEFAULT_CPP));
+  const getStarterForLang = (targetLang: string): string => {
+    const starter = problem.starter_code?.[targetLang];
+    if (starter) return starter;
+    return targetLang.startsWith('py') ? DEFAULT_PY : DEFAULT_CPP;
+  };
+
+  const handleLanguageChange = (nextLang: string, forceReset = false) => {
+    if (forceReset) {
+      setLanguage(nextLang);
+      setCode(getStarterForLang(nextLang));
+      setPendingLangSwitch(null);
+      return;
+    }
+    if (nextLang === language) return;
+    // Preserve edited code seamlessly when switching between C++17 and C++20
+    if (isCppLanguage(language) && isCppLanguage(nextLang)) {
+      setLanguage(nextLang);
+      return;
+    }
+    const currentStarter = getStarterForLang(language);
+    const isUntouched = !code.trim() || code.trim() === currentStarter.trim();
+    if (isUntouched) {
+      setLanguage(nextLang);
+      setCode(getStarterForLang(nextLang));
+    } else {
+      setPendingLangSwitch(nextLang);
+    }
   };
 
   const handleRun = async () => {
@@ -272,9 +548,20 @@ const CodingWorkbench: React.FC<{
     try {
       const res = await api.submitProblem(problem.id, { language, code });
       setSubmission(res);
+      setSolutionUnlocked(true);
       onSubmitted?.(res);
       if (res.needs_reflection) {
         setShowReflection(true);
+      }
+      if (solutions.length === 0) {
+        api
+          .getProblem(problem.id)
+          .then((fresh) => {
+            if (fresh.solutions && fresh.solutions.length > 0) {
+              setSolutions(fresh.solutions);
+            }
+          })
+          .catch(() => {});
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '评测失败');
@@ -294,14 +581,17 @@ const CodingWorkbench: React.FC<{
     <div className="h-full flex flex-col bg-white dark:bg-slate-900">
       <div className="px-4 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white"
-            aria-label="返回"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              data-testid="problem-back-btn"
+              onClick={() => navigate(-1)}
+              className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white"
+              aria-label="返回"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
           <span className="font-mono text-xs text-slate-400 shrink-0">{problem.pid}</span>
           <h1 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
             {problem.title}
@@ -319,6 +609,19 @@ const CodingWorkbench: React.FC<{
             }`}
           >
             题面
+          </button>
+          <button
+            type="button"
+            data-testid="problem-solution-tab"
+            onClick={() => setLeftTab('solution')}
+            className={`px-2.5 py-1 rounded font-medium inline-flex items-center gap-1 ${
+              leftTab === 'solution'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
+                : 'text-slate-500'
+            }`}
+          >
+            {!solutionUnlocked && <Lock className="w-3 h-3 text-slate-400" />}
+            题解
           </button>
           <button
             type="button"
@@ -353,7 +656,9 @@ const CodingWorkbench: React.FC<{
                   {problem.quality_tier}级
                 </span>
               )}
-              {problem.source_series && <span>{problem.source_series}</span>}
+              {formatPublicSourceSeries(problem.source_series) && (
+                <span>{formatPublicSourceSeries(problem.source_series)}</span>
+              )}
               {problem.time_limit_ms && <span>{problem.time_limit_ms}ms</span>}
               {problem.memory_limit_mb && <span>{problem.memory_limit_mb}MB</span>}
               <DifficultyStars level={problem.difficulty} />
@@ -413,6 +718,12 @@ const CodingWorkbench: React.FC<{
               </div>
             )}
           </div>
+        ) : leftTab === 'solution' ? (
+          <ProblemSolutionPanel
+            solutions={solutions}
+            unlocked={solutionUnlocked}
+            onOpenTutor={() => setTutorOpen(true)}
+          />
         ) : (
           <div className="space-y-2">
             {history.length === 0 ? (
@@ -476,7 +787,7 @@ const CodingWorkbench: React.FC<{
           </select>
           <button
             type="button"
-            onClick={() => handleLanguageChange(language)}
+            onClick={() => handleLanguageChange(language, true)}
             className="h-7 px-2 rounded-md text-xs text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
             title="重置模板"
           >
@@ -534,7 +845,14 @@ const CodingWorkbench: React.FC<{
       <div className="relative flex-1 min-h-[240px]">
         <div className="absolute inset-0">
           <Suspense fallback={<PageLoader compact />}>
-            <CodeEditor value={code} onChange={setCode} language={language} height="100%" />
+            <CodeEditor
+              value={code}
+              onChange={setCode}
+              language={language}
+              height="100%"
+              onRunShortcut={() => void handleRun()}
+              onSubmitShortcut={() => void handleSubmit()}
+            />
           </Suspense>
         </div>
       </div>
@@ -679,6 +997,51 @@ const CodingWorkbench: React.FC<{
                 </pre>
               )}
 
+              {submission.details?.subtasks && submission.details.subtasks.length > 0 && (
+                <div data-testid="subtask-score-bars" className="space-y-2">
+                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    Subtask 捆绑得分
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {submission.details.subtasks.map((st) => {
+                      const pct =
+                        st.max_score > 0 ? Math.min(100, Math.round((st.score / st.max_score) * 100)) : 0;
+                      const isAc = st.verdict === 'AC' || (st.max_score > 0 && st.score >= st.max_score);
+                      return (
+                        <div
+                          key={st.id}
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-2.5 space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-mono font-semibold text-slate-800 dark:text-slate-100">
+                              Subtask #{st.id}
+                            </span>
+                            <div className="flex items-center gap-2 tabular-nums">
+                              <span className="font-mono font-bold text-slate-700 dark:text-slate-200">
+                                {st.score}/{st.max_score}
+                              </span>
+                              <VerdictBadge verdict={st.verdict} compact />
+                            </div>
+                          </div>
+                          <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${
+                                isAc
+                                  ? 'bg-emerald-500'
+                                  : pct > 0
+                                  ? 'bg-amber-500'
+                                  : 'bg-red-400'
+                              }`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {submission.details?.cases && submission.details.cases.length > 0 && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
                   {submission.details.cases.map((tc) => (
@@ -692,7 +1055,7 @@ const CodingWorkbench: React.FC<{
                           {tc.time_ms}ms · {Math.round(tc.memory_kb / 1024)}MB
                         </div>
                       </div>
-                      <VerdictBadge verdict={tc.verdict} />
+                      <VerdictBadge verdict={tc.verdict} compact />
                     </div>
                   ))}
                 </div>
@@ -724,9 +1087,55 @@ const CodingWorkbench: React.FC<{
         <Suspense fallback={null}>
           <TemplateCheatsheetDrawer
             open
+            initialPhase={problem.phase ?? null}
             onClose={() => setTemplatesOpen(false)}
           />
         </Suspense>
+      )}
+
+      {pendingLangSwitch && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/45 flex items-center justify-center p-4"
+          onClick={() => setPendingLangSwitch(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 shadow-elevated space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="text-sm font-semibold text-slate-900 dark:text-white">
+              切换到 {pendingLangSwitch}？
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              当前编辑器已有修改。你可以替换为新语言模板，或保留现有代码。
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingLangSwitch(null)}
+                className="px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLanguage(pendingLangSwitch);
+                  setPendingLangSwitch(null);
+                }}
+                className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100"
+              >
+                保留代码
+              </button>
+              <button
+                type="button"
+                onClick={() => handleLanguageChange(pendingLangSwitch, true)}
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                替换模板
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
@@ -792,14 +1201,16 @@ const PromptLabWorkbench: React.FC<{
   const leftPane = (
     <div className="h-full flex flex-col bg-white dark:bg-slate-900">
       <div className="px-4 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 shrink-0">
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white"
-          aria-label="返回"
-        >
-          <ArrowLeft className="w-4 h-4" />
-        </button>
+        {!embedded && (
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="p-1 rounded-md text-slate-400 hover:text-slate-800 dark:hover:text-white"
+            aria-label="返回"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+        )}
         <span className="font-mono text-xs text-slate-400 shrink-0">{problem.pid}</span>
         <h1 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
           {problem.title}
@@ -1144,9 +1555,10 @@ const PromptLabWorkbench: React.FC<{
 export const ProblemWorkbench: React.FC<{
   problem: ProblemDetail;
   heightClass?: string;
+  embedded?: boolean;
   showTemplatesButton?: boolean;
   onSubmitted?: (sub: SubmissionDetail) => void;
-}> = ({ problem, heightClass, showTemplatesButton = true, onSubmitted }) => {
+}> = ({ problem, heightClass, embedded = false, showTemplatesButton = true, onSubmitted }) => {
   const wrapClass = heightClass || 'h-[calc(100vh-3.5rem)]';
   if (problem.kind === 'oi_code') {
     return (
@@ -1154,7 +1566,7 @@ export const ProblemWorkbench: React.FC<{
         <CodingWorkbench
           key={problem.id}
           problem={problem}
-          embedded
+          embedded={embedded}
           showTemplatesButton={showTemplatesButton}
           onSubmitted={onSubmitted}
         />
@@ -1167,7 +1579,7 @@ export const ProblemWorkbench: React.FC<{
         <PromptLabWorkbench
           key={problem.id}
           problem={problem}
-          embedded
+          embedded={embedded}
           onSubmitted={onSubmitted}
         />
       </div>
@@ -1178,7 +1590,7 @@ export const ProblemWorkbench: React.FC<{
       <ObjectiveWorkbench
         key={problem.id}
         problem={problem}
-        embedded
+        embedded={embedded}
         onSubmitted={onSubmitted}
       />
     </div>

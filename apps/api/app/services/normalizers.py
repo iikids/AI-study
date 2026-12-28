@@ -355,7 +355,7 @@ def grade_quick_checks(
             }
         )
 
-    passed = correct_count == len(checks)
+    passed = (correct_count / len(checks)) >= (0.8 - 1e-9)
     return {
         "passed": passed,
         "score": earned,

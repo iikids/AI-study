@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import io
 import re
 import shutil
@@ -15,11 +16,207 @@ from app.core.config import get_settings
 OBJECTIVE_MARKER_RE = re.compile(
     r"\{\{\s*(select|multiselect|input)\(\s*([A-Za-z0-9_-]+)\s*\)\s*\}\}"
 )
-SAMPLE_INPUT_RE = re.compile(r"```input(\d*)\s*\n(.*?)```", re.DOTALL)
-SAMPLE_OUTPUT_RE = re.compile(r"```output(\d*)\s*\n(.*?)```", re.DOTALL)
+SAMPLE_INPUT_RE = re.compile(r"```(?:language-)?input(\d*)\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
+SAMPLE_OUTPUT_RE = re.compile(r"```(?:language-)?output(\d*)\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
 SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 MAX_ZIP_FILES = 500
 MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024  # 50 MiB zip-bomb guard
+
+_FENCED_BLOCK_RE = re.compile(r"```([^\n`]*)\n(.*?)```", re.DOTALL)
+_PRE_CODE_RE = re.compile(
+    r"<pre\b[^>]*>\s*<code\b([^>]*)>(.*?)</code>\s*</pre>",
+    re.DOTALL | re.IGNORECASE,
+)
+_PRE_ONLY_RE = re.compile(r"<pre\b[^>]*>(.*?)</pre>", re.DOTALL | re.IGNORECASE)
+_CODE_INLINE_RE = re.compile(r"<code\b[^>]*>(.*?)</code>", re.DOTALL | re.IGNORECASE)
+_CLASS_LANG_RE = re.compile(r'class\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
+_HEADING_RE = re.compile(r"<h([1-6])\b[^>]*>(.*?)</h\1>", re.DOTALL | re.IGNORECASE)
+_STRONG_RE = re.compile(r"<(?:strong|b)\b[^>]*>(.*?)</(?:strong|b)>", re.DOTALL | re.IGNORECASE)
+_EM_RE = re.compile(r"<(?:em|i)\b[^>]*>(.*?)</(?:em|i)>", re.DOTALL | re.IGNORECASE)
+_SUP_RE = re.compile(r"<sup\b[^>]*>(.*?)</sup>", re.DOTALL | re.IGNORECASE)
+_SUB_RE = re.compile(r"<sub\b[^>]*>(.*?)</sub>", re.DOTALL | re.IGNORECASE)
+_LI_RE = re.compile(r"<li\b[^>]*>(.*?)</li>", re.DOTALL | re.IGNORECASE)
+_ANCHOR_RE = re.compile(
+    r'<a\b[^>]*href\s*=\s*["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+    re.DOTALL | re.IGNORECASE,
+)
+_IMG_RE = re.compile(r"<img\b([^>]*)/?>", re.DOTALL | re.IGNORECASE)
+_BR_RE = re.compile(r"<br\s*/?>", re.IGNORECASE)
+_HR_RE = re.compile(r"<hr\s*/?>", re.IGNORECASE)
+_KNOWN_BLOCK_TAG_RE = re.compile(
+    r"</?(?:p|div|section|article|header|footer|blockquote|figure|figcaption|ul|ol|dl|dt|dd|table|thead|tbody|tfoot|tr)\b[^>]*>",
+    re.IGNORECASE,
+)
+_KNOWN_CELL_TAG_RE = re.compile(r"</?(?:td|th)\b[^>]*>", re.IGNORECASE)
+_KNOWN_INLINE_TAG_RE = re.compile(
+    r"</?(?:span|font|center|small|big|u|ins|del|s|mark|abbr|cite|label|o:p|colgroup|col)\b[^>]*>",
+    re.IGNORECASE,
+)
+_LEGACY_HTML_DETECT_RE = re.compile(
+    r"<(?:h[1-6]|p|br|pre|strong|ul|ol|li|div|span|table)\b|&(?:lt|gt|nbsp|amp|quot);|```language(?:\b|-)",
+    re.IGNORECASE,
+)
+
+
+def _clean_fence_lang(raw_lang: str) -> str:
+    lang = (raw_lang or "").strip()
+    low = lang.lower()
+    if low in ("language", "lang", "none", "plain", "plaintext"):
+        return ""
+    if low.startswith("language-"):
+        sub = lang[len("language-"):].strip()
+        return "" if sub.lower() in ("language", "none", "plain", "plaintext") else sub
+    if low.startswith("lang-"):
+        sub = lang[len("lang-"):].strip()
+        return "" if sub.lower() in ("language", "none", "plain", "plaintext") else sub
+    return lang
+
+
+def _extract_lang_from_attrs(attrs: str) -> str:
+    m = _CLASS_LANG_RE.search(attrs or "")
+    if not m:
+        return ""
+    for tok in m.group(1).split():
+        cleaned = _clean_fence_lang(tok)
+        if cleaned and tok.lower().startswith(("language-", "lang-")):
+            return cleaned
+    for tok in m.group(1).split():
+        low = tok.lower()
+        if low.startswith(("input", "output")) or low in ("cpp", "c++", "c", "python", "py", "text", "bash", "json"):
+            return tok
+    return ""
+
+
+def normalize_legacy_html_md(text: str | None) -> str:
+    """Idempotently normalize legacy Hydro/OJ HTML tags & malformed fences into clean Markdown."""
+    if not text:
+        return ""
+    # Strip any stray NUL bytes so PostgreSQL UTF-8 never rejects cleaned output
+    s = str(text).replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n")
+
+    placeholders: list[str] = []
+
+    def _stash(val: str) -> str:
+        idx = len(placeholders)
+        placeholders.append(val)
+        # Non-NUL Private Use Area sentinel (safe for UTF-8 & regexes)
+        return f"\uE000V6PH{idx}\uE001"
+
+    # 1. Normalize & protect existing Markdown fenced code blocks (fixes ```language / ```language-input1)
+    def _repl_fence(m: re.Match[str]) -> str:
+        lang = _clean_fence_lang(m.group(1))
+        body = m.group(2)
+        if "&lt;" in body or "&gt;" in body or "&amp;" in body or "&quot;" in body or "&nbsp;" in body:
+            body = html.unescape(body).replace("\u00a0", " ")
+        return _stash(f"```{lang}\n{body}```")
+
+    s = _FENCED_BLOCK_RE.sub(_repl_fence, s)
+
+    # 2. Convert <pre><code class="language-...">...</code></pre> and <pre>...</pre> into fenced blocks
+    def _repl_pre_code(m: re.Match[str]) -> str:
+        lang = _extract_lang_from_attrs(m.group(1))
+        inner = _BR_RE.sub("\n", m.group(2))
+        inner = re.sub(r"</?span\b[^>]*>", "", inner, flags=re.IGNORECASE)
+        inner = html.unescape(inner).replace("\u00a0", " ").strip("\n")
+        return "\n\n" + _stash(f"```{lang}\n{inner}\n```") + "\n\n"
+
+    s = _PRE_CODE_RE.sub(_repl_pre_code, s)
+
+    def _repl_pre_only(m: re.Match[str]) -> str:
+        inner = _BR_RE.sub("\n", m.group(1))
+        inner = re.sub(r"</?(?:code|span)\b[^>]*>", "", inner, flags=re.IGNORECASE)
+        inner = html.unescape(inner).replace("\u00a0", " ").strip("\n")
+        return "\n\n" + _stash(f"```\n{inner}\n```") + "\n\n"
+
+    s = _PRE_ONLY_RE.sub(_repl_pre_only, s)
+
+    # 3. Protect inline code `...` and LaTeX math $$...$$ / $...$ before HTML tag processing
+    s = re.sub(r"`[^`\n]+`", lambda m: _stash(m.group(0)), s)
+    s = re.sub(r"\$\$[\s\S]+?\$\$", lambda m: _stash(m.group(0)), s)
+    s = re.sub(r"(?<!\$)\$(?!\$)([^$\n]+?)(?<!\$)\$(?!\$)", lambda m: _stash(m.group(0)), s)
+
+    # 4. Inline <code>...</code> -> Markdown inline code
+    def _repl_inline_code(m: re.Match[str]) -> str:
+        inner = html.unescape(_BR_RE.sub(" ", m.group(1))).replace("\u00a0", " ").strip()
+        if not inner:
+            return ""
+        return _stash(f"`{inner}`")
+
+    s = _CODE_INLINE_RE.sub(_repl_inline_code, s)
+
+    # 5. Headings <h1>..<h6> -> # .. ######
+    def _repl_heading(m: re.Match[str]) -> str:
+        lvl = int(m.group(1))
+        inner = _KNOWN_INLINE_TAG_RE.sub("", _BR_RE.sub(" ", m.group(2))).strip()
+        inner = re.sub(r"\s+", " ", inner)
+        return f"\n\n{'#' * lvl} {inner}\n\n" if inner else "\n\n"
+
+    s = _HEADING_RE.sub(_repl_heading, s)
+
+    # 6. Bold / italic / sup / sub / links / images
+    s = _STRONG_RE.sub(lambda m: f"**{m.group(1).strip()}**" if m.group(1).strip() else "", s)
+    s = _EM_RE.sub(lambda m: f"*{m.group(1).strip()}*" if m.group(1).strip() else "", s)
+    s = _SUP_RE.sub(lambda m: f"^{m.group(1).strip()}" if len(m.group(1).strip()) <= 1 else f"^{{{m.group(1).strip()}}}", s)
+    s = _SUB_RE.sub(lambda m: f"_{m.group(1).strip()}" if len(m.group(1).strip()) <= 1 else f"_{{{m.group(1).strip()}}}", s)
+
+    def _repl_anchor(m: re.Match[str]) -> str:
+        href = m.group(1).strip()
+        label = _KNOWN_INLINE_TAG_RE.sub("", m.group(2)).strip() or href
+        if href.lower().startswith(("http://", "https://", "/")):
+            return f"[{label}]({href})"
+        return label
+
+    s = _ANCHOR_RE.sub(_repl_anchor, s)
+
+    def _repl_img(m: re.Match[str]) -> str:
+        attrs = m.group(1)
+        src_m = re.search(r'src\s*=\s*["\']([^"\']+)["\']', attrs, re.IGNORECASE)
+        alt_m = re.search(r'alt\s*=\s*["\']([^"\']*)["\']', attrs, re.IGNORECASE)
+        if not src_m:
+            return ""
+        src = src_m.group(1).strip()
+        alt = (alt_m.group(1).strip() if alt_m else "") or "配图"
+        if src.lower().startswith(("http://", "https://", "/")):
+            return f"\n\n![{alt}]({src})\n\n"
+        return ""
+
+    s = _IMG_RE.sub(_repl_img, s)
+
+    # 7. Lists, breaks, horizontal rules, block containers, safe inline tags
+    s = _HR_RE.sub("\n\n---\n\n", s)
+    s = _BR_RE.sub("\n", s)
+    s = _LI_RE.sub(lambda m: f"\n- {m.group(1).strip()}\n" if m.group(1).strip() else "\n", s)
+    s = _KNOWN_CELL_TAG_RE.sub(" | ", s)
+    s = _KNOWN_BLOCK_TAG_RE.sub("\n\n", s)
+    s = _KNOWN_INLINE_TAG_RE.sub("", s)
+
+    # 8. Unescape HTML entities safely in prose
+    if "&" in s:
+        s = html.unescape(s)
+    s = s.replace("\u00a0", " ")
+
+    # 9. Restore protected code/math blocks in REVERSE order (until fixed point for nested stashes!)
+    for _ in range(4):
+        changed = False
+        for idx in range(len(placeholders) - 1, -1, -1):
+            token = f"\uE000V6PH{idx}\uE001"
+            if token in s:
+                s = s.replace(token, placeholders[idx])
+                changed = True
+        if not changed:
+            break
+
+    # 10. Clean excessive whitespace while preserving code block indentation
+    lines = [ln.rstrip() for ln in s.split("\n")]
+    cleaned = "\n".join(lines)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.replace("\x00", "").strip()
+
+
+def needs_legacy_html_cleanup(text: str | None) -> bool:
+    if not text:
+        return False
+    return bool(_LEGACY_HTML_DETECT_RE.search(text))
 
 
 @dataclass
@@ -87,8 +284,9 @@ def extract_objective_markers(content_md: str) -> list[dict[str, str]]:
 
 
 def extract_samples_from_md(content_md: str) -> list[dict[str, str]]:
-    inputs = {m.group(1) or str(idx + 1): m.group(2) for idx, m in enumerate(SAMPLE_INPUT_RE.finditer(content_md))}
-    outputs = {m.group(1) or str(idx + 1): m.group(2) for idx, m in enumerate(SAMPLE_OUTPUT_RE.finditer(content_md))}
+    norm_md = normalize_legacy_html_md(content_md) if needs_legacy_html_cleanup(content_md) else (content_md or "")
+    inputs = {m.group(1) or str(idx + 1): m.group(2) for idx, m in enumerate(SAMPLE_INPUT_RE.finditer(norm_md))}
+    outputs = {m.group(1) or str(idx + 1): m.group(2) for idx, m in enumerate(SAMPLE_OUTPUT_RE.finditer(norm_md))}
     samples: list[dict[str, str]] = []
     for k in sorted(inputs.keys(), key=lambda x: (len(x), x)):
         if k in outputs:
@@ -327,6 +525,8 @@ def _parse_single_problem_files(
             break
     if not content_md:
         warnings.append("未找到 problem_zh.md，已使用空题面")
+    elif needs_legacy_html_cleanup(content_md):
+        content_md = normalize_legacy_html_md(content_md)
 
     config_yaml_str = ""
     for candidate in ("testdata/config.yaml", "config.yaml"):

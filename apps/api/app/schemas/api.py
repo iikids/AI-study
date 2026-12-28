@@ -469,11 +469,22 @@ class BulkMigrateRequest(BaseModel):
     archive_slugs: list[str] = Field(default_factory=list)
 
 
-# --- V3 Mixed Diagnostic ---
+# --- V3/V6 Mixed Diagnostic ---
 class DiagnosticStartRequest(BaseModel):
-    preset: Literal["beginner_45", "csp_j_90", "csp_s_120", "unit_30"] = "csp_j_90"
+    preset: Literal[
+        "beginner_45",
+        "csp_j_90",
+        "csp_s_120",
+        "noip_150",
+        "provincial_180",
+        "unit_30",
+    ] = "csp_j_90"
     phase: int | None = Field(default=None, ge=0, le=5)
     resume: bool = False
+
+
+class StudentOnboardingRequest(BaseModel):
+    mode: Literal["zero_basis", "experienced"]
 
 
 class DiagnosticRunCodeRequest(BaseModel):

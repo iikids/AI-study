@@ -7,8 +7,10 @@ import {
   CheckCircle2,
   Clock,
   Flame,
+  ListFilter,
   RefreshCw,
   RotateCcw,
+  Search,
   Sparkles,
   Target,
   X,
@@ -19,6 +21,7 @@ import type {
   MistakeItem,
   NextProblemResponse,
   PitfallsResponse,
+  PracticeTopicItem,
   ProblemListItem,
   SubmissionDetail,
 } from '@/types/api';
@@ -32,7 +35,7 @@ const TemplateCheatsheetDrawer = lazy(() => import('@/components/TemplateCheatsh
 
 /**
  * Student Portal `练` (`/student/practice`).
- * Strictly 2 clean internal tabs: `智能推题` | `我的错题` (with 考前避坑清单).
+ * Clean 3 internal tabs: `智能推题` | `专题选刷` | `我的错题` (with 考前避坑清单).
  */
 export const StudentPracticePage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
@@ -40,8 +43,12 @@ export const StudentPracticePage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const tabParam = searchParams.get('tab');
-  const activeTab: 'recommend' | 'mistakes' =
-    tabParam === 'mistakes' || tabParam === 'pitfalls' ? 'mistakes' : 'recommend';
+  const activeTab: 'recommend' | 'topics' | 'mistakes' =
+    tabParam === 'mistakes' || tabParam === 'pitfalls'
+      ? 'mistakes'
+      : tabParam === 'topics'
+      ? 'topics'
+      : 'recommend';
   const nodeId = searchParams.get('node') || searchParams.get('node_id') || undefined;
 
   // Tab 1: Smart Recommendation + Transparent Mastery Progress & Positive Feedback (#120)
@@ -91,6 +98,19 @@ export const StudentPracticePage: React.FC = () => {
   const [variantsLoading, setVariantsLoading] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
+  // Tab 2: 专题选刷 (Topic Problem Picker)
+  const [topicPhase, setTopicPhase] = useState<number | null>(null);
+  const [topicNodeId, setTopicNodeId] = useState<string>(nodeId || '');
+  const [topicRatingBand, setTopicRatingBand] = useState<string>('all');
+  const [topicSolved, setTopicSolved] = useState<'all' | 'unsolved' | 'solved'>('all');
+  const [topicQuery, setTopicQuery] = useState('');
+  const [topicOffset, setTopicOffset] = useState(0);
+  const [topicItems, setTopicItems] = useState<PracticeTopicItem[]>([]);
+  const [topicTotal, setTopicTotal] = useState(0);
+  const [topicLoading, setTopicLoading] = useState(false);
+  const [topicError, setTopicError] = useState<string | null>(null);
+  const TOPIC_PAGE_SIZE = 20;
+
   const loadNext = useCallback(
     async (excludes: string[]) => {
       setRecLoading(true);
@@ -133,19 +153,67 @@ export const StudentPracticePage: React.FC = () => {
   );
 
   useEffect(() => {
+    if (curriculumNodes.length > 0) return;
+    api
+      .getStudentCurriculum68()
+      .then((res) => {
+        setCurriculumNodes((res.phases || []).flatMap((p) => p.nodes || []));
+      })
+      .catch(() => {});
+  }, [curriculumNodes.length]);
+
+  useEffect(() => {
     if (activeTab === 'recommend') {
       setExcludeIds([]);
       setAcToast(null);
       setUnlockedNextNode(null);
       void loadNext([]);
-      api
-        .getStudentCurriculum68()
-        .then((res) => {
-          setCurriculumNodes((res.phases || []).flatMap((p) => p.nodes || []));
-        })
-        .catch(() => {});
     }
   }, [activeTab, loadNext]);
+
+  const loadTopics = useCallback(async () => {
+    setTopicLoading(true);
+    setTopicError(null);
+    try {
+      let min_rating: number | undefined;
+      let max_rating: number | undefined;
+      if (topicRatingBand === 'entry') {
+        max_rating = 1000;
+      } else if (topicRatingBand === 'junior') {
+        min_rating = 1000;
+        max_rating = 1400;
+      } else if (topicRatingBand === 'senior') {
+        min_rating = 1400;
+        max_rating = 1800;
+      } else if (topicRatingBand === 'provincial') {
+        min_rating = 1800;
+      }
+      const res = await api.getPracticeTopics({
+        phase: topicPhase ?? undefined,
+        node_id: topicNodeId || undefined,
+        min_rating,
+        max_rating,
+        solved: topicSolved,
+        q: topicQuery.trim() || undefined,
+        limit: TOPIC_PAGE_SIZE,
+        offset: topicOffset,
+      });
+      setTopicItems(res.items || []);
+      setTopicTotal(res.total || 0);
+    } catch (err) {
+      setTopicError(err instanceof ApiError ? err.message : '加载专题题库失败');
+    } finally {
+      setTopicLoading(false);
+    }
+  }, [topicPhase, topicNodeId, topicRatingBand, topicSolved, topicQuery, topicOffset]);
+
+  useEffect(() => {
+    if (activeTab !== 'topics') return;
+    const timer = window.setTimeout(() => {
+      void loadTopics();
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, loadTopics]);
 
   // Sync current node mastery whenever active problem changes (fallback if server didn't attach node_progress)
   const activeProblemNodeId = recData?.problem?.node_id;
@@ -307,13 +375,29 @@ export const StudentPracticePage: React.FC = () => {
     }
   };
 
-  const switchMainTab = (next: 'recommend' | 'mistakes') => {
+  const switchMainTab = (next: 'recommend' | 'topics' | 'mistakes') => {
     if (next === 'recommend') {
       setSearchParams(nodeId ? { node: nodeId } : {}, { replace: true });
+    } else if (next === 'topics') {
+      setSearchParams({ tab: 'topics' }, { replace: true });
     } else {
       setSearchParams({ tab: 'mistakes' }, { replace: true });
     }
   };
+
+  const activeProblemPhase = (() => {
+    const nId = recData?.problem?.node_id || topicNodeId || nodeId;
+    if (nId) {
+      const hit = curriculumNodes.find((n) => n.id === nId);
+      if (hit) return hit.phase;
+    }
+    return topicPhase;
+  })();
+
+  const filteredTopicNodes =
+    topicPhase !== null
+      ? curriculumNodes.filter((n) => n.phase === topicPhase)
+      : curriculumNodes;
 
   const rec = recData?.recommendation;
   const masteryPct = Math.min(100, Math.max(0, nodeMastery?.score ?? 0));
@@ -329,7 +413,7 @@ export const StudentPracticePage: React.FC = () => {
 
   return (
     <div className="w-full h-[calc(100vh-3.5rem)] flex flex-col overflow-hidden">
-      {/* Ultra-Clean 2-Tab Header (`智能推题` | `我的错题`) + Compact Mastery Progress */}
+      {/* Ultra-Clean 3-Tab Header (`智能推题` | `专题选刷` | `我的错题`) + Compact Mastery Progress */}
       <div className="h-11 shrink-0 px-4 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold shrink-0">
@@ -344,6 +428,19 @@ export const StudentPracticePage: React.FC = () => {
             >
               <Target className="w-3.5 h-3.5" />
               智能推题
+            </button>
+            <button
+              type="button"
+              data-testid="practice-topics-tab"
+              onClick={() => switchMainTab('topics')}
+              className={`px-3 py-1.5 rounded-md inline-flex items-center gap-1.5 transition-all ${
+                activeTab === 'topics'
+                  ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <ListFilter className="w-3.5 h-3.5" />
+              专题选刷
             </button>
             <button
               type="button"
@@ -494,10 +591,249 @@ export const StudentPracticePage: React.FC = () => {
             <ProblemWorkbench
               problem={recData.problem}
               heightClass="h-full"
+              embedded
               showTemplatesButton={false}
               onSubmitted={handleProblemSubmitted}
             />
           )}
+        </div>
+      ) : activeTab === 'topics' ? (
+        <div className="flex-1 overflow-y-auto">
+          <div
+            data-testid="practice-topics-panel"
+            className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-5 space-y-4"
+          >
+            {/* Filter Toolbar */}
+            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 shadow-card space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                {/* Phase Pills */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTopicPhase(null);
+                      setTopicNodeId('');
+                      setTopicOffset(0);
+                    }}
+                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                      topicPhase === null
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                    }`}
+                  >
+                    全部阶段
+                  </button>
+                  {[0, 1, 2, 3, 4, 5].map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => {
+                        setTopicPhase((prev) => (prev === p ? null : p));
+                        setTopicNodeId('');
+                        setTopicOffset(0);
+                      }}
+                      className={`px-2.5 py-1 rounded-md font-mono text-xs font-semibold transition-colors ${
+                        topicPhase === p
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                      }`}
+                    >
+                      P{p}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Search Input */}
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    data-testid="practice-topics-search"
+                    value={topicQuery}
+                    onChange={(e) => {
+                      setTopicQuery(e.target.value);
+                      setTopicOffset(0);
+                    }}
+                    placeholder="搜题号 / 标题 / 标签..."
+                    className="w-full h-8 pl-8 pr-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950 text-xs focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Knowledge Node Dropdown */}
+                  <select
+                    aria-label="按知识点筛选"
+                    value={topicNodeId}
+                    onChange={(e) => {
+                      setTopicNodeId(e.target.value);
+                      setTopicOffset(0);
+                    }}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200 max-w-[220px]"
+                  >
+                    <option value="">全部知识点</option>
+                    {filteredTopicNodes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        P{n.phase} · {n.title}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Rating Band */}
+                  <select
+                    aria-label="按难度筛选"
+                    value={topicRatingBand}
+                    onChange={(e) => {
+                      setTopicRatingBand(e.target.value);
+                      setTopicOffset(0);
+                    }}
+                    className="h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="all">全部难度</option>
+                    <option value="entry">入门 (≤1000)</option>
+                    <option value="junior">普及 (1000-1400)</option>
+                    <option value="senior">提高 (1400-1800)</option>
+                    <option value="provincial">省选 (1800+)</option>
+                  </select>
+
+                  {/* Solved Filter */}
+                  <div className="inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs">
+                    {[
+                      { key: 'all' as const, label: '全部' },
+                      { key: 'unsolved' as const, label: '未通过' },
+                      { key: 'solved' as const, label: '已通过' },
+                    ].map((s) => (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={() => {
+                          setTopicSolved(s.key);
+                          setTopicOffset(0);
+                        }}
+                        className={`px-2.5 py-1 rounded-md font-medium ${
+                          topicSolved === s.key
+                            ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-blue-400 shadow-sm'
+                            : 'text-slate-500'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <span className="text-xs text-slate-400 tabular-nums">
+                  共 {topicTotal} 道专题练习题
+                </span>
+              </div>
+            </div>
+
+            {topicError && (
+              <div className="text-xs text-red-600 bg-red-50 dark:bg-red-950/40 px-3.5 py-2 rounded-lg">
+                {topicError}
+              </div>
+            )}
+
+            {/* Topic Problem Table */}
+            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden">
+              {topicLoading ? (
+                <PageLoader compact />
+              ) : topicItems.length === 0 ? (
+                <div className="py-16 text-center text-sm text-slate-400">
+                  没有符合当前筛选条件的题目
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {topicItems.map((item) => (
+                    <div
+                      key={item.id}
+                      data-testid={`topic-problem-row-${item.id}`}
+                      className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        {item.solved ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                        ) : (
+                          <span className="w-4 h-4 rounded-full border border-slate-300 dark:border-slate-700 shrink-0" />
+                        )}
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs text-slate-400 shrink-0">
+                              {item.pid}
+                            </span>
+                            <Link
+                              to={`/student/problems/${item.id}`}
+                              className="text-sm font-semibold text-slate-900 dark:text-white hover:text-blue-600 truncate"
+                            >
+                              {item.title}
+                            </Link>
+                            {item.difficulty_rating ? (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-mono text-[11px] font-semibold tabular-nums">
+                                R{item.difficulty_rating}
+                              </span>
+                            ) : null}
+                            {item.cognitive_level && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[11px]">
+                                {item.cognitive_level}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2.5 mt-0.5 text-xs text-slate-400">
+                            {item.phase !== null && item.phase !== undefined && (
+                              <span className="font-mono">P{item.phase}</span>
+                            )}
+                            {item.node_title && <span>{item.node_title}</span>}
+                            {item.attempts && item.attempts > 0 ? (
+                              <span className="tabular-nums">
+                                已交 {item.attempts} 次 · 最高 {item.best_score} 分
+                              </span>
+                            ) : null}
+                          </div>
+                        </div>
+                      </div>
+
+                      <Link
+                        to={`/student/problems/${item.id}`}
+                        className="h-8 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1 shrink-0"
+                      >
+                        {item.solved ? '再刷一次' : '去做题'}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Pagination Footer */}
+              {topicTotal > TOPIC_PAGE_SIZE && (
+                <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+                  <span className="tabular-nums">
+                    第 {Math.floor(topicOffset / TOPIC_PAGE_SIZE) + 1} /{' '}
+                    {Math.max(1, Math.ceil(topicTotal / TOPIC_PAGE_SIZE))} 页
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={topicOffset === 0}
+                      onClick={() => setTopicOffset((o) => Math.max(0, o - TOPIC_PAGE_SIZE))}
+                      className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-40"
+                    >
+                      上一页
+                    </button>
+                    <button
+                      type="button"
+                      disabled={topicOffset + TOPIC_PAGE_SIZE >= topicTotal}
+                      onClick={() => setTopicOffset((o) => o + TOPIC_PAGE_SIZE)}
+                      className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 disabled:opacity-40"
+                    >
+                      下一页
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto">
@@ -745,6 +1081,7 @@ export const StudentPracticePage: React.FC = () => {
         <Suspense fallback={null}>
           <TemplateCheatsheetDrawer
             open
+            initialPhase={activeProblemPhase ?? null}
             onClose={() => setTemplatesOpen(false)}
           />
         </Suspense>

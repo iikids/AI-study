@@ -5,7 +5,9 @@ import {
   Award,
   BookOpen,
   CheckCircle2,
+  Compass,
   Flame,
+  GraduationCap,
   Play,
   RotateCcw,
   Target,
@@ -32,6 +34,26 @@ const FEASIBILITY_META: Record<string, { label: string; cls: string }> = {
     cls: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
   },
 };
+
+function resolveCtaStepBadge(step?: string): string {
+  const s = (step || '').trim().toLowerCase();
+  if (s === 'diagnose' || s === 'test' || s === '测') return '测';
+  if (s === 'practice' || s === '练') return '练';
+  if (s === 'exam' || s === '考') return '考';
+  if (s === 'review' || s === '错题' || s === '复刷') return '复刷';
+  if (s === 'learn' || s === '学') return '学';
+  return step || '学';
+}
+
+function resolveCtaButtonLabel(step?: string): string {
+  const s = (step || '').trim().toLowerCase();
+  if (s === 'diagnose' || s === '测' || s === 'test') return '去定级测评';
+  if (s === 'practice' || s === '练') return '去刷题闯关';
+  if (s === 'exam' || s === '考') return '去参加模考';
+  if (s === 'review' || s === '错题' || s === '复刷') return '去复刷错题';
+  if (s === 'learn' || s === '学') return '继续学习';
+  return '立即开始';
+}
 
 function resolveCtaRoute(cta: StudentHomeResponse['primary_cta']): string {
   const base = cta.route || '/student/learn';
@@ -83,6 +105,26 @@ export const StudentHomePage: React.FC = () => {
   const [readiness, setReadiness] = useState<ExamReadinessResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [onboardingBusy, setOnboardingBusy] = useState<'zero_basis' | 'experienced' | null>(null);
+  const [onboardingError, setOnboardingError] = useState<string | null>(null);
+
+  const handleOnboardingChoice = async (mode: 'zero_basis' | 'experienced') => {
+    if (onboardingBusy) return;
+    setOnboardingBusy(mode);
+    setOnboardingError(null);
+    try {
+      const res = await api.submitStudentOnboarding(mode);
+      if (mode === 'zero_basis') {
+        const nodeId = res.first_node?.id || data?.first_node?.id || 'p0_01_computer_env';
+        navigate(`/student/learn?node=${encodeURIComponent(nodeId)}`);
+      } else {
+        navigate(res.recommended_route || '/student/test');
+      }
+    } catch (err) {
+      setOnboardingError(err instanceof ApiError ? err.message : '设置学习起点失败，请重试');
+      setOnboardingBusy(null);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -139,9 +181,81 @@ export const StudentHomePage: React.FC = () => {
       : 100
   );
   const ctaUrl = resolveCtaRoute(primary_cta);
+  const ctaBtnLabel = resolveCtaButtonLabel(primary_cta.step);
+  const showOnboardingCard = Boolean(data.needs_onboarding);
 
   return (
     <div className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-6 space-y-5">
+      {/* V6 Zero-Basis vs Experienced 2-Choice Onboarding Card */}
+      {showOnboardingCard && (
+        <section
+          data-testid="student-onboarding-card"
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-blue-200/90 dark:border-blue-900/70 shadow-card p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                选择你的 C++ 学习起点
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                系统将按你的当前基础匹配最合适的起点与 68 节课程路线
+              </p>
+            </div>
+            {onboardingError && (
+              <span className="text-xs text-red-600 dark:text-red-400">{onboardingError}</span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <button
+              type="button"
+              data-testid="onboarding-zero-basis-btn"
+              disabled={onboardingBusy !== null}
+              onClick={() => void handleOnboardingChoice('zero_basis')}
+              className="group text-left rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 p-4 flex items-center justify-between gap-4 transition-all disabled:opacity-60"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    我是纯零基础 → 从第 1 课轻松开始
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    跳过定级测，直接从认识电脑与第一行 C++ 起步
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 shrink-0 transition-transform group-hover:translate-x-0.5" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="onboarding-experienced-btn"
+              disabled={onboardingBusy !== null}
+              onClick={() => void handleOnboardingChoice('experienced')}
+              className="group text-left rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 p-4 flex items-center justify-between gap-4 transition-all disabled:opacity-60"
+            >
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Compass className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-slate-900 dark:text-white">
+                    我学过 C++ → 测一测自动定级跳级
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    摸底当前算法水平，自动免修已掌握的基础章节
+                  </div>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600 shrink-0 transition-transform group-hover:translate-x-0.5" />
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Row 1: Primary Learning Focus + 5-Dim Capability Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Assigned Stage + Single Primary CTA + Today's Progress */}
@@ -219,7 +333,7 @@ export const StudentHomePage: React.FC = () => {
             <div className="min-w-0 space-y-0.5">
               <div className="flex items-center gap-2">
                 <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-bold">
-                  {primary_cta.step || '学'}
+                  {resolveCtaStepBadge(primary_cta.step)}
                 </span>
                 <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
                   {primary_cta.title}
@@ -232,14 +346,25 @@ export const StudentHomePage: React.FC = () => {
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => navigate(ctaUrl)}
-              className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors shrink-0"
-            >
-              继续学习
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              {!showOnboardingCard && data.first_node && today_progress.mastered_nodes === 0 && (
+                <Link
+                  to={`/student/learn?node=${encodeURIComponent(data.first_node.id)}`}
+                  className="text-xs font-medium text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400"
+                >
+                  从第 1 课开始
+                </Link>
+              )}
+              <button
+                type="button"
+                data-testid="home-primary-cta-btn"
+                onClick={() => navigate(ctaUrl)}
+                className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors shrink-0"
+              >
+                {ctaBtnLabel}
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Compact Today's Progress Strip */}

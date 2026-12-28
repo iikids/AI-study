@@ -25,9 +25,18 @@ import type {
 import { VerdictBadge } from '@/components/ui/StatusBadge';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
+import { highlightCppLine } from '@/lib/cppHighlight';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
+
+const MINIMAL_CPP = `#include <iostream>
+using namespace std;
+
+int main() {
+    return 0;
+}
+`;
 
 const DEFAULT_CPP = `#include <iostream>
 using namespace std;
@@ -39,6 +48,30 @@ int main() {
     return 0;
 }
 `;
+
+function getStarterCpp(phase: number | undefined, rawStarter?: string): string {
+  const isBeginnerPhase = phase !== undefined && phase <= 1;
+  if (!rawStarter || !rawStarter.trim()) {
+    return isBeginnerPhase ? MINIMAL_CPP : DEFAULT_CPP;
+  }
+  if (
+    isBeginnerPhase &&
+    (rawStarter.includes('sync_with_stdio') || rawStarter.includes('<vector>')) &&
+    rawStarter.trim().split('\n').length <= 14
+  ) {
+    return MINIMAL_CPP;
+  }
+  return rawStarter;
+}
+
+function formatPublicSourceSeries(series?: string): string | null {
+  if (!series) return null;
+  const trimmed = series.trim();
+  if (!trimmed) return null;
+  // Hide internal snake_case enum tags like v5_curated_original / hydro_import
+  if (/^[a-z0-9]+(_[a-z0-9]+)+$/i.test(trimmed)) return null;
+  return trimmed;
+}
 
 const DEFAULT_PY = `import sys
 
@@ -73,6 +106,7 @@ interface GoldenExampleCardProps {
   example: LessonExampleProblem;
   index: number;
   lessonId?: string;
+  phase?: number;
   /**
    * When true (Student Portal `学`), splits cleanly into interactive Monaco coding runner
    * with try-before-solution lock, plain-Chinese error translator, AI error hint, and
@@ -86,6 +120,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
   example,
   index,
   lessonId,
+  phase,
   interactiveMode = false,
   onPassedChange,
 }) => {
@@ -106,7 +141,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
     example.latest_attempt?.language || 'cpp17'
   );
   const [studentCode, setStudentCode] = useState<string>(
-    example.latest_attempt?.code || example.starter_code?.cpp17 || DEFAULT_CPP
+    example.latest_attempt?.code || getStarterCpp(phase, example.starter_code?.cpp17)
   );
   const [studentStdin, setStudentStdin] = useState<string>(
     example.samples?.[0]?.input || ''
@@ -126,6 +161,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
   );
   const [studentErr, setStudentErr] = useState<string | null>(null);
   const [copiedSample, setCopiedSample] = useState<number | null>(null);
+  const [copiedStd, setCopiedStd] = useState(false);
   const [ioTab, setIoTab] = useState<'run' | 'result'>('run');
 
   // Conceptual non-spoiler hint before first submit
@@ -151,7 +187,9 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
     setSolIdx(0);
     setOpenStep(0);
     setLanguage(example.latest_attempt?.language || 'cpp17');
-    setStudentCode(example.latest_attempt?.code || example.starter_code?.cpp17 || DEFAULT_CPP);
+    setStudentCode(
+      example.latest_attempt?.code || getStarterCpp(phase, example.starter_code?.cpp17)
+    );
     setStudentStdin(example.samples?.[0]?.input || '');
     setStudentRunOut(null);
     setStudentSubOut(null);
@@ -163,7 +201,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
     setShowSandbox(false);
     setRunStdOut(null);
     setRunStdError(null);
-  }, [example, isInteractive]);
+  }, [example, isInteractive, phase]);
 
   const activeSol: ProblemSolutionItem | undefined = solutions[solIdx] || solutions[0];
   const analysis = activeSol?.six_part_analysis || {};
@@ -177,28 +215,37 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
   const fallbackEditorial = analysis.editorial_md || '';
 
   const steps = [
-    { key: 'breakdown', label: '1. 题意人话拆解', content: breakdown },
-    { key: 'bottleneck', label: '2. 朴素思路分析', content: bottleneck },
-    { key: 'derivation', label: '3. 核心转化与推演', content: derivation },
+    { key: 'breakdown', label: '1. 题意拆解', content: breakdown },
+    { key: 'bottleneck', label: '2. 直观想法', content: bottleneck },
+    { key: 'derivation', label: '3. 解题思路', content: derivation },
     {
       key: 'pitfalls',
-      label: '4. 易错边界与避坑',
+      label: '4. 避坑提醒',
       content: pitfalls.length > 0 ? pitfalls.map((p) => `- ${p}`).join('\n') : '',
     },
     {
       key: 'code',
-      label: '5. 逐行精注标程',
+      label: '5. 参考代码',
       content: activeSol?.std_code || codeNotes ? '__CODE__' : '',
     },
-    { key: 'mantra', label: '6. 同型辨识口诀', content: mantra },
+    { key: 'mantra', label: '6. 做题口诀', content: mantra },
   ].filter((s) => Boolean(s.content));
 
   const handleLanguageChange = (nextLang: string) => {
+    const prevIsCpp = language.startsWith('cpp') || language === 'c';
+    const nextIsCpp = nextLang.startsWith('cpp') || nextLang === 'c';
     setLanguage(nextLang);
-    if (!studentCode.trim() || studentCode === DEFAULT_CPP || studentCode === DEFAULT_PY) {
+    if (prevIsCpp && nextIsCpp) return;
+    if (
+      !studentCode.trim() ||
+      studentCode === DEFAULT_CPP ||
+      studentCode === MINIMAL_CPP ||
+      studentCode === DEFAULT_PY
+    ) {
       setStudentCode(
-        example.starter_code?.[nextLang] ||
-          (nextLang.startsWith('py') ? DEFAULT_PY : DEFAULT_CPP)
+        nextLang.startsWith('py')
+          ? example.starter_code?.[nextLang] || DEFAULT_PY
+          : getStarterCpp(phase, example.starter_code?.[nextLang])
       );
     }
   };
@@ -352,8 +399,10 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
               {example.difficulty_rating}
             </span>
           ) : null}
-          {example.source_series && (
-            <span className="text-slate-400 hidden sm:inline">{example.source_series}</span>
+          {formatPublicSourceSeries(example.source_series) && (
+            <span className="text-slate-400 hidden sm:inline">
+              {formatPublicSourceSeries(example.source_series)}
+            </span>
           )}
         </div>
       </div>
@@ -464,6 +513,8 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
                     onChange={setStudentCode}
                     language={language}
                     height="100%"
+                    onRunShortcut={() => void handleStudentRun()}
+                    onSubmitShortcut={() => void handleStudentSubmit()}
                   />
                 </Suspense>
               </div>
@@ -732,29 +783,72 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
                               </Suspense>
                             )}
                             {activeSol?.std_code && (
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-end gap-2">
-                                  {isInteractive && (
+                              <div className="rounded-xl bg-[#0F172A] border border-slate-800 overflow-hidden shadow-sm">
+                                <div className="px-3.5 py-2 border-b border-slate-800 bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-[11px] font-mono font-semibold text-sky-300">
+                                    C++17 参考代码
+                                  </span>
+                                  <div className="flex items-center gap-2">
                                     <button
                                       type="button"
-                                      onClick={() => setStudentCode(activeSol.std_code || '')}
-                                      className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200"
+                                      data-testid={`copy-std-code-${example.id}`}
+                                      onClick={() => {
+                                        navigator.clipboard
+                                          ?.writeText(activeSol.std_code || '')
+                                          .then(() => {
+                                            setCopiedStd(true);
+                                            setTimeout(() => setCopiedStd(false), 1400);
+                                          });
+                                      }}
+                                      className="h-7 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium inline-flex items-center gap-1 transition-colors"
                                     >
-                                      载入右侧编辑器
+                                      {copiedStd ? (
+                                        <Check className="w-3 h-3 text-emerald-400" />
+                                      ) : (
+                                        <Copy className="w-3 h-3" />
+                                      )}
+                                      {copiedStd ? '已复制' : '复制代码'}
                                     </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => openCodeRunner(activeSol.std_code || '')}
-                                    className="h-7 px-3 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1"
-                                  >
-                                    <Play className="w-3 h-3" />
-                                    在线试跑标程
-                                  </button>
+                                    {isInteractive && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setStudentCode(activeSol.std_code || '')}
+                                        className="h-7 px-2.5 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium transition-colors"
+                                      >
+                                        载入右侧编辑器
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => openCodeRunner(activeSol.std_code || '')}
+                                      className="h-7 px-3 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1 transition-colors"
+                                    >
+                                      <Play className="w-3 h-3" />
+                                      在线试跑
+                                    </button>
+                                  </div>
                                 </div>
-                                <pre className="rounded-lg bg-slate-900 text-slate-100 p-4 text-xs font-mono overflow-x-auto leading-relaxed">
-                                  {activeSol.std_code}
-                                </pre>
+                                <div
+                                  data-testid={`std-code-highlighted-${example.id}`}
+                                  className="overflow-x-auto py-3 px-2 font-mono text-[13px] leading-6"
+                                >
+                                  {activeSol.std_code
+                                    .replace(/\r\n/g, '\n')
+                                    .split('\n')
+                                    .map((line, lIdx) => (
+                                      <div
+                                        key={lIdx}
+                                        className="flex items-start gap-3 px-2 hover:bg-slate-800/45 rounded"
+                                      >
+                                        <span className="w-7 text-right text-slate-500 select-none shrink-0 tabular-nums text-xs leading-6">
+                                          {lIdx + 1}
+                                        </span>
+                                        <span className="whitespace-pre text-slate-100">
+                                          {highlightCppLine(line)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                </div>
                               </div>
                             )}
 

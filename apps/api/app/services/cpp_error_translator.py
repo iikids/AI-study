@@ -291,8 +291,8 @@ async def generate_targeted_example_hint(
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.2,
-                max_tokens=220,
-                timeout=10.0,
+                max_tokens=600,
+                timeout=15.0,
             )
             db.add(
                 AIUsageLog(

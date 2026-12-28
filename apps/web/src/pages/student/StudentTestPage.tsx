@@ -118,8 +118,10 @@ export const StudentTestPage: React.FC = () => {
 
   // Finish & Report state
   const [finishing, setFinishing] = useState(false);
+  const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
   const [report, setReport] = useState<DiagnosticFinishReport | null>(null);
   const [showObjDetail, setShowObjDetail] = useState(false);
+  const initialDraftsRef = useRef<Record<string, string>>({});
 
   const loadPresets = useCallback(async () => {
     setLoadingPresets(true);
@@ -154,6 +156,7 @@ export const StudentTestPage: React.FC = () => {
     objectiveAnswersRef.current = savedAns;
 
     const drafts: Record<string, { language: string; code: string; stdin: string }> = {};
+    const initialMap: Record<string, string> = {};
     for (const cp of sess.coding_problems || []) {
       const langs = cp.languages && cp.languages.length > 0 ? cp.languages : ['cpp17', 'python3'];
       const lang = langs.includes('cpp17') ? 'cpp17' : langs[0];
@@ -163,8 +166,11 @@ export const StudentTestPage: React.FC = () => {
         code: starter,
         stdin: cp.samples?.[0]?.input || '',
       };
+      initialMap[cp.id] = starter;
     }
+    initialDraftsRef.current = initialMap;
     setCodeDrafts(drafts);
+    setConfirmFinishOpen(false);
     setRunOutputs({});
     setJudgeOutputs({});
 
@@ -210,6 +216,7 @@ export const StudentTestPage: React.FC = () => {
   const handleFinishSession = useCallback(async () => {
     if (!session || submittedOnceRef.current) return;
     submittedOnceRef.current = true;
+    setConfirmFinishOpen(false);
     setFinishing(true);
     setError(null);
     try {
@@ -384,6 +391,18 @@ export const StudentTestPage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {report.exempted_nodes_count && report.exempted_nodes_count > 0 ? (
+            <div className="mt-4 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 px-4 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>
+                定级完成：已为你自动免修跳过 {report.exempted_nodes_count} 个已掌握知识点
+                {report.exempted_phases && report.exempted_phases.length > 0
+                  ? `（覆盖 ${report.exempted_phases.map((p) => `P${p}`).join('、')}）`
+                  : ''}
+              </span>
+            </div>
+          ) : null}
         </div>
 
         {/* Radar + Coding Results */}
@@ -538,6 +557,13 @@ export const StudentTestPage: React.FC = () => {
       const v = objectiveAnswers[it.item_id];
       return Array.isArray(v) ? v.length > 0 : Boolean(v && String(v).trim());
     }).length;
+    const unansweredObjCount = Math.max(0, objItems.length - answeredObjCount);
+    const unsubmittedCodingProblems = codeProbs.filter((cp) => !cp.best_verdict);
+    const editedUnsubmittedCoding = unsubmittedCodingProblems.filter((cp) => {
+      const cur = (codeDrafts[cp.id]?.code || '').trim();
+      const orig = (initialDraftsRef.current[cp.id] || '').trim();
+      return cur.length > 0 && cur !== orig;
+    });
 
     const currentObj =
       selection.kind === 'objective' ? objItems[selection.index] : undefined;
@@ -575,8 +601,9 @@ export const StudentTestPage: React.FC = () => {
 
             <button
               type="button"
+              data-testid="diagnostic-finish-btn"
               disabled={finishing}
-              onClick={() => void handleFinishSession()}
+              onClick={() => setConfirmFinishOpen(true)}
               className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Send className="w-3.5 h-3.5" />
@@ -992,6 +1019,8 @@ export const StudentTestPage: React.FC = () => {
                               }
                               language={currentDraft.language}
                               height="100%"
+                              onRunShortcut={() => void handleRunCode(currentCode)}
+                              onSubmitShortcut={() => void handleSubmitCode(currentCode)}
                             />
                           </Suspense>
                         </div>
@@ -1141,6 +1170,78 @@ export const StudentTestPage: React.FC = () => {
             ) : null}
           </div>
         </div>
+
+        {/* Anti-Loss Submit Confirmation Modal */}
+        {confirmFinishOpen && (
+          <div
+            data-testid="diagnostic-confirm-modal"
+            className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+            onClick={() => setConfirmFinishOpen(false)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-elevated p-5 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                确认交卷评分？
+              </div>
+
+              <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                <div>
+                  客观题已答{' '}
+                  <strong className="font-mono text-slate-900 dark:text-white">
+                    {answeredObjCount} / {objItems.length}
+                  </strong>{' '}
+                  题
+                  {unansweredObjCount > 0 && (
+                    <span className="text-amber-600 dark:text-amber-400 font-semibold ml-1.5">
+                      （还有 {unansweredObjCount} 题未答）
+                    </span>
+                  )}
+                </div>
+
+                {codeProbs.length > 0 && (
+                  <div>
+                    编程题已提交判题{' '}
+                    <strong className="font-mono text-slate-900 dark:text-white">
+                      {codeProbs.length - unsubmittedCodingProblems.length} / {codeProbs.length}
+                    </strong>{' '}
+                    题
+                  </div>
+                )}
+
+                {editedUnsubmittedCoding.length > 0 && (
+                  <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3.5 py-2.5 text-amber-800 dark:text-amber-200 leading-relaxed">
+                    检测到{' '}
+                    <strong>
+                      {editedUnsubmittedCoding.map((p) => p.title).join('、')}
+                    </strong>{' '}
+                    已编写代码但尚未点击「提交判题」。请先回到编程区点击「提交判题」，否则未提交的草稿不计分。
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setConfirmFinishOpen(false)}
+                  className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  返回检查
+                </button>
+                <button
+                  type="button"
+                  data-testid="diagnostic-confirm-submit-btn"
+                  disabled={finishing}
+                  onClick={() => void handleFinishSession()}
+                  className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold"
+                >
+                  {finishing ? '评分中...' : '确认交卷'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1202,8 +1303,12 @@ export const StudentTestPage: React.FC = () => {
         </div>
       )}
 
-      {/* 4 Realistic Duration Presets */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Realistic Duration Presets (supports beginner_45, csp_j_90, csp_s_120, noip_150, provincial_180, unit_30) */}
+      <div
+        className={`grid grid-cols-1 md:grid-cols-2 ${
+          (presetsData?.presets?.length || 0) > 4 ? 'xl:grid-cols-3' : ''
+        } gap-4`}
+      >
         {(presetsData?.presets || []).map((preset) => {
           const isRecommended = presetsData?.recommended_preset === preset.code;
           const busy = startingPreset === preset.code;

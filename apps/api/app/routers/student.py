@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -15,15 +15,21 @@ from app.models.entities import (
     BootcampMember,
     Campus,
     DiagnosticSession,
+    ExampleAttempt,
     KeyboardProgress,
     KnowledgeNode,
+    Lesson,
+    LessonCompletion,
     MistakeBook,
+    Problem,
+    ProblemKnowledgeNode,
     Submission,
     Track,
     User,
     UserMastery,
+    UserNodeOverride,
 )
-from app.schemas.api import KeyboardProgressRequest
+from app.schemas.api import KeyboardProgressRequest, StudentOnboardingRequest
 from app.services.adaptive_engine import (
     build_5dim_radar,
     compute_stage_from_profile_and_mastery,
@@ -36,6 +42,8 @@ from app.services.v3_helpers import (
     compute_days_until_expiry,
     format_expiry_shanghai,
     normalize_enabled_competitions,
+    quality_tier_sort_expr,
+    source_series_sort_expr,
 )
 
 router = APIRouter(prefix="/student", tags=["student"])
@@ -74,8 +82,18 @@ async def get_student_home(
         )
     ).all() if canon_nodes else []
     mastery_map = {nid: float(sc or 0.0) for nid, sc in mastery_rows}
+    override_nids = set(
+        (
+            await db.execute(
+                select(UserNodeOverride.node_id).where(UserNodeOverride.user_id == user.id)
+            )
+        ).scalars().all()
+    )
     current_stage = compute_stage_from_profile_and_mastery(
-        int(user.oi_rating or 800), list(canon_nodes), mastery_map
+        int(user.oi_rating or 800),
+        list(canon_nodes),
+        mastery_map,
+        override_nids=override_nids,
     )
     current_stage["promotion_hint"] = (
         f"本阶段已绿 {current_stage['core_green_count']}/{current_stage['core_total_count']} 节，"
@@ -88,18 +106,34 @@ async def get_student_home(
             await db.execute(select(Campus.name).where(Campus.id == user.campus_id))
         ).scalar_one_or_none()
 
-    solved_today = int(
+    # V6: solved_today counts distinct passed problems from BOTH Submission AND ExampleAttempt in past 24h!
+    sub_today_pids = set(
         (
             await db.execute(
-                select(func.count(func.distinct(Submission.problem_id))).where(
+                select(Submission.problem_id)
+                .where(
                     Submission.user_id == user.id,
                     Submission.verdict.in_(["AC", "PASS"]),
                     Submission.created_at >= since_today,
                 )
+                .distinct()
             )
-        ).scalar()
-        or 0
+        ).scalars().all()
     )
+    ex_today_pids = set(
+        (
+            await db.execute(
+                select(ExampleAttempt.problem_id)
+                .where(
+                    ExampleAttempt.user_id == user.id,
+                    ExampleAttempt.verdict.in_(["AC", "PASS"]),
+                    ExampleAttempt.created_at >= since_today,
+                )
+                .distinct()
+            )
+        ).scalars().all()
+    )
+    solved_today = len(sub_today_pids | ex_today_pids)
     open_mistakes = int(
         (
             await db.execute(
@@ -210,6 +244,21 @@ async def get_student_home(
             )
         ).scalar_one_or_none()
     )
+    has_lesson_completion = bool(
+        (
+            await db.execute(
+                select(LessonCompletion.id)
+                .where(LessonCompletion.user_id == user.id)
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    )
+    needs_onboarding = (
+        (not has_diagnostic)
+        and (not mastery_map)
+        and (not has_lesson_completion)
+        and ((user.assigned_track_code or "") != "oi_cpp_0")
+    )
 
     if not has_diagnostic and not mastery_map and (user.assigned_track_code or "") != "oi_cpp_0":
         primary_cta = {
@@ -293,6 +342,7 @@ async def get_student_home(
             "total_nodes": curr["total_nodes"],
         },
         "primary_cta": primary_cta,
+        "needs_onboarding": needs_onboarding,
         "first_node": (
             {
                 "id": first_node["id"],
@@ -305,6 +355,251 @@ async def get_student_home(
         ),
         "phase_summary": phase_summary,
         "active_bootcamp": active_bootcamp_out,
+    }
+
+
+@router.post("/onboarding")
+async def complete_student_onboarding(
+    payload: StudentOnboardingRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V6 Onboarding entry: zero_basis -> oi_cpp_0 (rating 600) + Lesson 1; experienced -> diagnostic test."""
+    first_node_row = (
+        await db.execute(
+            select(KnowledgeNode)
+            .join(Track, Track.id == KnowledgeNode.track_id)
+            .where(
+                KnowledgeNode.tenant_id == user.tenant_id,
+                KnowledgeNode.is_canonical.is_(True),
+                Track.competition == "oi",
+            )
+            .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    first_lesson_id: str | None = None
+    if first_node_row is not None:
+        first_lesson_id = (
+            await db.execute(
+                select(Lesson.id)
+                .where(Lesson.node_id == first_node_row.id)
+                .order_by(Lesson.sort_order.asc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+
+    if payload.mode == "zero_basis":
+        user.assigned_track_code = "oi_cpp_0"
+        user.target_track_code = "oi_cpp_0"
+        user.oi_rating = 600
+        user.impl_rating = 600
+        user.model_rating = 600
+        user.thinking_rating = 600
+        user.opt_rating = 600
+        user.theory_rating = 600
+        await db.commit()
+        recommended_route = "/student/learn"
+    else:
+        recommended_route = "/student/test"
+
+    return {
+        "ok": True,
+        "mode": payload.mode,
+        "assigned_track_code": user.assigned_track_code or user.target_track_code or "oi_csp_j",
+        "oi_rating": int(user.oi_rating or 800),
+        "recommended_route": recommended_route,
+        "first_node": (
+            {
+                "id": first_node_row.id,
+                "code": first_node_row.code,
+                "title": first_node_row.title,
+                "lesson_id": first_lesson_id,
+            }
+            if first_node_row is not None
+            else None
+        ),
+    }
+
+
+@router.get("/practice/topics")
+async def list_student_practice_topics(
+    phase: int | None = Query(default=None, ge=0, le=5),
+    node_id: str | None = Query(default=None),
+    min_rating: int | None = Query(default=None, ge=0, le=4000),
+    max_rating: int | None = Query(default=None, ge=0, le=4000),
+    solved: str | None = Query(default=None, max_length=16),
+    q: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V6 Student Topic Practice Browser: clean non-exam_reserved OI problems with fast indexed filtering."""
+    # Compute user's solved problem IDs across BOTH Submission and ExampleAttempt (2 indexed queries)
+    sub_agg = (
+        await db.execute(
+            select(
+                Submission.problem_id,
+                func.count(Submission.id),
+                func.max(Submission.score),
+                func.max(Submission.max_score),
+            )
+            .where(Submission.user_id == user.id)
+            .group_by(Submission.problem_id)
+        )
+    ).all()
+    sub_stats: dict[str, tuple[int, int, int]] = {
+        pid: (int(cnt or 0), int(bs or 0), int(ms or 100))
+        for pid, cnt, bs, ms in sub_agg
+    }
+    solved_ids: set[str] = {
+        pid for pid, (_, bs, ms) in sub_stats.items() if ms > 0 and bs >= int(ms * 0.8)
+    }
+
+    ex_agg = (
+        await db.execute(
+            select(
+                ExampleAttempt.problem_id,
+                func.count(ExampleAttempt.id),
+                func.max(ExampleAttempt.score),
+                func.max(ExampleAttempt.max_score),
+            )
+            .where(ExampleAttempt.user_id == user.id)
+            .group_by(ExampleAttempt.problem_id)
+        )
+    ).all()
+    for pid, cnt, bs, ms in ex_agg:
+        cur_cnt, cur_bs, cur_ms = sub_stats.get(pid, (0, 0, int(ms or 100)))
+        sub_stats[pid] = (cur_cnt + int(cnt or 0), max(cur_bs, int(bs or 0)), max(cur_ms, int(ms or 100)))
+        if ms and (bs or 0) >= int(ms * 0.8):
+            solved_ids.add(pid)
+
+    filters = [
+        Problem.tenant_id == user.tenant_id,
+        Problem.competition == "oi",
+        Problem.is_archived.is_(False),
+        Problem.copyright_status == "clean",
+        ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
+    ]
+
+    if phase is not None:
+        filters.append(KnowledgeNode.phase == phase)
+
+    if node_id and node_id.strip():
+        raw_nid = node_id.strip()
+        resolved_nid = (
+            await db.execute(
+                select(KnowledgeNode.id).where(
+                    KnowledgeNode.tenant_id == user.tenant_id,
+                    or_(KnowledgeNode.id == raw_nid, KnowledgeNode.code == raw_nid),
+                )
+            )
+        ).scalar_one_or_none()
+        if resolved_nid is None:
+            return {"items": [], "total": 0, "limit": limit, "offset": offset}
+        pkn_pids = (
+            await db.execute(
+                select(ProblemKnowledgeNode.problem_id).where(
+                    ProblemKnowledgeNode.tenant_id == user.tenant_id,
+                    ProblemKnowledgeNode.node_id == resolved_nid,
+                )
+            )
+        ).scalars().all()
+        if pkn_pids:
+            filters.append(or_(Problem.node_id == resolved_nid, Problem.id.in_(pkn_pids)))
+        else:
+            filters.append(Problem.node_id == resolved_nid)
+
+    if min_rating is not None:
+        filters.append(Problem.difficulty_rating >= min_rating)
+    if max_rating is not None:
+        filters.append(Problem.difficulty_rating <= max_rating)
+
+    solved_norm = (solved or "").strip().lower()
+    if solved_norm in ("solved", "true", "1", "yes"):
+        if not solved_ids:
+            return {"items": [], "total": 0, "limit": limit, "offset": offset}
+        filters.append(Problem.id.in_(list(solved_ids)))
+    elif solved_norm in ("unsolved", "false", "0", "no"):
+        if solved_ids:
+            filters.append(~Problem.id.in_(list(solved_ids)))
+
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        filters.append(or_(Problem.title.ilike(like), Problem.pid.ilike(like), Problem.slug.ilike(like)))
+
+    total = int(
+        (
+            await db.execute(
+                select(func.count(Problem.id))
+                .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+                .where(*filters)
+            )
+        ).scalar()
+        or 0
+    )
+
+    rows = (
+        await db.execute(
+            select(
+                Problem.id,
+                Problem.slug,
+                Problem.pid,
+                Problem.title,
+                Problem.kind,
+                Problem.difficulty,
+                Problem.difficulty_rating,
+                Problem.cognitive_level,
+                Problem.quality_tier,
+                Problem.source_series,
+                Problem.tags,
+                Problem.node_id,
+                KnowledgeNode.phase,
+                KnowledgeNode.code.label("node_code"),
+                KnowledgeNode.title.label("node_title"),
+            )
+            .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+            .where(*filters)
+            .order_by(
+                KnowledgeNode.phase.asc(),
+                quality_tier_sort_expr(),
+                source_series_sort_expr(),
+                Problem.difficulty_rating.asc(),
+                Problem.pid.asc(),
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+    ).all()
+
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "slug": r.slug,
+                "pid": r.pid,
+                "title": r.title,
+                "kind": r.kind,
+                "difficulty": int(r.difficulty or 2),
+                "difficulty_rating": int(r.difficulty_rating or 1000),
+                "cognitive_level": r.cognitive_level or "T2",
+                "quality_tier": r.quality_tier or "A",
+                "source_series": r.source_series or "original",
+                "phase": int(r.phase or 0),
+                "node_id": r.node_id,
+                "node_code": r.node_code,
+                "node_title": r.node_title,
+                "tags": r.tags or [],
+                "solved": r.id in solved_ids,
+                "best_score": sub_stats[r.id][1] if r.id in sub_stats else 0,
+                "attempts": sub_stats[r.id][0] if r.id in sub_stats else 0,
+            }
+            for r in rows
+        ],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
     }
 
 

@@ -17,13 +17,24 @@ import { highlightCppLine } from '@/lib/cppHighlight';
 interface TemplateCheatsheetDrawerProps {
   open: boolean;
   initialNodeCode?: string | null;
+  initialPhase?: number | null;
   initialQuery?: string;
   onClose: () => void;
 }
 
+const PHASE_PLACEHOLDERS: Record<number, string> = {
+  0: '搜 cin / cout / if / for / 循环 / 字符串...',
+  1: '搜 函数 / 排序 / sort / 结构体 / 递归 / 模拟...',
+  2: '搜 二分 / 前缀和 / 贪心 / BFS / DFS / 背包...',
+  3: '搜 dijkstra / 并查集 / 树形 DP / KMP / 最短路...',
+  4: '搜 线段树 / 树状数组 / LCA / Tarjan / 状态压缩...',
+  5: '搜 线段树 / 网络流 / 字符串自动机 / 树链剖分...',
+};
+
 export const TemplateCheatsheetDrawer: React.FC<TemplateCheatsheetDrawerProps> = ({
   open,
   initialNodeCode,
+  initialPhase = null,
   initialQuery = '',
   onClose,
 }) => {
@@ -34,7 +45,7 @@ export const TemplateCheatsheetDrawer: React.FC<TemplateCheatsheetDrawerProps> =
   const [examLocked, setExamLocked] = useState(false);
 
   const [query, setQuery] = useState(initialQuery);
-  const [phaseFilter, setPhaseFilter] = useState<number | null>(null);
+  const [phaseFilter, setPhaseFilter] = useState<number | null>(initialPhase);
   const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [selectedCode, setSelectedCode] = useState<string | null>(initialNodeCode || null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -44,9 +55,11 @@ export const TemplateCheatsheetDrawer: React.FC<TemplateCheatsheetDrawerProps> =
     if (!open) return;
     if (initialQuery) setQuery(initialQuery);
     if (initialNodeCode) setSelectedCode(initialNodeCode);
+    setPhaseFilter(initialPhase ?? null);
+    setCategoryFilter('');
     const timer = window.setTimeout(() => searchRef.current?.focus(), 60);
     return () => window.clearTimeout(timer);
-  }, [open, initialNodeCode, initialQuery]);
+  }, [open, initialNodeCode, initialPhase, initialQuery]);
 
   useEffect(() => {
     if (!open) return;
@@ -193,7 +206,11 @@ export const TemplateCheatsheetDrawer: React.FC<TemplateCheatsheetDrawerProps> =
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="搜 dijkstra / 线段树 / 二分 / freopen..."
+                  placeholder={
+                    phaseFilter !== null
+                      ? PHASE_PLACEHOLDERS[phaseFilter] || '搜关键词或代码片段...'
+                      : '搜 cin / 二分 / dijkstra / 线段树 / 背包...'
+                  }
                   className="w-full h-9 pl-9 pr-8 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
                 />
                 {query && (

@@ -183,6 +183,14 @@ export const KeyboardDojo: React.FC<KeyboardDojoProps> = ({ defaultOpen = false 
   const [progressMap, setProgressMap] = useState<Record<string, KeyboardStageProgress>>({});
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  useEffect(() => {
+    if (defaultOpen) {
+      setOpen(true);
+      const t = window.setTimeout(() => inputRef.current?.focus(), 60);
+      return () => window.clearTimeout(t);
+    }
+  }, [defaultOpen]);
+
   const stage = STAGES[stageIdx];
   const target = stage.text;
 

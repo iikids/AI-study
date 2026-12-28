@@ -611,7 +611,7 @@ async def seed_v5_learn(
             await db.flush()
             lesson_by_node_id[node.id] = lesson
 
-        # 2.0 Sync updated V4/V5 human-written handouts (incl. GESP 4/5/6 freopen/OOP/list/Huffman/stress-test)
+        # 2.0 Sync updated V4/V5/V6 human-written handouts (incl. interactive_blocks; preserves vibe/slides_json)
         h_doc = v4_human_map.get(n_code)
         if isinstance(h_doc, dict):
             if h_doc.get("story_md"):
@@ -621,6 +621,8 @@ async def seed_v5_learn(
                 lesson.content_md = str(h_doc["knowledge_md"])
             if h_doc.get("slides_md"):
                 lesson.slides_md = str(h_doc["slides_md"])
+            if isinstance(h_doc.get("interactive_blocks"), list) and h_doc["interactive_blocks"]:
+                lesson.interactive_blocks = h_doc["interactive_blocks"]
             stats["handouts_synced"] += 1
 
         # 2a. slides_json

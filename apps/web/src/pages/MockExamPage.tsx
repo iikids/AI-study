@@ -1,6 +1,6 @@
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Clock, Play, Send } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, Clock, Play, Save, Send } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type {
   CodeRunResponse,
@@ -24,6 +24,34 @@ function formatHms(seconds: number): string {
   return [h, m, rem].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
+function getDraftStorageKey(examId: string, attemptId: string): string {
+  return `oj_mock_exam_draft_${examId}_${attemptId}`;
+}
+
+function isProblemAnswered(
+  problem: ProblemDetail,
+  ans: Record<string, unknown> | undefined,
+  starterCode: string
+): boolean {
+  if (!ans) return false;
+  if (problem.kind === 'oi_code') {
+    const code = String(ans.code || '').trim();
+    return code.length > 0 && code !== starterCode.trim();
+  }
+  if (problem.kind === 'llm_prompt') {
+    const sys = String(ans.system_prompt || '').trim();
+    const usr = String(ans.user_prompt || '').trim();
+    return (
+      (sys.length > 0 && sys !== (problem.prompt_spec?.starter_system_prompt || '').trim()) ||
+      (usr.length > 0 && usr !== (problem.prompt_spec?.starter_user_prompt || '{{input}}').trim())
+    );
+  }
+  const obj = (ans.answers as ObjectiveAnswers) || {};
+  return Object.values(obj).some((v) =>
+    Array.isArray(v) ? v.length > 0 : Boolean(v && String(v).trim())
+  );
+}
+
 export const MockExamPage: React.FC = () => {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
@@ -40,8 +68,12 @@ export const MockExamPage: React.FC = () => {
 
   // Answers per problemId matching POST /exams/{id}/submit shape
   const [answersMap, setAnswersMap] = useState<Record<string, Record<string, unknown>>>({});
+  const [starterCodeMap, setStarterCodeMap] = useState<Record<string, string>>({});
+  const [stdinMap, setStdinMap] = useState<Record<string, string>>({});
+  const [activeInputTab, setActiveInputTab] = useState<number | 'custom'>(0);
   const [runOut, setRunOut] = useState<CodeRunResponse | null>(null);
   const [runningCode, setRunningCode] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
 
   const submittedRef = useRef(false);
   const attemptIdRef = useRef<string | null>(null);
@@ -56,7 +88,7 @@ export const MockExamPage: React.FC = () => {
     window.desktopExam?.exitExamMode().catch(() => {});
   }, []);
 
-  // Start exam + enter Electron fullscreen lock
+  // Start exam + restore localStorage draft + enter Electron fullscreen lock
   useEffect(() => {
     if (!examId) return;
     let active = true;
@@ -79,15 +111,19 @@ export const MockExamPage: React.FC = () => {
         endsAtMsRef.current = effectiveEndsMs;
         setRemainingSec(Math.max(0, Math.ceil((effectiveEndsMs - Date.now()) / 1000)));
 
-        // Pre-populate starter answers
+        // Pre-populate starter answers + stdin per problem
         const initAnswers: Record<string, Record<string, unknown>> = {};
+        const initStarters: Record<string, string> = {};
+        const initStdins: Record<string, string> = {};
         res.problems.forEach((p) => {
           if (p.kind === 'oi_code') {
             const lang = p.languages?.[0] || 'cpp17';
-            initAnswers[p.id] = {
-              language: lang,
-              code: p.starter_code?.[lang] || '#include <iostream>\nusing namespace std;\nint main() {\n    return 0;\n}\n',
-            };
+            const starter =
+              p.starter_code?.[lang] ||
+              '#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}\n';
+            initStarters[p.id] = starter;
+            initAnswers[p.id] = { language: lang, code: starter };
+            initStdins[p.id] = p.samples?.[0]?.input || '';
           } else if (p.kind === 'llm_prompt') {
             initAnswers[p.id] = {
               system_prompt: p.prompt_spec?.starter_system_prompt || '',
@@ -97,6 +133,28 @@ export const MockExamPage: React.FC = () => {
             initAnswers[p.id] = { answers: {} };
           }
         });
+
+        // Restore saved draft from localStorage if refreshing mid-exam
+        try {
+          const rawSaved = window.localStorage.getItem(
+            getDraftStorageKey(examId, res.attempt_id)
+          );
+          if (rawSaved) {
+            const parsed = JSON.parse(rawSaved) as Record<string, Record<string, unknown>>;
+            if (parsed && typeof parsed === 'object') {
+              for (const pid of Object.keys(initAnswers)) {
+                if (parsed[pid] && typeof parsed[pid] === 'object') {
+                  initAnswers[pid] = { ...initAnswers[pid], ...parsed[pid] };
+                }
+              }
+            }
+          }
+        } catch {
+          // ignore corrupted storage
+        }
+
+        setStarterCodeMap(initStarters);
+        setStdinMap(initStdins);
         setAnswersMap(initAnswers);
 
         if (window.desktopExam?.isDesktopApp) {
@@ -128,6 +186,35 @@ export const MockExamPage: React.FC = () => {
       exitDesktopSafely();
     };
   }, [examId, exitDesktopSafely]);
+
+  // Auto-save exam drafts to localStorage every 3 seconds + on page hide/unload
+  useEffect(() => {
+    if (!examId || !session || report) return;
+    const key = getDraftStorageKey(examId, session.attempt_id);
+
+    const persistDraft = () => {
+      if (submittedRef.current) return;
+      try {
+        window.localStorage.setItem(key, JSON.stringify(answersMapRef.current));
+        const now = new Date();
+        setDraftSavedAt(
+          `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(
+            2,
+            '0'
+          )}:${String(now.getSeconds()).padStart(2, '0')}`
+        );
+      } catch {
+        // ignore quota errors
+      }
+    };
+
+    const intervalId = window.setInterval(persistDraft, 3000);
+    window.addEventListener('beforeunload', persistDraft);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('beforeunload', persistDraft);
+    };
+  }, [examId, session, report]);
 
   // Web fallback focus-violation telemetry (when not inside Electron)
   useEffect(() => {
@@ -166,6 +253,11 @@ export const MockExamPage: React.FC = () => {
         attempt_id: session.attempt_id,
         answers: answersMapRef.current,
       });
+      try {
+        window.localStorage.removeItem(getDraftStorageKey(examId, session.attempt_id));
+      } catch {
+        // ignore
+      }
       exitDesktopSafely();
       setReport(res);
     } catch (err) {
@@ -206,7 +298,7 @@ export const MockExamPage: React.FC = () => {
     );
   }
 
-  // Post-Exam Diagnostic Report
+  // Post-Exam Diagnostic Report (with per-problem Subtask bars & one-click upsolve)
   if (report) {
     return (
       <div className="min-h-screen bg-[var(--surface-canvas)] py-8 px-5">
@@ -265,29 +357,91 @@ export const MockExamPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Per-problem breakdown */}
-            <div className="mt-5 space-y-2">
-              <h3 className="text-xs font-semibold text-slate-500">题目得分明细</h3>
-              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-lg">
-                {report.item_results.map((item) => (
-                  <div
-                    key={item.problem_id}
-                    className="px-4 py-2.5 flex items-center justify-between text-xs"
-                  >
-                    <Link
-                      to={`/student/problems/${item.problem_id}`}
-                      className="font-medium text-slate-800 dark:text-slate-100 hover:text-blue-600"
+            {/* Per-problem breakdown + Subtask score bars + One-Click Upsolve */}
+            <div className="mt-5 space-y-2.5">
+              <h3 className="text-xs font-semibold text-slate-500">题目得分明细与一键补题</h3>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden">
+                {report.item_results.map((item) => {
+                  const fullCredit = item.max_score > 0 && item.score >= item.max_score;
+                  return (
+                    <div
+                      key={item.problem_id}
+                      className="px-4 py-3 space-y-2 text-xs bg-white dark:bg-slate-900"
                     >
-                      {item.title}
-                    </Link>
-                    <div className="flex items-center gap-3">
-                      <VerdictBadge verdict={item.verdict} />
-                      <span className="font-semibold tabular-nums">
-                        {item.score}/{item.max_score}
-                      </span>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <Link
+                            to={`/student/problems/${item.problem_id}`}
+                            className="font-semibold text-slate-800 dark:text-slate-100 hover:text-blue-600"
+                          >
+                            {item.title}
+                          </Link>
+                          {item.node_title && (
+                            <span className="ml-2 text-[11px] text-slate-400">
+                              {item.node_title}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <VerdictBadge verdict={item.verdict} />
+                          <span className="font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">
+                            {item.score}/{item.max_score}
+                          </span>
+                          <Link
+                            to={`/student/problems/${item.problem_id}`}
+                            className={`h-7 px-2.5 rounded-md font-semibold inline-flex items-center gap-1 transition-colors ${
+                              fullCredit
+                                ? 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-blue-500'
+                                : 'bg-blue-600 hover:bg-blue-700 text-white'
+                            }`}
+                          >
+                            {fullCredit ? '查看题解' : '去补题'}
+                            <ArrowRight className="w-3 h-3" />
+                          </Link>
+                        </div>
+                      </div>
+
+                      {item.subtasks && item.subtasks.length > 0 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                          {item.subtasks.map((st) => {
+                            const pct =
+                              st.max_score > 0
+                                ? Math.min(100, Math.round((st.score / st.max_score) * 100))
+                                : 0;
+                            const isAc =
+                              st.verdict === 'AC' ||
+                              (st.max_score > 0 && st.score >= st.max_score);
+                            return (
+                              <div
+                                key={st.id}
+                                className="rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 px-2.5 py-1.5 space-y-1"
+                              >
+                                <div className="flex items-center justify-between text-[11px] font-mono">
+                                  <span className="text-slate-500">Sub #{st.id}</span>
+                                  <span className="font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
+                                    {st.score}/{st.max_score}
+                                  </span>
+                                </div>
+                                <div className="h-1 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      isAc
+                                        ? 'bg-emerald-500'
+                                        : pct > 0
+                                        ? 'bg-amber-500'
+                                        : 'bg-red-400'
+                                    }`}
+                                    style={{ width: `${pct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -321,6 +475,14 @@ export const MockExamPage: React.FC = () => {
 
   const currentProblem: ProblemDetail | undefined = session.problems[activeIdx];
   const currentAns = currentProblem ? answersMap[currentProblem.id] || {} : {};
+  const currentSamples = currentProblem?.samples || [];
+  const currentStdin = currentProblem ? stdinMap[currentProblem.id] ?? '' : '';
+
+  const answeredFlags = session.problems.map((p) =>
+    isProblemAnswered(p, answersMap[p.id], starterCodeMap[p.id] || '')
+  );
+  const answeredTotal = answeredFlags.filter(Boolean).length;
+  const unansweredTotal = session.problems.length - answeredTotal;
 
   const updateCurrentAns = (patch: Record<string, unknown>) => {
     if (!currentProblem) return;
@@ -330,14 +492,29 @@ export const MockExamPage: React.FC = () => {
     }));
   };
 
+  const handleSelectProblem = (idx: number) => {
+    setActiveIdx(idx);
+    setRunOut(null);
+    const nextProb = session.problems[idx];
+    if (nextProb?.samples && nextProb.samples.length > 0) {
+      setActiveInputTab(0);
+    } else {
+      setActiveInputTab('custom');
+    }
+  };
+
   const handleExamCodeRun = async () => {
-    if (!currentProblem) return;
+    if (!currentProblem || runningCode) return;
     setRunningCode(true);
     try {
+      const effectiveStdin =
+        activeInputTab === 'custom'
+          ? currentStdin
+          : currentSamples[activeInputTab]?.input ?? currentStdin;
       const res = await api.runProblemCode(currentProblem.id, {
         language: String(currentAns.language || 'cpp17'),
         code: String(currentAns.code || ''),
-        stdin: currentProblem.samples?.[0]?.input || '',
+        stdin: effectiveStdin,
       });
       setRunOut(res);
     } finally {
@@ -347,34 +524,55 @@ export const MockExamPage: React.FC = () => {
 
   return (
     <div className="h-screen flex flex-col bg-[var(--surface-canvas)] overflow-hidden">
-      {/* Standalone Exam Top Bar (No navigation links, No AI Tutor!) */}
+      {/* Standalone Exam Top Bar (No navigation links, No AI Tutor, No Templates!) */}
       <header className="h-12 shrink-0 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
             {session.title}
           </span>
-          <div className="flex items-center gap-1">
-            {session.problems.map((p, idx) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => {
-                  setActiveIdx(idx);
-                  setRunOut(null);
-                }}
-                className={`h-7 min-w-[28px] px-2 rounded-md text-xs font-semibold tabular-nums transition-colors ${
-                  idx === activeIdx
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                }`}
-              >
-                {idx + 1}
-              </button>
-            ))}
+          <div className="flex items-center gap-1.5">
+            {session.problems.map((p, idx) => {
+              const answered = answeredFlags[idx];
+              const isActive = idx === activeIdx;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  data-testid={`exam-problem-btn-${idx}`}
+                  title={`${idx + 1}. ${p.title}${answered ? '（已作答）' : '（未作答）'}`}
+                  onClick={() => handleSelectProblem(idx)}
+                  className={`relative h-7 min-w-[30px] px-2 rounded-md text-xs font-semibold tabular-nums transition-colors inline-flex items-center justify-center gap-1 ${
+                    isActive
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : answered
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  <span>{idx + 1}</span>
+                  {answered && (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        isActive ? 'bg-emerald-300' : 'bg-emerald-500'
+                      }`}
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
+          {draftSavedAt && (
+            <span
+              data-testid="exam-draft-saved-indicator"
+              className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-400 tabular-nums"
+            >
+              <Save className="w-3 h-3 text-emerald-500" />
+              草稿已存 {draftSavedAt}
+            </span>
+          )}
           {focusLossCount > 0 && (
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-red-50 dark:bg-red-950/60 text-red-700 dark:text-red-300 text-xs font-semibold tabular-nums">
               <AlertTriangle className="w-3.5 h-3.5" />
@@ -391,6 +589,7 @@ export const MockExamPage: React.FC = () => {
           </span>
           <button
             type="button"
+            data-testid="exam-submit-open-btn"
             disabled={submitting}
             onClick={() => setConfirmOpen(true)}
             className="h-8 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
@@ -408,19 +607,44 @@ export const MockExamPage: React.FC = () => {
             initialLeftPercent={42}
             left={
               <div className="h-full overflow-y-auto bg-white dark:bg-slate-900 p-5 space-y-4">
-                <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                  {activeIdx + 1}. {currentProblem.title}
-                </h2>
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-slate-800">
+                  <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                    {activeIdx + 1}. {currentProblem.title}
+                  </h2>
+                  <div className="flex items-center gap-2 text-[11px] font-mono text-slate-400 shrink-0">
+                    {currentProblem.time_limit_ms && <span>{currentProblem.time_limit_ms}ms</span>}
+                    {currentProblem.memory_limit_mb && (
+                      <span>{currentProblem.memory_limit_mb}MB</span>
+                    )}
+                  </div>
+                </div>
                 <Suspense fallback={<PageLoader compact />}>
                   <MarkdownRenderer content={currentProblem.content_md} />
                 </Suspense>
-                {currentProblem.samples?.map((s, idx) => (
+                {currentSamples.map((s, idx) => (
                   <div
                     key={idx}
-                    className="rounded-lg border border-slate-200 dark:border-slate-800 grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800 text-xs font-mono"
+                    className="rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden text-xs font-mono"
                   >
-                    <pre className="p-2.5 whitespace-pre-wrap">{s.input}</pre>
-                    <pre className="p-2.5 whitespace-pre-wrap">{s.output}</pre>
+                    <div className="px-3 py-1 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between font-sans">
+                      <span className="font-semibold text-slate-600 dark:text-slate-300">
+                        样例 #{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveInputTab(idx);
+                          setStdinMap((prev) => ({ ...prev, [currentProblem.id]: s.input }));
+                        }}
+                        className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline font-medium"
+                      >
+                        载入自测
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800">
+                      <pre className="p-2.5 whitespace-pre-wrap">{s.input}</pre>
+                      <pre className="p-2.5 whitespace-pre-wrap">{s.output}</pre>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -429,11 +653,12 @@ export const MockExamPage: React.FC = () => {
               <div className="h-full flex flex-col bg-white dark:bg-slate-900">
                 <div className="h-10 px-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
                   <select
+                    aria-label="模考编程语言"
                     value={String(currentAns.language || 'cpp17')}
                     onChange={(e) => updateCurrentAns({ language: e.target.value })}
                     className="h-7 px-2 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono"
                   >
-                    {(currentProblem.languages || ['cpp17', 'python3']).map((l) => (
+                    {(currentProblem.languages || ['cpp17', 'cpp20', 'python3']).map((l) => (
                       <option key={l} value={l}>
                         {l}
                       </option>
@@ -441,14 +666,16 @@ export const MockExamPage: React.FC = () => {
                   </select>
                   <button
                     type="button"
+                    data-testid="exam-run-code-btn"
                     disabled={runningCode}
-                    onClick={handleExamCodeRun}
-                    className="h-7 px-3 rounded border border-slate-200 dark:border-slate-700 text-xs font-medium inline-flex items-center gap-1"
+                    onClick={() => void handleExamCodeRun()}
+                    className="h-7 px-3 rounded border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium inline-flex items-center gap-1 disabled:opacity-50"
                   >
                     <Play className="w-3 h-3" />
-                    {runningCode ? '运行中' : '运行样例'}
+                    {runningCode ? '运行中' : '运行自测'}
                   </button>
                 </div>
+
                 <div className="relative flex-1 min-h-0">
                   <div className="absolute inset-0">
                     <Suspense fallback={<PageLoader compact />}>
@@ -457,21 +684,98 @@ export const MockExamPage: React.FC = () => {
                         onChange={(v) => updateCurrentAns({ code: v })}
                         language={String(currentAns.language || 'cpp17')}
                         height="100%"
+                        onRunShortcut={() => void handleExamCodeRun()}
                       />
                     </Suspense>
                   </div>
                 </div>
-                {runOut && (
-                  <div className="h-32 shrink-0 border-t border-slate-200 dark:border-slate-800 p-2.5 overflow-auto bg-slate-50 dark:bg-slate-950 text-xs font-mono">
-                    <div className="mb-1 flex items-center gap-2">
-                      <VerdictBadge verdict={runOut.status} />
-                      <span className="text-slate-400">{runOut.time_ms}ms</span>
+
+                {/* Multi-Sample + Custom Stdin Self-Test Panel */}
+                <div
+                  data-testid="exam-io-panel"
+                  className="h-44 shrink-0 border-t border-slate-200 dark:border-slate-800 flex flex-col bg-slate-50/70 dark:bg-slate-950"
+                >
+                  <div className="h-8 px-3 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1 overflow-x-auto">
+                      {currentSamples.map((s, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => {
+                            setActiveInputTab(idx);
+                            setStdinMap((prev) => ({ ...prev, [currentProblem.id]: s.input }));
+                          }}
+                          className={`px-2 py-0.5 rounded font-medium whitespace-nowrap ${
+                            activeInputTab === idx
+                              ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                              : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          样例 #{idx + 1}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        data-testid="exam-custom-stdin-tab"
+                        onClick={() => setActiveInputTab('custom')}
+                        className={`px-2 py-0.5 rounded font-medium whitespace-nowrap ${
+                          activeInputTab === 'custom'
+                            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400'
+                            : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        自定义输入
+                      </button>
                     </div>
-                    <pre className="whitespace-pre-wrap">
-                      {runOut.compile_output || runOut.stderr || runOut.stdout || '(无输出)'}
-                    </pre>
+                    {runOut && (
+                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                        <VerdictBadge verdict={runOut.status} />
+                        <span className="text-[11px] font-mono text-slate-400">
+                          {runOut.time_ms}ms
+                        </span>
+                      </div>
+                    )}
                   </div>
-                )}
+
+                  <div className="flex-1 grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800 min-h-0">
+                    <div className="p-2 flex flex-col min-h-0">
+                      <span className="text-[10px] font-medium text-slate-400 mb-1">
+                        {activeInputTab === 'custom'
+                          ? '自定义输入 (stdin)'
+                          : `样例 #${activeInputTab + 1} 输入（可编辑）`}
+                      </span>
+                      <textarea
+                        data-testid="exam-stdin-textarea"
+                        value={
+                          activeInputTab === 'custom'
+                            ? currentStdin
+                            : stdinMap[currentProblem.id] ?? currentSamples[activeInputTab]?.input ?? ''
+                        }
+                        onChange={(e) => {
+                          setActiveInputTab('custom');
+                          setStdinMap((prev) => ({
+                            ...prev,
+                            [currentProblem.id]: e.target.value,
+                          }));
+                        }}
+                        className="flex-1 w-full rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 text-xs font-mono resize-none focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                    <div className="p-2 flex flex-col min-h-0">
+                      <span className="text-[10px] font-medium text-slate-400 mb-1">
+                        运行输出
+                      </span>
+                      <pre className="flex-1 rounded border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1.5 text-xs font-mono whitespace-pre-wrap overflow-auto">
+                        {runOut
+                          ? runOut.compile_output ||
+                            runOut.stderr ||
+                            runOut.stdout ||
+                            '(无输出)'
+                          : '点击「运行自测」或按 Ctrl+Enter 测试输出'}
+                      </pre>
+                    </div>
+                  </div>
+                </div>
               </div>
             }
           />
@@ -535,10 +839,30 @@ export const MockExamPage: React.FC = () => {
 
       {/* Confirm Submit Modal */}
       {confirmOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4">
+        <div
+          data-testid="exam-confirm-modal"
+          className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
+        >
           <div className="w-full max-w-sm rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-5 shadow-elevated space-y-4">
             <div className="text-sm font-semibold text-slate-900 dark:text-white">
               确认交卷？
+            </div>
+            <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+              <div className="flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                <span>
+                  已作答{' '}
+                  <strong className="font-mono text-slate-900 dark:text-white">
+                    {answeredTotal} / {session.problems.length}
+                  </strong>{' '}
+                  题
+                </span>
+              </div>
+              {unansweredTotal > 0 && (
+                <div className="rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 px-3 py-2 text-amber-800 dark:text-amber-200">
+                  还有 <strong>{unansweredTotal}</strong> 题尚未作答，交卷后将立即判分并结束本场模考。
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <button
@@ -550,6 +874,7 @@ export const MockExamPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                data-testid="exam-confirm-submit-btn"
                 disabled={submitting}
                 onClick={handleSubmitExam}
                 className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white"

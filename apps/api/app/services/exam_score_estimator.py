@@ -25,7 +25,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from app.core.config import get_settings
-from app.models.entities import ExamAttempt, KnowledgeNode, Lesson, Track, User, UserMastery
+from app.models.entities import (
+    ExamAttempt,
+    KnowledgeEdge,
+    KnowledgeNode,
+    Lesson,
+    LessonCompletion,
+    Track,
+    User,
+    UserMastery,
+    UserNodeOverride,
+)
+
+# V6: Difficulty/rating energy-level scaling for advanced exams (prevents trivial 1-AC inflation)
+# (floor_rating, full_credit_rating, min_multiplier)
+_ADVANCED_EXAM_RATING_BANDS: dict[str, tuple[float, float, float]] = {
+    "csp_j_final": (700.0, 1350.0, 0.45),
+    "csp_s_final": (900.0, 1800.0, 0.25),
+    "noip": (1050.0, 2100.0, 0.20),
+    "provincial": (1200.0, 2350.0, 0.15),
+}
 
 PHASE_TITLES: dict[int, str] = {
     0: "Phase 0 · C++ 编程启蒙",
@@ -533,6 +552,16 @@ def get_official_exam_definitions() -> list[dict[str, Any]]:
             if clean_w:
                 by_key[ec]["node_weights"] = clean_w
 
+    # V6: Enforce unified 600-point scale for provincial exam regardless of external JSON variance
+    if "provincial" in by_key:
+        by_key["provincial"]["full_score"] = 600
+        if int(by_key["provincial"].get("pass_line") or 0) < 180:
+            by_key["provincial"]["pass_line"] = 220
+        if int(by_key["provincial"].get("first_prize_line") or 0) < 260:
+            by_key["provincial"]["first_prize_line"] = 320
+        if int(by_key["provincial"].get("strong_province_line") or 0) < 340:
+            by_key["provincial"]["strong_province_line"] = 400
+
     return [by_key[k] for k in order]
 
 
@@ -629,9 +658,14 @@ def get_node_exam_value_meta(
     }
 
 
-def _infer_current_phase(student: User, nodes_by_phase: dict[int, list[str]], mastery_by_nid: dict[str, tuple[float, int]]) -> int:
-    """Infer active learning phase (0..5) from student's mastered phases & OI rating."""
-    # Check highest phase where prior phases are mostly mastered, bounded by track/rating
+def _infer_current_phase(
+    student: User,
+    nodes_by_phase: dict[int, list[str]],
+    mastery_by_nid: dict[str, tuple[float, int]],
+    override_nids: set[str] | None = None,
+) -> int:
+    """Infer active learning phase (0..5) from student's mastered/exempted phases & OI rating."""
+    ov = override_nids or set()
     rating = int(student.oi_rating or 800)
     if rating >= 2150:
         rating_phase = 5
@@ -651,7 +685,11 @@ def _infer_current_phase(student: User, nodes_by_phase: dict[int, list[str]], ma
         nids = nodes_by_phase.get(ph, [])
         if not nids:
             continue
-        green = sum(1 for nid in nids if mastery_by_nid.get(nid, (0.0, 0))[0] >= 80.0)
+        green = sum(
+            1
+            for nid in nids
+            if mastery_by_nid.get(nid, (0.0, 0))[0] >= 80.0 or nid in ov
+        )
         if green / len(nids) >= 0.7:
             mastered_phase = min(5, ph + 1)
         else:
@@ -713,6 +751,7 @@ async def estimate_student_exam_readiness(
                 KnowledgeNode.phase,
                 KnowledgeNode.gesp_level,
                 KnowledgeNode.exam_weight,
+                KnowledgeNode.sort_order,
             )
             .join(Track, Track.id == KnowledgeNode.track_id)
             .where(
@@ -720,30 +759,38 @@ async def estimate_student_exam_readiness(
                 KnowledgeNode.is_canonical.is_(True),
                 Track.competition == "oi",
             )
-            .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc())
+            .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc(), KnowledgeNode.code.asc())
         )
     ).all()
 
     node_by_code: dict[str, dict[str, Any]] = {}
+    ordered_node_infos: list[dict[str, Any]] = []
     nodes_by_phase: dict[int, list[str]] = {}
     node_ids: list[str] = []
-    for nid, code, title, phase, gesp_lvl, exam_w in node_rows:
+    for idx_ord, (nid, code, title, phase, gesp_lvl, exam_w, sort_ord) in enumerate(node_rows):
         ph = int(phase or 0)
         node_ids.append(nid)
         nodes_by_phase.setdefault(ph, []).append(nid)
-        node_by_code[code] = {
+        info = {
             "id": nid,
             "code": code,
             "title": title,
             "phase": ph,
             "gesp_level": gesp_lvl,
             "exam_weight": int(exam_w or 75),
+            "sort_order": int(sort_ord or idx_ord),
+            "canon_idx": idx_ord,
             "lesson_id": None,
             "db_exam_meta": None,
         }
+        node_by_code[code] = info
+        ordered_node_infos.append(info)
 
-    # Query 2: Primary lesson_id + exam_value_meta + student's UserMastery (batched)
+    # Query 2: Primary lesson_id + exam_value_meta + student's UserMastery + Overrides + Unlock Prereqs (batched)
     mastery_by_nid: dict[str, tuple[float, int]] = {}
+    override_nids: set[str] = set()
+    completed_or_qc_nids: set[str] = set()
+    prereqs_by_tgt: dict[str, list[str]] = {}
     if node_ids:
         lesson_rows = (
             await db.execute(
@@ -770,6 +817,52 @@ async def estimate_student_exam_readiness(
             )
         ).all()
         mastery_by_nid = {nid: (float(sc or 0.0), int(att or 0)) for nid, sc, att in m_rows}
+
+        ov_rows = (
+            await db.execute(
+                select(UserNodeOverride.node_id).where(
+                    UserNodeOverride.user_id == student.id,
+                    UserNodeOverride.node_id.in_(node_ids),
+                )
+            )
+        ).scalars().all()
+        override_nids = set(ov_rows)
+
+        comp_rows = (
+            await db.execute(
+                select(Lesson.node_id)
+                .join(LessonCompletion, LessonCompletion.lesson_id == Lesson.id)
+                .where(Lesson.node_id.in_(node_ids), LessonCompletion.user_id == student.id)
+            )
+        ).scalars().all()
+        completed_or_qc_nids = set(comp_rows)
+
+        edge_rows = (
+            await db.execute(
+                select(KnowledgeEdge.source_node_id, KnowledgeEdge.target_node_id).where(
+                    KnowledgeEdge.tenant_id == student.tenant_id,
+                    KnowledgeEdge.target_node_id.in_(node_ids),
+                )
+            )
+        ).all()
+        for src, tgt in edge_rows:
+            prereqs_by_tgt.setdefault(tgt, []).append(src)
+
+    unlocked_nids: set[str] = set()
+    for info in ordered_node_infos:
+        nid = info["id"]
+        prereqs = prereqs_by_tgt.get(nid, [])
+        if (
+            nid in override_nids
+            or not prereqs
+            or all(
+                (pid in override_nids)
+                or (mastery_by_nid.get(pid, (0.0, 0))[0] >= 40.0)
+                or (pid in completed_or_qc_nids)
+                for pid in prereqs
+            )
+        ):
+            unlocked_nids.add(nid)
 
     # Query 3: Student's submitted mock exam attempts (batched with joined Exam)
     attempt_rows = (
@@ -833,18 +926,25 @@ async def estimate_student_exam_readiness(
         for n_code, w_val in raw_weights.items():
             w_norm = float(w_val) / total_w
             n_info = node_by_code.get(n_code)
+            is_exempt = False
             if n_info is not None:
                 m_score, att_cnt = mastery_by_nid.get(n_info["id"], (0.0, 0))
+                is_exempt = n_info["id"] in override_nids
             else:
                 m_score, att_cnt = (0.0, 0)
 
-            if m_score > 0:
+            # V6: Exempted prior-phase nodes carry baseline credit (>= 85%) so they never drag down advanced estimates
+            eff_score = max(m_score, 85.0) if is_exempt else m_score
+
+            if eff_score > 0:
                 covered_nodes += 1
-            if m_score >= 80.0:
+            if eff_score >= 80.0:
                 mastered_nodes += 1
 
-            if m_score <= 0.0:
+            if eff_score <= 0.0:
                 stability = 0.0
+            elif is_exempt:
+                stability = 0.95
             elif att_cnt >= 3:
                 stability = 1.0
             elif att_cnt == 2:
@@ -854,10 +954,11 @@ async def estimate_student_exam_readiness(
             else:
                 stability = 0.85
 
-            weighted_eff_sum += w_norm * (min(100.0, max(0.0, m_score)) / 100.0) * stability
+            weighted_eff_sum += w_norm * (min(100.0, max(0.0, eff_score)) / 100.0) * stability
 
-            if m_score < 80.0 and n_info is not None:
-                gain = round(w_norm * full_score * ((90.0 - m_score) / 100.0), 1)
+            # V6: top_boost_nodes STRICTLY includes only unlocked nodes!
+            if eff_score < 80.0 and n_info is not None and n_info["id"] in unlocked_nids:
+                gain = round(w_norm * full_score * ((90.0 - eff_score) / 100.0), 1)
                 if gain > 0:
                     meta = get_node_exam_value_meta(
                         n_code,
@@ -873,15 +974,24 @@ async def estimate_student_exam_readiness(
                             "node_title": n_info["title"],
                             "lesson_id": n_info["lesson_id"],
                             "phase": n_info["phase"],
-                            "current_mastery": round(m_score, 1),
+                            "current_mastery": round(eff_score, 1),
                             "estimated_gain": gain,
                             "target_exam_code": ec,
                             "target_exam_name": exam_name,
                             "exam_value_tag": meta.get("label") or meta.get("tag"),
+                            "_canon_idx": n_info["canon_idx"],
                         }
                     )
 
-        node_estimated = weighted_eff_sum * full_score
+        # V6: Apply oi_rating energy-level scaling on advanced exams (CSP-J/S, NOIP, Provincial)
+        u_rating = float(student.oi_rating or 800)
+        rating_mult = 1.0
+        if ec in _ADVANCED_EXAM_RATING_BANDS:
+            floor_r, full_r, min_mult = _ADVANCED_EXAM_RATING_BANDS[ec]
+            frac = max(0.0, min(1.0, (u_rating - floor_r) / max(1.0, full_r - floor_r)))
+            rating_mult = min_mult + (1.0 - min_mult) * frac
+
+        node_estimated = weighted_eff_sum * full_score * rating_mult
         coverage_pct = round((covered_nodes / total_nodes) * 100.0, 1) if total_nodes else 0.0
 
         matched_attempts = mock_by_level.get(ec, [])
@@ -894,7 +1004,17 @@ async def estimate_student_exam_readiness(
                 mock_score = round(min(float(full_score), float(latest.score)), 1)
 
         if mock_score is not None:
-            est_score = round(w_mastery_mock * node_estimated + w_mock * mock_score, 1)
+            blended = w_mastery_mock * node_estimated + w_mock * mock_score
+            # V6: Wooden-barrel cap from recent same-level mock exam (0-score mock NEVER reports pass!)
+            barrel_cap = mock_score + full_score * 0.22
+            if pass_line is not None and mock_score < float(pass_line):
+                barrel_cap = min(
+                    barrel_cap,
+                    max(mock_score + full_score * 0.15, float(pass_line) - 1.0),
+                )
+                if mock_score <= 0.0:
+                    barrel_cap = min(barrel_cap, float(pass_line) - 1.0, full_score * 0.18)
+            est_score = round(min(blended, barrel_cap), 1)
             calibrated_by_mock = True
             calibration_hint: str | None = None
             half_band = max(2.0, round(full_score * (band_ratio * 0.7), 1))
@@ -919,7 +1039,8 @@ async def estimate_student_exam_readiness(
         else:
             status_level, status_label = "building", "基础夯实中"
 
-        boost_candidates.sort(key=lambda x: (-x["estimated_gain"], x["current_mastery"]))
+        # V6: Order boost candidates by earliest unlocked canonical curriculum order first (never skip ahead!)
+        boost_candidates.sort(key=lambda x: (x["phase"], x["_canon_idx"], -x["estimated_gain"], x["current_mastery"]))
         boost_pool_by_exam[ec] = boost_candidates
 
         exams_out.append(
@@ -947,7 +1068,7 @@ async def estimate_student_exam_readiness(
         )
 
     by_code = {e["exam_code"]: e for e in exams_out}
-    current_phase = _infer_current_phase(student, nodes_by_phase, mastery_by_nid)
+    current_phase = _infer_current_phase(student, nodes_by_phase, mastery_by_nid, override_nids=override_nids)
     phase_benchmarks = get_phase_benchmarks()
     cur_benchmark = phase_benchmarks.get(current_phase)
 
@@ -956,21 +1077,57 @@ async def estimate_student_exam_readiness(
     if not primary_targets and exams_out:
         primary_targets = exams_out[:2]
 
-    # Pick Top-3 highest-ROI boost nodes from the student's primary focus target(s)
+    # Pick Top-3 unlocked boost nodes in earliest unlocked curriculum order (never push locked future nodes!)
     seen_boost_nids: set[str] = set()
     top_boost_nodes: list[dict[str, Any]] = []
-    # Prefer the primary flagship exam first (e.g. last in primary_codes if CSP/NOIP, else first)
     boost_exam_order = list(primary_codes)
     for ec in boost_exam_order:
         for cand in boost_pool_by_exam.get(ec, []):
             if cand["node_id"] in seen_boost_nids:
                 continue
             seen_boost_nids.add(cand["node_id"])
-            top_boost_nodes.append(cand)
+            clean_cand = {k: v for k, v in cand.items() if k != "_canon_idx"}
+            top_boost_nodes.append(clean_cand)
             if len(top_boost_nodes) >= 3:
                 break
         if len(top_boost_nodes) >= 3:
             break
+
+    # Fallback: earliest unlocked non-mastered canonical nodes (ensures Day-1 freshman sees p0_01, never empty or locked!)
+    if len(top_boost_nodes) < 3:
+        fallback_ec = primary_codes[0] if primary_codes else "gesp_1"
+        fallback_ex_name = by_code.get(fallback_ec, {}).get("exam_name", "GESP C++ 1级")
+        for info in ordered_node_infos:
+            nid = info["id"]
+            if nid in seen_boost_nids or nid not in unlocked_nids or nid in override_nids:
+                continue
+            m_score = mastery_by_nid.get(nid, (0.0, 0))[0]
+            if m_score >= 80.0:
+                continue
+            meta = get_node_exam_value_meta(
+                info["code"],
+                phase=info["phase"],
+                gesp_level=info["gesp_level"],
+                exam_weight=info["exam_weight"],
+                db_override=info["db_exam_meta"],
+            )
+            seen_boost_nids.add(nid)
+            top_boost_nodes.append(
+                {
+                    "node_id": nid,
+                    "node_code": info["code"],
+                    "node_title": info["title"],
+                    "lesson_id": info["lesson_id"],
+                    "phase": info["phase"],
+                    "current_mastery": round(m_score, 1),
+                    "estimated_gain": round(max(6.0, (90.0 - m_score) * 0.15), 1),
+                    "target_exam_code": fallback_ec,
+                    "target_exam_name": fallback_ex_name,
+                    "exam_value_tag": meta.get("label") or meta.get("tag"),
+                }
+            )
+            if len(top_boost_nodes) >= 3:
+                break
 
     return {
         "student_id": student.id,

@@ -21,6 +21,7 @@ from app.models.entities import (
     Track,
     User,
     UserMastery,
+    UserNodeOverride,
 )
 from app.routers.problems import (
     DEFAULT_CPP_STARTER,
@@ -40,7 +41,12 @@ from app.services.adaptive_engine import (
     stage_label_for_rating,
 )
 from app.services.cpp_error_translator import translate_cpp_error
-from app.services.hydro_parser import public_objective_schema
+from app.services.hydro_parser import (
+    extract_samples_from_md,
+    needs_legacy_html_cleanup,
+    normalize_legacy_html_md,
+    public_objective_schema,
+)
 from app.services.judge_client import judge_client
 from app.services.normalizers import normalize_dimension_weights
 from app.services.v3_helpers import as_utc, quality_tier_sort_expr, source_series_sort_expr
@@ -93,6 +99,36 @@ DIAGNOSTIC_PRESETS: dict[str, dict[str, Any]] = {
         "audience": "GESP 7–8 级 / CSP-S / NOIP 定级",
         "description": "6 道数据结构/图论/复杂度客观题（30分）+ 3 道提高 C++ 编程题（70分：数据结构 + 图论 + 进阶DP）",
     },
+    "noip_150": {
+        "code": "noip_150",
+        "name": "NOIP 联赛综合定级测",
+        "duration_minutes": 150,
+        "objective_count": 4,
+        "coding_count": 3,
+        "objective_max_score": 20,
+        "coding_max_score": 80,
+        "coding_weights": [25, 25, 30],
+        "rating_targets": [1680, 1920, 2120],
+        "target_phases": [3, 4],
+        "rating_band": (1500, 2250),
+        "audience": "NOIP 省一冲刺 / Phase 3–4 联赛级选手",
+        "description": "4 道高阶数据结构/复杂度客观题（20分）+ 3 道 NOIP 级 C++ 编程题（80分：进阶图论 + 线段树/树形DP + 综合优化）",
+    },
+    "provincial_180": {
+        "code": "provincial_180",
+        "name": "省选高阶定级测",
+        "duration_minutes": 180,
+        "objective_count": 2,
+        "coding_count": 3,
+        "objective_max_score": 10,
+        "coding_max_score": 90,
+        "coding_weights": [30, 30, 30],
+        "rating_targets": [2050, 2250, 2450],
+        "target_phases": [4, 5],
+        "rating_band": (1850, 2550),
+        "audience": "省选冲队 / Phase 4–5 顶尖选手",
+        "description": "2 道省选数论/算法客观题（10分）+ 3 道省选级 C++ 压轴编程题（90分：高阶数据结构 + 网络流/图论 + 字符串/凸包优化）",
+    },
     "unit_30": {
         "code": "unit_30",
         "name": "阶段查漏快测",
@@ -110,14 +146,25 @@ DIAGNOSTIC_PRESETS: dict[str, dict[str, Any]] = {
     },
 }
 
+PRESET_EXEMPT_POLICY: dict[str, tuple[list[int], str]] = {
+    "csp_j_90": ([0, 1], "oi_csp_j"),
+    "csp_s_120": ([0, 1, 2], "oi_csp_s"),
+    "noip_150": ([0, 1, 2, 3], "oi_noip"),
+    "provincial_180": ([0, 1, 2, 3, 4], "oi_provincial"),
+}
+
 
 def _recommended_preset_for_user(user: User) -> str:
     track = (user.assigned_track_code or user.target_track_code or "").lower()
     rating = int(user.oi_rating or 800)
+    if track == "oi_provincial" or rating >= 2050:
+        return "provincial_180"
+    if track == "oi_noip" or rating >= 1750:
+        return "noip_150"
+    if track == "oi_csp_s" or rating >= 1400:
+        return "csp_s_120"
     if track == "oi_cpp_0" or rating < 850:
         return "beginner_45"
-    if track in ("oi_csp_s", "oi_noip", "oi_provincial") or rating >= 1400:
-        return "csp_s_120"
     return "csp_j_90"
 
 
@@ -233,6 +280,14 @@ async def _serialize_session(
         starter = dict(p.starter_code or {})
         starter.setdefault("cpp17", DEFAULT_CPP_STARTER)
         starter.setdefault("python3", DEFAULT_PY_STARTER)
+        clean_md = (
+            normalize_legacy_html_md(p.content_md)
+            if needs_legacy_html_cleanup(p.content_md)
+            else (p.content_md or "")
+        )
+        clean_samples = list(p.samples or [])
+        if not clean_samples and clean_md:
+            clean_samples = extract_samples_from_md(clean_md)
         coding_out.append(
             {
                 "id": p.id,
@@ -244,8 +299,8 @@ async def _serialize_session(
                 "difficulty_rating": int(p.difficulty_rating or 1000),
                 "source_series": p.source_series or "original",
                 "quality_tier": p.quality_tier or "A",
-                "content_md": p.content_md,
-                "samples": p.samples or [],
+                "content_md": clean_md,
+                "samples": clean_samples,
                 "time_limit_ms": p.time_limit_ms,
                 "memory_limit_mb": p.memory_limit_mb,
                 "languages": ["cpp17", "cpp20", "cpp14", "python3"],
@@ -903,8 +958,30 @@ async def finish_diagnostic_session(
     obj_pct = (obj_score / obj_max * 100.0) if obj_max > 0 else accuracy
     code_pct = (coding_score / coding_max * 100.0) if coding_max > 0 else accuracy
 
-    # 3. Update 68-node UserMastery (direct hits + gentle target-phase initialization)
+    # 3. Update 68-node UserMastery (direct hits + gentle target-phase initialization + prior-phase auto-exempt!)
     now = datetime.now(timezone.utc)
+    had_prior_diag = bool(
+        (
+            await db.execute(
+                select(DiagnosticSession.id)
+                .where(
+                    DiagnosticSession.user_id == user.id,
+                    DiagnosticSession.status == "submitted",
+                    DiagnosticSession.id != session.id,
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+    )
+    had_prior_mastery = bool(
+        (
+            await db.execute(
+                select(UserMastery.id).where(UserMastery.user_id == user.id).limit(1)
+            )
+        ).scalar_one_or_none()
+    )
+    is_fresh_account = (not had_prior_diag) and (not had_prior_mastery)
+
     canon_nodes = (
         await db.execute(
             select(KnowledgeNode)
@@ -918,7 +995,24 @@ async def finish_diagnostic_session(
         )
     ).scalars().all()
     target_phases = set(cfg["target_phases"])
-    touched_ids = set(node_scores.keys()) | {n.id for n in canon_nodes if int(n.phase or 0) in target_phases}
+
+    # V6: Auto-exempt prior Phases when coding score >= 70% on CSP-J/S / NOIP / Provincial diagnostics!
+    exempted_phases: list[int] = []
+    exempted_nodes_count = 0
+    exempt_policy = PRESET_EXEMPT_POLICY.get(session.preset)
+    exempt_node_objs: list[KnowledgeNode] = []
+    assigned_track_upgrade: str | None = None
+    if exempt_policy and coding_max > 0 and code_pct >= 70.0:
+        ex_phases, new_track = exempt_policy
+        exempted_phases = sorted(ex_phases)
+        assigned_track_upgrade = new_track
+        exempt_node_objs = [n for n in canon_nodes if int(n.phase or 0) in exempted_phases]
+
+    touched_ids = (
+        set(node_scores.keys())
+        | {n.id for n in canon_nodes if int(n.phase or 0) in target_phases}
+        | {n.id for n in exempt_node_objs}
+    )
 
     existing_m = (
         await db.execute(
@@ -931,6 +1025,52 @@ async def finish_diagnostic_session(
     m_map = {m.node_id: m for m in existing_m}
     node_by_id = {n.id: n for n in canon_nodes}
 
+    exempt_nids = {n.id for n in exempt_node_objs}
+    if exempt_nids:
+        existing_ovs = set(
+            (
+                await db.execute(
+                    select(UserNodeOverride.node_id).where(
+                        UserNodeOverride.user_id == user.id,
+                        UserNodeOverride.node_id.in_(list(exempt_nids)),
+                    )
+                )
+            ).scalars().all()
+        )
+        for nd in exempt_node_objs:
+            if nd.id not in existing_ovs:
+                db.add(
+                    UserNodeOverride(
+                        tenant_id=user.tenant_id,
+                        user_id=user.id,
+                        node_id=nd.id,
+                        override_type="diagnostic_exempt",
+                        reason=f"{cfg['name']} 编程得分 {code_pct:.0f}% 自动免修前置 Phase {nd.phase}",
+                    )
+                )
+            em = m_map.get(nd.id)
+            if em is None:
+                em = UserMastery(
+                    tenant_id=user.tenant_id,
+                    user_id=user.id,
+                    node_id=nd.id,
+                    mastery_score=85.0,
+                    confidence=0.75,
+                    attempts_count=1,
+                    correct_count=1,
+                    next_review_at=now + timedelta(days=30),
+                    updated_at=now,
+                )
+                db.add(em)
+                m_map[nd.id] = em
+            else:
+                em.mastery_score = max(float(em.mastery_score or 0.0), 85.0)
+                em.confidence = max(float(em.confidence or 0.0), 0.75)
+                em.attempts_count = max(int(em.attempts_count or 0), 1)
+                em.correct_count = max(int(em.correct_count or 0), 1)
+                em.updated_at = now
+            exempted_nodes_count += 1
+
     updated_nodes: list[dict[str, Any]] = []
     for nid in touched_ids:
         nd = node_by_id.get(nid)
@@ -939,6 +1079,20 @@ async def finish_diagnostic_session(
         direct = node_scores.get(nid)
         m = m_map.get(nid)
         old_s = round(float(m.mastery_score), 1) if m else 0.0
+
+        if nid in exempt_nids and not direct:
+            updated_nodes.append(
+                {
+                    "node_id": nd.id,
+                    "node_code": nd.code,
+                    "node_title": nd.title,
+                    "phase": int(nd.phase or 0),
+                    "old_mastery": old_s,
+                    "new_mastery": round(float(m.mastery_score), 1) if m else 85.0,
+                    "status": "mastered",
+                }
+            )
+            continue
 
         if direct:
             direct_avg = round(sum(direct) / len(direct), 1)
@@ -994,13 +1148,20 @@ async def finish_diagnostic_session(
             }
         )
 
-    # 4. Calibrate 5-dim ratings & OI Rating from mixed objective + real Hydro coding scores
+    # 4. Calibrate 5-dim ratings & OI Rating (V6: cancel 0.4 * old_rating drag on fresh accounts or upward scores!)
     r_lo, r_hi = cfg["rating_band"]
     est_overall = int(round(r_lo + (accuracy / 100.0) * (r_hi - r_lo)))
     est_theory = int(round(r_lo + (obj_pct / 100.0) * (r_hi - r_lo)))
     est_code = int(round(r_lo + (code_pct / 100.0) * (r_hi - r_lo)))
+    target_oi = int(round(est_overall * 0.55 + est_code * 0.45))
 
-    user.theory_rating = max(600, min(2600, int(round(user.theory_rating * 0.45 + est_theory * 0.55))))
+    def _calibrate_rating(old_val: int, target_val: int) -> int:
+        if is_fresh_account or target_val >= old_val:
+            return max(600, min(2600, target_val))
+        return max(600, min(2600, int(round(old_val * 0.45 + target_val * 0.55))))
+
+    floor_5dim = r_lo if assigned_track_upgrade else 600
+    user.theory_rating = max(floor_5dim, _calibrate_rating(int(user.theory_rating or 800), est_theory))
     for dim_k, attr in (
         ("impl", "impl_rating"),
         ("model", "model_rating"),
@@ -1010,13 +1171,17 @@ async def finish_diagnostic_session(
         dim_pct = (dim_weighted_sum[dim_k] / dim_weight_total[dim_k]) if dim_weight_total[dim_k] > 0 else code_pct
         dim_est = int(round(r_lo + (dim_pct / 100.0) * (r_hi - r_lo)))
         cur_val = int(getattr(user, attr) or 800)
-        setattr(user, attr, max(600, min(2600, int(round(cur_val * 0.45 + dim_est * 0.55)))))
+        setattr(user, attr, max(floor_5dim, _calibrate_rating(cur_val, dim_est)))
 
-    blended_rating = int(round(user.oi_rating * 0.4 + est_overall * 0.35 + est_code * 0.25))
-    user.oi_rating = max(600, min(2600, blended_rating))
+    user.oi_rating = max(floor_5dim, _calibrate_rating(int(user.oi_rating or 800), target_oi))
+    if assigned_track_upgrade:
+        user.assigned_track_code = assigned_track_upgrade
+        user.target_track_code = assigned_track_upgrade
 
-    # Pick weakest node in target phases as recommended start node
-    phase_nodes = [n for n in canon_nodes if int(n.phase or 0) in target_phases] or list(canon_nodes)
+    # Pick weakest non-exempt node in target phases as recommended start node
+    phase_nodes = [
+        n for n in canon_nodes if int(n.phase or 0) in target_phases and n.id not in exempt_nids
+    ] or [n for n in canon_nodes if int(n.phase or 0) in target_phases] or list(canon_nodes)
     rec_node = None
     if phase_nodes:
         weakest = sorted(
@@ -1044,6 +1209,9 @@ async def finish_diagnostic_session(
         "accuracy": accuracy,
         "oi_rating": int(user.oi_rating),
         "stage_label": stage_label_for_rating(int(user.oi_rating)),
+        "assigned_track_code": user.assigned_track_code or user.target_track_code or "oi_csp_j",
+        "exempted_phases": exempted_phases,
+        "exempted_nodes_count": exempted_nodes_count,
         "radar_5dim": build_5dim_radar(user),
         "objective_results": obj_results,
         "coding_results": coding_results,

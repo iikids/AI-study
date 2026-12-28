@@ -21,6 +21,7 @@ from app.models.entities import (
     User,
     UserMastery,
 )
+from app.services.hydro_parser import needs_legacy_html_cleanup, normalize_legacy_html_md
 from app.services.v3_helpers import quality_tier_sort_expr, source_series_sort_expr
 
 # Official 14 exam presets covering GESP 1-8, CSP-J/S prelim & final, NOIP, Provincial
@@ -302,9 +303,10 @@ def list_public_presets() -> list[dict[str, Any]]:
 def recommend_exam_level_for_student(user: User) -> str:
     rating = int(user.oi_rating or 800)
     track = (user.assigned_track_code or user.target_track_code or "").lower()
-    if track == "oi_cpp_0" or rating < 780:
+    # V6: Default new accounts / oi_cpp_0 recommend gesp_1 (instead of jumping straight to gesp_2)
+    if track == "oi_cpp_0" or rating <= 820:
         return "gesp_1"
-    if rating < 880:
+    if rating < 900:
         return "gesp_2"
     if rating < 1000:
         return "gesp_3"
@@ -428,6 +430,7 @@ async def select_problem_for_slot(
     exclude_ids: set[str],
     preferred_node_ids: set[str],
     core_node_ids: set[str],
+    avoid_node_ids: set[str] | None = None,
     randomize_top_k: int = 3,
 ) -> Problem | None:
     """Pick ONE clean, non-archived, non-duplicate problem best matching the slot's kind, rating band & node focus."""
@@ -460,7 +463,8 @@ async def select_problem_for_slot(
         return None
 
     mid = (target_rating_min + target_rating_max) // 2
-    scored: list[tuple[tuple[int, int, int, int, int, int], Problem]] = []
+    avoid_nids = avoid_node_ids or set()
+    scored: list[tuple[tuple[int, int, int, int, int, int, int], Problem]] = []
 
     for p in candidates:
         p_node_ids = {p.node_id, *(lnk.node_id for lnk in (p.node_links or []))}
@@ -469,6 +473,7 @@ async def select_problem_for_slot(
         band_dist = 0 if in_band else min(abs(r - target_rating_min), abs(r - target_rating_max))
 
         has_data = 0 if (slot_kind != "oi_code" or p.testdata_path or (p.eval_spec or {}).get("testcases")) else 1
+        dup_node = 1 if (avoid_nids and p.node_id in avoid_nids) else 0
         hits_weak = 0 if (preferred_node_ids and (p_node_ids & preferred_node_ids)) else 1
         hits_core = 0 if (core_node_ids and (p_node_ids & core_node_ids)) else 1
         is_exam_pool = 0 if "exam_reserved" in (p.usage_pools or []) else 1
@@ -476,6 +481,7 @@ async def select_problem_for_slot(
 
         key = (
             has_data,
+            dup_node,
             0 if in_band else 1,
             hits_weak if preferred_node_ids else hits_core,
             band_dist // 60,
@@ -513,11 +519,13 @@ async def build_smart_exam_blueprint(
             weak_slot_indices.add(idx)
 
     used_ids: set[str] = set(exclude_problem_ids)
+    used_coding_node_ids: set[str] = set()
     blueprint: list[dict[str, Any]] = []
     picked_ids: list[str] = []
 
     for idx, slot in enumerate(slots):
         pref_weak = weak_node_ids if idx in weak_slot_indices else set()
+        avoid_nodes = used_coding_node_ids if slot["kind"] == "oi_code" else set()
         prob = await select_problem_for_slot(
             db,
             tenant_id=tenant_id,
@@ -527,6 +535,7 @@ async def build_smart_exam_blueprint(
             exclude_ids=used_ids,
             preferred_node_ids=pref_weak,
             core_node_ids=core_nodes,
+            avoid_node_ids=avoid_nodes,
         )
         if prob is None and exclude_problem_ids:
             # Relax student-already-AC exclusion ONLY if the entire pool was exhausted (never duplicate within paper!)
@@ -539,11 +548,14 @@ async def build_smart_exam_blueprint(
                 exclude_ids=set(picked_ids),
                 preferred_node_ids=pref_weak,
                 core_node_ids=core_nodes,
+                avoid_node_ids=avoid_nodes,
             )
         if prob is None:
             continue
 
         used_ids.add(prob.id)
+        if slot["kind"] == "oi_code" and prob.node_id:
+            used_coding_node_ids.add(prob.node_id)
         picked_ids.append(prob.id)
         blueprint.append(
             {
@@ -776,7 +788,11 @@ async def hydrate_teacher_exam(db: AsyncSession, tenant_id: str, exam: Exam) -> 
                 "target_rating_min": int(sl.get("target_rating_min", 800)),
                 "target_rating_max": int(sl.get("target_rating_max", 1800)),
                 "targeting": sl.get("targeting", "core"),
-                "content_md": p.content_md if p else "",
+                "content_md": (
+                    normalize_legacy_html_md(p.content_md)
+                    if (p and needs_legacy_html_cleanup(p.content_md))
+                    else (p.content_md if p else "")
+                ),
                 "samples": (p.samples or []) if p else [],
                 "std_code": std_code,
             }

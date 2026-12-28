@@ -47,6 +47,11 @@ from app.services.cpp_error_translator import (
     translate_cpp_error,
 )
 from app.services.exam_score_estimator import get_node_exam_value_meta
+from app.services.hydro_parser import (
+    extract_samples_from_md,
+    needs_legacy_html_cleanup,
+    normalize_legacy_html_md,
+)
 from app.services.judge_client import judge_client
 from app.services.normalizers import (
     DRILL_TIER_LABELS,
@@ -328,11 +333,27 @@ async def get_node_detail(
         ).all()
         best_scores = {pid: (int(bs or 0), int(ms or 100)) for pid, bs, ms in sub_rows}
 
+    prereq_completed_nids: set[str] = set()
+    if prereq_ids:
+        p_comp_rows = (
+            await db.execute(
+                select(Lesson.node_id)
+                .join(LessonCompletion, LessonCompletion.lesson_id == Lesson.id)
+                .where(
+                    Lesson.node_id.in_(prereq_ids),
+                    LessonCompletion.user_id == user.id,
+                )
+            )
+        ).scalars().all()
+        prereq_completed_nids = set(p_comp_rows)
+
     cur_m = mastery_map.get(node.id)
     cur_score = round(float(cur_m.mastery_score), 1) if cur_m else 0.0
     cur_attempts = int(cur_m.attempts_count) if cur_m else 0
     unlocked = (node.id in override_map) or all(
-        (pid in override_map) or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 50.0)
+        (pid in override_map)
+        or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 40.0)
+        or (pid in prereq_completed_nids)
         for pid in prereq_ids
     )
 
@@ -574,6 +595,14 @@ async def get_lesson(
         starter.setdefault("cpp17", DEFAULT_CPP_STARTER)
         starter.setdefault("python3", DEFAULT_PY_STARTER)
         d_tier = ex_tier_map.get(ex.id)
+        ex_content = (
+            normalize_legacy_html_md(ex.content_md)
+            if needs_legacy_html_cleanup(ex.content_md)
+            else (ex.content_md or "")
+        )
+        ex_samples = list(ex.samples or [])
+        if not ex_samples and ex_content:
+            ex_samples = extract_samples_from_md(ex_content)
         examples_out.append(
             {
                 "id": ex.id,
@@ -587,8 +616,8 @@ async def get_lesson(
                 "drill_tier": d_tier,
                 "drill_tier_label": DRILL_TIER_LABELS.get(d_tier, "核心实战") if d_tier else None,
                 "sort_order": int(ex_sort_map.get(ex.id) or (ex_idx + 1)),
-                "content_md": ex.content_md,
-                "samples": ex.samples or [],
+                "content_md": ex_content,
+                "samples": ex_samples,
                 "time_limit_ms": ex.time_limit_ms,
                 "memory_limit_mb": ex.memory_limit_mb,
                 "starter_code": starter,
@@ -1034,6 +1063,74 @@ async def submit_lesson_example(
     attempt.max_score = max_score
     attempt.friendly_error = friendly_err
     attempt.ai_error_hint = ai_hint
+
+    passed = verdict in ("AC", "PASS") or (max_score > 0 and score >= int(max_score * 0.8))
+
+    # V6: On first unique pass of this lesson example, boost node UserMastery (+12%, capped at 60% via examples)
+    mastery_delta = 0.0
+    mastery_score_out: float | None = None
+    if passed:
+        prior_ex_ok = (
+            await db.execute(
+                select(ExampleAttempt.id)
+                .where(
+                    ExampleAttempt.user_id == user.id,
+                    ExampleAttempt.problem_id == problem.id,
+                    ExampleAttempt.id != attempt.id,
+                    ExampleAttempt.verdict.in_(["AC", "PASS"]),
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        prior_sub_ok = (
+            await db.execute(
+                select(Submission.id)
+                .where(
+                    Submission.user_id == user.id,
+                    Submission.problem_id == problem.id,
+                    Submission.verdict.in_(["AC", "PASS"]),
+                )
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        mastery = (
+            await db.execute(
+                select(UserMastery).where(
+                    UserMastery.user_id == user.id,
+                    UserMastery.node_id == lesson.node_id,
+                )
+            )
+        ).scalar_one_or_none()
+        now_utc = datetime.now(timezone.utc)
+        if prior_ex_ok is None and prior_sub_ok is None:
+            if mastery is None:
+                mastery = UserMastery(
+                    tenant_id=user.tenant_id,
+                    user_id=user.id,
+                    node_id=lesson.node_id,
+                    mastery_score=12.0,
+                    confidence=0.25,
+                    attempts_count=1,
+                    correct_count=1,
+                    updated_at=now_utc,
+                )
+                db.add(mastery)
+                mastery_delta = 12.0
+                mastery_score_out = 12.0
+            else:
+                old_m = float(mastery.mastery_score or 0.0)
+                if old_m < 60.0:
+                    new_m = min(60.0, round(old_m + 12.0, 1))
+                    mastery_delta = round(new_m - old_m, 1)
+                    mastery.mastery_score = new_m
+                mastery.attempts_count += 1
+                mastery.correct_count += 1
+                mastery.confidence = round(min(1.0, max(float(mastery.confidence or 0.0), mastery.attempts_count / 5.0)), 2)
+                mastery.updated_at = now_utc
+                mastery_score_out = round(float(mastery.mastery_score), 1)
+        elif mastery is not None:
+            mastery_score_out = round(float(mastery.mastery_score), 1)
+
     await db.commit()
     await db.refresh(attempt)
 
@@ -1049,7 +1146,6 @@ async def submit_lesson_example(
         ).scalar()
         or 1
     )
-    passed = verdict in ("AC", "PASS") or (max_score > 0 and score >= int(max_score * 0.8))
 
     unlocked_solutions = [
         {
@@ -1085,6 +1181,8 @@ async def submit_lesson_example(
         "ai_error_hint": ai_hint,
         "attempts_count": att_cnt,
         "passed": passed,
+        "mastery_score": mastery_score_out,
+        "mastery_delta": mastery_delta,
         "solution_unlocked": True,
         "solutions": unlocked_solutions,
     }
