@@ -1,0 +1,489 @@
+[
+  {
+    "code": "CF1066E",
+    "pid": "CF1066E",
+    "slug": "cf1066e",
+    "source_uid": "cf:CF1066E",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p1_10_complexity_prefix_two_ptr",
+    "secondary_node_codes": [
+      "p1_02_bitwise_ops"
+    ],
+    "difficulty_rating": 1700,
+    "difficulty_tier": "A",
+    "title": "二进制按位与求和",
+    "tags": [
+      "位运算",
+      "拆位贡献",
+      "前缀和",
+      "霍纳法则"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定两个超大二进制正整数 $a$ 和 $b$，它们的二进制位数（长度）分别为 $n$ 和 $m$（均不含前导零，即最高位均为 `1`）。\n\n你需要不断重复执行如下过程，直到 $b = 0$ 为止：\n\n1. 将当前 $a \\mathbin{\\&} b$（按位与结果）的**十进制数值**累加到答案中；\n2. 将 $b$ 除以 $2$ 并向下取整（即在二进制表示下删去 $b$ 的最低位，等价于右移一位）。\n\n请计算整个过程结束后，累加得到的总和并对 $998244353$ 取模。\n\n例如，若 $a = (1010)_2 = 10$，$b = (1000)_2 = 8$，则单次累加的是 $(a \\mathbin{\\&} b) = (1000)_2 = 8$，而非十进制数 $1000$。\n\n## 输入格式\n\n第一行包含两个正整数 $n, m$，分别表示二进制整数 $a$ 与 $b$ 的长度。\n\n第二行包含一个长度为 $n$、仅由字符 `0` 和 `1` 组成的字符串，表示二进制数 $a$（保证首字符为 `1`）。\n\n第三行包含一个长度为 $m$、仅由字符 `0` 和 `1` 组成的字符串，表示二进制数 $b$（保证首字符为 `1`）。\n\n## 输出格式\n\n输出一行一个整数，表示最终累加和（十进制）对 $998244353$ 取模后的结果。\n\n## 样例解释\n\n- **样例 1**：$a = (1010)_2$，$b = (1101)_2$。\n  - 第 $1$ 步：$(1010)_2 \\mathbin{\\&} (1101)_2 = (1000)_2 = 8$，随后 $b \\leftarrow (110)_2$；\n  - 第 $2$ 步：$(1010)_2 \\mathbin{\\&} (110)_2 = (10)_2 = 2$，随后 $b \\leftarrow (11)_2$；\n  - 第 $3$ 步：$(1010)_2 \\mathbin{\\&} (11)_2 = (10)_2 = 2$，随后 $b \\leftarrow (1)_2$；\n  - 第 $4$ 步：$(1010)_2 \\mathbin{\\&} (1)_2 = 0$，随后 $b \\leftarrow 0$，过程结束。\n  - 总和为 $8 + 2 + 2 + 0 = 12$。\n\n- **样例 2**：$a = (1001)_2$，$b = (10101)_2$。\n  - 五轮按位与依次得到 $(1)_2=1$、$(1000)_2=8$、$(1)_2=1$、$(0)_2=0$、$(1)_2=1$，总和为 $1 + 8 + 1 + 0 + 1 = 11$。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le n, m \\le 2 \\times 10^5$，且 $a, b$ 均仅含字符 `0`/`1` 并以 `1` 开头。\n\n| 子任务 | 分值 | 数据范围与特殊约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $1 \\le n, m \\le 2000$ |\n| Subtask 2 | 30 | $1 \\le n, m \\le 10^5$ |\n| Subtask 3 | 40 | $1 \\le n, m \\le 2 \\times 10^5$ |",
+    "samples": [
+      {
+        "input": "4 4\n1010\n1101\n",
+        "output": "12\n"
+      },
+      {
+        "input": "4 5\n1001\n10101\n",
+        "output": "11\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef gen_bits(length: int, mode: str, rng: random.Random, offset: int = 0) -> str:\n    if length == 1:\n        return \"1\"\n    if mode == \"all1\":\n        return \"1\" * length\n    if mode == \"alt\":\n        pat = \"10\" if offset == 0 else \"1100\"\n        s = (pat * ((length // len(pat)) + 2))[:length]\n        return \"1\" + s[1:]\n    if mode == \"periodic\":\n        pat = \"1011001\" if offset == 0 else \"110100110\"\n        s = (pat * ((length // len(pat)) + 2))[:length]\n        return \"1\" + s[1:]\n    if mode == \"dense\":\n        chars = [\"1\"]\n        for i in range(1, length):\n            chars.append(\"0\" if (i % 13 == 0 and rng.random() < 0.3) else \"1\")\n        return \"\".join(chars)\n    if mode == \"sparse\":\n        chars = [\"1\"]\n        for i in range(1, length):\n            chars.append(\"1\" if (i % 97 == 0) else \"0\")\n        chars[-1] = \"1\"\n        return \"\".join(chars)\n    # Default: uniform random binary string with leading '1'\n    return \"1\" + \"\".join(\"1\" if rng.getrandbits(1) else \"0\" for _ in range(length - 1))\n\ndef main() -> None:\n    n = int(sys.argv[1])\n    m = int(sys.argv[2])\n    mode = sys.argv[3]\n    seed = int(sys.argv[4])\n    rng = random.Random(seed)\n    a = gen_bits(n, mode, rng, offset=0)\n    b = gen_bits(m, mode, rng, offset=1)\n    sys.stdout.write(f\"{n} {m}\\n{a}\\n{b}\\n\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1",
+              "all1",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "50",
+              "120",
+              "rand",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "150",
+              "60",
+              "rand",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "2000",
+              "2000",
+              "rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "100000",
+              "100000",
+              "periodic",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "100000",
+              "40000",
+              "rand",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "40000",
+              "100000",
+              "rand",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "200000",
+              "200000",
+              "all1",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "200000",
+              "200000",
+              "alt",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "200000",
+              "dense",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "200000",
+              "1",
+              "sparse",
+              "304"
+            ]
+          },
+          {
+            "args": [
+              "200000",
+              "200000",
+              "rand",
+              "305"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：直接模拟右移与逐位按位与（Subtask 1 暴力部分分）",
+        "time_complexity": "O(m * min(n, m))",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 998244353LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    string a, b;\n    if (!(cin >> n >> m >> a >> b)) return 0;\n\n    long long ans = 0;\n    // Simulate each right shift: current b is the prefix b[0 .. len-1]\n    for (int len = m; len >= 1; --len) {\n        int overlap = min<int>(n, len);\n        long long p2 = 1;\n        for (int p = 0; p < overlap; ++p) {\n            if (a[n - 1 - p] == '1' && b[len - 1 - p] == '1') {\n                ans += p2;\n                if (ans >= MOD) ans -= MOD;\n            }\n            p2 += p2;\n            if (p2 >= MOD) p2 -= MOD;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目给出两个长达 2×10^5 位的二进制串 a 和 b，无法直接存入 64 位整数。每轮操作等价于删除 b 的最右侧字符（右移一位），并计算当前 b 与 a 右对齐后按位与的十进制值，累加后对 998244353 取模。",
+          "brute_force_bottleneck": "直接按题意模拟每一轮右移：b 共有 m 个有效前缀（长度从 m 递减到 1），每轮将 a 与当前 b 从最低位（右端）对齐并逐位扫过重叠的 min(n, len) 位。当 n, m <= 2000 时运算量不超过 2×10^6，可稳过 Subtask 1；但当 n, m = 2×10^5 时内层总迭代高达 2×10^10 次，必然 TLE。",
+          "core_insight_walkthrough": "用字符串长度 len 表示当前尚未被删去的 b 的前缀 b[0..len-1]。从最低位 p = 0 向上枚举到 min(n, len) - 1，同时递推维护当前位权 p2 = 2^p mod 998244353；若 a[n-1-p] 与 b[len-1-p] 均为 '1'，就把 p2 累加到答案中。该写法虽然时间复杂度为平方级，但在考场上既是稳拿 30% 暴力分的利器，也是后续正解对拍的绝对黄金标尺。",
+          "pitfalls": [
+            "字符串下标 0 是最高位（MSB），而按位与必须按最低位（LSB）右对齐，即比对 a[n-1-p] 与 b[len-1-p]，切勿从左端对齐。",
+            "每轮右移相当于删掉 b 的末尾字符，不需要真正调用 substr 或 pop_back 拷贝字符串，只需让有效长度 len 从 m 递减到 1。",
+            "位权 p2 增长极快，必须在每次翻倍时立即对 998244353 取模，避免 64 位溢出。"
+          ],
+          "annotated_code_notes": "外层循环 len 从 m 降到 1 对应 b 经历了 m - len 次右移；内层 p 枚举重叠二进制位，同步维护 p2 = 2^p mod MOD 并判断双 '1' 命中累加。",
+          "pattern_mantra": "大数按位与，右对齐数位；右移砍末位，暴力对拍稳。"
+        }
+      },
+      {
+        "approach_name": "解法二：对偶视角——预处理 a 串低位权值前缀和 + 枚举 b 串有效位",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 998244353LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    string a, b;\n    if (!(cin >> n >> m >> a >> b)) return 0;\n\n    // prefA[p] = value of the lowest (p + 1) bits of a (i.e. sum_{k=0..p} a_k * 2^k) mod MOD\n    vector<long long> prefA(n, 0);\n    long long pw = 1;\n    long long acc = 0;\n    for (int p = 0; p < n; ++p) {\n        if (a[n - 1 - p] == '1') {\n            acc += pw;\n            if (acc >= MOD) acc -= MOD;\n        }\n        prefA[p] = acc;\n        pw += pw;\n        if (pw >= MOD) pw -= MOD;\n    }\n\n    long long ans = 0;\n    // Dual viewpoint: each '1' at LSB-index q of b slides rightward through bit positions q, q-1, ..., 0\n    for (int q = 0; q < m; ++q) {\n        if (b[m - 1 - q] == '1') {\n            int hi = min<int>(q, n - 1);\n            ans += prefA[hi];\n            if (ans >= MOD) ans -= MOD;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将二进制位按最低位（右端）为 0 编号：a 占据位权 0..n-1，b 占据位权 0..m-1。b 每次右移，b 中的每一个 '1' 都会沿着二进制串向低位（即向右）逐位滑过 a 的各位，直至移出第 0 位。我们需要统计 b 中所有 '1' 在滑行期间累计产生的位权总和。",
+          "brute_force_bottleneck": "暴力法按轮次枚举每次右移并重扫 a 的所有位，导致 a 的同一段低位权值和被反复累加。若改换视角，直接固定 b 中的每一个 '1' 计算它整个生命周期的总贡献，只需对 a 预处理一次静态低位权值前缀和数组，即可 O(1) 回答每个 '1' 的贡献，彻底消除嵌套循环。",
+          "core_insight_walkthrough": "考察 b 中任意一个位于低位编号 q（0 <= q < m）的字符 '1'。在经历 k = 0, 1, ..., q 次右移时，它会依次停留在位编号 q, q-1, ..., 0，恰好扫过区间 [0, q] 中的每一位一次！因此该 '1' 的总贡献等于 a 在低位区间 [0, min(q, n-1)] 内所有为 '1' 的位的位权之和，也就是 a 的最低 min(q, n-1) + 1 位所构成的数值对 998244353 取模的结果。我们只需从低位 p = 0 到 n - 1 线性预处理前缀和数组 prefA[p] = sum_{k=0..p} [a[n-1-k]=='1'] * 2^k mod MOD，再遍历 b 中每个为 '1' 的位 q，O(1) 累加 prefA[min(q, n-1)] 即可。补充思考（对偶性）：在静态前缀和 prefA 下，若后续扩展为单点翻转 b 的某一位，只需 O(1) 加减 prefA[min(q, n-1)] 即可实时更新答案；而若要支持单点翻转 a 的某一位，则对应对偶视角（利用 b 的高位 '1' 计数前缀和）才能 O(1) 增量更新。",
+          "pitfalls": [
+            "当 m > n 时，b 的高位编号 q 会大于等于 n - 1，查表下标必须显式截断为 min<int>(q, n - 1)，否则访问 prefA[q] 会越界。",
+            "位编号 p = 0 对应字符串最右端下标 n - 1（LSB），位编号 q = 0 对应 b[m - 1]，切勿把字符串左端当作第 0 位。",
+            "prefA[p] 仅需对 MOD 做加法取模即可，无需乘法，但仍须每次判断 >= MOD 时减去 MOD 防止累加溢出。"
+          ],
+          "annotated_code_notes": "第一段循环从 LSB 到 MSB 构建 a 的低位二进制数值前缀和 prefA[0..n-1]；第二段循环枚举 b 的每个低位下标 q，遇到 '1' 直接 O(1) 累加 prefA[min(q, n-1)]。",
+          "pattern_mantra": "固定 b 中一，右移扫低位；a 串权前缀，查表一步齐。"
+        }
+      },
+      {
+        "approach_name": "解法三：高位对齐双指针 + 霍纳法则零辅助空间线性递推（最优空间解）",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n + m)（仅输入串，O(1) 额外空间）",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 998244353LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    string a, b;\n    if (!(cin >> n >> m >> a >> b)) return 0;\n\n    // Excess high bits of b (bit index >= n) will eventually slide across every bit of a\n    long long highOnes = 0;\n    int bi = 0;\n    while (m - bi > n) {\n        if (b[bi] == '1') ++highOnes;\n        ++bi;\n    }\n\n    // Skip excess high bits of a (bit index >= m) that b can never reach\n    int ai = (n > m ? n - m : 0);\n\n    // Evaluate sum_{p} ([a_p == 1] * cnt1(b_{>= p})) * 2^p from MSB to LSB via Horner's method\n    long long ans = 0;\n    while (ai < n && bi < m) {\n        if (b[bi] == '1') ++highOnes;\n        ans = (ans * 2LL) % MOD;\n        if (a[ai] == '1') {\n            ans += highOnes;\n            if (ans >= MOD) ans -= MOD;\n        }\n        ++ai;\n        ++bi;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与解法二对偶，本题也可以固定 a 的每一位 p 考察其被触发的次数：a[n-1-p] == '1' 对应的位权 2^p 会被 b 中所有位编号 q >= p 的 '1' 各触发一次。进一步把总和视作关于基底 x = 2 的多项式，可以从高位向低位在线求值。",
+          "brute_force_bottleneck": "常规拆位贡献写法需要额外开辟 O(m) 的前缀和数组或 O(n) 的 2 的幂次数组；利用双指针把两串在最高公共位对齐后，同步向右推进即可实时维护 b 高位 '1' 的个数，并结合霍纳法则（秦九韶算法）彻底省去所有辅助数组与幂次计算，将额外空间压至严格 O(1)。",
+          "core_insight_walkthrough": "设 c_p 为 b 中所有位编号 q >= p 的 '1' 的个数，则最终答案为多项式 sum_{p=0}^{min(n,m)-1} ([a 的第 p 位为 1] * c_p) * 2^p mod MOD。用两个指针 ai、bi 分别指向 a、b 的当前字符，使二者始终对应同一个二进制位权 p（从高到低递减）：(1) 若 m > n，先用 bi 扫过 b 开头多出的 m - n 个超高位，将其中的 '1' 累入计数器 highOnes（这些 '1' 未来必定经过 a 的全部位）；(2) 若 n > m，直接令 ai = n - m 跳过 a 开头多出的超高位（b 永远无法触及）；(3) 此时 ai 与 bi 精准对齐到同一位权，同步递增 ai、bi 向低位推进：每步先根据 b[bi] 更新 highOnes（此刻 highOnes 恰好等于当前位权的 c_p），再执行霍纳递推 ans = (ans * 2 + (a[ai]=='1' ? highOnes : 0)) mod MOD。扫描结束即得精确答案。",
+          "pitfalls": [
+            "每一步必须先将 b[bi] == '1' 计入 highOnes，再累加到 ans：因为第 0 轮（未右移前）当前位的 b[bi] 已经与 a[ai] 对齐并发生按位与。",
+            "霍纳递推 ans = (ans * 2) % MOD 必须在每一公共位都无条件执行，即使 a[ai] == '0' 也必须乘 2，这样先前高位项才会正确获得 2^p 权重。",
+            "处理长度不等时务必区分 m > n（累加 b 多余高位到 highOnes）与 n > m（跳过 a 多余高位），切勿混用两个分支。"
+          ],
+          "annotated_code_notes": "先处理 m > n 时 b 多余高位的 '1' 计数，再令 ai 跳过 n > m 时 a 的多余高位，最后双指针同步从高位扫到低位并用霍纳法则 ans = ans * 2 + highOnes 在线求值，全程 O(1) 额外空间。",
+          "pattern_mantra": "高位对齐双指针，先计 b 一再乘二；霍纳递推省数组，线性常数最优解。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "JOI_JOI2025_YO2_E",
+    "pid": "JOI_JOI2025_YO2_E",
+    "slug": "joi-joi2025-yo2-e",
+    "source_uid": "atcoder_joi:joi2025_yo2_e",
+    "source": "international_oi_usaco",
+    "sub_source": "joi_atcoder",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p4_01_segtree_advanced",
+    "secondary_node_codes": [
+      "p3_05_segment_tree_core",
+      "p3_04_fenwick_bit",
+      "p2_06_divide_merge"
+    ],
+    "difficulty_rating": 2150,
+    "difficulty_tier": "S",
+    "title": "环湖马拉松碰撞计数",
+    "tags": [
+      "数学建模",
+      "树套树",
+      "树状数组",
+      "CDQ分治",
+      "三维偏序"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n比太郎居住在一个周长为 $L$ 的圆形湖泊岸边。将从比太郎家出发，沿湖岸顺时针移动距离 $x$（$0 \\le x < L$）到达的位置记为地点 $x$。现在湖畔正在筹备一场持续 $T$ 秒的马拉松比赛：\n\n- 赛事共准备了编号为 $0, 1, \\dots, L - 1$ 的号码布各一张，佩戴编号 $l$ 号码布的选手在时刻 $0$ 从地点 $l$ 出发；\n- 从时刻 $0$ 到时刻 $T$（含两端点），每位选手均以各自恒定的速度沿顺时针方向环湖奔跑。\n\n初始名单中有 $N$ 名选手，第 $i$ 名选手（$1 \\le i \\le N$）佩戴号码布 $A_i$（从地点 $A_i$ 出发），顺时针速度为每秒 $S_i$。\n\n比赛期间，若两名**不同**选手在某一**实数**时刻 $t \\in [0, T]$ 处于湖岸上的同一地点，则称发生了一次**碰撞**。严格地说，碰撞总次数等于满足以下条件的三元组 $(p, q, t)$ 的个数（其中 $p, q$ 为整数且 $0 \\le p < q \\le L - 1$，$t$ 为实数且 $0 \\le t \\le T$）：\n\n- 名单中存在佩戴号码布 $p$ 的选手与佩戴号码布 $q$ 的选手；\n- 在时刻 $t$，这两名选手恰好位于湖岸上的同一地点。\n\n接下来，参赛名单依次发生 $Q$ 次变更。第 $j$ 次变更（$1 \\le j \\le Q$）给出两个整数 $(X_j, Y_j)$：\n\n- 若当前名单中**已存在**「佩戴号码布 $X_j$ 且速度为 $Y_j$」的选手，则将其从名单中**移除**；\n- 否则，将一名「佩戴号码布 $X_j$ 且速度为 $Y_j$」的新选手**加入**名单。\n\n题目保证：在任意一次变更结束后，名单中都至少有 $2$ 名选手，且所有在场选手的号码布编号（即出发地点）互不相同。由此可以证明每次变更后的碰撞总次数必为有限整数。\n\n请你对每次变更结束后，输出当前名单中选手在比赛期间发生的碰撞总次数对 $10^9 + 7$ 取模的结果。\n\n## 输入格式\n\n第一行包含三个正整数 $N, L, T$，分别表示初始选手人数、湖泊周长与比赛总时长。\n\n第二行包含 $N$ 个整数 $A_1, A_2, \\dots, A_N$，表示初始各选手的号码布编号（出发地点）。\n\n第三行包含 $N$ 个整数 $S_1, S_2, \\dots, S_N$，表示初始各选手的奔跑速度。\n\n第四行包含一个正整数 $Q$，表示名单变更次数。\n\n接下来 $Q$ 行，第 $j$ 行包含两个整数 $X_j, Y_j$，描述第 $j$ 次变更。\n\n## 输出格式\n\n输出共 $Q$ 行。第 $j$ 行输出一个整数，表示第 $j$ 次变更结束后，当前参赛选手在比赛期间发生的碰撞总次数对 $10^9 + 7$ 取模的结果。\n\n## 样例解释\n\n- **样例 1**：第 $1$ 次变更后加入选手 $(4, 2)$，共有 $4$ 名选手：$(1,4)$、$(6,1)$、$(3,6)$、$(4,2)$，湖周长 $L=7$，时长 $T=2$。\n  - $(1,4)$ 与 $(6,1)$：相对速度 $3$，初始顺时针距离 $(6-1)=5$，在 $t=5/3 \\le 2$ 碰撞 $1$ 次；\n  - $(1,4)$ 与 $(4,2)$：相对速度 $2$，初始距离 $3$，在 $t=3/2 \\le 2$ 碰撞 $1$ 次；\n  - $(3,6)$ 与 $(6,1)$：相对速度 $5$，初始距离 $3$，在 $t=3/5, 10/5$ 碰撞 $2$ 次；\n  - $(3,6)$ 与 $(4,2)$：相对速度 $4$，初始距离 $1$，在 $t=1/4, 8/4$ 碰撞 $2$ 次；\n  - $(4,2)$ 与 $(6,1)$：相对速度 $1$，初始距离 $2$，在 $t=2$ 碰撞 $1$ 次；\n  - $(3,6)$ 与 $(1,4)$：相对速度 $2$，初始顺时针距离 $(1-3+7)=5$，需 $t=5/2 > 2$，碰撞 $0$ 次。\n  - 合计 $1 + 1 + 2 + 2 + 1 + 0 = 7$ 次。\n\n- **样例 2**：第 $1$ 次变更后加入 $(0, 2)$，仅与 $(1, 1)$ 在 $t = 1$ 时于地点 $2$ 碰撞 $1$ 次；第 $2$ 次变更移除 $(1, 1)$ 后，剩余选手间不再发生碰撞，输出 `0`。\n\n## 数据范围\n\n对于全部测试数据，满足：\n\n- $2 \\le N$，$N \\le L \\le 10^9$，$1 \\le T \\le 10^9$；\n- $0 \\le A_i, X_j \\le L - 1$，$1 \\le S_i, Y_j \\le 10^9$；\n- $1 \\le Q$，$N + Q \\le 10^5$；\n- 初始及每次变更结束后，在场选手不少于 $2$ 人，且所有在场选手的出发地点两两不同。\n\n| 子任务 | 分值 | 数据范围与特殊约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 20 | $N, Q \\le 200$ |\n| Subtask 2 | 20 | $Q \\le 40$，$N \\le 1.5 \\times 10^4$ |\n| Subtask 3 | 30 | $N + Q \\le 6 \\times 10^4$ |\n| Subtask 4 | 30 | 无额外限制（$N + Q \\le 10^5$） |",
+    "samples": [
+      {
+        "input": "3 7 2\n1 6 3\n4 1 6\n1\n4 2\n",
+        "output": "7\n"
+      },
+      {
+        "input": "3 6 1\n1 3 4\n1 1 1\n2\n0 2\n1 1\n",
+        "output": "1\n0\n"
+      },
+      {
+        "input": "2 100000 993754689\n58683 3478\n28489 48682814\n1\n28482 39599461\n",
+        "output": "9265409\n"
+      },
+      {
+        "input": "7 100 100\n34 12 46 23 57 63 99\n12 34 23 12 34 12 23\n5\n67 34\n99 23\n33 34\n99 12\n23 12\n",
+        "output": "330\n264\n341\n440\n341\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(L: int, T: int, init_list: list[tuple[int, int]], queries: list[tuple[int, int]]) -> None:\n    out = [f\"{len(init_list)} {L} {T}\"]\n    out.append(\" \".join(str(a) for a, _ in init_list))\n    out.append(\" \".join(str(s) for _, s in init_list))\n    out.append(str(len(queries)))\n    for x, y in queries:\n        out.append(f\"{x} {y}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main() -> None:\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rng = random.Random(seed)\n\n    if mode == \"min_edge\":\n        # N=2, L=5, T=1, Q=4: same speeds, insert, delete, re-insert exact same runner\n        L, T = 5, 1\n        init_list = [(0, 1), (3, 1)]\n        queries = [\n            (2, 2),   # insert\n            (3, 1),   # delete\n            (3, 1),   # re-insert exact same (A, S)\n            (2, 2),   # delete\n        ]\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"small_ties\":\n        L, T = 20, 3\n        init_list = [(i, (i % 3) + 1) for i in range(0, 15)]\n        active = dict(init_list)\n        deleted_pool: list[tuple[int, int]] = []\n        queries = []\n        for step in range(25):\n            if step % 3 == 0 and len(active) >= 3:\n                a = rng.choice(list(active.keys()))\n                s = active.pop(a)\n                deleted_pool.append((a, s))\n                queries.append((a, s))\n            elif step % 5 == 0 and deleted_pool:\n                a, s = deleted_pool.pop()\n                if a not in active:\n                    active[a] = s\n                    queries.append((a, s))\n                    continue\n                free = [x for x in range(L) if x not in active]\n                a = rng.choice(free)\n                s = rng.randint(1, 5)\n                active[a] = s\n                queries.append((a, s))\n            else:\n                free = [x for x in range(L) if x not in active]\n                if free:\n                    a = rng.choice(free)\n                    s = rng.choice([1, 2, 3, 7, 20])\n                    active[a] = s\n                    queries.append((a, s))\n                else:\n                    a = rng.choice(list(active.keys()))\n                    s = active.pop(a)\n                    queries.append((a, s))\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"small_overflow\":\n        # TRUE int64 & uint64 overflow hack in Subtask 1!\n        # L=150, T=1e9, 60 slow (S~1) + 60 fast (S~1e9) -> q_fast ~ 6.67e15,\n        # unmodded total collisions ~ 60 * 60 * 6.67e15 = 2.4e19 > 2^64 - 1 >> 2^63 - 1!\n        L, T = 150, 1000000000\n        N, Q = 120, 120\n        init_list = []\n        for i in range(N):\n            s = (1000000000 - i) if i < 60 else (i - 59)\n            init_list.append((i, s))\n        active = dict(init_list)\n        queries = []\n        for step in range(Q):\n            if step % 3 == 0 and len(active) >= 4:\n                a = rng.choice(list(active.keys()))\n                s = active.pop(a)\n                queries.append((a, s))\n            else:\n                free = [x for x in range(L) if x not in active]\n                if free:\n                    a = rng.choice(free)\n                    s = rng.randint(999999900, 1000000000) if (step % 2 == 0) else rng.randint(1, 100)\n                    active[a] = s\n                    queries.append((a, s))\n                else:\n                    a = rng.choice(list(active.keys()))\n                    s = active.pop(a)\n                    queries.append((a, s))\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"sub1_max\":\n        L, T = 999999937, 888888887\n        N, Q = 200, 200\n        used_a = rng.sample(range(L), N)\n        init_list = [(a, rng.randint(1, 1000000000)) for a in used_a]\n        active = dict(init_list)\n        deleted_pool = []\n        queries = []\n        for step in range(Q):\n            r = rng.random()\n            if r < 0.42 and len(active) >= 3:\n                a = rng.choice(list(active.keys()))\n                s = active.pop(a)\n                deleted_pool.append((a, s))\n                queries.append((a, s))\n            elif r < 0.58 and deleted_pool:\n                a, s = deleted_pool.pop()\n                if a not in active:\n                    active[a] = s\n                    queries.append((a, s))\n                    continue\n                while True:\n                    a = rng.randint(0, L - 1)\n                    if a not in active:\n                        break\n                s = rng.randint(1, 1000000000)\n                active[a] = s\n                queries.append((a, s))\n            else:\n                while True:\n                    a = rng.randint(0, L - 1)\n                    if a not in active:\n                        break\n                s = rng.randint(1, 1000000000)\n                active[a] = s\n                queries.append((a, s))\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"static_large_1\":\n        # Subtask 2: Q=40, N=11000, L=11100, T=1e9 -> polarized overflow (~2.7e21 >> 2^64)\n        # AND 40 * 11000^2 / 2 = 2.42e9 ops in O(Q*N^2) brute force -> guaranteed TLE!\n        L, T = 11100, 1000000000\n        N = 11000\n        half = N // 2\n        a_ord = [int(x) for x in sorted((str(i) for i in range(N)), key=lambda s: s[::-1])]\n        speeds_hi = [1000000000 - k * 137 for k in range(32)]\n        speeds_lo = [1 + k * 137 for k in range(32)]\n        init_list = []\n        for idx, a in enumerate(a_ord):\n            s = speeds_hi[idx % 32] if idx < half else speeds_lo[idx % 32]\n            init_list.append((a, s))\n        queries = []\n        for step in range(10):\n            a0 = a_ord[step]\n            s0 = speeds_hi[step % 32]\n            ah = a_ord[half + step]\n            sh = speeds_lo[(half + step) % 32]\n            queries.append((a0, s0))\n            queries.append((a0, 100 + step))\n            queries.append((N + step, 999990000 + step))\n            queries.append((ah, sh))\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"static_large_2\":\n        # Subtask 2: Q=10, N=200, full 9-digit uniform random entropy check\n        L, T = 999999937, 987654321\n        N = 200\n        used_a = rng.sample(range(L), N)\n        active = {a: rng.randint(1, 1000000000) for a in used_a}\n        init_list = list(active.items())\n        queries = []\n        for step in range(10):\n            if step % 2 == 0 and len(active) >= 3:\n                a = rng.choice(list(active.keys()))\n                s = active.pop(a)\n                queries.append((a, s))\n            else:\n                while True:\n                    x = rng.randint(0, L - 1)\n                    if x not in active:\n                        break\n                y = rng.randint(1, 1000000000)\n                active[x] = y\n                queries.append((x, y))\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"med_dynamic\":\n        # Subtask 3: N=6000, Q=54000 (N+Q=60000), L=6100, T=1e9\n        # 6,010 DISTINCT polarized speeds -> triggers unmodded collision sum ~ 1.47e21 >> 2^64,\n        # and forces O(Q*N^2) TLE!\n        L, T = 6100, 1000000000\n        N, Q = 6000, 54000\n        half = N // 2\n        a_ord = [int(x) for x in sorted((str(i) for i in range(N)), key=lambda s: s[::-1])]\n        s_hi = [int(x) for x in sorted((str(999900000 + i) for i in range(half)), key=lambda s: s[::-1])]\n        s_lo = [int(x) for x in sorted((str(i + 1) for i in range(half)), key=lambda s: s[::-1])]\n        s_ord = s_hi + s_lo\n        init_list = list(zip(a_ord, s_ord))\n        batch = 10\n        cycle: list[tuple[int, int]] = []\n        for i in range(batch):\n            cycle.append((a_ord[i], s_ord[i]))          # delete fast\n        for i in range(batch):\n            cycle.append((a_ord[i], 500000000 + i))     # insert mid distinct speed at same A\n        for i in range(batch):\n            cycle.append((a_ord[i], 500000000 + i))     # delete mid speed\n        for i in range(batch):\n            cycle.append((a_ord[i], s_ord[i]))          # restore original fast\n        queries = [cycle[step % len(cycle)] for step in range(Q)]\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"med_random_mix\":\n        # Subtask 3: N=250, Q=250, high-entropy random with heavy r_i & S_i ties and speed replacements\n        L, T = 500000, 1000000\n        N, Q = 250, 250\n        used_a = rng.sample(range(L), N)\n        speed_choices = [10000, 20000, 30000, 500000, 1000000, 999999937]\n        init_list = [\n            (a, rng.choice(speed_choices) if (idx % 3 != 0) else rng.randint(1, 1000000000))\n            for idx, a in enumerate(used_a)\n        ]\n        active = dict(init_list)\n        deleted_a: list[int] = []\n        queries = []\n        for step in range(Q):\n            r = rng.random()\n            if r < 0.45 and len(active) >= 3:\n                a = rng.choice(list(active.keys()))\n                s = active.pop(a)\n                deleted_a.append(a)\n                queries.append((a, s))\n            elif r < 0.70 and deleted_a:\n                a = deleted_a.pop()\n                if a not in active:\n                    s = rng.choice(speed_choices) if (step % 2 == 0) else rng.randint(1, 1000000000)\n                    active[a] = s\n                    queries.append((a, s))\n                    continue\n                while True:\n                    a = rng.randint(0, L - 1)\n                    if a not in active:\n                        break\n                s = rng.randint(1, 1000000000)\n                active[a] = s\n                queries.append((a, s))\n            else:\n                while True:\n                    a = rng.randint(0, L - 1)\n                    if a not in active:\n                        break\n                s = rng.choice(speed_choices) if (step % 3 == 0) else rng.randint(1, 1000000000)\n                active[a] = s\n                queries.append((a, s))\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"full_high_k_overflow\":\n        # Subtask 4 ULTIMATE BOSS CASE:\n        # N=60000, Q=40000 (N+Q=100000), L=60100, T=1e9!\n        # - K = 60,020 distinct (S, A) keys -> kills MAXK=35000/50000 small-array hacks!\n        # - |S_distinct| = 52,022 (> 50,000!) -> kills O(Q * |S_distinct|) = 2.08e9 speed-bucketing hacks!\n        # - Polarized speeds (30000 fast ~9.999e8 vs 30000 slow ~1..26000) with small L=60100:\n        #   q_fast ~ 1.66e13, unmodded total collisions ~ 30000^2 * 1.66e13 = 1.5e22 >> 2^64-1!\n        # - Reversed-digit ordering gives rich inversions + 35% smaller DEFLATE footprint!\n        L, T = 60100, 1000000000\n        N, Q = 60000, 40000\n        d_each = 26000\n        rep_each = 4000\n        a_ord = [int(x) for x in sorted((str(i) for i in range(N)), key=lambda s: s[::-1])]\n        s_hi = [int(x) for x in sorted((str(999900000 + i) for i in range(d_each)), key=lambda s: s[::-1])] + [1000000000] * rep_each\n        s_lo = [int(x) for x in sorted((str(i + 2) for i in range(d_each)), key=lambda s: s[::-1])] + [1] * rep_each\n        s_ord = s_hi + s_lo\n        init_list = list(zip(a_ord, s_ord))\n        batch = 10\n        cycle = []\n        # Toggle 10 fast runners with 10 brand-new speeds + 10 brand-new positions [60000..60009]\n        for i in range(batch):\n            cycle.append((N + i, 500000000 + i))          # insert new position + new speed\n        for i in range(batch):\n            cycle.append((a_ord[i], s_ord[i]))            # delete existing fast runner\n        for i in range(batch):\n            cycle.append((a_ord[i], 700000000 + i))       # re-insert same A with new speed\n        for i in range(batch):\n            cycle.append((N + i, 500000000 + i))          # delete added position\n        for i in range(batch):\n            cycle.append((a_ord[i], 700000000 + i))       # delete temp speed\n        for i in range(batch):\n            cycle.append((a_ord[i], s_ord[i]))            # restore original fast runner\n        queries = [cycle[step % len(cycle)] for step in range(Q)]\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"full_wave\":\n        # Subtask 4: N=102, Q=2000, large L=999999937, drains down to exactly 2 runners and refills!\n        L, T = 999999937, 777777777\n        N, Q = 102, 2000\n        speeds = [500000000 + k * 99991 for k in range(10)]\n        init_list = [(i * 9000000, speeds[i % 10]) for i in range(N)]\n        cycle = []\n        for i in range(2, N):\n            cycle.append((i * 9000000, speeds[i % 10]))\n        for i in range(2, N):\n            cycle.append((i * 9000000, speeds[i % 10]))\n        queries = [cycle[step % len(cycle)] for step in range(Q)]\n        emit(L, T, init_list, queries)\n        return\n\n    if mode == \"full_same_speed_large_L\":\n        # Subtask 4: N=300, Q=300, L=10^9, T=10^9, 85% share 3 huge speeds (tests S_i=S_j cancellation at L=1e9)\n        L, T = 1000000000, 1000000000\n        N, Q = 300, 300\n        core = [999999937, 500000003, 123456789]\n        used_a = rng.sample(range(L), N)\n        init_list = [\n            (a, core[idx % 3] if (idx % 7 != 0) else rng.randint(1, 1000000000))\n            for idx, a in enumerate(used_a)\n        ]\n        active = dict(init_list)\n        queries = []\n        for step in range(Q):\n            if step % 2 == 0 and len(active) >= 3:\n                a = rng.choice(list(active.keys()))\n                s = active.pop(a)\n                queries.append((a, s))\n            else:\n                while True:\n                    x = rng.randint(0, L - 1)\n                    if x not in active:\n                        break\n                y = core[step % 3] if (step % 5 != 0) else rng.randint(1, 1000000000)\n                active[x] = y\n                queries.append((x, y))\n        emit(L, T, init_list, queries)\n        return\n\n    raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_edge",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small_ties",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small_overflow",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "sub1_max",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "static_large_1",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "static_large_2",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "med_dynamic",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "med_random_mix",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full_high_k_overflow",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "full_wave",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "full_same_speed_large_L",
+              "403"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：直接同余碰撞公式 + 每次变更重算全对（Subtask 1 暴力部分分）",
+        "time_complexity": "O(Q * (N + Q)^2)",
+        "space_complexity": "O(N + Q)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <set>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nstatic inline long long pairCollisions(\n    long long a1, long long s1,\n    long long a2, long long s2,\n    long long L, long long T\n) {\n    if (s1 == s2) return 0;\n    if (s1 < s2) {\n        swap(a1, a2);\n        swap(s1, s2);\n    }\n    long long d = a2 - a1;\n    if (d < 0) d += L;\n    // Collisions occur when (s1 - s2) * t = d + k * L <= (s1 - s2) * T\n    long long relDist = (s1 - s2) * T;\n    return ((relDist + L - d) / L) % MOD;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int N;\n    long long L, T;\n    if (!(cin >> N >> L >> T)) return 0;\n\n    vector<long long> A(N), S(N);\n    for (int i = 0; i < N; ++i) cin >> A[i];\n    for (int i = 0; i < N; ++i) cin >> S[i];\n\n    set<pair<long long, long long>> roster;\n    for (int i = 0; i < N; ++i) {\n        roster.insert({A[i], S[i]});\n    }\n\n    int Q;\n    cin >> Q;\n    vector<pair<long long, long long>> active;\n    for (int q = 0; q < Q; ++q) {\n        long long x, y;\n        cin >> x >> y;\n        auto it = roster.find({x, y});\n        if (it != roster.end()) {\n            roster.erase(it);\n        } else {\n            roster.insert({x, y});\n        }\n\n        active.assign(roster.begin(), roster.end());\n        int m = static_cast<int>(active.size());\n        long long ans = 0;\n        for (int i = 0; i < m; ++i) {\n            for (int j = i + 1; j < m; ++j) {\n                ans += pairCollisions(\n                    active[i].first, active[i].second,\n                    active[j].first, active[j].second,\n                    L, T\n                );\n                if (ans >= MOD) ans -= MOD;\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "两名选手 i=(A_i, S_i) 和 j=(A_j, S_j) 沿周长 L 的圆环顺时针奔跑 T 秒。若速度相同，因出发地点互异，永远不会碰撞；若 S_i > S_j，只要快者在时间 t ∈ [0, T] 内相对慢者多跑的距离 (S_i - S_j)t 恰好与初始顺时针间距 d = (A_j - A_i) mod L 同余，就发生一次碰撞。",
+          "brute_force_bottleneck": "用 std::set 动态维护当前参赛名单，每次变更后直接两重循环枚举所有在场无序选手对，套用同余公式累加碰撞次数。在 N, Q <= 200 的 Subtask 1 中总运算量仅约 4×10^6，极稳通过；但当 N 达数万或 Q 达数万时，O(Q * N^2) 运算量突破 10^9–10^13，必然在高分子任务上超时。",
+          "core_insight_walkthrough": "设 S_i > S_j，令初始顺时针间隔 d = (A_j - A_i + L) mod L（因 A_i != A_j，必有 1 <= d <= L - 1）。碰撞条件为 (S_i - S_j)t = d + kL <= (S_i - S_j)T（k >= 0 为整数）。由于 (S_i - S_j)T + L - d 恒为正整数，满足条件的非负整数 k 的个数精确等于 floor(((S_i - S_j)T + L - d) / L)。尽管每次全对重算是立方级暴力，但代码短小直白、几乎不可能写错，是考场稳拿 Subtask 1 部分分与后续正解对拍的绝对基准。",
+          "pitfalls": [
+            "当 S_i = S_j 时必须直接返回 0，不可套用正速度差公式。",
+            "单对 (S_i - S_j) * T + L - d 最大约 10^18 + 10^9，仍在 signed long long 范围内（< 9.22×10^18）；但全对碰撞总和在 L 较小且速度两极分化时可达 2.4×10^19 以上（超过 64 位整数甚至 uint64 上限），因此单对碰撞数算出后必须立刻取模再累加到 ans！",
+            "注意每次变更给出 (X_j, Y_j) 需同时匹配号码布与速度两项，使用 set<pair<long long, long long>> 可自动判断删除或插入。"
+          ],
+          "annotated_code_notes": "pairCollisions() 直接计算任意两选手间的碰撞次数模 10^9+7；主循环用 set 维护在场选手并在每次增删后拷贝至 vector 做两重循环求和。",
+          "pattern_mantra": "环形追及看相对，初距同余算整除；全对重算最直白，小点骗分对拍稳。"
+        }
+      },
+      {
+        "approach_name": "解法二：拆式化为动态二维偏序 + 静态底层线段树套树状数组",
+        "time_complexity": "O((N + Q) log^2 (N + Q))",
+        "space_complexity": "O((N + Q) log (N + Q))",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_01_segtree_advanced",
+          "p3_05_segment_tree_core",
+          "p3_04_fenwick_bit",
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nstatic inline void bitAdd(vector<int>& bit, int idx, int delta) {\n    int n = static_cast<int>(bit.size()) - 1;\n    for (; idx <= n; idx += idx & -idx) bit[idx] += delta;\n}\n\nstatic inline int bitQuery(const vector<int>& bit, int idx) {\n    int s = 0;\n    for (; idx > 0; idx -= idx & -idx) s += bit[idx];\n    return s;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int N;\n    long long L, T;\n    if (!(cin >> N >> L >> T)) return 0;\n\n    vector<long long> A(N), S(N);\n    for (int i = 0; i < N; ++i) cin >> A[i];\n    for (int i = 0; i < N; ++i) cin >> S[i];\n\n    int Q;\n    cin >> Q;\n    vector<long long> X(Q), Y(Q);\n    for (int j = 0; j < Q; ++j) cin >> X[j] >> Y[j];\n\n    // Collect all distinct keys (speed, startPos)\n    vector<pair<long long, long long>> keys;\n    keys.reserve(N + Q);\n    for (int i = 0; i < N; ++i) keys.push_back({S[i], A[i]});\n    for (int j = 0; j < Q; ++j) keys.push_back({Y[j], X[j]});\n    sort(keys.begin(), keys.end());\n    keys.erase(unique(keys.begin(), keys.end()), keys.end());\n\n    int K = static_cast<int>(keys.size());\n    vector<int> keyA(K), keyR(K);\n    vector<long long> keyQMod(K);\n    for (int k = 0; k < K; ++k) {\n        long long s = keys[k].first;\n        long long a = keys[k].second;\n        long long E = a + s * T;\n        keyA[k] = static_cast<int>(a);\n        keyR[k] = static_cast<int>(E % L);\n        keyQMod[k] = (E / L) % MOD;\n    }\n\n    // Iterative Segment Tree of size 2*K; each node stores local sorted values + BIT\n    vector<int> nodeCnt(2 * K, 0);\n    vector<long long> nodeSumQ(2 * K, 0);\n    vector<vector<int>> valsA(2 * K), bitA(2 * K);\n    vector<vector<int>> valsR(2 * K), bitR(2 * K);\n\n    for (int k = 0; k < K; ++k) {\n        int aVal = keyA[k];\n        int rVal = keyR[k];\n        for (int p = k + K; p > 0; p >>= 1) {\n            valsA[p].push_back(aVal);\n            valsR[p].push_back(rVal);\n        }\n    }\n    for (int p = 1; p < 2 * K; ++p) {\n        sort(valsA[p].begin(), valsA[p].end());\n        valsA[p].erase(unique(valsA[p].begin(), valsA[p].end()), valsA[p].end());\n        bitA[p].assign(valsA[p].size() + 1, 0);\n\n        sort(valsR[p].begin(), valsR[p].end());\n        valsR[p].erase(unique(valsR[p].begin(), valsR[p].end()), valsR[p].end());\n        bitR[p].assign(valsR[p].size() + 1, 0);\n    }\n\n    long long ans = 0;\n    vector<char> isActive(K, 0);\n\n    auto toggleRunner = [&](int k, int sign) {\n        int aVal = keyA[k];\n        int rVal = keyR[k];\n        long long qMod = keyQMod[k];\n\n        long long cntL = 0, sumQL = 0, aGt = 0, rGt = 0;\n        for (int l = K, r = k + K; l < r; l >>= 1, r >>= 1) {\n            if (l & 1) {\n                int p = l++;\n                cntL += nodeCnt[p];\n                sumQL += nodeSumQ[p];\n                if (sumQL >= MOD) sumQL -= MOD;\n                int pa = static_cast<int>(upper_bound(valsA[p].begin(), valsA[p].end(), aVal) - valsA[p].begin());\n                aGt += nodeCnt[p] - bitQuery(bitA[p], pa);\n                int pr = static_cast<int>(upper_bound(valsR[p].begin(), valsR[p].end(), rVal) - valsR[p].begin());\n                rGt += nodeCnt[p] - bitQuery(bitR[p], pr);\n            }\n            if (r & 1) {\n                int p = --r;\n                cntL += nodeCnt[p];\n                sumQL += nodeSumQ[p];\n                if (sumQL >= MOD) sumQL -= MOD;\n                int pa = static_cast<int>(upper_bound(valsA[p].begin(), valsA[p].end(), aVal) - valsA[p].begin());\n                aGt += nodeCnt[p] - bitQuery(bitA[p], pa);\n                int pr = static_cast<int>(upper_bound(valsR[p].begin(), valsR[p].end(), rVal) - valsR[p].begin());\n                rGt += nodeCnt[p] - bitQuery(bitR[p], pr);\n            }\n        }\n\n        long long cntR = 0, sumQR = 0, aLt = 0, rLt = 0;\n        for (int l = k + 1 + K, r = K + K; l < r; l >>= 1, r >>= 1) {\n            if (l & 1) {\n                int p = l++;\n                cntR += nodeCnt[p];\n                sumQR += nodeSumQ[p];\n                if (sumQR >= MOD) sumQR -= MOD;\n                int pa = static_cast<int>(lower_bound(valsA[p].begin(), valsA[p].end(), aVal) - valsA[p].begin());\n                aLt += bitQuery(bitA[p], pa);\n                int pr = static_cast<int>(lower_bound(valsR[p].begin(), valsR[p].end(), rVal) - valsR[p].begin());\n                rLt += bitQuery(bitR[p], pr);\n            }\n            if (r & 1) {\n                int p = --r;\n                cntR += nodeCnt[p];\n                sumQR += nodeSumQ[p];\n                if (sumQR >= MOD) sumQR -= MOD;\n                int pa = static_cast<int>(lower_bound(valsA[p].begin(), valsA[p].end(), aVal) - valsA[p].begin());\n                aLt += bitQuery(bitA[p], pa);\n                int pr = static_cast<int>(lower_bound(valsR[p].begin(), valsR[p].end(), rVal) - valsR[p].begin());\n                rLt += bitQuery(bitR[p], pr);\n            }\n        }\n\n        long long dq = ((cntL % MOD) * qMod % MOD - sumQL + MOD) % MOD;\n        dq = (dq + sumQR - (cntR % MOD) * qMod % MOD + MOD) % MOD;\n        long long da = (aGt + aLt) % MOD;\n        long long dr = (rGt + rLt) % MOD;\n        long long delta = (dq + da - dr + MOD) % MOD;\n\n        if (sign == 1) {\n            ans += delta;\n            if (ans >= MOD) ans -= MOD;\n        } else {\n            ans -= delta;\n            if (ans < 0) ans += MOD;\n        }\n\n        for (int p = k + K; p > 0; p >>= 1) {\n            nodeCnt[p] += sign;\n            if (sign == 1) {\n                nodeSumQ[p] += qMod;\n                if (nodeSumQ[p] >= MOD) nodeSumQ[p] -= MOD;\n            } else {\n                nodeSumQ[p] -= qMod;\n                if (nodeSumQ[p] < 0) nodeSumQ[p] += MOD;\n            }\n            int ia = static_cast<int>(lower_bound(valsA[p].begin(), valsA[p].end(), aVal) - valsA[p].begin()) + 1;\n            bitAdd(bitA[p], ia, sign);\n            int ir = static_cast<int>(lower_bound(valsR[p].begin(), valsR[p].end(), rVal) - valsR[p].begin()) + 1;\n            bitAdd(bitR[p], ir, sign);\n        }\n    };\n\n    auto getKeyRank = [&](long long s, long long a) -> int {\n        return static_cast<int>(lower_bound(keys.begin(), keys.end(), make_pair(s, a)) - keys.begin());\n    };\n\n    for (int i = 0; i < N; ++i) {\n        int k = getKeyRank(S[i], A[i]);\n        isActive[k] = 1;\n        toggleRunner(k, 1);\n    }\n\n    for (int j = 0; j < Q; ++j) {\n        int k = getKeyRank(Y[j], X[j]);\n        if (isActive[k]) {\n            isActive[k] = 0;\n            toggleRunner(k, -1);\n        } else {\n            isActive[k] = 1;\n            toggleRunner(k, 1);\n        }\n        cout << ans << '\\n';\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "要将单次增删的增量计算从 O(N) 优化到 O(log^2 N)，必须把成对的整除公式 floor(((S_i - S_j)T + L - d) / L) 拆解成只与单个选手属性相关的可分离项，再用高阶二维数据结构分别维护。",
+          "brute_force_bottleneck": "整除运算里同时耦合了 (S_i - S_j) 与 (A_j - A_i)，直接枚举两两配对无法合并统计。只有把每名选手的最终展开坐标 E_i = A_i + S_i T 拆成商 q_i = floor(E_i / L) 和余数 r_i = E_i mod L，才能彻底解除耦合，转化为按速度排序后的动态二维偏序维护问题。",
+          "core_insight_walkthrough": "核心代换：令 E_i = A_i + S_i T = q_i L + r_i（0 <= r_i < L）。对任意 S_i > S_j，当 A_i < A_j 时 L - d = L + A_i - A_j，当 A_i > A_j 时 L - d = A_i - A_j，统一写成 c(i, j) = floor((E_i - E_j) / L) + [A_i < A_j] = (q_i - q_j) + [A_i < A_j] - [r_i < r_j]！更惊人的是，当 S_i = S_j 且 A_i != A_j 时，E_i - E_j = A_i - A_j ∈ (-(L-1), L-1)，上述公式恒等于 0，与实际 0 碰撞完全吻合！于是只需按全序键 k_i = (S_i, A_i) 离散化排成 0..K-1，插入或删除键为 k 的选手时，对所有 k_v < k 与 k_v > k 的在场选手，增量拆为三部分：(1) 一维 q_v 计数与和；(2) 二维偏序 [A 逆序对]；(3) 负二维偏序 -[r 逆序对]。以 k 为下标建立大小为 2K 的非递归底层线段树，预收集每个节点会出现的 A、r 值并各自配备一棵局部树状数组，单次增删只需查左右两段区间的 log K 个节点并在节点内二分+树状数组查询，总复杂度 O((N+Q) log^2 (N+Q))。",
+          "pitfalls": [
+            "精准界定溢出上界：由于在场选手的出发地点 A_i ∈ [0, L-1] 两两不同，在场人数恒满足 m <= L，因此单层在场选手之和 ∑q_i <= m + (m / L) * 10^18 <= 10^18 + 10^5 < 9.22×10^18 并不会超出 int64；但真正远超 int64（乃至 uint64）上限的是全对总碰撞次数 ans——当 m ≈ L ≈ 10^5、半数速度 ~1、半数速度 ~10^9 且 T = 10^9 时，ans 可达 Theta(m^2 * S * T / L) ≈ 2.5×10^22 >> 2^63 - 1！因此提前对每个 q_i 取模 10^9+7 并让 nodeSumQ、cnt * qMod、dq、delta 与累计 ans 全程模运算，才能彻底防止乘法、多次累加与总答案溢出。",
+            "不同选手可能拥有相同的终点余数 r_i，因此查询严格大于 r_u 必须用 upper_bound（nodeCnt - bitQuery(upper_bound)），查询严格小于 r_u 必须用 lower_bound（bitQuery(lower_bound)），切不可漏掉等号区分！",
+            "注意题目允许同一 (X_j, Y_j) 被删除后再次加入，但因每个唯一二元组 (S, A) 映射到唯一离散下标 k，只需布尔数组 isActive[k] 即可 O(1) 判定当前是插入还是删除。"
+          ],
+          "annotated_code_notes": "利用无递归底层线段树（大小 2K）按顺序键 k = (S, A) 划分，每个节点维护 nodeCnt、nodeSumQ 以及局部离散化后的 valsA/bitA 与 valsR/bitR；toggleRunner 分别查询 [0, k) 和 [k+1, K) 计算 dq + da - dr 后再沿链更新节点。",
+          "pattern_mantra": "展开终点拆商余，同速归零免特判；外层线段按速排，内嵌树状查偏序。"
+        }
+      },
+      {
+        "approach_name": "解法三：三维偏序转化 + 离线 CDQ 分治与树状数组（时间-速度-位置）",
+        "time_complexity": "O((N + Q) log^2 (N + Q))",
+        "space_complexity": "O(N + Q)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_01_segtree_advanced",
+          "p2_06_divide_merge",
+          "p3_04_fenwick_bit"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nstruct FenwickInt {\n    int n;\n    vector<long long> tr;\n    explicit FenwickInt(int sz = 0) : n(sz), tr(sz + 1, 0) {}\n    void add(int i, long long v) {\n        for (; i <= n; i += i & -i) tr[i] += v;\n    }\n    long long sum(int i) const {\n        long long s = 0;\n        for (; i > 0; i -= i & -i) s += tr[i];\n        return s;\n    }\n};\n\nstruct FenwickMod {\n    int n;\n    vector<long long> tr;\n    explicit FenwickMod(int sz = 0) : n(sz), tr(sz + 1, 0) {}\n    void add(int i, long long v) {\n        v %= MOD;\n        if (v < 0) v += MOD;\n        for (; i <= n; i += i & -i) {\n            tr[i] += v;\n            if (tr[i] >= MOD) tr[i] -= MOD;\n        }\n    }\n    long long sum(int i) const {\n        long long s = 0;\n        for (; i > 0; i -= i & -i) {\n            s += tr[i];\n            if (s >= MOD) s -= MOD;\n        }\n        return s;\n    }\n};\n\nstruct Event {\n    int qid;\n    int k;\n    int aId;\n    int rId;\n    long long qMod;\n    int w;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int N;\n    long long L, T;\n    if (!(cin >> N >> L >> T)) return 0;\n\n    vector<long long> A(N), S(N);\n    for (int i = 0; i < N; ++i) cin >> A[i];\n    for (int i = 0; i < N; ++i) cin >> S[i];\n\n    int Q;\n    cin >> Q;\n    vector<long long> X(Q), Y(Q);\n    for (int j = 0; j < Q; ++j) cin >> X[j] >> Y[j];\n\n    int M = N + Q;\n    vector<pair<long long, long long>> compK;\n    vector<long long> compA, compR;\n    compK.reserve(M);\n    compA.reserve(M);\n    compR.reserve(M);\n\n    auto collect = [&](long long a, long long s) {\n        compK.push_back({s, a});\n        compA.push_back(a);\n        compR.push_back((a + s * T) % L);\n    };\n    for (int i = 0; i < N; ++i) collect(A[i], S[i]);\n    for (int j = 0; j < Q; ++j) collect(X[j], Y[j]);\n\n    sort(compK.begin(), compK.end());\n    compK.erase(unique(compK.begin(), compK.end()), compK.end());\n    sort(compA.begin(), compA.end());\n    compA.erase(unique(compA.begin(), compA.end()), compA.end());\n    sort(compR.begin(), compR.end());\n    compR.erase(unique(compR.begin(), compR.end()), compR.end());\n\n    int K = static_cast<int>(compK.size());\n    int MA = static_cast<int>(compA.size());\n    int MR = static_cast<int>(compR.size());\n\n    vector<Event> ev;\n    ev.reserve(M);\n    vector<char> active(K + 1, 0);\n\n    auto pushEvent = [&](int qid, long long a, long long s) {\n        int k = static_cast<int>(lower_bound(compK.begin(), compK.end(), make_pair(s, a)) - compK.begin()) + 1;\n        int aId = static_cast<int>(lower_bound(compA.begin(), compA.end(), a) - compA.begin()) + 1;\n        long long E = a + s * T;\n        long long r = E % L;\n        int rId = static_cast<int>(lower_bound(compR.begin(), compR.end(), r) - compR.begin()) + 1;\n        long long qMod = (E / L) % MOD;\n        int w = active[k] ? -1 : 1;\n        active[k] ^= 1;\n        ev.push_back({qid, k, aId, rId, qMod, w});\n    };\n\n    for (int i = 0; i < N; ++i) pushEvent(0, A[i], S[i]);\n    for (int j = 0; j < Q; ++j) pushEvent(j + 1, X[j], Y[j]);\n\n    vector<long long> delta(Q + 1, 0);\n\n    // Stage 1: 1D BIT in chronological order for the (q_i - q_j) term\n    FenwickInt bitCnt(K);\n    FenwickMod bitSumQ(K);\n    long long totalCnt = 0;\n    long long totalSumQ = 0;\n    for (const auto& e : ev) {\n        long long cntLt = bitCnt.sum(e.k - 1);\n        long long sumQLt = bitSumQ.sum(e.k - 1);\n        long long cntLe = bitCnt.sum(e.k);\n        long long sumQLe = bitSumQ.sum(e.k);\n        long long cntGt = totalCnt - cntLe;\n        long long sumQGt = totalSumQ - sumQLe;\n        if (sumQGt < 0) sumQGt += MOD;\n\n        long long dq = ((cntLt % MOD) * e.qMod % MOD - sumQLt + MOD) % MOD;\n        dq = (dq + sumQGt - (cntGt % MOD) * e.qMod % MOD + MOD) % MOD;\n        if (e.w == 1) {\n            delta[e.qid] += dq;\n            if (delta[e.qid] >= MOD) delta[e.qid] -= MOD;\n        } else {\n            delta[e.qid] -= dq;\n            if (delta[e.qid] < 0) delta[e.qid] += MOD;\n        }\n\n        bitCnt.add(e.k, e.w);\n        totalCnt += e.w;\n        if (e.w == 1) {\n            bitSumQ.add(e.k, e.qMod);\n            totalSumQ += e.qMod;\n            if (totalSumQ >= MOD) totalSumQ -= MOD;\n        } else {\n            bitSumQ.add(e.k, MOD - e.qMod);\n            totalSumQ -= e.qMod;\n            if (totalSumQ < 0) totalSumQ += MOD;\n        }\n    }\n\n    // Stage 2: Offline CDQ divide-and-conquer for +[A_i < A_j] - [r_i < r_j]\n    FenwickInt bitA(MA), bitR(MR);\n    vector<Event> buf(M);\n\n    auto cdq = [&](auto&& self, int l, int r) -> void {\n        if (l >= r) return;\n        int mid = (l + r) >> 1;\n        self(self, l, mid);\n        self(self, mid + 1, r);\n\n        // Pass 1: left.k < right.k -> count left.A > right.A and left.r > right.r\n        int i = l;\n        long long totW = 0;\n        for (int j = mid + 1; j <= r; ++j) {\n            while (i <= mid && ev[i].k < ev[j].k) {\n                bitA.add(ev[i].aId, ev[i].w);\n                bitR.add(ev[i].rId, ev[i].w);\n                totW += ev[i].w;\n                ++i;\n            }\n            long long aGt = totW - bitA.sum(ev[j].aId);\n            long long rGt = totW - bitR.sum(ev[j].rId);\n            long long diff = (aGt - rGt) % MOD;\n            if (diff < 0) diff += MOD;\n            if (ev[j].w == 1) {\n                delta[ev[j].qid] += diff;\n                if (delta[ev[j].qid] >= MOD) delta[ev[j].qid] -= MOD;\n            } else {\n                delta[ev[j].qid] -= diff;\n                if (delta[ev[j].qid] < 0) delta[ev[j].qid] += MOD;\n            }\n        }\n        for (int p = l; p < i; ++p) {\n            bitA.add(ev[p].aId, -ev[p].w);\n            bitR.add(ev[p].rId, -ev[p].w);\n        }\n\n        // Pass 2: left.k > right.k -> count left.A < right.A and left.r < right.r\n        int i2 = mid;\n        for (int j = r; j >= mid + 1; --j) {\n            while (i2 >= l && ev[i2].k > ev[j].k) {\n                bitA.add(ev[i2].aId, ev[i2].w);\n                bitR.add(ev[i2].rId, ev[i2].w);\n                --i2;\n            }\n            long long aLt = bitA.sum(ev[j].aId - 1);\n            long long rLt = bitR.sum(ev[j].rId - 1);\n            long long diff = (aLt - rLt) % MOD;\n            if (diff < 0) diff += MOD;\n            if (ev[j].w == 1) {\n                delta[ev[j].qid] += diff;\n                if (delta[ev[j].qid] >= MOD) delta[ev[j].qid] -= MOD;\n            } else {\n                delta[ev[j].qid] -= diff;\n                if (delta[ev[j].qid] < 0) delta[ev[j].qid] += MOD;\n            }\n        }\n        for (int p = mid; p > i2; --p) {\n            bitA.add(ev[p].aId, -ev[p].w);\n            bitR.add(ev[p].rId, -ev[p].w);\n        }\n\n        // Merge [l..mid] and [mid+1..r] by k ascending\n        int p1 = l, p2 = mid + 1, ptr = l;\n        while (p1 <= mid && p2 <= r) {\n            if (ev[p1].k <= ev[p2].k) buf[ptr++] = ev[p1++];\n            else buf[ptr++] = ev[p2++];\n        }\n        while (p1 <= mid) buf[ptr++] = ev[p1++];\n        while (p2 <= r) buf[ptr++] = ev[p2++];\n        for (int p = l; p <= r; ++p) ev[p] = buf[p];\n    };\n\n    cdq(cdq, 0, M - 1);\n\n    long long ans = delta[0] % MOD;\n    if (ans < 0) ans += MOD;\n    for (int j = 1; j <= Q; ++j) {\n        ans += delta[j];\n        if (ans >= MOD) ans -= MOD;\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在得到核心拆式 c(i, j) = (q_i - q_j) + [A_i < A_j] - [r_i < r_j]（按 k=(S, A) 排序）后，注意到所有变更均已一次性给出，本题不要求强制在线，因此可以将「时间顺序 + 速度键 k + 属性 A/r」整体视作经典静态三维偏序问题。",
+          "brute_force_bottleneck": "相比解法二需要 O((N+Q) log(N+Q)) 空间的树套树，若将动态增删改写为带权事件（插入权 w=+1，删除权 w=-1），就可以离线通过 CDQ 分治把空间复杂度压到极致 O(N + Q)，同时常数更小、运行速度更快。",
+          "core_insight_walkthrough": "把初始 N 名选手记作时间戳 0 的 +1 事件（依次排号 0..N-1，使其两两之间恰好在后到者处被统计一次），把第 j 次变更记作时间戳 j 的 +1/-1 事件，共计 M = N + Q 个事件。首先按时间顺序扫一遍，用两棵一维树状数组（维护在场人数与 sumQ mod MOD）在 O(M log M) 内直接算出所有事件的 (q_i - q_j) 增量并写入 delta[qid]。接着对全部事件做一次 CDQ 分治，递归返回时保持左右两半分别按 k 升序，用双指针+两棵全局树状数组 bitA、bitR 分两趟统计左半对右半的贡献：第一趟正序扫满足 k_left < k_right，累加 w_right * (cnt(A_left > A_right) - cnt(r_left > r_right))；第二趟倒序扫满足 k_left > k_right，累加 w_right * (cnt(A_left < A_right) - cnt(r_left < r_right))。因为两趟均采用严格不等号 k_left != k_right，一名选手被删除时不会与自己之前的 +1 产生交互，已删除选手的一正一负权值也恰好抵消为 0。最后对 delta[0..Q] 做前缀和即得每次变更后的答案。",
+          "pitfalls": [
+            "CDQ 分治中，左半区间可能只包含某选手的 -1 删除事件（其 +1 插入在更早区间），导致 aGt - rGt 为负数；取模时务必写成 diff = (aGt - rGt) % MOD; if (diff < 0) diff += MOD;。",
+            "两趟扫描都必须使用严格不等号（ev[i].k < ev[j].k 与 ev[i2].k > ev[j].k），以保证同一选手的重复插删事件之间不发生错误配对。",
+            "每层 CDQ 统计完毕必须仅还原实际插入树状数组的元素（p < i 与 p > i2），严禁 memset 整个树状数组，否则复杂度退化为 O(M^2)。"
+          ],
+          "annotated_code_notes": "Stage 1 用一维树状数组按时间顺序解决 q 项；Stage 2 在单次 CDQ 归并框架内同步使用 bitA 与 bitR 完成正反两趟三维偏序计数，空间严格 O(N + Q)；最后前缀和输出各次询问答案。",
+          "pattern_mantra": "动转静，权正负；q 项一维先算清，A 与 r 归 CDQ，两趟双指针清空稳。"
+        }
+      }
+    ]
+  }
+]

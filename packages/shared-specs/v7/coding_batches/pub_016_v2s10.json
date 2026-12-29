@@ -1,0 +1,528 @@
+[
+  {
+    "code": "CSES_1687",
+    "pid": "CSES_1687",
+    "slug": "cses-1687",
+    "source_uid": "cses:1687",
+    "source": "cses_classic",
+    "sub_source": "cses",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_09_tree_lca_diff",
+    "secondary_node_codes": [
+      "p3_03_sparse_table",
+      "p2_10_tree_binary_tree",
+      "p2_04_binary_search"
+    ],
+    "difficulty_rating": 1600,
+    "tags": [
+      "CSES",
+      "树上倍增",
+      "K级祖先",
+      "离线DFS",
+      "DFS序二分"
+    ],
+    "title": "公司层级查询",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n某公司共有 $n$ 名员工，编号为 $1, 2, \\dots, n$，他们组成了一棵树形上下级管理体系。其中 $1$ 号员工是总经理（树根），除总经理外，其余每名员工 $i$（$2 \\le i \\le n$）都有且仅有一名直属上司 $e_i$。\n\n现在有 $q$ 次询问，每次给定两个整数 $x$ 和 $k$，请你查询编号为 $x$ 的员工向上追溯 $k$ 级后的上司编号（即树上节点 $x$ 的 $k$ 级祖先）。如果不存在这样的上司，请输出 `-1`。\n\n## 输入格式\n\n第一行包含两个整数 $n, q$，分别表示员工人数与询问次数。\n\n第二行包含 $n - 1$ 个整数 $e_2, e_3, \\dots, e_n$，其中 $e_i$ 表示员工 $i$ 的直属上司编号（当 $n = 1$ 时该行为空）。\n\n接下来 $q$ 行，每行包含两个整数 $x, k$，表示一次查询。\n\n## 输出格式\n\n输出共 $q$ 行，每行一个整数，表示对应查询的答案；若该上司不存在，则输出 `-1`。\n\n## 样例解释\n\n对于样例 1：员工的直属上司关系为 $2 \\to 1, 3 \\to 1, 4 \\to 3, 5 \\to 3$。\n- 员工 $4$ 向上 $1$ 级是员工 $3$；\n- 员工 $4$ 向上 $2$ 级是员工 $1$；\n- 员工 $4$ 向上 $3$ 级已超出总经理 $1$，不存在，输出 `-1`。\n\n对于样例 2：存在一条从 $6$ 到根的链 $6 \\to 5 \\to 4 \\to 2 \\to 1$，因此员工 $6$ 向上 $1$ 级是 $5$，向上 $4$ 级是 $1$，向上 $5$ 级不存在；员工 $3$ 向上 $2$ 级经 $2$ 到达 $1$；总经理 $1$ 向上 $1$ 级不存在。\n\n## 数据范围\n\n对于所有测试数据，保证：\n- $1 \\le n, q \\le 2 \\times 10^5$；\n- $1 \\le e_i \\le i - 1$（$2 \\le i \\le n$）；\n- $1 \\le x \\le n$，$1 \\le k \\le n$。\n\n**子任务划分：**\n- **Subtask 1（20 分）**：$n, q \\le 1500$；\n- **Subtask 2（30 分）**：$n \\le 2.5 \\times 10^4$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "5 3\n1 1 3 3\n4 1\n4 2\n4 3\n",
+        "output": "3\n1\n-1\n"
+      },
+      {
+        "input": "7 5\n1 2 2 4 5 1\n6 1\n6 4\n6 5\n3 2\n1 1\n",
+        "output": "5\n1\n-1\n1\n-1\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力父指针逐级上跳（部分分）",
+        "time_complexity": "O(n + qh)，最坏 O(nq)",
+        "space_complexity": "O(n)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<int> parent(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> parent[i];\n    }\n\n    for (int i = 0; i < q; ++i) {\n        int x, k;\n        cin >> x >> k;\n        int cur = x;\n        while (k > 0 && cur > 0) {\n            cur = parent[cur];\n            --k;\n        }\n        if (cur == 0) {\n            cout << -1 << '\\n';\n        } else {\n            cout << cur << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将每个员工视为树节点，直属上司 e_i 即父节点 parent[i]，总经理 1 号为根（parent[1]=0）。每次询问 (x, k) 等价于从 x 出发沿父指针连续向上走 k 步，若中途越过根到达 0 则返回 -1。",
+          "brute_force_bottleneck": "直接循环 k 次执行 cur = parent[cur] 思路最直观，且空间仅需 O(n)。但当树退化为长度为 n 的单链（如 e_i = i - 1）且询问频繁落在链底并查询大 k 时，单次询问耗费 O(n)，总时间达到 O(nq) 约 4e10 次跳转，在 1 秒时限内必然超时，仅能稳定通过 n, q <= 1500 的 Subtask 1。",
+          "core_insight_walkthrough": "用一维数组 parent[1..n] 存树，初始化 parent[1] = 0 表示无父节点。处理每次询问时，用 while (k > 0 && cur > 0) 逐级向上爬升，一旦 cur 变为 0 立即提前终止循环并输出 -1，既保证正确性又能作为后续满分算法的对拍基准。",
+          "pitfalls": [
+            "忘记将根节点 1 的 parent[1] 设为 0 或未在循环条件中判断 cur > 0，导致越界或死循环。",
+            "当 n = 1 时第二行没有输入数据，读入循环必须严格写为 for (int i = 2; i <= n; ++i)。",
+            "单次输出若使用 endl 会频繁刷新缓冲区，应统一使用 '\\n' 并关闭同步流。"
+          ],
+          "annotated_code_notes": "parent 数组下标从 1 到 n，parent[1]=0 作为越界哨兵；循环中每上跳一步将 k 减 1，若跳出循环后 cur==0 说明向上步数超过节点深度，输出 -1。",
+          "pattern_mantra": "树上查祖先，暴力爬父链；哨兵设零停，链图必超时。"
+        }
+      },
+      {
+        "approach_name": "树上倍增（Binary Lifting，在线经典正解）",
+        "time_complexity": "O((n + q) log n)",
+        "space_complexity": "O(n log n)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p3_03_sparse_table",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    int max_log = 1;\n    while ((1 << max_log) <= n) {\n        ++max_log;\n    }\n\n    // up[b][u] 表示节点 u 向上跳 2^b 步到达的祖先（不存在为 0）\n    vector<vector<int>> up(max_log, vector<int>(n + 1, 0));\n    for (int i = 2; i <= n; ++i) {\n        cin >> up[0][i];\n    }\n\n    for (int b = 1; b < max_log; ++b) {\n        for (int u = 1; u <= n; ++u) {\n            int mid = up[b - 1][u];\n            up[b][u] = (mid != 0) ? up[b - 1][mid] : 0;\n        }\n    }\n\n    for (int i = 0; i < q; ++i) {\n        int x, k;\n        cin >> x >> k;\n        int cur = x;\n        for (int b = 0; b < max_log && cur != 0; ++b) {\n            if ((k >> b) & 1) {\n                cur = up[b][cur];\n            }\n        }\n        cout << (cur == 0 ? -1 : cur) << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "静态有根树上支持在线查询任意节点 x 的第 k 级祖先。由于题目保证 1 <= e_i <= i - 1，输入天然满足拓扑序，可直接预处理倍增跳转表。",
+          "brute_force_bottleneck": "暴力一步一步爬树重复经过大量相同路径。若能把任意步数 k 拆成若干 2 的幂之和，每次大步跨越 2^b 层，单次查询就能从 O(n) 压缩到 O(log n)。",
+          "core_insight_walkthrough": "定义 up[b][u] 为节点 u 向上跳 2^b 步到达的祖先（超出根记为 0）。初始化 up[0][i] = e_i；转移方程为 up[b][u] = up[b-1][up[b-1][u]]（先跳 2^(b-1) 步再跳 2^(b-1) 步）。查询 (x, k) 时按二进制位从低到高扫描 b，若 k 的第 b 位为 1 则令 cur = up[b][cur]，中途若 cur 变为 0 立即终止。同时外层循环维度设为 b、内层设为 u，大幅提升 CPU 缓存命中率。",
+          "pitfalls": [
+            "倍增表层数 max_log 开小！n <= 2e5 时 2^17 = 131072 < 200000，必须至少支持到 2^17（共 18 层 b=0..17），动态计算 while ((1 << max_log) <= n) ++max_log 最稳妥。",
+            "递推时把外层循环写成 u、内层写成 b 会导致 up[b-1][mid] 在一般树（未按拓扑序）上尚未算出，务必外层枚举 b、内层枚举 u。",
+            "转移前若未判 mid != 0（虽然 up[b-1][0]=0 也能兜底），建议显式判零更清晰防越界。"
+          ],
+          "annotated_code_notes": "up 采用 [max_log][n+1] 行主序布局，每次访问 up[b-1][u] 与 up[b][u] 连续顺扫内存；查询阶段利用 (k >> b) & 1 逐位拆解 k，在线回答无需存储询问。",
+          "pattern_mantra": "倍增预表二幂跳，外层枚举层号 b；按位拆 k 在线答，十八层数防漏高。"
+        }
+      },
+      {
+        "approach_name": "离线 DFS 路径栈（线性最优解）",
+        "time_complexity": "O(n + q)",
+        "space_complexity": "O(n + q)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p2_11_graph_storage_traversal",
+          "p3_09_tree_lca_diff"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<int> head(n + 1, -1), to(n), nxt(n);\n    int ecnt = 0;\n    for (int i = 2; i <= n; ++i) {\n        int boss;\n        cin >> boss;\n        to[ecnt] = i;\n        nxt[ecnt] = head[boss];\n        head[boss] = ecnt++;\n    }\n\n    vector<int> qhead(n + 1, -1), qk(q), qnxt(q);\n    for (int i = 0; i < q; ++i) {\n        int x, k;\n        cin >> x >> k;\n        qk[i] = k;\n        qnxt[i] = qhead[x];\n        qhead[x] = i;\n    }\n\n    vector<int> ans(q, -1);\n    vector<int> path;\n    path.reserve(n);\n\n    vector<int> st_node;\n    vector<int> st_edge;\n    st_node.reserve(n);\n    st_edge.reserve(n);\n\n    auto answer_node = [&](int u) {\n        int depth = static_cast<int>(path.size()) - 1;\n        for (int qi = qhead[u]; qi != -1; qi = qnxt[qi]) {\n            int k = qk[qi];\n            if (k <= depth) {\n                ans[qi] = path[depth - k];\n            }\n        }\n    };\n\n    st_node.push_back(1);\n    st_edge.push_back(head[1]);\n    path.push_back(1);\n    answer_node(1);\n\n    while (!st_node.empty()) {\n        int e = st_edge.back();\n        if (e == -1) {\n            st_node.pop_back();\n            st_edge.pop_back();\n            path.pop_back();\n            continue;\n        }\n        int child = to[e];\n        st_edge.back() = nxt[e];\n\n        st_node.push_back(child);\n        st_edge.push_back(head[child]);\n        path.push_back(child);\n        answer_node(child);\n    }\n\n    for (int i = 0; i < q; ++i) {\n        cout << ans[i] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "所有询问一次性给出且树结构静态不变，无需强制在线回答。可将询问按目标节点 x 离线挂在树节点上，通过一次整树 DFS 顺手解决全部询问。",
+          "brute_force_bottleneck": "倍增法需要 O(n log n) 的时间与空间构建跳转表。其实在 DFS 访问到节点 u 的瞬间，从根到 u 的完整祖先链就已经天然躺在当前的递归路径上，根本不必按 2 的幂反复跳跃。",
+          "core_insight_walkthrough": "用链式前向星存储有向树（父指向子）以及挂在每个节点上的询问链表。DFS 过程中维护动态数组 path，进入节点 u 时将 u 压入 path 尾部，离开 u 时弹出。此时 path[0..depth] 依次存放从根 1 到当前节点 u 的所有节点，那么 u 的第 k 级祖先就是 path[depth - k]（若 k > depth 则为 -1），单次回答严格 O(1)！为避免 n = 2e5 链状数据导致系统调用栈溢出，采用显式双栈 (st_node, st_edge) 模拟迭代 DFS。",
+          "pitfalls": [
+            "在 Windows 或小栈空间评测环境下，对深度达 2e5 的单链做递归 DFS 极易爆栈 RE，必须使用显式栈实现迭代 DFS。",
+            "离开节点时必须同步弹出 path.back()，否则兄弟分支的祖先路径会被污染。",
+            "前向星数组 to/nxt 在 n=1 时长度为 0 若直接索引会越界，按大小 n 分配（且仅在 i>=2 时建边）可安全兼容 n=1。"
+          ],
+          "annotated_code_notes": "st_edge 记录当前节点待遍历的下一条出边下标；当 st_edge.back()==-1 时表示子树已全部回溯完毕，同步退栈并弹出 path；新进入子节点时立即遍历 qhead[child] 链表以 O(1) 填写 ans[qi]。",
+          "pattern_mantra": "静态询问离线挂，深搜路径栈中拿；手写显栈防爆深，下标相减 O(1) 查。"
+        }
+      },
+      {
+        "approach_name": "DFS 序深度分桶 + 二分查找（在线线性空间）",
+        "time_complexity": "O(n + q log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p2_04_binary_search",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<vector<int>> children(n + 1);\n    for (int i = 2; i <= n; ++i) {\n        int p;\n        cin >> p;\n        children[p].push_back(i);\n    }\n\n    vector<int> dep(n + 1, 0), tin(n + 1, 0);\n    vector<vector<int>> level_tin;\n    vector<vector<int>> level_node;\n    int timer = 0;\n\n    // 显式栈实现严格前序 DFS，避免链状退化树爆系统栈\n    vector<int> stk;\n    stk.reserve(n);\n    stk.push_back(1);\n    while (!stk.empty()) {\n        int u = stk.back();\n        stk.pop_back();\n        tin[u] = ++timer;\n        int d = dep[u];\n        if (d >= static_cast<int>(level_tin.size())) {\n            level_tin.emplace_back();\n            level_node.emplace_back();\n        }\n        level_tin[d].push_back(tin[u]);\n        level_node[d].push_back(u);\n\n        const auto& ch = children[u];\n        for (int idx = static_cast<int>(ch.size()) - 1; idx >= 0; --idx) {\n            int v = ch[idx];\n            dep[v] = d + 1;\n            stk.push_back(v);\n        }\n    }\n\n    while (q--) {\n        int x, k;\n        cin >> x >> k;\n        int target_d = dep[x] - k;\n        if (target_d < 0) {\n            cout << -1 << '\\n';\n            continue;\n        }\n        const auto& tins = level_tin[target_d];\n        auto it = upper_bound(tins.begin(), tins.end(), tin[x]);\n        int pos = static_cast<int>(it - tins.begin()) - 1;\n        cout << level_node[target_d][pos] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "若题目强制在线且内存受限（无法承受倍增表的 O(n log n) 空间），可利用树的 DFS 序区间包含性质，把祖先定位转化为同深度桶内的有序二分查找。",
+          "brute_force_bottleneck": "树上倍增占用约 18n 个整数空间，离线路径栈无法支持在线交互询问。有没有办法同时做到在线回答与 O(n) 线性空间？",
+          "core_insight_walkthrough": "对树做一次前序 DFS，记录每个节点的深度 dep[u] 与入栈时间戳 tin[u]，并按深度将节点依次放入桶 level_tin[d] 与 level_node[d] 中。由于前序遍历严格按时间戳递增访问节点，每个深度桶内的 tin 天然严格递增。关键性质：同深度的任意两棵子树区间 [tin, tout] 互不相交，因此节点 x 在目标深度 target_d = dep[x] - k 上的唯一祖先 a，必然是桶 level_tin[target_d] 中最后一个满足 tin[a] <= tin[x] 的节点！直接用 upper_bound 找到首个大于 tin[x] 的位置再减 1 即可 O(log n) 在线定位。",
+          "pitfalls": [
+            "显式栈模拟前序 DFS 时，必须将子节点按逆序压入栈中，才能保证出栈顺序与递归前序遍历完全一致、子树区间连续无交错。",
+            "必须先判断 target_d = dep[x] - k < 0 直接输出 -1，否则会访问负下标导致越界。",
+            "二分应使用 upper_bound(...) - 1 而非 lower_bound，因为我们要找的是最后一个 <= tin[x] 的元素（且一定存在，故下标减 1 必然 >= 0）。"
+          ],
+          "annotated_code_notes": "level_tin 与 level_node 全部元素总数恰好为 n，空间严格 O(n)；逆序压栈保证子树时间戳连续，查询只需一次 upper_bound 即可精准定位祖先。",
+          "pattern_mantra": "同层子树不相交，前序入桶天然排；目标深度二分找，上界减一祖先来。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef main():\n    args = sys.argv[1:]\n    mode = args[0]\n    out = []\n\n    if mode == \"edge_n1\":\n        out.append(\"1 3\")\n        out.append(\"\")\n        out.append(\"1 1\")\n        out.append(\"1 1\")\n        out.append(\"1 1\")\n    elif mode == \"edge_n2\":\n        out.append(\"2 4\")\n        out.append(\"1\")\n        out.append(\"2 1\")\n        out.append(\"2 2\")\n        out.append(\"1 1\")\n        out.append(\"1 2\")\n    elif mode == \"rand_small\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        rng = random.Random(seed)\n        bosses = [rng.randint(max(1, i - 12), i - 1) for i in range(2, n + 1)]\n        dep = [0] * (n + 1)\n        for idx, b in enumerate(bosses, start=2):\n            dep[idx] = dep[b] + 1\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(map(str, bosses)))\n        for t in range(q):\n            x = rng.randint(1, n)\n            r = t % 5\n            if r == 0 and dep[x] >= 1:\n                k = dep[x]\n            elif r == 1:\n                k = min(n, dep[x] + 1)\n            elif r == 2 and dep[x] >= 1:\n                k = rng.randint(1, dep[x])\n            else:\n                k = rng.randint(1, n)\n            out.append(f\"{x} {k}\")\n    elif mode == \"chain_small\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        rng = random.Random(seed)\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(str(i - 1) for i in range(2, n + 1)))\n        for t in range(q):\n            x = n - (t % min(n, 300))\n            if t % 4 == 0:\n                k = max(1, x - 1)\n            elif t % 4 == 1:\n                k = min(n, x)\n            else:\n                k = rng.randint(max(1, x // 2), n)\n            out.append(f\"{x} {k}\")\n    elif mode == \"binary_tree\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        rng = random.Random(seed)\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(str(i // 2) for i in range(2, n + 1)))\n        for t in range(q):\n            x = rng.randint(1, n)\n            d = x.bit_length() - 1\n            if t % 4 == 0 and d >= 1:\n                k = d\n            elif t % 4 == 1:\n                k = d + 1\n            elif t % 4 == 2 and d >= 1:\n                k = rng.randint(1, d)\n            else:\n                k = rng.randint(1, min(n, 20))\n            out.append(f\"{x} {k}\")\n    elif mode == \"deep_rand\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        rng = random.Random(seed)\n        bosses = [rng.randint(max(1, i - 4), i - 1) for i in range(2, n + 1)]\n        dep = [0] * (n + 1)\n        for idx, b in enumerate(bosses, start=2):\n            dep[idx] = dep[b] + 1\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(map(str, bosses)))\n        pows = [1, 2, 3, 4, 7, 8, 15, 16, 31, 32, 63, 64, 127, 128, 255, 256, 511, 512, 1024, 2048]\n        for t in range(q):\n            x = rng.randint(max(1, n // 2), n)\n            if t % 3 == 0:\n                k = pows[t % len(pows)]\n                if k > n:\n                    k = n\n            elif t % 3 == 1 and dep[x] >= 1:\n                k = dep[x]\n            else:\n                k = rng.randint(1, min(n, max(1, dep[x] + 5)))\n            out.append(f\"{x} {k}\")\n    elif mode == \"broom\":\n        n, handle, q, seed = int(args[1]), int(args[2]), int(args[3]), int(args[4])\n        bosses = [i - 1 for i in range(2, handle + 1)]\n        for i in range(handle + 1, n + 1):\n            bosses.append(handle - (i % 4))\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(map(str, bosses)))\n        ks = [handle - 1, handle, handle + 1, handle - 2, 32768, 32767, handle - 3]\n        if n >= 131073:\n            ks.extend([65536, 131072, 131073, 196608])\n        ks = [max(1, min(n, v)) for v in ks]\n        span = max(1, min(16, n - handle))\n        for t in range(q):\n            x = n - (t % span)\n            k = ks[t % len(ks)]\n            out.append(f\"{x} {k}\")\n    elif mode == \"chain_killer\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(str(i - 1) for i in range(2, n + 1)))\n        ks = [n - 1, n, n - 2, n - 3, 16384, 16383]\n        ks = [max(1, min(n, v)) for v in ks]\n        xs = [n, n - 1, n - 2, n - 3]\n        for t in range(q):\n            out.append(f\"{xs[t % len(xs)]} {ks[t % len(ks)]}\")\n    elif mode == \"star_max\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        bosses = [1, 2, 3] + [(i % 4) + 1 for i in range(5, n + 1)]\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(map(str, bosses)))\n        # 显式加入 2^16, 2^17 等高位仅单 bit/极少低位为 1 的 k，精准卡掉 max_log <= 17 错解\n        ks = [1, 2, 3, 4, 5, 65536, 65537, 131072, 131073, 196608, n - 1, n]\n        xs = [n, n - 1, n - 2, n - 3, 4, 3, 2, 1]\n        for t in range(q):\n            out.append(f\"{xs[t % len(xs)]} {ks[t % len(ks)]}\")\n    elif mode == \"bit15_chain\":\n        n, q, seed = int(args[1]), int(args[2]), int(args[3])\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(str(i - 1) for i in range(2, n + 1)))\n        ks = [32768, 32767, n - 1, n, 30000, 32000, n - 2]\n        ks = [max(1, min(n, v)) for v in ks]\n        xs = [n, n - 1, n - 2, n - 3]\n        for t in range(q):\n            out.append(f\"{xs[t % len(xs)]} {ks[t % len(ks)]}\")\n    elif mode == \"caterpillar_mix\":\n        n, core, q, seed = int(args[1]), int(args[2]), int(args[3]), int(args[4])\n        rng = random.Random(seed)\n        bosses = [rng.randint(max(1, i - 5), i - 1) for i in range(2, core + 1)]\n        anchors = [core - (j * 17) % (core // 2) for j in range(64)]\n        for i in range(core + 1, n + 1):\n            bosses.append(anchors[i % len(anchors)])\n        out.append(f\"{n} {q}\")\n        out.append(\" \".join(map(str, bosses)))\n        ks = [1, 2, 7, 16, 63, 128, 511, 65536, 65537, 131072, 131073, 196608, n]\n        for t in range(q):\n            x = n - (t % 32)\n            k = ks[t % len(ks)]\n            out.append(f\"{x} {k}\")\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_n1"
+            ]
+          },
+          {
+            "args": [
+              "edge_n2"
+            ]
+          },
+          {
+            "args": [
+              "rand_small",
+              "300",
+              "500",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "chain_small",
+              "1500",
+              "1500",
+              "102"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "binary_tree",
+              "2047",
+              "3000",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "deep_rand",
+              "2000",
+              "3000",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "chain_killer",
+              "17500",
+              "200000",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "star_max",
+              "200000",
+              "200000",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "broom",
+              "200000",
+              "32772",
+              "200000",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "caterpillar_mix",
+              "200000",
+              "1500",
+              "100000",
+              "304"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "LOJ2333",
+    "pid": "LOJ2333",
+    "slug": "loj2333",
+    "source_uid": "loj:2333",
+    "source": "international_oi_usaco",
+    "sub_source": "loj_intl_oi",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p2_07_greedy_models",
+    "secondary_node_codes": [
+      "p2_02_stl_containers",
+      "p2_05_binary_answer",
+      "p2_06_divide_merge",
+      "p2_13_knapsack_dp"
+    ],
+    "difficulty_rating": 1950,
+    "tags": [
+      "JOI",
+      "贪心",
+      "优先队列",
+      "二分答案",
+      "边际递减",
+      "子任务"
+    ],
+    "title": "准高速电车",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\nJOI 铁路公司是 JOI 国唯一的铁路公司。在某条铁路沿线上共有 $N$ 座车站，自起点起依次编号为 $1, 2, \\dots, N$。目前服役的列车分为两类：\n\n- **普通电车（慢车）**：每站都停。乘坐慢车从车站 $i$ 到车站 $i + 1$（$1 \\le i \\lt N$）用时为 $A$ 分钟。\n- **高速电车（快车）**：只在 $M$ 座车站 $S_1, S_2, \\dots, S_M$ 停车（保证 $1 = S_1 \\lt S_2 \\lt \\dots \\lt S_M = N$）。乘坐快车从车站 $i$ 到车站 $i + 1$（$1 \\le i \\lt N$）用时为 $B$ 分钟。\n\n现在公司计划增开第三类列车——**准高速电车（准快车）**。乘坐准快车从车站 $i$ 到车站 $i + 1$（$1 \\le i \\lt N$）用时为 $C$ 分钟，且满足 $1 \\le B \\lt C \\lt A$。准快车的停站点方案尚未确定，但必须同时满足以下两条规定：\n1. 快车停靠的所有车站 $S_1, S_2, \\dots, S_M$，准快车都必须停靠；\n2. 准快车**恰好**停靠 $K$ 座不同的车站（即额外再选定 $K - M$ 座车站停靠）。\n\n乘客从车站 $1$ 出发，在任意停靠站换乘均**不消耗换乘时间**，但移动方向必须严格向编号增大的方向前进（即后经过的车站编号必须大于先经过的车站编号）。\n\n请你合理规划准快车的停站点，求出在不超过 $T$ 分钟内，从车站 $1$ 出发可以抵达的车站（**不含车站 $1$ 本身**）的最大数量。\n\n## 输入格式\n\n第一行包含三个整数 $N, M, K$，用空格分隔。\n\n第二行包含三个整数 $A, B, C$，用空格分隔。\n\n第三行包含一个整数 $T$。\n\n接下来 $M$ 行，第 $i$ 行包含一个整数 $S_i$，表示快车的第 $i$ 个停站点编号。\n\n## 输出格式\n\n输出一行一个整数，表示在 $T$ 分钟内从车站 $1$ 出发可以抵达的车站（不含车站 $1$）的最大数量。\n\n## 样例解释\n\n对于样例 1：铁路共有 $10$ 座车站，快车在 $1, 6, 10$ 停靠，准快车需选 $5$ 个停站点（额外选 $2$ 站）。若安排准快车停靠在 $1, 5, 6, 8, 10$：\n- 到达 $2, 3, 4$：直接从 $1$ 坐慢车，分别耗时 $10, 20, 30$ 分钟；\n- 到达 $5$：从 $1$ 坐准快车直达，耗时 $20$ 分钟；\n- 到达 $6, 10$：从 $1$ 坐快车直达，耗时 $15, 27$ 分钟；\n- 到达 $7$：坐快车到 $6$ 后换乘慢车，耗时 $15 + 10 = 25$ 分钟；\n- 到达 $8$：坐快车到 $6$ 后换乘准快车，耗时 $15 + 10 = 25$ 分钟；\n- 到达 $9$：最快需坐快车到 $6$、准快车到 $8$、再换慢车到 $9$，耗时 $35 \\gt 30$ 分钟，无法在规定时间内到达。\n\n除车站 $1$ 与车站 $9$ 外共有 $8$ 座车站可达，故输出 `8`。\n\n## 数据范围\n\n对于所有测试数据，保证：\n- $2 \\le N \\le 10^9$；\n- $2 \\le M \\le K \\le 3000$，且 $K \\le N$；\n- $1 \\le B \\lt C \\lt A \\le 10^9$；\n- $1 \\le T \\le 10^{18}$；\n- $1 = S_1 \\lt S_2 \\lt \\dots \\lt S_M = N$。\n\n**子任务划分：**\n- **Subtask 1（20 分）**：$N \\le 300$，$M, K \\le 120$；\n- **Subtask 2（30 分）**：$N \\le 5 \\times 10^6$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "10 3 5\n10 3 5\n30\n1\n6\n10\n",
+        "output": "8\n"
+      },
+      {
+        "input": "10 3 5\n10 3 5\n25\n1\n6\n10\n",
+        "output": "7\n"
+      },
+      {
+        "input": "90 10 12\n100000 1000 10000\n10000\n1\n10\n20\n30\n40\n50\n60\n70\n80\n90\n",
+        "output": "2\n"
+      },
+      {
+        "input": "12 3 4\n10 1 2\n30\n1\n11\n12\n",
+        "output": "8\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "分组背包动态规划（部分分）",
+        "time_complexity": "O(M (K - M)^2)",
+        "space_complexity": "O(M + K)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_13_knapsack_dp",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long N;\n    int M, K;\n    if (!(cin >> N >> M >> K)) return 0;\n    long long A, B, C, T;\n    cin >> A >> B >> C >> T;\n\n    vector<long long> S(M);\n    for (int i = 0; i < M; ++i) {\n        cin >> S[i];\n    }\n\n    int extra = K - M;\n    long long base_ans = 0;\n    vector<long long> dp(extra + 1, 0);\n\n    for (int i = 0; i < M - 1; ++i) {\n        long long start_t = (S[i] - 1) * B;\n        if (start_t > T) continue;\n\n        long long right_lim = S[i + 1] - 1;\n        long long r0 = min<long long>(right_lim, S[i] + (T - start_t) / A);\n        base_ans += (r0 - S[i] + 1);\n        long long first_pos = r0 + 1;\n        if (first_pos > right_lim) continue;\n\n        // 分组背包转移：将第 i 个快车区间视为一组物品，枚举分配给该区间的停站数 r\n        for (int j = extra; j >= 1; --j) {\n            long long pos = first_pos;\n            long long gain_sum = 0;\n            for (int r = 1; r <= j && pos <= right_lim; ++r) {\n                long long rem_t = T - start_t - (pos - S[i]) * C;\n                if (rem_t < 0) break;\n                long long reach = min<long long>(right_lim, pos + rem_t / A);\n                gain_sum += (reach - pos + 1);\n                if (dp[j - r] + gain_sum > dp[j]) {\n                    dp[j] = dp[j - r] + gain_sum;\n                }\n                pos = reach + 1;\n            }\n        }\n    }\n\n    if ((S[M - 1] - 1) * B <= T) {\n        ++base_ans;\n    }\n\n    cout << (base_ans + dp[extra] - 1) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "因为准快车必须在所有快车站 S_1..S_M 停靠，且 B < C < A、只能单向向右走，到达任意快车站 S_i 的最短时间恒为 (S_i - 1) * B。因此每个快车区间 [S_i, S_{i+1}) 完全独立，问题转化为给 M - 1 个区间分配总共 K - M 个额外停站点，最大化覆盖站点数之和。",
+          "brute_force_bottleneck": "在单个区间内贪心紧贴放置（每次把下一个准快车站放在当前尚未覆盖的最左端站 pos）已经可算出放 r 个站的新增收益。但若把每个区间当成一组物品直接做分组背包 DP，状态数 O(K - M)、每组枚举分配数量 r，总复杂度达到 O(M (K - M)^2)；当 M = 1000, K = 3000 时内层执行约 2e9 次含 64 位整除的转移，必然超时，仅能通过小规模 Subtask 1。",
+          "core_insight_walkthrough": "先累加每个区间仅靠慢车从 S_i 出发可覆盖的基础站点数 r0 - S_i + 1（以及终点站 S_M 是否可达）。之后维护一维滚动数组 dp[j] 表示已分配 j 个额外停站点时的最大额外收益。对每个区间倒序枚举总预算 j，再顺序推进在该区间放 r = 1..j 个紧贴准快车站累计获得的增益 gain_sum，用 dp[j - r] + gain_sum 更新 dp[j]。最终答案减去必达的起点站 1。",
+          "pitfalls": [
+            "忽略终点站 S_M = N：循环只统计了 [S_i, S_{i+1}) 半开区间，必须单独判断 (S[M-1] - 1) * B <= T 并补上车站 N。",
+            "忘记减去起点站 1，或在 (S[i] - 1) * B > T 时未直接跳过导致负数除法出错。",
+            "N, A, B, C 均可达 10^9、T 可达 10^18，所有时间与站点坐标变量必须全程使用 long long。"
+          ],
+          "annotated_code_notes": "dp 采用标准分组背包倒序滚动写法，外层遍历每个快车区间，内层在预算 j 下顺次模拟紧贴放站并滚动累加 gain_sum，自然暴露出 O(M(K-M)^2) 瓶颈并为后续边际递减贪心做好铺垫。",
+          "pattern_mantra": "快车分段互独立，紧贴左端收益高；分组背包能过小，单调凸性再寻招。"
+        }
+      },
+      {
+        "approach_name": "大顶堆动态贪心（优先队列最优解）",
+        "time_complexity": "O((M + K) log M)",
+        "space_complexity": "O(M)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <vector>\nusing namespace std;\n\nstruct SegmentFrontier {\n    long long gain;\n    long long pos;\n    long long right_lim;\n    long long origin;\n    long long start_t;\n\n    bool operator<(const SegmentFrontier& other) const {\n        return gain < other.gain;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long N;\n    int M, K;\n    if (!(cin >> N >> M >> K)) return 0;\n    long long A, B, C, T;\n    cin >> A >> B >> C >> T;\n\n    vector<long long> S(M);\n    for (int i = 0; i < M; ++i) {\n        cin >> S[i];\n    }\n\n    auto calc_gain = [&](long long pos, long long right_lim, long long origin, long long start_t) -> long long {\n        if (pos > right_lim) return 0;\n        long long rem_t = T - start_t - (pos - origin) * C;\n        if (rem_t < 0) return 0;\n        long long reach = min<long long>(right_lim, pos + rem_t / A);\n        return reach - pos + 1;\n    };\n\n    long long total = 0;\n    priority_queue<SegmentFrontier> pq;\n\n    for (int i = 0; i < M - 1; ++i) {\n        long long start_t = (S[i] - 1) * B;\n        if (start_t > T) continue;\n        long long right_lim = S[i + 1] - 1;\n        long long r0 = min<long long>(right_lim, S[i] + (T - start_t) / A);\n        total += (r0 - S[i] + 1);\n\n        long long next_p = r0 + 1;\n        long long g = calc_gain(next_p, right_lim, S[i], start_t);\n        if (g > 0) {\n            pq.push({g, next_p, right_lim, S[i], start_t});\n        }\n    }\n\n    if ((S[M - 1] - 1) * B <= T) {\n        ++total;\n    }\n\n    int rem_stops = K - M;\n    while (rem_stops > 0 && !pq.empty()) {\n        SegmentFrontier cur = pq.top();\n        pq.pop();\n        total += cur.gain;\n        --rem_stops;\n\n        long long next_p = cur.pos + cur.gain;\n        long long ng = calc_gain(next_p, cur.right_lim, cur.origin, cur.start_t);\n        if (ng > 0) {\n            pq.push({ng, next_p, cur.right_lim, cur.origin, cur.start_t});\n        }\n    }\n\n    cout << (total - 1) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将铁路按快车站拆成 M - 1 段独立区间 [S_i, S_{i+1})。在区间内放置下一个准快车站时，设当前最左未覆盖站为 pos，从 S_i 坐准快车直达 pos 再转慢车可覆盖的站点数 g(pos) = min(S_{i+1} - pos, 1 + floor((T - start_t - (pos - S_i) * C) / A))。",
+          "brute_force_bottleneck": "分组背包 DP 之所以慢，是因为它把每段的增益序列当成任意函数去枚举卷积。实际上，观察 g(pos) 的表达式：随着 pos 增大，两项都在单调不增，这意味着同一区间内连续加站的边际收益天然满足单调递减 w_{i,1} >= w_{i,2} >= ...！",
+          "core_insight_walkthrough": "由于各区间的边际收益均呈单调不增（凹函数性质），全局最优策略等价于从 M - 1 条单调不增队列中做多路归并，依次选出最大的 K - M 个边际收益！只需用大顶堆 priority_queue 维护每个区间「当前待选的下一处紧贴停站」及其收益；循环最多 K - M 次，每次弹出堆顶收益累加到答案，再将对应区间的下一候选位置 pos + gain 重新计算收益并压回堆中，总复杂度降至 O((M + K) log M)。",
+          "pitfalls": [
+            "错误认为跨区间的准快车需要连续计算耗时：实际上准快车在 S_i 必停，且快车速度 B < C 严格更快，因此到达 S_i 一定乘快车耗时 (S_i - 1) * B，之后从 S_i 乘准快车直达 pos 耗时 (pos - S_i) * C。",
+            "堆内可能少于 K - M 次就全部覆盖完毕或超时耗尽，循环条件必须是 rem_stops > 0 && !pq.empty()。",
+            "计算 reach = min<long long>(right_lim, pos + rem_t / A) 时务必保证两个参数均为 long long，避免 Linux LP64 下类型推导失败。"
+          ],
+          "annotated_code_notes": "SegmentFrontier 封装每个区间的当前推进前沿（收益、起点 pos、右界、区间起点与到达时刻），借助大顶堆按需懒推进，每段最多只存 1 个活跃节点，空间严格 O(M)。",
+          "pattern_mantra": "快车锁死段初时，紧贴左端无浪费；边际收益天然降，大顶堆里逐个取。"
+        }
+      },
+      {
+        "approach_name": "二分边际收益阈值（单调性二分答案）",
+        "time_complexity": "O(K log N)",
+        "space_complexity": "O(M)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_05_binary_answer",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long N;\n    int M, K;\n    if (!(cin >> N >> M >> K)) return 0;\n    long long A, B, C, T;\n    cin >> A >> B >> C >> T;\n\n    vector<long long> S(M);\n    for (int i = 0; i < M; ++i) {\n        cin >> S[i];\n    }\n\n    struct ActiveInterval {\n        long long origin;\n        long long start_t;\n        long long first_pos;\n        long long right_lim;\n    };\n\n    long long base_ans = 0;\n    vector<ActiveInterval> segs;\n    segs.reserve(M);\n\n    for (int i = 0; i < M - 1; ++i) {\n        long long start_t = (S[i] - 1) * B;\n        if (start_t > T) continue;\n        long long right_lim = S[i + 1] - 1;\n        long long r0 = min<long long>(right_lim, S[i] + (T - start_t) / A);\n        base_ans += (r0 - S[i] + 1);\n        if (r0 < right_lim) {\n            segs.push_back({S[i], start_t, r0 + 1, right_lim});\n        }\n    }\n    if ((S[M - 1] - 1) * B <= T) {\n        ++base_ans;\n    }\n\n    int extra = K - M;\n    auto evaluate_threshold = [&](long long min_gain, bool cap_at_extra) -> pair<int, long long> {\n        int cnt = 0;\n        long long sum_g = 0;\n        for (const auto& seg : segs) {\n            long long pos = seg.first_pos;\n            while (pos <= seg.right_lim) {\n                long long rem_t = T - seg.start_t - (pos - seg.origin) * C;\n                if (rem_t < 0) break;\n                long long reach = min<long long>(seg.right_lim, pos + rem_t / A);\n                long long g = reach - pos + 1;\n                if (g < min_gain) break;\n                ++cnt;\n                sum_g += g;\n                pos = reach + 1;\n                if (cap_at_extra && cnt >= extra) {\n                    return {cnt, sum_g};\n                }\n            }\n        }\n        return {cnt, sum_g};\n    };\n\n    long long extra_ans = 0;\n    if (extra > 0) {\n        long long lo = 0, hi = N;\n        while (lo < hi) {\n            long long mid = lo + (hi - lo + 1) / 2;\n            if (evaluate_threshold(mid, true).first >= extra) {\n                lo = mid;\n            } else {\n                hi = mid - 1;\n            }\n        }\n        // lo 为第 extra 大边际收益的值（若正收益总数不足 extra，则 lo == 0）\n        auto [taken, sum_strict] = evaluate_threshold(lo + 1, false);\n        extra_ans = sum_strict + static_cast<long long>(extra - taken) * lo;\n    }\n\n    cout << (base_ans + extra_ans - 1) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "本质等价于在全部区间生成的单调不增边际收益多重集合中，求前 K - M 大的元素之和，但无需显式把所有收益存入内存或堆中。",
+          "brute_force_bottleneck": "虽然堆维护已经是 O((M+K) log M)，但能否完全不借助堆、也不展开全部 O(MK) 个候选，只用基础数组与二分答案就做到 O(K log N) 时间和 O(M) 空间？",
+          "core_insight_walkthrough": "二分第 K - M 大边际收益的阈值 mid ∈ [0, N]：在判定函数 evaluate_threshold(mid, true) 中，顺次扫描每个活跃区间并沿紧贴停站点向后推进，一旦某步收益 < mid 立刻跳出该区间（利用单调不增性），一旦全局累计计数 cnt >= extra 立刻提前返回！因此每次判定中，失败跳出最多 M 次、成功累加最多 extra 次，单次判定严格 O(M + extra) = O(K)！二分找出最大阈值 lo 使得收益 >= lo 的个数不少于 extra 后，再以严格大于 lo 的门槛 lo + 1 统计所有必选的严格大收益（总数必 < extra，故同样严格 O(K)），剩余 extra - taken 个名额全部以 lo 补齐即可。",
+          "pitfalls": [
+            "边界处理 K == M（即 extra == 0）：此时不能进入二分或补齐逻辑，需判断 if (extra > 0) 后再执行。",
+            "平局去重问题：收益恰好等于阈值 lo 的候选可能超过剩余名额，切忌直接把 >= lo 的收益全部累加，必须先加严格 > lo 的收益，再用 (extra - taken) * lo 精确补足。",
+            "若所有正收益总数不足 extra，二分最终收敛到 lo == 0，此时 lo + 1 == 1 恰好收集全部正收益且 (extra - taken) * 0 == 0，天然兼容无须特判。"
+          ],
+          "annotated_code_notes": "segs 仅保存仍有未覆盖站的活跃区间；evaluate_threshold 通过 cap_at_extra 开关兼顾二分判定（早停保证 O(K)）与最终精确求和（因 lo+1 对应总数 < extra 同样保证 O(K)）。",
+          "pattern_mantra": "前 K 大和转二分，早停判定线性稳；严大先加平局补，不用堆排照样神。"
+        }
+      },
+      {
+        "approach_name": "全量边际收益展开 + nth_element 线性选择",
+        "time_complexity": "O(M (K - M))",
+        "space_complexity": "O(M (K - M))",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_06_divide_merge",
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <functional>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long N;\n    int M, K;\n    if (!(cin >> N >> M >> K)) return 0;\n    long long A, B, C, T;\n    cin >> A >> B >> C >> T;\n\n    vector<long long> S(M);\n    for (int i = 0; i < M; ++i) {\n        cin >> S[i];\n    }\n\n    int extra = K - M;\n    long long ans = 0;\n    vector<long long> candidates;\n    candidates.reserve(static_cast<size_t>(min<long long>(2000000LL, static_cast<long long>(M) * max(1, extra))));\n\n    for (int i = 0; i < M - 1; ++i) {\n        long long arrival = (S[i] - 1) * B;\n        if (arrival > T) continue;\n\n        long long right_end = S[i + 1] - 1;\n        long long covered = min<long long>(right_end, S[i] + (T - arrival) / A);\n        ans += (covered - S[i] + 1);\n\n        long long cur = covered + 1;\n        for (int step = 0; step < extra && cur <= right_end; ++step) {\n            long long rem = T - arrival - (cur - S[i]) * C;\n            if (rem < 0) break;\n            long long far = min<long long>(right_end, cur + rem / A);\n            long long delta = far - cur + 1;\n            candidates.push_back(delta);\n            cur = far + 1;\n        }\n    }\n\n    if ((S[M - 1] - 1) * B <= T) {\n        ++ans;\n    }\n\n    int take = min<int>(extra, static_cast<int>(candidates.size()));\n    if (take > 0) {\n        if (take < static_cast<int>(candidates.size())) {\n            nth_element(candidates.begin(), candidates.begin() + take, candidates.end(), greater<long long>());\n        }\n        for (int i = 0; i < take; ++i) {\n            ans += candidates[i];\n        }\n    }\n\n    cout << (ans - 1) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "每个快车区间最多只会用到 K - M 个额外停站点，而 M <= K <= 3000，因此所有区间可能贡献的有效边际收益总数上界仅为 M * (K - M) <= 2.25e6。",
+          "brute_force_bottleneck": "当候选规模在百万级时，若直接对整个数组做 O(L log L) 全排序常数偏大；既然只关心最大的 K - M 个数之和而不关心它们的相对次序，用线性时间选择算法即可省去排序的 log 因子。",
+          "core_insight_walkthrough": "对每个区间模拟最多 extra 步紧贴加站，把产生的全部正边际收益平铺压入一维数组 candidates。因为每段内部收益单调不增，全局任取前 take = min(extra, |candidates|) 大元素后，在每一段内取到的个数自然对应合法前缀（遇到平局时任取同值前缀等价）。调用 STL 的 nth_element(begin, begin + take, end, greater<long long>()) 在期望（平均）线性时间内将前 take 大元素划分至数组头部，顺序求和即可。",
+          "pitfalls": [
+            "调用 nth_element 前必须检查 take > 0 且 take < candidates.size()，防止 take == candidates.size() 时越界或无效划分。",
+            "若不限制单区间最多模拟 extra 步，当某个巨大区间里可放几十万个站时会爆内存与超时，循环条件必须写 step < extra。",
+            "估算内存：最多 1500 * 1500 = 2.25e6 个 long long 约占 18 MB，远小于 256 MB 限制，可预先 reserve 减少扩容开销。"
+          ],
+          "annotated_code_notes": "单段循环限制 step < extra 锁死数组上界在 2.25e6 以内；利用 nth_element 配合 greater<long long>() 将最大前 take 项就地分区至前缀，代码极简且运行极快。",
+          "pattern_mantra": "每段最多推 K 步，全部收益压一池；单调自带前缀性，线性划分取前席。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(N, M, K, A, B, C, T, S):\n    assert len(S) == M and S[0] == 1 and S[-1] == N\n    assert 2 <= M <= K <= 3000 and K <= N\n    assert 1 <= B < C < A <= 10**9 and 1 <= T <= 10**18\n    for i in range(1, M):\n        assert S[i - 1] < S[i]\n    lines = [f\"{N} {M} {K}\", f\"{A} {B} {C}\", f\"{T}\"]\n    lines.extend(str(x) for x in S)\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\ndef main():\n    mode = sys.argv[1]\n    if mode == \"min_zero\":\n        emit(2, 2, 2, 10, 5, 8, 3, [1, 2])\n    elif mode == \"small_rand\":\n        rng = random.Random(101)\n        N, M, K = 30, 4, 10\n        mids = sorted(rng.sample(range(2, N), M - 2))\n        S = [1] + mids + [N]\n        emit(N, M, K, 15, 2, 5, 52, S)\n    elif mode == \"sub1_k2\":\n        rng = random.Random(102)\n        N, M, K = 300, 10, 12\n        mids = sorted(rng.sample(range(2, N), M - 2))\n        S = [1] + mids + [N]\n        emit(N, M, K, 500, 10, 70, 2600, S)\n    elif mode == \"sub1_max\":\n        rng = random.Random(103)\n        N, M, K = 300, 40, 120\n        mids = sorted(rng.sample(range(2, N), M - 2))\n        S = [1] + mids + [N]\n        emit(N, M, K, 1000, 5, 25, 1800, S)\n    elif mode == \"sub2_km_eq\":\n        rng = random.Random(201)\n        N, M, K = 100000, 100, 100\n        mids = sorted(rng.sample(range(2, N), M - 2))\n        S = [1] + mids + [N]\n        emit(N, M, K, 10000, 7, 100, 550000, S)\n    elif mode == \"sub2_rand\":\n        rng = random.Random(202)\n        N, M, K = 500000, 200, 600\n        mids = sorted(rng.sample(range(2, N), M - 2))\n        S = [1] + mids + [N]\n        emit(N, M, K, 8000, 3, 20, 1400000, S)\n    elif mode == \"sub2_ties\":\n        # 200 段等长区间，前 19 段产生增益 13，后 175+ 段产生大量相同增益 12（>500 个平局），\n        # 总正收益远超 extra=349，使阈值二分精准停在非零阈值 lo=12 并触发大量平局统计\n        N, M, K = 200001, 201, 550\n        S = [1 + i * 1000 for i in range(M)]\n        emit(N, M, K, 200000, 1, 500, 2425000, S)\n    elif mode == \"sub2_dp_killer\":\n        # Subtask 2 (N<=5e6) 满步长数据：M=900, K=2600 (extra=1700)，每段 1700 步全部有效，\n        # 迫使 O(M*(K-M)^2) 分组背包执行约 1.3e9 次 64 位整除并稳稳 TLE\n        M, K = 900, 2600\n        step = 5000\n        S = [1 + i * step for i in range(M)]\n        emit(S[-1], M, K, 3500000, 1, 2, 7000000, S)\n    elif mode == \"sub3_single_giant\":\n        # M=2, K=3000, N=1e9, T=2e14, A=1e9, C=2.5e5：慢车仅覆盖前 2e5 站，\n        # 全部 2998 个额外准快车站均被真实放置，(pos-1)*C 突破 10^14，检验大整数无溢出与递减推进\n        emit(10**9, 2, 3000, 10**9, 1, 250000, 2 * 10**14, [1, 10**9])\n    elif mode == \"sub3_dp_killer\":\n        # M=1000, K=3000 (extra=2000)，每段步长约 100~300 且 2000 次推进均有效，迫使 DP 执行 ~2e9 次整除 TLE\n        M, K = 1000, 3000\n        step = 10**6\n        S = [1 + i * step for i in range(M - 1)] + [10**9]\n        emit(10**9, M, K, 5000000, 1, 2, 1500000000, S)\n    elif mode == \"sub3_large_abc\":\n        rng = random.Random(303)\n        N, M, K = 10**9, 1200, 3000\n        # 随机偏斜区间 + 64 位时间 (T=2e11, A=4e8, B=100, C=200)，大部分区间可执行上千步并卡掉 DP\n        pts = set([1, N])\n        while len(pts) < M:\n            pts.add(rng.randint(2, N - 1))\n        S = sorted(pts)\n        emit(N, M, K, 4 * 10**8, 100, 200, 2 * 10**11, S)\n    elif mode == \"sub3_max_mk_eq\":\n        N, M, K = 10**9, 3000, 3000\n        step = (N - 1) // (M - 1)\n        S = [1 + i * step for i in range(M - 1)] + [N]\n        emit(N, M, K, 10**9, 1, 2, 10**18, S)\n    elif mode == \"sub3_exact_rem0\":\n        # i=20 精准命中 start_t == T；i=0..19 共 20 段均在百步内精准命中 rem_t == 0 且全部计入最终答案，\n        # 任何误写 rem_t <= 0 或 start_t >= T 的实现都会直接 WA\n        M, K = 1000, 3000\n        step = 100000\n        S = [1 + i * step for i in range(M - 1)] + [10**9]\n        emit(10**9, M, K, 2500000, 50, 250000, 100000000, S)\n    elif mode == \"sub3_dp_killer_skew\":\n        # 第二组满规模 O(M*(K-M)^2) 卡常数据：M=900, K=2900 (extra=2000), A=1e9, B=200, C=500, T=4e11\n        M, K = 900, 2900\n        step = 10**6\n        S = [1 + i * step for i in range(M - 1)] + [10**9]\n        emit(10**9, M, K, 10**9, 200, 500, 4 * 10**11, S)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_zero"
+            ]
+          },
+          {
+            "args": [
+              "small_rand"
+            ]
+          },
+          {
+            "args": [
+              "sub1_k2"
+            ]
+          },
+          {
+            "args": [
+              "sub1_max"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub2_km_eq"
+            ]
+          },
+          {
+            "args": [
+              "sub2_rand"
+            ]
+          },
+          {
+            "args": [
+              "sub2_ties"
+            ]
+          },
+          {
+            "args": [
+              "sub2_dp_killer"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub3_single_giant"
+            ]
+          },
+          {
+            "args": [
+              "sub3_dp_killer"
+            ]
+          },
+          {
+            "args": [
+              "sub3_large_abc"
+            ]
+          },
+          {
+            "args": [
+              "sub3_max_mk_eq"
+            ]
+          },
+          {
+            "args": [
+              "sub3_exact_rem0"
+            ]
+          },
+          {
+            "args": [
+              "sub3_dp_killer_skew"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

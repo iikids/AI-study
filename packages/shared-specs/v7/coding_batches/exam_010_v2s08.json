@@ -1,0 +1,463 @@
+[
+  {
+    "queue_id": "EXAM-0195",
+    "batch_id": "exam_010",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "source_uid": "atcoder:arc015_2",
+    "code": "AT_ARC015_2",
+    "pid": "AT_ARC015_2",
+    "slug": "at_arc015_2",
+    "title": "严冬日还是盛夏日",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1050,
+    "difficulty_tier": "S",
+    "tags": [
+      "精细模拟",
+      "字符串解析",
+      "前缀和",
+      "ARC"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 64,
+    "content_md": "## 题目描述\n\n气象部门常根据每日观测到的最高气温与最低气温，将天气归类为不同的季节性气象日。现规定六种气象日的判定标准如下（气温单位均为摄氏度）：\n\n- **酷暑日**：当日最高气温大于或等于 $35$ 度；\n- **盛夏日**：当日最高气温大于或等于 $30$ 度，且严格小于 $35$ 度；\n- **夏日**：当日最高气温大于或等于 $25$ 度，且严格小于 $30$ 度；\n- **热带夜**：当日最低气温大于或等于 $25$ 度；\n- **冬日**：当日最低气温严格小于 $0$ 度，且最高气温大于或等于 $0$ 度；\n- **严冬日**：当日最高气温严格小于 $0$ 度。\n\n现给出某气象观测站连续 $N$ 天的每日最高气温 $MT_i$ 与最低气温 $mT_i$。请你分别统计这 $N$ 天中，酷暑日、盛夏日、夏日、热带夜、冬日、严冬日各出现了多少天。\n\n请注意：**同一天可能同时满足多种气象日的定义**（例如某天最高气温 $36.4$ 度、最低气温 $26.4$ 度，则这一天既是酷暑日又是热带夜；若最高气温 $26.0$ 度、最低气温 $-0.1$ 度，则这一天既是夏日又是冬日），也可能不属于上述任何一种气象日。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示观测的总天数。\n\n接下来 $N$ 行，第 $i$ 行包含两个实数 $MT_i$ 和 $mT_i$，以单个空格分隔，分别表示第 $i$ 天的最高气温和最低气温。输入中的数字最多包含一位小数（也可能省略小数点，以整数形式给出）。\n\n## 输出格式\n\n输出一行六个非负整数，以单个空格分隔，依次表示**酷暑日、盛夏日、夏日、热带夜、冬日、严冬日**的天数。\n\n## 样例说明\n\n- 样例 1 中：\n  - 第 $1$ 天 $(32.2, 25.3)$：盛夏日且热带夜；\n  - 第 $2$ 天 $(36.4, 26.4)$：酷暑日且热带夜；\n  - 第 $3$ 天 $(24.1, 18.0)$：均不满足；\n  - 第 $4$ 天 $(26.0, 24.9)$：夏日。\n- 样例 2 中：\n  - 第 $1$ 天 $(-2, -5.2)$：严冬日；\n  - 第 $2$ 天 $(2, -0.1)$：冬日；\n  - 第 $3$ 天 $(26.0, -0.1)$：夏日且冬日。\n\n## 数据范围\n\n- $1 \\le N \\le 3650$；\n- $-90.0 \\le mT_i \\le MT_i \\le 60.0$；\n- 所有输入的 $MT_i$ 与 $mT_i$ 最多精确到小数点后第 $1$ 位。\n\n子任务划分：\n- **Subtask 1（30 分）**：$1 \\le N \\le 20$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 365$；\n- **Subtask 3（40 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "4\n32.2 25.3\n36.4 26.4\n24.1 18.0\n26.0 24.9\n",
+        "output": "1 1 1 2 0 0\n"
+      },
+      {
+        "input": "3\n-2 -5.2\n2 -0.1\n26.0 -0.1\n",
+        "output": "0 0 1 0 2 1\n"
+      },
+      {
+        "input": "4\n15.0 9.5\n12.5 10.5\n20.5 19.9\n15.5 15.5\n",
+        "output": "0 0 0 0 0 0\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "字符串定点化整数解析与逐日模拟",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint parseTenth(const string& token) {\n    int len = static_cast<int>(token.size());\n    int pos = 0;\n    int sign = 1;\n    if (pos < len && (token[pos] == '-' || token[pos] == '+')) {\n        if (token[pos] == '-') {\n            sign = -1;\n        }\n        ++pos;\n    }\n    int intPart = 0;\n    while (pos < len && token[pos] != '.') {\n        intPart = intPart * 10 + (token[pos] - '0');\n        ++pos;\n    }\n    int fracPart = 0;\n    if (pos < len && token[pos] == '.') {\n        ++pos;\n        if (pos < len) {\n            fracPart = token[pos] - '0';\n        }\n    }\n    return sign * (intPart * 10 + fracPart);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) {\n        return 0;\n    }\n\n    int counts[6] = {0, 0, 0, 0, 0, 0};\n    for (int i = 0; i < n; ++i) {\n        string hiStr, loStr;\n        cin >> hiStr >> loStr;\n        int hi = parseTenth(hiStr);\n        int lo = parseTenth(loStr);\n\n        if (hi >= 350) {\n            ++counts[0];\n        } else if (hi >= 300) {\n            ++counts[1];\n        } else if (hi >= 250) {\n            ++counts[2];\n        }\n\n        if (lo >= 250) {\n            ++counts[3];\n        }\n        if (lo < 0 && hi >= 0) {\n            ++counts[4];\n        }\n        if (hi < 0) {\n            ++counts[5];\n        }\n    }\n\n    for (int k = 0; k < 6; ++k) {\n        if (k > 0) {\n            cout << ' ';\n        }\n        cout << counts[k];\n    }\n    cout << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "输入连续 N 天的最高气温 MT 与最低气温 mT（最多 1 位小数，范围 [-90.0, 60.0]），按六条独立或分段阈值统计酷暑日、盛夏日、夏日、热带夜、冬日与严冬日的天数，注意单日可同时计入多类。",
+          "brute_force_bottleneck": "直接按题意逐日扫描已经达到 O(N) 最优时间复杂度；真正容易翻车的点在于浮点读入后的边界精度风险，以及误将六个判断写成互斥的 else-if 链导致漏算同一天的重叠类别。",
+          "core_insight_walkthrough": "利用“最多只有 1 位小数”的条件，将温度字符串手动解析并整体放大 10 倍转换为精确整数（单位 0.1 度），兼容无小数点的整数写法（如 -2 转为 -20）。随后按逻辑分组：酷暑/盛夏/夏日三档互斥用 else-if，热带夜、冬日、严冬日分别用独立 if 判断。",
+          "pitfalls": [
+            "同一天可能同时满足多个类别（如夏日且冬日、酷暑日且热带夜），切勿把热带夜和冬日写进最高气温的 else-if 分支中。",
+            "输入可能省略小数点（例如 -2、2），手写字符串解析时若未遇到 '.' 须默认小数位为 0。",
+            "负数（如 -0.1）的负号作用在整体数值上，应先记录符号 sign，再计算 (intPart * 10 + fracPart) * sign，避免出现 -0 + 1 = +1 的符号错位。"
+          ],
+          "annotated_code_notes": "parseTenth 函数先处理可选正负号，再读入小数点前整数位与小数点后 1 位数字，合成整数倍的 0.1 度；主循环维护长度为 6 的计数数组，O(1) 额外空间完成精确统计。",
+          "pattern_mantra": "一位小数扩十倍，符号提在括号外；互斥三档连分支，独立标签分开记。"
+        }
+      },
+      {
+        "approach_name": "值域偏移桶计数与一维前缀和区间查询",
+        "time_complexity": "O(N + V)",
+        "space_complexity": "O(V)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cmath>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nnamespace {\nconstexpr int kOffset = 900;\nconstexpr int kMaxScaled = 600;\nconstexpr int kMinScaled = -900;\nconstexpr int kBucketSize = kMaxScaled - kMinScaled + 1;\n\nint querySum(const vector<int>& prefix, int leftVal, int rightVal) {\n    return prefix[rightVal + kOffset + 1] - prefix[leftVal + kOffset];\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int days = 0;\n    if (!(cin >> days)) {\n        return 0;\n    }\n\n    vector<int> freqHigh(kBucketSize, 0);\n    vector<int> freqLow(kBucketSize, 0);\n\n    for (int i = 0; i < days; ++i) {\n        double maxTemp = 0.0;\n        double minTemp = 0.0;\n        cin >> maxTemp >> minTemp;\n        int hiIdx = static_cast<int>(llround(maxTemp * 10.0)) + kOffset;\n        int loIdx = static_cast<int>(llround(minTemp * 10.0)) + kOffset;\n        ++freqHigh[hiIdx];\n        ++freqLow[loIdx];\n    }\n\n    vector<int> preHigh(kBucketSize + 1, 0);\n    vector<int> preLow(kBucketSize + 1, 0);\n    for (int v = 0; v < kBucketSize; ++v) {\n        preHigh[v + 1] = preHigh[v] + freqHigh[v];\n        preLow[v + 1] = preLow[v] + freqLow[v];\n    }\n\n    int extremeHot = querySum(preHigh, 350, 600);\n    int midsummer = querySum(preHigh, 300, 349);\n    int summer = querySum(preHigh, 250, 299);\n    int tropicalNight = querySum(preLow, 250, 600);\n    int iceDay = querySum(preHigh, -900, -1);\n    int frostDay = querySum(preLow, -900, -1) - iceDay;\n\n    cout << extremeHot << ' ' << midsummer << ' ' << summer << ' '\n         << tropicalNight << ' ' << frostDay << ' ' << iceDay << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将所有观测值视为值域极小的离散点（放大 10 倍后落在 [-900, 600]，共 V = 1501 个整数刻度），需要回答多个按阈值区间划分的计数统计。",
+          "brute_force_bottleneck": "直接逐日分支判断难以扩展到多组动态阈值查询；且“冬日”同时涉及 mT < 0 与 MT >= 0 两个变量，表面上看似乎无法拆成两个独立的一维值域统计。",
+          "core_insight_walkthrough": "核心数学观察：题目恒保证 mT <= MT，因此任何满足 MT < 0（严冬日）的日子必然满足 mT < 0。由此可得集合划分恒等式：count(mT < 0 且 MT >= 0) = count(mT < 0) - count(MT < 0)！将双变量条件彻底解耦后，把温度乘 10 四舍五入并加偏移量 900 落入两个频率桶，建立一维前缀和即可 O(1) 回答全部六项区间统计。",
+          "pitfalls": [
+            "负温度下标必须统一加上偏移量 kOffset = 900 映射到 [0, 1500]，否则数组越界。",
+            "double 乘以 10.0 后不可直接强转截断（例如 24.9 * 10 可能为 248.99999999999997），必须使用 llround 做四舍五入。",
+            "前缀和闭区间 [L, R] 查询公式为 pre[R + offset + 1] - pre[L + offset]，注意右端点 +1 与区间开闭转换（<350 等价于 <=349）。"
+          ],
+          "annotated_code_notes": "freqHigh 与 freqLow 分别统计最高温与最低温在 [-900, 600] 刻度的频次，preHigh 与 preLow 构建 1-indexed 前缀和数组，querySum 封装闭区间查询，最后用减法算出冬日天数。",
+          "pattern_mantra": "值域窄小先开桶，偏移消除负下标；低高有序巧作差，前缀一减出全答。"
+        }
+      },
+      {
+        "approach_name": "双数组希尔排序与单调指针分段扫描",
+        "time_complexity": "O(N^{3/2})",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nvoid shellSortAsc(vector<double>& values) {\n    int total = static_cast<int>(values.size());\n    int gap = 1;\n    while (gap < total / 3) {\n        gap = gap * 3 + 1;\n    }\n    for (; gap > 0; gap /= 3) {\n        for (int i = gap; i < total; ++i) {\n            double pivot = values[i];\n            int j = i;\n            while (j >= gap && values[j - gap] > pivot) {\n                values[j] = values[j - gap];\n                j -= gap;\n            }\n            values[j] = pivot;\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) {\n        return 0;\n    }\n\n    vector<double> maxTemps(n);\n    vector<double> minTemps(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> maxTemps[i] >> minTemps[i];\n    }\n\n    shellSortAsc(maxTemps);\n    shellSortAsc(minTemps);\n\n    const double hiThresholds[4] = {0.0, 25.0, 30.0, 35.0};\n    int hiSplit[4] = {0, 0, 0, 0};\n    int ptr = 0;\n    for (int k = 0; k < 4; ++k) {\n        while (ptr < n && maxTemps[ptr] < hiThresholds[k]) {\n            ++ptr;\n        }\n        hiSplit[k] = ptr;\n    }\n\n    const double loThresholds[2] = {0.0, 25.0};\n    int loSplit[2] = {0, 0};\n    int qtr = 0;\n    for (int k = 0; k < 2; ++k) {\n        while (qtr < n && minTemps[qtr] < loThresholds[k]) {\n            ++qtr;\n        }\n        loSplit[k] = qtr;\n    }\n\n    int ans0 = n - hiSplit[3];\n    int ans1 = hiSplit[3] - hiSplit[2];\n    int ans2 = hiSplit[2] - hiSplit[1];\n    int ans3 = n - loSplit[1];\n    int ans5 = hiSplit[0];\n    int ans4 = loSplit[0] - hiSplit[0];\n\n    cout << ans0 << ' ' << ans1 << ' ' << ans2 << ' '\n         << ans3 << ' ' << ans4 << ' ' << ans5 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将 N 天的最高温与最低温分离为两个独立序列，利用排序后的单调性一次性切分出全部温度阈值区间，并结合 mT <= MT 关系算出冬日天数。",
+          "brute_force_bottleneck": "若对每个温度阈值都从头遍历数组计数会产生重复扫描；而基础 O(N^2) 冒泡/插入排序（以及最坏退化为 Θ(N^2) 的原始折半步长希尔排序）在规模增大时缺乏严格的亚二次最坏复杂度保证。采用 Knuth 增量序列的希尔排序无需高阶容器即可稳定达到 O(N^{3/2}) 的亚二次最坏复杂度。",
+          "core_insight_walkthrough": "先利用 mT <= MT 推导出冬日数 = (mT < 0 天数) - (MT < 0 天数)，使最高温序列 maxTemps 与最低温序列 minTemps 完全独立。对两数组分别执行采用 Knuth 增量序列（h_k = 3*h_{k-1} + 1，即 1, 4, 13, 40, ...，按 gap /= 3 收缩至 1）的手写希尔排序，严格保证最坏时间复杂度 O(N^{3/2})；随后按升序阈值 {0.0, 25.0, 30.0, 35.0} 和 {0.0, 25.0} 用单调递增指针各扫一遍即可得到全部切分点；且 0、25、30、35 均为整数，在 IEEE-754 double 中精确表示，直接比较安全无误。",
+          "pitfalls": [
+            "希尔排序切勿使用 gap = n/2、gap /= 2 的原始折半增量序列（当 N 为 2 的幂时奇偶位直到最后一步才交互，最坏退化为 Θ(N^2)），应使用 Knuth 序列 gap = gap * 3 + 1 并按 gap /= 3 缩小。",
+            "区间人数相减时要注意边界归属：hiSplit[k] 统计严格小于阈值 k 的元素个数，因此 [25, 30) 对应 hiSplit[2] - hiSplit[1]，>= 35 对应 n - hiSplit[3]，且阈值数组与数据数组必须均保持非降序。",
+            "希尔排序内层回退循环必须先判断 j >= gap 再访问 values[j - gap]，防止负下标越界。"
+          ],
+          "annotated_code_notes": "shellSortAsc 采用 Knuth 增量序列（从不超过 N/3 的最大 3*gap+1 起步，每次 gap /= 3 收缩至 1），最坏时间复杂度严格为 O(N^{3/2})；主函数中 ptr 与 qtr 仅单向前进最多 N 步，配合差值还原六项统计结果。",
+          "pattern_mantra": "双列解耦先排序，三倍加一缩步长；阈值升序单指针，差值切段不重算。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef fmt_temp(val_tenth: int, rng: random.Random, force_int_style: bool = False) -> str:\n    if val_tenth % 10 == 0 and (force_int_style or rng.random() < 0.35):\n        return str(val_tenth // 10)\n    sign = \"-\" if val_tenth < 0 else \"\"\n    av = abs(val_tenth)\n    return f\"{sign}{av // 10}.{av % 10}\"\n\n\ndef main() -> None:\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n    pairs = []\n\n    if mode == \"min_single\":\n        pairs = [(350, 250)]\n    elif mode == \"boundary_mix\":\n        base = [\n            (350, 250), (349, 249), (300, 250), (299, -1),\n            (250, 0), (249, -1), (0, -1), (-1, -1),\n            (600, 600), (-900, -900), (600, -900), (0, 0),\n            (350, 350), (300, 300), (250, 250), (-1, -900),\n            (350, -1), (250, 249),\n        ]\n        pairs = base\n    elif mode == \"small_rand\":\n        for _ in range(18):\n            a = rng.randint(-900, 600)\n            b = rng.randint(-900, 600)\n            if a < b:\n                a, b = b, a\n            pairs.append((a, b))\n    elif mode == \"all_none\":\n        for _ in range(200):\n            lo = rng.randint(0, 249)\n            hi = rng.randint(lo, 249)\n            pairs.append((hi, lo))\n    elif mode == \"extreme_span\":\n        vals = [-900, -1, 0, 1, 249, 250, 299, 300, 349, 350, 600]\n        for hi in vals:\n            for lo in vals:\n                if lo <= hi:\n                    pairs.append((hi, lo))\n        while len(pairs) < 300:\n            hi = rng.choice(vals)\n            lo = rng.choice([v for v in vals if v <= hi])\n            pairs.append((hi, lo))\n    elif mode == \"overlap_heavy\":\n        templates = [\n            (350, 250), (420, 285), (350, -1), (349, 250),\n            (300, -10), (250, -1), (250, 250), (0, -1), (-1, -50),\n        ]\n        for _ in range(365):\n            pairs.append(rng.choice(templates))\n    elif mode == \"seasonal_365\":\n        import math\n        for d in range(365):\n            mid = int(round(120 + 230 * math.sin(2 * math.pi * d / 365.0)))\n            span = rng.randint(20, 140)\n            hi = max(-900, min(600, mid + span // 2))\n            lo = max(-900, min(hi, mid - span // 2))\n            pairs.append((hi, lo))\n    elif mode == \"full_boundary\":\n        cands = [-900, -2, -1, 0, 1, 249, 250, 251, 299, 300, 301, 349, 350, 351, 600]\n        for _ in range(3650):\n            a = rng.choice(cands)\n            b = rng.choice(cands)\n            if a < b:\n                a, b = b, a\n            pairs.append((a, b))\n    elif mode == \"full_rand\":\n        for _ in range(3650):\n            a = rng.randint(-900, 600)\n            b = rng.randint(-900, 600)\n            if a < b:\n                a, b = b, a\n            pairs.append((a, b))\n    elif mode == \"full_equal\":\n        for _ in range(3650):\n            v = rng.randint(-900, 600)\n            pairs.append((v, v))\n    elif mode == \"full_extreme_hot_cold\":\n        for i in range(3650):\n            if i % 3 == 0:\n                hi = rng.randint(350, 600)\n                lo = rng.randint(250, hi)\n            elif i % 3 == 1:\n                hi = rng.randint(-900, -1)\n                lo = rng.randint(-900, hi)\n            else:\n                hi = rng.randint(0, 349)\n                lo = rng.randint(-900, -1)\n            pairs.append((hi, lo))\n    else:\n        for i in range(3650):\n            hi = 600 - (i * 1500) // 3650\n            lo = max(-900, hi - rng.randint(0, 300))\n            pairs.append((hi, lo))\n\n    out = [str(len(pairs))]\n    for idx, (hi, lo) in enumerate(pairs):\n        force_i = (mode == \"boundary_mix\" and idx % 2 == 0)\n        out.append(f\"{fmt_temp(hi, rng, force_i)} {fmt_temp(lo, rng, force_i)}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_single",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "boundary_mix",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small_rand",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "all_none",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "extreme_span",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "overlap_heavy",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "seasonal_365",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full_boundary",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "full_rand",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "full_equal",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "full_extreme_hot_cold",
+              "304"
+            ]
+          },
+          {
+            "args": [
+              "full_monotone",
+              "305"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0196",
+    "batch_id": "exam_010",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_106",
+    "code": "V7EXM_P1_106",
+    "pid": "V7EXM_P1_106",
+    "slug": "v7exm_p1_106",
+    "title": "音乐节舞台排期",
+    "target_phase": 1,
+    "node_code": "p1_06_2d_array",
+    "primary_kp": "p1_06_2d_array",
+    "secondary_kps": [
+      "p1_05_simulation",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1145,
+    "difficulty_tier": "S",
+    "tags": [
+      "二维数组",
+      "矩阵变换",
+      "方向数组",
+      "GESP3-4仿真"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某大型露天音乐节的主演艺区由 $N \\times N$ 个模块化正方形机位组成（行从上到下编号 $1 \\sim N$，列从左到右编号 $1 \\sim N$）。初始时，第 $r$ 行第 $c$ 列的机位记录了一个非负整数 $A_{r,c}$，表示该机位上音响灯控设备的功率值；若 $A_{r,c} = 0$，则表示该位置为空地通道，未布置设备。\n\n在正式演出排期确定前，总控台会依次下发 $M$ 条**舞台整体变换指令**，每条指令均作用于当前的整个 $N \\times N$ 矩阵：\n\n- `1 k`：将整个矩阵**顺时针旋转 $90^\\circ$**，连续执行 $k$ 次；\n- `2 k`：将整个矩阵**逆时针旋转 $90^\\circ$**，连续执行 $k$ 次；\n- `3`：将整个矩阵**左右水平翻转**（第 $r$ 行第 $c$ 列移至第 $r$ 行第 $N + 1 - c$ 列）；\n- `4`：将整个矩阵**上下垂直翻转**（第 $r$ 行第 $c$ 列移至第 $N + 1 - r$ 行第 $c$ 列）；\n- `5`：将整个矩阵**按主对角线转置**（第 $r$ 行第 $c$ 列与第 $c$ 行第 $r$ 列互换）。\n\n所有 $M$ 条指令执行完毕后，得到最终舞台功率矩阵 $B$。现给定安全干扰阈值 $T$，工程团队需要对最终矩阵 $B$ 中每一个**有效机位**（满足 $B_{r,c} > 0$）执行以下两项独立判定：\n\n1. **前排清晰机位**：考察机位 $(r, c)$ 的**正上方**格子 $(r - 1, c)$（若 $r = 1$ 则上方无阻挡，视作上方功率为 $0$），以及其**顺风三向**——正右 $(r, c + 1)$、正下 $(r + 1, c)$、右下 $(r + 1, c + 1)$ 中所有未越界的格子。若同时满足：\n   - $B_{r,c}$ 严格大于正上方格子的功率；\n   - 顺风三向中所有未越界格子的功率之和 $\\le T$（若三个方向全部越界，即 $(N, N)$，则顺风三向之和记为 $0$）；\n   则称 $(r, c)$ 为**前排清晰机位**。\n2. **全景安全亮点**：考察机位 $(r, c)$ 周围所有未越界的相邻格子。若同时满足：\n   - $B_{r,c}$ 严格大于其**上下左右 $4$ 个方向**中所有未越界相邻格子的功率；\n   - 其周围**八方向**（上、下、左、右及四个斜对角）中所有未越界相邻格子的功率之和 $\\le T$；\n   则称 $(r, c)$ 为**全景安全亮点**。\n\n此外，每个**前排清晰机位** $(r, c)$ 还会产生观众席视野加权分 $B_{r,c} \\times (N + 1 - r) + c$。请你统计并输出最终矩阵 $B$ 的三项指标。\n\n## 输入格式\n\n第一行包含三个整数 $N, M, T$，分别表示舞台矩阵的边长、变换指令条数以及安全干扰阈值。\n\n接下来 $N$ 行，每行包含 $N$ 个非负整数，第 $r$ 行第 $c$ 个数表示初始矩阵中的功率值 $A_{r,c}$。\n\n接下来 $M$ 行，每行描述一条变换指令，格式为 `1 k`、`2 k`、`3`、`4` 或 `5`。\n\n## 输出格式\n\n输出一行三个整数，以单个空格分隔，依次表示：\n1. 最终矩阵 $B$ 中**前排清晰机位**的总数；\n2. 最终矩阵 $B$ 中**全景安全亮点**的总数；\n3. 所有**前排清晰机位**的观众席视野加权分之和。\n\n## 样例说明\n\n- 样例 1 中，初始矩阵先顺时针旋转 $90^\\circ$ 再上下垂直翻转，得到最终矩阵 $B$：\n  - 第 $1$ 行：`0 3 1`\n  - 第 $2$ 行：`4 8 5`\n  - 第 $3$ 行：`7 2 0`\n  在阈值 $T = 15$ 下：\n  - 前排清晰机位为 $(1,2), (1,3), (2,2), (2,3), (3,1)$ 共 $5$ 个，加权分分别为 $3\\times 3+2=11$、$1\\times 3+3=6$、$8\\times 2+2=18$、$5\\times 2+3=13$、$7\\times 1+1=8$，总和为 $56$；其中 $(2,1)$ 的顺风三向和为 $8+7+2=17>15$，不满足。\n  - 全景安全亮点仅有 $(3,1)$ 共 $1$ 个（其四方向邻格为 $4,2$，八方向邻格和为 $4+8+2=14\\le 15$）；$(2,2)$ 虽然严格大于四方向邻格，但八方向邻格和为 $22>15$，不满足。\n- 样例 2 中，经逆时针旋转 $5$ 次（等价于逆时针旋转 $1$ 次）、主对角线转置、上下垂直翻转后，最终矩阵为第 $1$ 行 `9 3`、第 $2$ 行 `2 6`。在 $T = 11$ 下，前排清晰机位为 $(1,1), (1,2), (2,2)$，全景安全亮点为 $(1,1)$，视野加权总分为 $19+8+8=35$。\n\n## 数据范围\n\n对于全部测试数据，保证：\n- $2 \\le N \\le 120$，$1 \\le M \\le 2000$；\n- $0 \\le T \\le 10^5$，$0 \\le A_{r,c} \\le 10^4$；\n- 对于指令 `1 k` 与 `2 k`，保证 $1 \\le k \\le 10^9$。\n\n子任务划分：\n- **Subtask 1（30 分）**：$2 \\le N \\le 30$，$1 \\le M \\le 50$，$1 \\le k \\le 10$；\n- **Subtask 2（30 分）**：$2 \\le N \\le 80$，$1 \\le M \\le 1000$，$1 \\le k \\le 10^5$；\n- **Subtask 3（40 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "3 2 15\n0 5 1\n2 8 3\n7 4 0\n1 1\n4\n",
+        "output": "5 1 56\n"
+      },
+      {
+        "input": "2 3 11\n6 2\n3 9\n2 5\n5\n4\n",
+        "output": "3 1 35\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "二维数组逐次暴力模拟与方向数组扫描",
+        "time_complexity": "O((M + sum(k)) * N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int m = 0;\n    long long limitT = 0;\n    if (!(cin >> n >> m >> limitT)) {\n        return 0;\n    }\n\n    vector<vector<int>> grid(n, vector<int>(n, 0));\n    for (int r = 0; r < n; ++r) {\n        for (int c = 0; c < n; ++c) {\n            cin >> grid[r][c];\n        }\n    }\n\n    vector<vector<int>> nextGrid(n, vector<int>(n, 0));\n    for (int step = 0; step < m; ++step) {\n        int op = 0;\n        cin >> op;\n        if (op == 1) {\n            long long k = 0;\n            cin >> k;\n            for (long long t = 0; t < k; ++t) {\n                for (int r = 0; r < n; ++r) {\n                    for (int c = 0; c < n; ++c) {\n                        nextGrid[c][n - 1 - r] = grid[r][c];\n                    }\n                }\n                grid.swap(nextGrid);\n            }\n        } else if (op == 2) {\n            long long k = 0;\n            cin >> k;\n            for (long long t = 0; t < k; ++t) {\n                for (int r = 0; r < n; ++r) {\n                    for (int c = 0; c < n; ++c) {\n                        nextGrid[n - 1 - c][r] = grid[r][c];\n                    }\n                }\n                grid.swap(nextGrid);\n            }\n        } else if (op == 3) {\n            for (int r = 0; r < n; ++r) {\n                for (int c = 0; c < n; ++c) {\n                    nextGrid[r][n - 1 - c] = grid[r][c];\n                }\n            }\n            grid.swap(nextGrid);\n        } else if (op == 4) {\n            for (int r = 0; r < n; ++r) {\n                for (int c = 0; c < n; ++c) {\n                    nextGrid[n - 1 - r][c] = grid[r][c];\n                }\n            }\n            grid.swap(nextGrid);\n        } else if (op == 5) {\n            for (int r = 0; r < n; ++r) {\n                for (int c = 0; c < n; ++c) {\n                    nextGrid[c][r] = grid[r][c];\n                }\n            }\n            grid.swap(nextGrid);\n        }\n    }\n\n    const int dwR[3] = {0, 1, 1};\n    const int dwC[3] = {1, 0, 1};\n    const int d4R[4] = {-1, 1, 0, 0};\n    const int d4C[4] = {0, 0, -1, 1};\n    const int d8R[8] = {-1, -1, -1, 0, 0, 1, 1, 1};\n    const int d8C[8] = {-1, 0, 1, -1, 1, -1, 0, 1};\n\n    int frontClear = 0;\n    int safePeak = 0;\n    long long weightedSum = 0;\n\n    for (int r = 0; r < n; ++r) {\n        for (int c = 0; c < n; ++c) {\n            int cur = grid[r][c];\n            if (cur == 0) {\n                continue;\n            }\n            int upVal = (r > 0) ? grid[r - 1][c] : 0;\n            long long dwTotal = 0;\n            for (int d = 0; d < 3; ++d) {\n                int nr = r + dwR[d];\n                int nc = c + dwC[d];\n                if (nr >= 0 && nr < n && nc >= 0 && nc < n) {\n                    dwTotal += grid[nr][nc];\n                }\n            }\n            if (cur > upVal && dwTotal <= limitT) {\n                ++frontClear;\n                weightedSum += 1LL * cur * (n - r) + (c + 1);\n            }\n\n            bool isPeak = true;\n            for (int d = 0; d < 4; ++d) {\n                int nr = r + d4R[d];\n                int nc = c + d4C[d];\n                if (nr >= 0 && nr < n && nc >= 0 && nc < n && cur <= grid[nr][nc]) {\n                    isPeak = false;\n                    break;\n                }\n            }\n            if (isPeak) {\n                long long sum8 = 0;\n                for (int d = 0; d < 8; ++d) {\n                    int nr = r + d8R[d];\n                    int nc = c + d8C[d];\n                    if (nr >= 0 && nr < n && nc >= 0 && nc < n) {\n                        sum8 += grid[nr][nc];\n                    }\n                }\n                if (sum8 <= limitT) {\n                    ++safePeak;\n                }\n            }\n        }\n    }\n\n    cout << frontClear << ' ' << safePeak << ' ' << weightedSum << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "对 N×N 舞台矩阵依次执行 M 条旋转/翻转/转置指令后，在最终矩阵上用定向三向、正四向与全八向邻域规则统计前排清晰机位、全景安全亮点及其加权视野分。",
+          "brute_force_bottleneck": "按指令字面含义逐次构造辅助数组并执行每次 90 度旋转或翻转，单次变换耗时 O(N^2)。在 Subtask 1（N<=30, M<=50, k<=10）下总操作数不超过 5×10^5 可稳过；但高分子任务中 k 高达 10^9 且 M 高达 2000，逐次模拟 O((M + sum(k)) * N^2) 必然严重超时。",
+          "core_insight_walkthrough": "先用辅助矩阵 nextGrid 和 grid.swap(nextGrid) 写出绝对正确的五种矩阵变换模板（顺时针 (r,c)->(c,N-1-r)、逆时针 (r,c)->(N-1-c,r)、水平翻转、垂直翻转、主对角线转置），再用三组方向偏移数组 dwR/dwC、d4R/d4C、d8R/d8C 统一完成越界保护与邻域统计，既能稳拿 30 分部分分，也是后续正解对拍的可靠标尺。",
+          "pitfalls": [
+            "矩阵旋转与转置不可在原数组直接覆盖写入，必须借助临时矩阵 nextGrid 完成后再整体交换。",
+            "功率为 0 的空地通道不参与有效机位统计，但在计算邻居功率和时属于合法格子（贡献 0）；且第 1 行机位正上方视作功率 0，不能误判为越界跳过。",
+            "视野加权总分可达 10^10 量级，累加变量及乘法中间结果必须使用 long long（1LL * cur * (n - r)）。"
+          ],
+          "annotated_code_notes": "主循环按指令编号逐次重排整个 N×N 方阵；评估阶段用三个定长方向数组分别处理顺风三向、四向严格极大值与八向邻域和，下标转换中 1-indexed 的 (N + 1 - r1) 与 c1 对应 0-indexed 的 (n - r) 与 (c + 1)。",
+          "pattern_mantra": "新旧双阵防覆盖，四八方向控越界；零值通道不计点，加权总和开长整。"
+        }
+      },
+      {
+        "approach_name": "正方形八态复合状态机压缩与单次重建",
+        "time_complexity": "O(M + N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct SymmetryState {\n    int flipH = 0;\n    int rotCW = 0;\n\n    void applyCW(long long times) {\n        rotCW = (rotCW + static_cast<int>(times % 4)) % 4;\n    }\n\n    void applyCCW(long long times) {\n        rotCW = (rotCW + 4 - static_cast<int>(times % 4)) % 4;\n    }\n\n    void applyFlipH() {\n        rotCW = (4 - rotCW) % 4;\n        flipH ^= 1;\n    }\n\n    void applyFlipV() {\n        rotCW = (6 - rotCW) % 4;\n        flipH ^= 1;\n    }\n\n    void applyTranspose() {\n        rotCW = (7 - rotCW) % 4;\n        flipH ^= 1;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int m = 0;\n    long long threshold = 0;\n    if (!(cin >> n >> m >> threshold)) {\n        return 0;\n    }\n\n    vector<vector<int>> orig(n, vector<int>(n, 0));\n    for (int r = 0; r < n; ++r) {\n        for (int c = 0; c < n; ++c) {\n            cin >> orig[r][c];\n        }\n    }\n\n    SymmetryState state;\n    for (int i = 0; i < m; ++i) {\n        int cmd = 0;\n        cin >> cmd;\n        if (cmd == 1) {\n            long long k = 0;\n            cin >> k;\n            state.applyCW(k);\n        } else if (cmd == 2) {\n            long long k = 0;\n            cin >> k;\n            state.applyCCW(k);\n        } else if (cmd == 3) {\n            state.applyFlipH();\n        } else if (cmd == 4) {\n            state.applyFlipV();\n        } else if (cmd == 5) {\n            state.applyTranspose();\n        }\n    }\n\n    vector<vector<int>> finalMat(n, vector<int>(n, 0));\n    for (int r = 0; r < n; ++r) {\n        for (int c = 0; c < n; ++c) {\n            int mr = r;\n            int mc = state.flipH ? (n - 1 - c) : c;\n            int tr = mr;\n            int tc = mc;\n            if (state.rotCW == 1) {\n                tr = mc;\n                tc = n - 1 - mr;\n            } else if (state.rotCW == 2) {\n                tr = n - 1 - mr;\n                tc = n - 1 - mc;\n            } else if (state.rotCW == 3) {\n                tr = n - 1 - mc;\n                tc = mr;\n            }\n            finalMat[tr][tc] = orig[r][c];\n        }\n    }\n\n    int clearCount = 0;\n    int highlightCount = 0;\n    long long viewScore = 0;\n\n    for (int r = 0; r < n; ++r) {\n        for (int c = 0; c < n; ++c) {\n            int power = finalMat[r][c];\n            if (power <= 0) {\n                continue;\n            }\n\n            int northPower = (r > 0) ? finalMat[r - 1][c] : 0;\n            long long downwind = 0;\n            if (c + 1 < n) {\n                downwind += finalMat[r][c + 1];\n            }\n            if (r + 1 < n) {\n                downwind += finalMat[r + 1][c];\n            }\n            if (r + 1 < n && c + 1 < n) {\n                downwind += finalMat[r + 1][c + 1];\n            }\n            if (power > northPower && downwind <= threshold) {\n                ++clearCount;\n                viewScore += 1LL * power * (n - r) + (c + 1);\n            }\n\n            bool dominant4 = true;\n            long long around8 = 0;\n            for (int dr = -1; dr <= 1; ++dr) {\n                int nr = r + dr;\n                if (nr < 0 || nr >= n) {\n                    continue;\n                }\n                for (int dc = -1; dc <= 1; ++dc) {\n                    int nc = c + dc;\n                    if ((dr == 0 && dc == 0) || nc < 0 || nc >= n) {\n                        continue;\n                    }\n                    int nb = finalMat[nr][nc];\n                    around8 += nb;\n                    if ((dr == 0 || dc == 0) && power <= nb) {\n                        dominant4 = false;\n                    }\n                }\n            }\n            if (dominant4 && around8 <= threshold) {\n                ++highlightCount;\n            }\n        }\n    }\n\n    cout << clearCount << ' ' << highlightCount << ' ' << viewScore << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将多达 2000 条、单次旋转可达 10^9 步的矩阵整体变换高效合并为等价的最终姿态，再对最终 N×N 矩阵执行多方向邻域评估。",
+          "brute_force_bottleneck": "即便将旋转次数 k 对 4 取模，若每条指令仍立即重建整个 N×N 矩阵，仍需 O(M * N^2) 运算且存在大量无用中间拷贝；实际上所有变换都发生在最终查询之前，中间态根本不需要落盘。",
+          "core_insight_walkthrough": "正方形的任意旋转、水平翻转、垂直翻转与主对角线转置复合后，总共只有 8 种不同姿态！统一表示为“先做 flipH∈{0,1} 次水平翻转，再做 rotCW∈{0,1,2,3} 次顺时针 90 度旋转”（即 R^rotCW ∘ H^flipH）。利用恒等式 H∘R^t = R^(4-t)∘H、V = R^2∘H、T = R^3∘H，五条指令全部化为 O(1) 状态转移：顺转 rot+=k%4，逆转 rot+=4-k%4，水平翻 rot=(4-rot)%4 且 flip^=1，垂直翻 rot=(6-rot)%4 且 flip^=1，转置 rot=(7-rot)%4 且 flip^=1。全部指令读完后仅需 O(N^2) 一次重建最终矩阵。",
+          "pitfalls": [
+            "k 可达 10^9，虽不超 32 位但建议统一用 long long 读入并立即对 4 取模，防止负数取模出错（逆时针写成 (rot + 4 - k%4) % 4）。",
+            "注意矩阵变换不满足交换律（先翻转再旋转与先旋转再翻转结果不同），状态转移必须严格按“在当前变换左侧叠加新操作”推导。",
+            "八方向循环 dr, dc ∈ {-1, 0, 1} 时务必跳过 (0, 0) 自身，且顺风三向与四方向判峰值逻辑要与八方向清晰区分。"
+          ],
+          "annotated_code_notes": "SymmetryState 封装五个 O(1) 姿态转移方法；最终按 (flipH, rotCW) 一次性将 orig[r][c] 投射到 finalMat[tr][tc]；评估阶段用双层偏移循环 dr/dc 一次遍历同步完成四向极大判断与八向求和。",
+          "pattern_mantra": "方阵对称仅八态，先翻后转统一表；离线合并零拷贝，一次落盘再扫邻。"
+        }
+      },
+      {
+        "approach_name": "仿射基底向量零拷贝映射与二维前缀和加速",
+        "time_complexity": "O(M + N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int side = 0;\n    int ops = 0;\n    long long maxNoise = 0;\n    if (!(cin >> side >> ops >> maxNoise)) {\n        return 0;\n    }\n\n    vector<vector<int>> raw(side, vector<int>(side, 0));\n    for (int r = 0; r < side; ++r) {\n        for (int c = 0; c < side; ++c) {\n            cin >> raw[r][c];\n        }\n    }\n\n    // Track inverse affine mapping from final (r, c) to original (sr, sc):\n    // sr = baseR + r * rStepR + c * cStepR\n    // sc = baseC + r * rStepC + c * cStepC\n    int baseR = 0;\n    int baseC = 0;\n    int rStepR = 1;\n    int rStepC = 0;\n    int cStepR = 0;\n    int cStepC = 1;\n    int span = side - 1;\n\n    for (int i = 0; i < ops; ++i) {\n        int kind = 0;\n        cin >> kind;\n        if (kind == 1) {\n            long long times = 0;\n            cin >> times;\n            int rem = static_cast<int>(times % 4);\n            for (int t = 0; t < rem; ++t) {\n                baseR += span * rStepR;\n                baseC += span * rStepC;\n                int prevRR = rStepR;\n                int prevRC = rStepC;\n                rStepR = cStepR;\n                rStepC = cStepC;\n                cStepR = -prevRR;\n                cStepC = -prevRC;\n            }\n        } else if (kind == 2) {\n            long long times = 0;\n            cin >> times;\n            int rem = static_cast<int>(times % 4);\n            for (int t = 0; t < rem; ++t) {\n                baseR += span * cStepR;\n                baseC += span * cStepC;\n                int prevCR = cStepR;\n                int prevCC = cStepC;\n                cStepR = rStepR;\n                cStepC = rStepC;\n                rStepR = -prevCR;\n                rStepC = -prevCC;\n            }\n        } else if (kind == 3) {\n            baseR += span * cStepR;\n            baseC += span * cStepC;\n            cStepR = -cStepR;\n            cStepC = -cStepC;\n        } else if (kind == 4) {\n            baseR += span * rStepR;\n            baseC += span * rStepC;\n            rStepR = -rStepR;\n            rStepC = -rStepC;\n        } else if (kind == 5) {\n            swap(rStepR, cStepR);\n            swap(rStepC, cStepC);\n        }\n    }\n\n    auto readFinal = [&](int r1, int c1) -> int {\n        int r0 = r1 - 1;\n        int c0 = c1 - 1;\n        int sr = baseR + r0 * rStepR + c0 * cStepR;\n        int sc = baseC + r0 * rStepC + c0 * cStepC;\n        return raw[sr][sc];\n    };\n\n    vector<vector<long long>> pref(side + 1, vector<long long>(side + 1, 0));\n    for (int r = 1; r <= side; ++r) {\n        long long rowAcc = 0;\n        for (int c = 1; c <= side; ++c) {\n            rowAcc += readFinal(r, c);\n            pref[r][c] = pref[r - 1][c] + rowAcc;\n        }\n    }\n\n    auto boxSum = [&](int r1, int c1, int r2, int c2) -> long long {\n        return pref[r2][c2] - pref[r1 - 1][c2] - pref[r2][c1 - 1] + pref[r1 - 1][c1 - 1];\n    };\n\n    int frontTotal = 0;\n    int safeTotal = 0;\n    long long scoreTotal = 0;\n\n    for (int r = 1; r <= side; ++r) {\n        for (int c = 1; c <= side; ++c) {\n            int val = readFinal(r, c);\n            if (val == 0) {\n                continue;\n            }\n\n            int upper = (r > 1) ? readFinal(r - 1, c) : 0;\n            int rDown = min(side, r + 1);\n            int cRight = min(side, c + 1);\n            long long windSum = boxSum(r, c, rDown, cRight) - val;\n            if (val > upper && windSum <= maxNoise) {\n                ++frontTotal;\n                scoreTotal += 1LL * val * (side + 1 - r) + c;\n            }\n\n            bool strict4 = true;\n            if (r > 1 && val <= readFinal(r - 1, c)) {\n                strict4 = false;\n            }\n            if (strict4 && r < side && val <= readFinal(r + 1, c)) {\n                strict4 = false;\n            }\n            if (strict4 && c > 1 && val <= readFinal(r, c - 1)) {\n                strict4 = false;\n            }\n            if (strict4 && c < side && val <= readFinal(r, c + 1)) {\n                strict4 = false;\n            }\n            if (strict4) {\n                int rUp = max(1, r - 1);\n                int cLeft = max(1, c - 1);\n                long long neighbor8 = boxSum(rUp, cLeft, rDown, cRight) - val;\n                if (neighbor8 <= maxNoise) {\n                    ++safeTotal;\n                }\n            }\n        }\n    }\n\n    cout << frontTotal << ' ' << safeTotal << ' ' << scoreTotal << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "无需记忆抽象对称群乘法表，也不构造最终矩阵副本，直接追踪坐标映射关系并在 O(1) 内回答顺风三向与八方向的矩形区域功率之和。",
+          "brute_force_bottleneck": "逐次搬移二维数组会耗费 O((M + sum(k)) * N^2) 时间；另外，传统 8 方向枚举对每个格子都要做 8 次越界判断，若未来邻域半径扩大则代码繁琐且效率下降。",
+          "core_insight_walkthrough": "用六个整数维护“最终矩阵坐标 (r, c) 到原矩阵坐标 (sr, sc) 的逆仿射基底”：左上角起点 (baseR, baseC)、行前进方向向量 (rStepR, rStepC) 和列前进方向向量 (cStepR, cStepC)，满足 sr = baseR + r*rStepR + c*cStepR，sc = baseC + r*rStepC + c*cStepC。每次旋转（k%4 步）、翻转或转置只需 O(1) 更新起点与基向量！随后通过 readFinal(r, c) 直接建立 1-indexed 二维前缀和 pref：顺风三向和等价于矩形 [r..min(N,r+1)]×[c..min(N,c+1)] 之和减去自身，八向邻域和等价于 [max(1,r-1)..min(N,r+1)]×[max(1,c-1)..min(N,c+1)] 之和减去自身，边界自动收束。",
+          "pitfalls": [
+            "更新行/列基向量时涉及互相赋值（如顺时针旋转中新行向量等于旧列向量、新列向量等于负旧行向量），必须先用临时变量保存旧向量，防止覆盖丢失。",
+            "顺时针旋转 90 度时新左上角 (0, 0) 来自旧左下角 (N-1, 0)，故起点应加 (N-1)*rowStep；逆时针旋转时来自旧右上角 (0, N-1)，起点应加 (N-1)*colStep，切勿搞反。",
+            "二维前缀和矩阵 pref 应使用 long long 存储，避免大矩阵全 10^4 时子矩形和接近 1.44×10^8 乃至扩展规模下溢出。"
+          ],
+          "annotated_code_notes": "六个整型变量构成几何基底，主循环 O(M) 完成全部变换追踪；Lambda 函数 readFinal 零拷贝定位原矩阵元素，boxSum 基于二维前缀和 O(1) 给出顺风三向与八方向邻域和，配合四向直接比较输出三项指标。",
+          "pattern_mantra": "起点行基加列基，六数追踪任意移；二维前缀框邻域，去己即得三八和。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit_cmds(m: int, k_lo: int, k_hi: int, rng: random.Random, guarantee_heavy: bool = False) -> list[str]:\n    cmds = []\n    for i in range(m):\n        if guarantee_heavy and i < 25:\n            op = 1 if i % 2 == 0 else 2\n            k = rng.randint(max(k_lo, k_hi // 2), k_hi)\n            cmds.append(f\"{op} {k}\")\n            continue\n        op = rng.randint(1, 5)\n        if op in (1, 2):\n            k = rng.randint(k_lo, k_hi)\n            cmds.append(f\"{op} {k}\")\n        else:\n            cmds.append(str(op))\n    return cmds\n\n\ndef main() -> None:\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n\n    if mode == \"s1_min\":\n        n, m, t = 2, 8, 12\n        mat = [[7, 3], [0, 9]]\n        cmds = [\"1 1\", \"2 3\", \"3\", \"4\", \"5\", \"1 4\", \"2 2\", \"5\"]\n    elif mode == \"s1_sparse\":\n        n, m, t = 6, 20, 0\n        mat = [[0] * n for _ in range(n)]\n        mat[0][0] = 50\n        mat[2][3] = 100\n        mat[5][5] = 25\n        mat[5][0] = 10\n        cmds = emit_cmds(m, 1, 10, rng)\n    elif mode == \"s1_med\":\n        n, m, t = 15, 35, 180\n        mat = [[0 if rng.random() < 0.25 else rng.randint(1, 120) for _ in range(n)] for _ in range(n)]\n        cmds = emit_cmds(m, 1, 10, rng)\n    elif mode == \"s1_max\":\n        n, m, t = 30, 50, 2500\n        mat = [[0 if rng.random() < 0.15 else rng.randint(1, 2000) for _ in range(n)] for _ in range(n)]\n        cmds = emit_cmds(m, 1, 10, rng)\n    elif mode == \"s2_sparse\":\n        n, m, t = 75, 500, 12000\n        mat = [[0 if rng.random() < 0.7 else rng.randint(1, 9000) for _ in range(n)] for _ in range(n)]\n        cmds = emit_cmds(m, 10000, 100000, rng, guarantee_heavy=True)\n    elif mode == \"s2_checker\":\n        n, m, t = 80, 700, 4000\n        mat = [[(8000 if (r + c) % 2 == 0 else rng.randint(0, 800)) for c in range(n)] for r in range(n)]\n        cmds = emit_cmds(m, 20000, 100000, rng, guarantee_heavy=True)\n    elif mode == \"s2_grad\":\n        n, m, t = 80, 900, 35000\n        mat = [[min(10000, 50 * r + 70 * c + rng.randint(0, 30)) for c in range(n)] for r in range(n)]\n        cmds = emit_cmds(m, 30000, 100000, rng, guarantee_heavy=True)\n    elif mode == \"s2_rand\":\n        n, m, t = 80, 1000, 18000\n        mat = [[0 if rng.random() < 0.1 else rng.randint(1, 10000) for _ in range(n)] for _ in range(n)]\n        cmds = emit_cmds(m, 25000, 100000, rng, guarantee_heavy=True)\n    elif mode == \"s3_overflow\":\n        n, m, t = 120, 2000, 100000\n        mat = [[10000 if (r + c) % 2 == 0 else 5000 for c in range(n)] for r in range(n)]\n        cmds = emit_cmds(m, 500000000, 1000000000, rng, guarantee_heavy=True)\n    elif mode == \"s3_equal\":\n        n, m, t = 120, 2000, 99999\n        mat = [[10000 for _ in range(n)] for _ in range(n)]\n        cmds = emit_cmds(m, 700000000, 1000000000, rng, guarantee_heavy=True)\n    elif mode == \"s3_peaks\":\n        n, m, t = 120, 2000, 22000\n        mat = []\n        for r in range(n):\n            row = []\n            for c in range(n):\n                if (r % 3 == 1 and c % 3 == 1):\n                    row.append(rng.randint(8500, 10000))\n                elif (r + c) % 7 == 0:\n                    row.append(0)\n                else:\n                    row.append(rng.randint(100, 4000))\n            mat.append(row)\n        cmds = emit_cmds(m, 1, 1000000000, rng, guarantee_heavy=True)\n    else:\n        n, m, t = 120, 2000, 15000\n        mat = [[0 if rng.random() < 0.12 else rng.randint(1, 10000) for _ in range(n)] for _ in range(n)]\n        cmds = emit_cmds(m, 1, 1000000000, rng, guarantee_heavy=True)\n\n    lines = [f\"{n} {m} {t}\"]\n    for row in mat:\n        lines.append(\" \".join(str(x) for x in row))\n    lines.extend(cmds)\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_sparse",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_med",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_max",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_sparse",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_checker",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_grad",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_rand",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_overflow",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_equal",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_peaks",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_rand",
+              "304"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

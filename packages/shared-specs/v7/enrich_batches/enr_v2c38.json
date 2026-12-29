@@ -1,0 +1,446 @@
+[
+  {
+    "id": "1c4921bd-3de3-4530-b2d2-a26800acfa29",
+    "code": "CSPS0503",
+    "pid": "CSPS0503",
+    "slug": "qy-csps0503-5234",
+    "solutions": [
+      {
+        "approach_name": "迭代构环校验 + 同余偏移双桶计数",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p2_07_greedy_models",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> a(n + 1), b(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i] >> b[i];\n    }\n\n    auto has_wish = [&](int u, int v) -> bool {\n        return a[u] == v || b[u] == v;\n    };\n\n    for (int i = 1; i <= n; ++i) {\n        if (a[i] < 1 || a[i] > n || b[i] < 1 || b[i] > n || a[i] == i || b[i] == i || a[i] == b[i]) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n        if (!has_wish(a[i], i) || !has_wish(b[i], i)) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n    }\n\n    vector<int> ring(n);\n    vector<char> used(n + 1, 0);\n    ring[0] = 1;\n    ring[1] = a[1];\n    used[1] = 1;\n    used[a[1]] = 1;\n\n    for (int i = 2; i < n; ++i) {\n        int prev = ring[i - 2];\n        int cur = ring[i - 1];\n        int nxt = (a[cur] == prev) ? b[cur] : a[cur];\n        if (used[nxt]) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n        ring[i] = nxt;\n        used[nxt] = 1;\n    }\n\n    if (ring[n - 1] != b[1]) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    vector<int> cnt_fwd(n, 0), cnt_bwd(n, 0);\n    int best = 0;\n    for (int i = 0; i < n; ++i) {\n        int val = ring[i] - 1;\n        int d1 = val - i;\n        if (d1 < 0) d1 += n;\n        int d2 = val + i;\n        if (d2 >= n) d2 -= n;\n        best = max(best, ++cnt_fwd[d1]);\n        best = max(best, ++cnt_bwd[d2]);\n    }\n\n    cout << (n - best) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "n 名同学初始按 1..n 围成一圈，每人指定 2 个希望相邻的同学。允许执行若干次循环轮换命令 (b_1,...,b_m)，每次代价为参与人数 m。目标是以最小总代价调整成一个满足所有人相邻愿望的新圆圈，若不存在合法目标圈则输出 -1。",
+          "brute_force_bottleneck": "即便构造出了唯一的目标圆圈序列（顺时针与逆时针共 2 种方向、各 n 种旋转起点，共 2n 个目标排布），若对全部 2n 个目标排布逐一扫描比对与初始序列 1..n 的重合人数，时间复杂度为 O(N^2)，在 N=50000 时操作数高达 5e9，必然超时。",
+          "core_insight_walkthrough": "本题有两个关键洞察：(1) 代价定理：若目标排布确定为置换 T，设不动点（位置不变的同学）有 k 人，其余 n-k 人分解为若干长度 >= 2 的不相交轮换，每个长度为 m_j 的轮换恰好只需一条代价为 m_j 的命令即可一步到位，且每个错位者至少被移动一次，故最小代价严格等于 n - k。(2) 同余偏移统计：先验证愿望双向对称且从 1 出发可走出唯一长度为 n 的哈密顿环 ring[0..n-1]（转 0-indexed 值 val=ring[i]-1）。正向旋转 s 格后 ring[i] 落在 (i+s) mod n，与初始位置 val 重合当且仅当 s ≡ (val - i) (mod n)；翻转后旋转 s 格时重合条件等价于 s' ≡ (val + i) (mod n)。用两个大小为 n 的桶数组分别统计 (val-i+n)%n 与 (val+i)%n 的最大频次 best，答案即 n - best。",
+          "pitfalls": [
+            "仅验证每个点度为 2 且愿望对称仍可能出现多个互不相交的小环（如 n=6 时两个三元环），必须确保从 1 出发遍历恰好覆盖全部 n 个不同同学并回到 1。",
+            "环形目标既可顺时针旋转也可逆时针翻转后再旋转，遗漏反向偏移统计会导致约半数数据 WA。",
+            "C++ 中负数取模可能为负，计算 (val - i) mod n 时须显式加 n（或判断 < 0 时 +n）防止数组越界。",
+            "还需防守自环（a_i == i）或重边（a_i == b_i）以及非双向对称愿望，提前判定并输出 -1。"
+          ],
+          "annotated_code_notes": "先读入 a[i]、b[i] 并逐点校验范围、无自环重边及双向对称性；再固定 ring[0]=1, ring[1]=a[1] 迭代推进 n-2 步并用 used[] 判重，最后确认 ring[n-1]==b[1] 确保单环闭合。随后单次循环维护 cnt_fwd[(val-i+n)%n] 与 cnt_bwd[(val+i)%n] 的最大值 best，输出 n - best。",
+          "pattern_mantra": "先验对称构单环，轮换代价看错位；正反同余双桶计，最大重合减总人。"
+        }
+      },
+      {
+        "approach_name": "并查集判单环连通 + 偏移量排序扫描求众数",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_01_struct_custom_sort",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nstruct DSU {\n    vector<int> fa, sz;\n    explicit DSU(int n) : fa(n), sz(n, 1) {\n        iota(fa.begin(), fa.end(), 0);\n    }\n    int find(int x) {\n        while (fa[x] != x) {\n            fa[x] = fa[fa[x]];\n            x = fa[x];\n        }\n        return x;\n    }\n    void merge(int x, int y) {\n        x = find(x);\n        y = find(y);\n        if (x == y) return;\n        if (sz[x] < sz[y]) swap(x, y);\n        fa[y] = x;\n        sz[x] += sz[y];\n    }\n};\n\nstatic int find_mode_count(vector<int>& arr) {\n    sort(arr.begin(), arr.end());\n    int best = 0;\n    int run = 0;\n    for (size_t i = 0; i < arr.size(); ++i) {\n        if (i == 0 || arr[i] != arr[i - 1]) {\n            run = 1;\n        } else {\n            ++run;\n        }\n        if (run > best) best = run;\n    }\n    return best;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<array<int, 2>> adj(n);\n    for (int i = 0; i < n; ++i) {\n        int x, y;\n        cin >> x >> y;\n        adj[i] = {x - 1, y - 1};\n    }\n\n    DSU dsu(n);\n    for (int u = 0; u < n; ++u) {\n        int x = adj[u][0], y = adj[u][1];\n        if (x < 0 || x >= n || y < 0 || y >= n || x == u || y == u || x == y) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n        bool ok_x = (adj[x][0] == u || adj[x][1] == u);\n        bool ok_y = (adj[y][0] == u || adj[y][1] == u);\n        if (!ok_x || !ok_y) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n        dsu.merge(u, x);\n        dsu.merge(u, y);\n    }\n\n    if (dsu.sz[dsu.find(0)] != n) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    vector<int> pos(n, -1);\n    int cur = 0, pre = -1;\n    for (int step = 0; step < n; ++step) {\n        pos[cur] = step;\n        int nxt = (adj[cur][0] == pre) ? adj[cur][1] : adj[cur][0];\n        pre = cur;\n        cur = nxt;\n    }\n\n    vector<int> cw(n), ccw(n);\n    for (int u = 0; u < n; ++u) {\n        cw[u] = (pos[u] - u + n) % n;\n        ccw[u] = (pos[u] + u) % n;\n    }\n\n    int max_keep = max(find_mode_count(cw), find_mode_count(ccw));\n    cout << (n - max_keep) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在所有同学的双向相邻约束下，需先判定无向约束图是否恰好构成一个覆盖全体 n 个顶点的单环，再在 2n 种旋转与镜像方案中找出使不动点数量最多的方案，最小总代价等于 n 减去最大不动点数。",
+          "brute_force_bottleneck": "逐一枚举旋转位移并扫描整个圆环会耗费 O(N^2) 时间；若用 DFS 递归判环在链长 N=50000 时还可能带来较深递归栈开销。从图论结构与逆置换角度可构造更通用的判环与众数求解框架。",
+          "core_insight_walkthrough": "任何每个顶点度数严格为 2 的简单无向图必是若干不相交简单环的并集，因此该图是唯一长度为 n 的哈密顿环当且仅当它是连通图！用按秩合并并查集将所有无向边合并后，只需检查点 0 所在连通块大小 sz[find(0)] == n 即可 O(N alpha(N)) 完成单环充要判定。构环时改用逆置换 pos[u] 记录同学 u 在目标环中的下标（0..n-1），则顺时针与逆时针旋转下让同学 u 留在原位的偏移量分别为 cw[u] = (pos[u] - u + n) % n 与 ccw[u] = (pos[u] + u) % n。对两个偏移数组排序后线性扫描最长连续相等段（众数），即可在 O(N log N) 内得到最大不动点数且无需依赖值域开桶。",
+          "pitfalls": [
+            "使用并查集判单环的前提是已经确认无自环、无重边且每条愿望边双向对称（即严格的 2-正则简单无向图），否则即使连通块大小为 n 也可能不是单环。",
+            "通过 pos[u] 计算偏移时，注意 (pos[u] - u) 与 (u - pos[u]) 互为模 n 相反数，二者众数频次完全相同，但必须统一对所有 u 使用同一公式。",
+            "排序扫众数时注意处理首元素及段切换处的 run=1 重置，避免漏掉最后一个连续段的更新。"
+          ],
+          "annotated_code_notes": "封装带路径压缩和按大小合并的 DSU 结构体，读入 0-indexed 邻接对 adj[u] 后边验对称边合并，检验 sz[find(0)] == n。随后从 0 出发沿环记录每个人的目标座位 pos[u]，生成 cw 与 ccw 两个偏移数组并调用 find_mode_count 排序扫最大连续相等段，输出 n - max_keep。",
+          "pattern_mantra": "二度正则判连通，并查集验单哈密顿；逆映射出双偏移，排序扫段定众数。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "bfc55b3f-40d2-4389-b561-90b241137094",
+    "code": "CSPS0603",
+    "pid": "CSPS0603",
+    "slug": "qy-csps0603-5238",
+    "solutions": [
+      {
+        "approach_name": "时间轴布尔数组逐格扫描模拟",
+        "time_complexity": "O(NM * T)",
+        "space_complexity": "O(M * T)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    int total_ops = m * n;\n    vector<int> seq(total_ops);\n    for (int i = 0; i < total_ops; ++i) {\n        cin >> seq[i];\n    }\n\n    vector<vector<int>> mach(n + 1, vector<int>(m + 1));\n    vector<vector<int>> dur(n + 1, vector<int>(m + 1));\n    for (int j = 1; j <= n; ++j) {\n        for (int k = 1; k <= m; ++k) {\n            cin >> mach[j][k];\n        }\n    }\n\n    int sum_dur = 0;\n    for (int j = 1; j <= n; ++j) {\n        for (int k = 1; k <= m; ++k) {\n            cin >> dur[j][k];\n            sum_dur += dur[j][k];\n        }\n    }\n\n    int max_t = sum_dur + 5;\n    vector<vector<char>> busy(m + 1, vector<char>(max_t, 0));\n    vector<int> step_done(n + 1, 0);\n    vector<int> last_end(n + 1, 0);\n\n    int makespan = 0;\n    for (int job : seq) {\n        int k = ++step_done[job];\n        int mid = mach[job][k];\n        int len = dur[job][k];\n\n        int free_cnt = 0;\n        int start = last_end[job];\n        for (int t = last_end[job]; t < max_t; ++t) {\n            if (!busy[mid][t]) {\n                ++free_cnt;\n                if (free_cnt == len) {\n                    start = t - len + 1;\n                    break;\n                }\n            } else {\n                free_cnt = 0;\n            }\n        }\n\n        for (int t = start; t < start + len; ++t) {\n            busy[mid][t] = 1;\n        }\n        last_end[job] = start + len;\n        makespan = max(makespan, last_end[job]);\n    }\n\n    cout << makespan << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 m 台机器与 n 个工件，每个工件有 m 道依次依赖的工序及指定机器与加工时长。按给定的 m*n 长度操作序列依次安排每道工序：必须在同工件前一道工序结束之后、且对应机器上最早能容纳该长度连续空闲段的位置尽可能靠前插入，求全部工序完成的最早时刻。",
+          "brute_force_bottleneck": "本题不是求最优调度顺序（那是 NP-hard 的车间作业调度），而是严格按给定安排顺序执行贪心最左插入模拟。难点在于合理估计时间轴上界并避免漏查中间空档、或误把机器空档排在工件前序完成时刻之前。",
+          "core_insight_walkthrough": "对前 k 个已安排操作用数学归纳法可证：若前 k-1 个操作结束时刻均不超过前 k-1 个操作时长之和 S_{k-1}，则区间 [S_{k-1}, S_{k-1}+d_k) 在目标机器上必然完全空闲且满足工件前序约束，因此第 k 个操作的结束时刻必不超过 S_k。由此推出最终总耗时严格不超过全部 m*n 道工序时长总和 sum_dur（本题上限仅 19*19*20=7220）。因此可直接为每台机器开布尔数组 busy[mid][0..sum_dur]，对每道工序从 last_end[job] 起逐格扫描，累计连续空闲格数 free_cnt，首次达到 len 时即锁定最早合法区间 [t-len+1, t] 并标记占用。",
+          "pitfalls": [
+            "输入第一行是先给机器数 m，再给工件数 n，而后续 2n 行是 n 行每行 m 个数，极易把 m 和 n 读反导致越界或 WA。",
+            "空档扫描起点必须是 last_end[job] 而非 0，否则会违反同一工件前序工序必须先完成的约束。",
+            "半开区间语义要统一：若前序工序占用 [0, 3) 即格子 0,1,2，则 last_end=3，下一道工序最早可从格子 3 开始，不能多加 1 导致空出 1 单位时间。",
+            "不能固定开太小的时间轴数组，按 sum_dur + 5 动态开数组最稳妥。"
+          ],
+          "annotated_code_notes": "读入 m, n、安排序列 seq 及 mach/dur 二维表并累加 sum_dur；用 step_done[job] 追踪工件当前执行到第几道工序，last_end[job] 记录该工件上一工序结束时刻。每次从 t = last_end[job] 扫描 busy[mid][t]，遇空闲累加 free_cnt、遇占用清零，凑满 len 即回填占用并刷新 makespan。",
+          "pattern_mantra": "先 m 后 n 莫读反，总时长界定轴宽；工件接续找首档，连续空满即回填。"
+        }
+      },
+      {
+        "approach_name": "机器有序占用区间集合扫描插入（值域无关）",
+        "time_complexity": "O(N^2 M)",
+        "space_complexity": "O(NM)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p2_01_struct_custom_sort",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <set>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    vector<int> order(m * n);\n    for (int &x : order) cin >> x;\n\n    vector<vector<int>> machine_of(n + 1, vector<int>(m + 1));\n    vector<vector<long long>> cost_of(n + 1, vector<long long>(m + 1));\n    for (int j = 1; j <= n; ++j) {\n        for (int k = 1; k <= m; ++k) {\n            cin >> machine_of[j][k];\n        }\n    }\n    for (int j = 1; j <= n; ++j) {\n        for (int k = 1; k <= m; ++k) {\n            cin >> cost_of[j][k];\n        }\n    }\n\n    vector<set<pair<long long, long long>>> occupied(m + 1);\n    vector<int> prog(n + 1, 0);\n    vector<long long> ready(n + 1, 0);\n\n    long long ans = 0;\n    for (int job : order) {\n        int op = ++prog[job];\n        int mid = machine_of[job][op];\n        long long d = cost_of[job][op];\n\n        long long cand = ready[job];\n        for (const auto &seg : occupied[mid]) {\n            long long l = seg.first;\n            long long r = seg.second;\n            if (r <= cand) continue;\n            if (cand + d <= l) break;\n            cand = r;\n        }\n\n        occupied[mid].insert({cand, cand + d});\n        ready[job] = cand + d;\n        ans = max(ans, ready[job]);\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "按指定顺序将 m*n 个半开时间区间 [s, s+d) 插入对应机器的时间线上，要求 s >= ready[job] 且 [s, s+d) 与该机器已有占用区间互不相交，同时使 s 最小，求所有区间的最大右端点。",
+          "brute_force_bottleneck": "时间轴逐格扫描法的复杂度与加工时间值域 T 线性相关，若将单道工序加工时长加强到 10^9，布尔数组不仅会直接 MLE，逐格扫描也会 TLE。",
+          "core_insight_walkthrough": "每台机器上最多只会被插入 n 个互不相交的占用区间！因此无需离散化整个时间轴，直接用 std::set<pair<long long, long long>> 按左端点有序维护每台机器的已占用半开区间集合 occupied[mid]。安排耗时为 d、最早可开工时刻为 ready[job] 的工序时，设候选起点 cand = ready[job]，按升序遍历该机器所有占用区间 [l, r)：若 r <= cand 则该区间完全在 cand 左侧，直接跳过；若 cand + d <= l 则说明空档 [cand, l) 足够放下 [cand, cand+d)，立即跳出循环确定最优解；否则当前候选与 [l, r) 重叠，任意 [cand, r-1] 内的起点都会撞上 [l, r)，故贪心将 cand 推进至 r 继续检查。单次插入扫描至多 n 个区间、插入 O(log n)，总复杂度仅 O(N^2 M) 且完全不受时间值域影响。",
+          "pitfalls": [
+            "判断无冲突的条件是半开区间 cand + d <= l（可紧贴）和跳过条件 r <= cand（可紧贴），切勿误写成严格小于而白白浪费 1 单位空隙。",
+            "当候选区间与当前占用区间重叠时，由于 r > cand 已成立，cand 必须更新为 r（而非 max(cand, r) 之外的错值），继续与后续区间检测。",
+            "全程使用 long long 保存时刻与耗时，即使后续扩展到大数据值域也不会溢出。"
+          ],
+          "annotated_code_notes": "为每台机器建立 occupied[mid] 集合存储已占用的 [l, r) 区间。遍历 order 数组依次推进 prog[job]，初始化 cand = ready[job]，线性扫描 occupied[mid] 遇到 r <= cand 跳过、cand + d <= l 命中即 break、否则 cand = r，最后插入 {cand, cand+d} 并更新 ready[job] 与全局 ans。",
+          "pattern_mantra": "抛开时间大值域，机器仅存忙碌段；早端推进遇隙停，有序集合稳插入。"
+        }
+      },
+      {
+        "approach_name": "线段树维护最大连续空闲段 + 树上二分查找最早空档",
+        "time_complexity": "O(NM log T)",
+        "space_complexity": "O(M * T)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p2_04_binary_search",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nclass MachineSegTree {\npublic:\n    explicit MachineSegTree(int n) : n_(n), pre_(4 * n + 4), suf_(4 * n + 4), best_(4 * n + 4), full_(4 * n + 4, 0) {\n        build(1, 0, n_ - 1);\n    }\n\n    int find_earliest(int ql, int need) {\n        int carry = 0;\n        return query(1, 0, n_ - 1, ql, need, carry);\n    }\n\n    void occupy(int ql, int qr) {\n        update(1, 0, n_ - 1, ql, qr);\n    }\n\nprivate:\n    int n_;\n    vector<int> pre_, suf_, best_;\n    vector<char> full_;\n\n    void build(int u, int l, int r) {\n        int len = r - l + 1;\n        pre_[u] = suf_[u] = best_[u] = len;\n        full_[u] = 0;\n        if (l == r) return;\n        int mid = (l + r) >> 1;\n        build(u << 1, l, mid);\n        build(u << 1 | 1, mid + 1, r);\n    }\n\n    void apply_full(int u) {\n        pre_[u] = suf_[u] = best_[u] = 0;\n        full_[u] = 1;\n    }\n\n    void push_down(int u) {\n        if (full_[u]) {\n            apply_full(u << 1);\n            apply_full(u << 1 | 1);\n            full_[u] = 0;\n        }\n    }\n\n    void pull_up(int u, int l, int r) {\n        int mid = (l + r) >> 1;\n        int lc = u << 1, rc = u << 1 | 1;\n        int len_l = mid - l + 1;\n        int len_r = r - mid;\n        pre_[u] = (pre_[lc] == len_l) ? (len_l + pre_[rc]) : pre_[lc];\n        suf_[u] = (suf_[rc] == len_r) ? (len_r + suf_[lc]) : suf_[rc];\n        best_[u] = max({best_[lc], best_[rc], suf_[lc] + pre_[rc]});\n    }\n\n    void update(int u, int l, int r, int ql, int qr) {\n        if (ql <= l && r <= qr) {\n            apply_full(u);\n            return;\n        }\n        push_down(u);\n        int mid = (l + r) >> 1;\n        if (ql <= mid) update(u << 1, l, mid, ql, qr);\n        if (qr > mid) update(u << 1 | 1, mid + 1, r, ql, qr);\n        pull_up(u, l, r);\n    }\n\n    int query(int u, int l, int r, int ql, int need, int &carry) {\n        if (r < ql) return -1;\n        if (l >= ql) {\n            if (carry + pre_[u] >= need) {\n                return l - carry;\n            }\n            if (best_[u] < need) {\n                int len = r - l + 1;\n                carry = (pre_[u] == len) ? (carry + len) : suf_[u];\n                return -1;\n            }\n        }\n        push_down(u);\n        int mid = (l + r) >> 1;\n        if (ql <= mid) {\n            int res = query(u << 1, l, mid, ql, need, carry);\n            if (res != -1) return res;\n        }\n        return query(u << 1 | 1, mid + 1, r, ql, need, carry);\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    vector<int> seq(m * n);\n    for (int &x : seq) cin >> x;\n\n    vector<vector<int>> mach(n + 1, vector<int>(m + 1));\n    vector<vector<int>> dur(n + 1, vector<int>(m + 1));\n    for (int j = 1; j <= n; ++j)\n        for (int k = 1; k <= m; ++k) cin >> mach[j][k];\n\n    int total_time = 0;\n    for (int j = 1; j <= n; ++j) {\n        for (int k = 1; k <= m; ++k) {\n            cin >> dur[j][k];\n            total_time += dur[j][k];\n        }\n    }\n\n    vector<MachineSegTree> trees;\n    trees.reserve(m + 1);\n    trees.emplace_back(1);\n    for (int i = 1; i <= m; ++i) {\n        trees.emplace_back(total_time + 2);\n    }\n\n    vector<int> cur_step(n + 1, 0), finish(n + 1, 0);\n    int ans = 0;\n    for (int job : seq) {\n        int k = ++cur_step[job];\n        int mid = mach[job][k];\n        int d = dur[job][k];\n        int s = trees[mid].find_earliest(finish[job], d);\n        trees[mid].occupy(s, s + d - 1);\n        finish[job] = s + d;\n        ans = max(ans, finish[job]);\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "对每台机器的时间轴支持两类动态操作：(1) 查询从指定下界 ql 起最早出现的长度至少为 d 的连续空闲子段起点 s；(2) 将闭区间 [s, s+d-1] 标记为永久占用。完成全部 m*n 次查询与区间覆盖后输出最大结束时刻。",
+          "brute_force_bottleneck": "逐格扫描每道工序最坏扫 O(T) 个时刻，有序区间集合每台机器在工件数 n 很大时需 O(N) 扫描。若工件数 n 扩增至 10^4 级别，两者都会成为瓶颈，需要 O(log T) 级别的动态空档定位数据结构。",
+          "core_insight_walkthrough": "这是经典“旅馆区间（Hotel）”模型在多机器调度上的直接应用。为每台机器在 [0, T-1] 上建一棵线段树，节点维护区间最大前缀空闲 pre、最大后缀空闲 suf、区间内最长连续空闲 best 以及整段覆盖懒标记 full（本题只增不删，标记单向覆盖为全忙即可）。查询起点 >= ql 且长度 >= need 的最早空档时，在树上从左到右维护跨区间延续的尾部空闲长度 carry：对完全落在 [ql, T-1] 内的节点 u，若 carry + pre[u] >= need，说明从 l - carry 开始即可凑齐 need 个连续空位，立刻返回 l - carry；若 best[u] < need，则整棵子树内不可能出现合法段，无需下潜，直接按整段是否全空更新 carry 并 O(1) 剪枝返回 -1；仅在首个 best[u] >= need 的完整覆盖节点中沿单一路径下潜一次。因此单次查询与区间置忙均为严格 O(log T)。",
+          "pitfalls": [
+            "跨节点延续空段 carry 必须作为引用参数按先左后右顺序传递，且仅当子树完全被跳过（best[u] < need）时才需要按整段全空/非全空规则刷新 carry。",
+            "节点合并 pull_up 中 pre[u] 跨越中点的条件是 pre[lc] == len_l，suf[u] 跨越中点的条件是 suf[rc] == len_r，切勿与 best[lc] 混淆。",
+            "线段树操作是闭区间 [s, s + d - 1]，而工件的下一个最早开工时刻 finish[job] = s + d，索引转换要保持精确。"
+          ],
+          "annotated_code_notes": "封装 MachineSegTree 类，build 初始化全空闲；occupy 对 [ql, qr] 下打 full_ 懒标记并回溯 pull_up；find_earliest 通过递归 query 带入引用变量 carry，兼顾起点下界 ql 与跨段拼接，首次触发 carry + pre_[u] >= need 时直接返回 l - carry。",
+          "pattern_mantra": "前缀后缀最长达，整段置忙懒标记；树上二分带余空，首遇足隙定早端。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7649e07a-b8e2-4dbd-ac8d-087189951a81",
+    "code": "CSPS0803",
+    "pid": "CSPS0803",
+    "slug": "qy-csps0803-5246",
+    "solutions": [
+      {
+        "approach_name": "四维网格双路径动态规划",
+        "time_complexity": "O(M^2 N^2)",
+        "space_complexity": "O(M^2 N^2)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nstatic int grid[55][55];\nstatic int dp[52][52][52][52];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    for (int i = 1; i <= m; ++i) {\n        for (int j = 1; j <= n; ++j) {\n            cin >> grid[i][j];\n        }\n    }\n\n    for (int i1 = 1; i1 <= m; ++i1) {\n        for (int j1 = 1; j1 <= n; ++j1) {\n            for (int i2 = 1; i2 <= m; ++i2) {\n                for (int j2 = 1; j2 <= n; ++j2) {\n                    int prev_best = max({\n                        dp[i1 - 1][j1][i2 - 1][j2],\n                        dp[i1 - 1][j1][i2][j2 - 1],\n                        dp[i1][j1 - 1][i2 - 1][j2],\n                        dp[i1][j1 - 1][i2][j2 - 1]\n                    });\n                    int gain = grid[i1][j1];\n                    if (i1 != i2 || j1 != j2) {\n                        gain += grid[i2][j2];\n                    }\n                    dp[i1][j1][i2][j2] = prev_best + gain;\n                }\n            }\n        }\n    }\n\n    cout << dp[m][n][m][n] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在 m x n 非负权网格中，需找一条从 (1,1) 只向右/下到 (m,n) 的路径，以及一条从 (m,n) 只向左/上回到 (1,1) 的路径，除起终点外不能经过相同格子，使经过格子的权值和最大。",
+          "brute_force_bottleneck": "若分两次单独跑最大路径和 DP（先找最优路径清零再找第二条），贪心局部最优无法保证全局双路径和最大，极易产生反例 WA；若暴力 DFS 枚举两条路径，方案数是指数级 C(m+n, m)^2，完全不可行。",
+          "core_insight_walkthrough": "首先将回程路径反向看作另一条从 (1,1) 只向右/下到 (m,n) 的路径，两条路径同时规划。定义四维状态 dp[i1][j1][i2][j2] 为路径一走到 (i1,j1)、路径二走到 (i2,j2) 时的最大权值和，每条路径上一步均来自上方或左方，共 2x2=4 种前驱转移；若两路径落于同格则权值仅计一次。关键等价性定理：当 m,n >= 2 且所有格权非负时，允许重合但同格只计一次的最优解中，必存在一组除起终点外严格不相交的最优双路径。证明如下：先在每条中间反对角线 k = i+j-2 ∈ [1, m+n-3] 上取两路径的上下包络（令上方路径行号 r1(k) <= 下方路径行号 r2(k)）；由于 m,n >= 2，任意中间反对角线 k 对应的合法行区间 [max(1, k+2-n), min(m, k+1)] 均至少包含 2 个合法格点。对每个发生相交的中间格 (i, j)（即 r1(k) = r2(k) = i），若 i > 1 且 j < n（非上边界也非右边界），则将上方路径沿 (-1, +1) 移至仍在网格内的 (i-1, j+1)；否则（位于上边界 i = 1 或右边界 j = n，即处于该对角线最靠上合法格），因该对角线至少有 2 个合法格点，必有 i < m 且 j > 1，可将下方路径沿 (+1, -1) 移至网格内的 (i+1, j-1)。逐对角线检验相邻步 k -> k+1 的四种边界/内部衔接情形可知，调整后的两条路径行号差仍严格属于 {0, 1}（保持合法的向右/向下转移），严格满足 r'1(k) < r'2(k) 不相交，且覆盖了原路径全部格点并仅额外经过非负权格子，总和绝不降低。由于 m,n <= 50，状态数 50^4 = 6.25e6，静态数组约 27MB，在 1s/256MB 内轻松满分。",
+          "pitfalls": [
+            "切忌先求一次单路 DP 再把路径清零后求第二次 DP，这种“两次贪心”经典错误会在存在交叉补偿路径时 WA。",
+            "当 (i1, j1) == (i2, j2) 时该格权值只加一次，但注意 i1 == i2 且 j1 != j2 时是不同格子，判断重合必须同时检查 i1 == i2 && j1 == j2。",
+            "四维数组 52^4 个 int 约占 28MB，不可开在函数局部栈帧内（会爆栈），必须声明为全局/static 数组。"
+          ],
+          "annotated_code_notes": "定义全局静态数组 grid[55][55] 与 dp[52][52][52][52]（自动零初始化，边界 0 行 0 列自然充当哨兵）。四重循环按行列递增顺序枚举 (i1,j1,i2,j2)，取 4 个前驱最大值加上两格（去重后）权值，最终输出 dp[m][n][m][n]。",
+          "pattern_mantra": "来回拆作同向双，两次贪心必入坑；四维状态同步推，非负重格等不交。"
+        }
+      },
+      {
+        "approach_name": "按步数斜对角线降维 DP + 滚动数组（严格不交约束）",
+        "time_complexity": "O((M + N) M^2)",
+        "space_complexity": "O(M^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_06_2d_array",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    vector<vector<int>> a(m + 1, vector<int>(n + 1, 0));\n    for (int i = 1; i <= m; ++i) {\n        for (int j = 1; j <= n; ++j) {\n            cin >> a[i][j];\n        }\n    }\n\n    if (m == 1 || n == 1) {\n        int total = 0;\n        for (int i = 1; i <= m; ++i)\n            for (int j = 1; j <= n; ++j) total += a[i][j];\n        cout << total << '\\n';\n        return 0;\n    }\n\n    const int NEG_INF = -1000000000;\n    vector<vector<int>> cur(m + 2, vector<int>(m + 2, NEG_INF));\n    vector<vector<int>> nxt(m + 2, vector<int>(m + 2, NEG_INF));\n\n    cur[1][2] = a[1][1] + a[1][2] + a[2][1];\n    int total_steps = m + n - 2;\n\n    for (int k = 2; k <= total_steps - 1; ++k) {\n        int lo = max(1, k + 2 - n);\n        int hi = min(m, k + 1);\n        for (int i1 = lo; i1 <= hi; ++i1) {\n            for (int i2 = i1 + 1; i2 <= hi; ++i2) {\n                int j1 = k + 2 - i1;\n                int j2 = k + 2 - i2;\n                int best = max({\n                    cur[i1 - 1][i2 - 1],\n                    cur[i1 - 1][i2],\n                    cur[i1][i2 - 1],\n                    cur[i1][i2]\n                });\n                if (best > NEG_INF / 2) {\n                    nxt[i1][i2] = best + a[i1][j1] + a[i2][j2];\n                } else {\n                    nxt[i1][i2] = NEG_INF;\n                }\n            }\n        }\n        for (int i = 0; i <= m + 1; ++i) {\n            fill(cur[i].begin(), cur[i].end(), NEG_INF);\n        }\n        cur.swap(nxt);\n    }\n\n    cout << (cur[m - 1][m] + a[m][n]) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在 m x n 网格中同步推进两条从 (1,1) 到 (m,n) 且只向右/下移动的路径，要求在所有中间步数上两条路径不经过同一格，求最大权值和。",
+          "brute_force_bottleneck": "四维 DP 空间达 O(M^2 N^2)、时间 O(M^2 N^2)，实际遍历了大量“两路径所走步数不同”的冗余状态（i1+j1 != i2+j2）。若网格扩大到 200 x 200，四维 DP 会立刻爆内存并超时。",
+          "core_insight_walkthrough": "让两条路径保持同步步进！在第 k 步（k = i + j - 2，共 m+n-2 步），两条路径必位于同一条反对角线 i + j = k + 2 上，因此只要知道步数 k 以及两者的行号 i1、i2，列号便唯一确定为 j1 = k + 2 - i1、j2 = k + 2 - i2，状态直接由四维降为三维 f[k][i1][i2]。进一步利用对称性与严格不交性质：只需强制上方路径始终严格在下方路径之上，即对所有中间步 1 <= k <= m+n-3 仅转移满足 lo <= i1 < i2 <= hi 的状态，天然保证不重格且剪掉一半状态！因为第 k 层只依赖第 k-1 层，再用滚动二维数组 cur/nxt 交替更新，空间骤降至 O(M^2)（仅数 KB），时间降至 O((M+N)M^2/2)（m=n=50 仅约 1.2e5 次转移）。",
+          "pitfalls": [
+            "无效状态（如 i1 >= i2 或超出当步合法行范围 [max(1, k+2-n), min(m, k+1)]）必须初始化为极小负无穷 NEG_INF，不能初始化为 0，否则当网格存在大量 0 权格子时可能从非法状态转移。",
+            "每一轮滚动后必须把旧层重新重置为 NEG_INF 再交换，否则上一轮残留值会污染下一轮边界转移。",
+            "当 m == 1 或 n == 1 时不存在满足 i1 < i2 的中间对角线状态，需提前特判处理。"
+          ],
+          "annotated_code_notes": "特判 m==1 || n==1 后，初始化第 1 步唯一合法不交对 cur[1][2] = a[1][1] + a[1][2] + a[2][1]。循环步数 k 从 2 到 m+n-3，计算行范围 [lo, hi]，仅枚举 lo <= i1 < i2 <= hi 由 4 个前驱转移至 nxt[i1][i2]，清空 cur 后 swap。终点前一步唯一不交态为 (m-1, n) 与 (m, n-1)，输出 cur[m-1][m] + a[m][n]。",
+          "pattern_mantra": "同步步进定斜线，四维立降三与二；严控行序上压下，滚动省空快十倍。"
+        }
+      },
+      {
+        "approach_name": "拆点最小费用最大流（DAG 势能初始化 + Dijkstra 增广）",
+        "time_complexity": "O(MN log(MN))",
+        "space_complexity": "O(MN)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p5_03_network_flow",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct Edge {\n    int to;\n    int rev;\n    int cap;\n    int cost;\n};\n\nclass MinCostFlow {\npublic:\n    explicit MinCostFlow(int n) : n_(n), g_(n) {}\n\n    void add_edge(int u, int v, int cap, int cost) {\n        Edge fwd{v, static_cast<int>(g_[v].size()), cap, cost};\n        Edge bwd{u, static_cast<int>(g_[u].size()), 0, -cost};\n        g_[u].push_back(fwd);\n        g_[v].push_back(bwd);\n    }\n\n    long long min_cost_k_flow(int s, int t, int k) {\n        const long long INF = numeric_limits<long long>::max() / 4;\n        vector<long long> pot(n_, INF);\n        pot[s] = 0;\n        for (int u = 0; u < n_; ++u) {\n            if (pot[u] == INF) continue;\n            for (const auto &e : g_[u]) {\n                if (e.cap > 0 && pot[u] + e.cost < pot[e.to]) {\n                    pot[e.to] = pot[u] + e.cost;\n                }\n            }\n        }\n\n        long long total_cost = 0;\n        vector<long long> dist(n_);\n        vector<int> pv(n_), pe(n_);\n\n        for (int f = 0; f < k; ++f) {\n            fill(dist.begin(), dist.end(), INF);\n            using P = pair<long long, int>;\n            priority_queue<P, vector<P>, greater<P>> pq;\n            dist[s] = 0;\n            pq.push({0, s});\n\n            while (!pq.empty()) {\n                auto [d, u] = pq.top();\n                pq.pop();\n                if (d != dist[u]) continue;\n                for (int i = 0; i < static_cast<int>(g_[u].size()); ++i) {\n                    const auto &e = g_[u][i];\n                    if (e.cap <= 0) continue;\n                    long long nd = d + e.cost + pot[u] - pot[e.to];\n                    if (nd < dist[e.to]) {\n                        dist[e.to] = nd;\n                        pv[e.to] = u;\n                        pe[e.to] = i;\n                        pq.push({nd, e.to});\n                    }\n                }\n            }\n\n            if (dist[t] == INF) break;\n            for (int v = 0; v < n_; ++v) {\n                if (dist[v] < INF) pot[v] += dist[v];\n            }\n\n            total_cost += pot[t];\n            for (int v = t; v != s; v = pv[v]) {\n                Edge &e = g_[pv[v]][pe[v]];\n                e.cap -= 1;\n                g_[v][e.rev].cap += 1;\n            }\n        }\n        return total_cost;\n    }\n\nprivate:\n    int n_;\n    vector<vector<Edge>> g_;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    vector<vector<int>> val(m, vector<int>(n, 0));\n    for (int i = 0; i < m; ++i) {\n        for (int j = 0; j < n; ++j) {\n            cin >> val[i][j];\n        }\n    }\n\n    int cells = m * n;\n    MinCostFlow mcf(2 * cells);\n    auto in_node = [&](int r, int c) { return 2 * (r * n + c); };\n    auto out_node = [&](int r, int c) { return 2 * (r * n + c) + 1; };\n\n    for (int r = 0; r < m; ++r) {\n        for (int c = 0; c < n; ++c) {\n            bool endpoint = (r == 0 && c == 0) || (r == m - 1 && c == n - 1);\n            if (endpoint) {\n                mcf.add_edge(in_node(r, c), out_node(r, c), 2, 0);\n            } else {\n                mcf.add_edge(in_node(r, c), out_node(r, c), 1, -val[r][c]);\n                mcf.add_edge(in_node(r, c), out_node(r, c), 1, 0);\n            }\n            if (r + 1 < m) mcf.add_edge(out_node(r, c), in_node(r + 1, c), 2, 0);\n            if (c + 1 < n) mcf.add_edge(out_node(r, c), in_node(r, c + 1), 2, 0);\n        }\n    }\n\n    long long cost = mcf.min_cost_k_flow(in_node(0, 0), out_node(m - 1, n - 1), 2);\n    cout << (-cost) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在有向无环网格图中寻找 2 条从 (1,1) 到 (m,n) 的路径，每个中间格点的收益最多只能被获取一次，最大化两条路径的总收益之和。",
+          "brute_force_bottleneck": "当问题推广到找 K 条不交路径（如 K=10）时，多维 DP 的状态数会指数爆炸为 O((M+N) M^K)，彻底失效；而网络流建模可将路径条数 K 直接转化为源点发出的总流量 K，多项式时间通吃任意 K。",
+          "core_insight_walkthrough": "将每个网格点 (r, c) 拆为入点 in(r, c) 与出点 out(r, c)：(1) 对起点 (0,0) 与终点 (m-1,n-1)，连边 in -> out 容量 2、费用 0；(2) 对其余每个中间格点，连一条容量 1、费用为 -val[r][c] 的边（首次经过获得收益 val[r][c]），再连一条容量 1、费用为 0 的边（兼容单行/单列退化情况，而在 m,n >= 2 且权值非负时最优 2 单位流天然等价于点不交路径）；(3) 每个格点的出点向右格与下格的入点连容量 2、费用 0 的有向边。从 in(0,0) 向 out(m-1,n-1) 增广 2 单位最小费用流，总费用取反即为最大好心程度和。由于初始残留网络是严格按行优先拓扑有序的 DAG，只需一次 O(MN) 线性松弛即可求出初始 Johnson 势能 pot[]，无需 Bellman-Ford/SPFA，随后仅运行 2 次标准非负权 Dijkstra 即可得出最优解，复杂度仅 O(MN log(MN))！",
+          "pitfalls": [
+            "最小费用流默认求“最小总费用”，需要将好心程度取负作为边权，输出答案时再取反。",
+            "使用 Johnson 势能维护非负约化边权 rc = cost + pot[u] - pot[v] 时，每次增广后仅对本次可达点（dist[v] < INF）执行 pot[v] += dist[v]，不可对不可达点累加 INF 防止溢出。",
+            "节点编号顺序恰好构成拓扑序的前提是 in(r,c) < out(r,c) 且按行优先递增编号，切勿打乱拓扑序做单遍 DAG 势能初始化。"
+          ],
+          "annotated_code_notes": "封装 MinCostFlow 类，先按顶点编号 0..2MN-1 线性扫描 DAG 计算初始势能 pot[]，再执行 k=2 轮小根堆 Dijkstra 寻路、势能修正与 1 单位沿路增广。主函数按拆点规则建图并输出 -min_cost_k_flow(...)。",
+          "pattern_mantra": "拆点限流表点权，取负转求最小费；网格天然拓扑序，势能两次迪杰解。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "6fe75ef9-607f-4820-9373-9427069a6c67",
+    "code": "CSPS0903",
+    "pid": "CSPS0903",
+    "slug": "qy-csps0903-5250",
+    "solutions": [
+      {
+        "approach_name": "Tarjan 强连通分量缩点 + DAG 拓扑 DP",
+        "time_complexity": "O(N + M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> price(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> price[i];\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int x, y, z;\n        cin >> x >> y >> z;\n        adj[x].push_back(y);\n        if (z == 2) adj[y].push_back(x);\n    }\n\n    vector<int> dfn(n + 1, 0), low(n + 1, 0), comp(n + 1, -1);\n    vector<char> in_st(n + 1, 0);\n    vector<int> st;\n    st.reserve(n);\n    vector<int> cmin, cmax;\n\n    int timer = 0, comp_cnt = 0;\n    vector<pair<int, int>> frames;\n    frames.reserve(n);\n\n    for (int root = 1; root <= n; ++root) {\n        if (dfn[root]) continue;\n        dfn[root] = low[root] = ++timer;\n        st.push_back(root);\n        in_st[root] = 1;\n        frames.push_back({root, 0});\n\n        while (!frames.empty()) {\n            int u = frames.back().first;\n            int &idx = frames.back().second;\n            if (idx < static_cast<int>(adj[u].size())) {\n                int v = adj[u][idx++];\n                if (!dfn[v]) {\n                    dfn[v] = low[v] = ++timer;\n                    st.push_back(v);\n                    in_st[v] = 1;\n                    frames.push_back({v, 0});\n                } else if (in_st[v]) {\n                    low[u] = min(low[u], dfn[v]);\n                }\n            } else {\n                frames.pop_back();\n                if (low[u] == dfn[u]) {\n                    int mn = 1000000000, mx = 0;\n                    while (true) {\n                        int x = st.back();\n                        st.pop_back();\n                        in_st[x] = 0;\n                        comp[x] = comp_cnt;\n                        mn = min(mn, price[x]);\n                        mx = max(mx, price[x]);\n                        if (x == u) break;\n                    }\n                    cmin.push_back(mn);\n                    cmax.push_back(mx);\n                    ++comp_cnt;\n                }\n                if (!frames.empty()) {\n                    int p = frames.back().first;\n                    low[p] = min(low[p], low[u]);\n                }\n            }\n        }\n    }\n\n    vector<vector<int>> dag(comp_cnt);\n    vector<int> indeg(comp_cnt, 0);\n    for (int u = 1; u <= n; ++u) {\n        int cu = comp[u];\n        for (int v : adj[u]) {\n            int cv = comp[v];\n            if (cu != cv) {\n                dag[cu].push_back(cv);\n                ++indeg[cv];\n            }\n        }\n    }\n\n    const int INF = 1000000000;\n    vector<char> can(comp_cnt, 0);\n    vector<int> min_buy(comp_cnt, INF);\n    vector<int> best_profit(comp_cnt, 0);\n\n    int start_c = comp[1];\n    can[start_c] = 1;\n    min_buy[start_c] = cmin[start_c];\n\n    queue<int> q;\n    for (int c = 0; c < comp_cnt; ++c) {\n        if (indeg[c] == 0) q.push(c);\n    }\n\n    while (!q.empty()) {\n        int cu = q.front();\n        q.pop();\n        if (can[cu]) {\n            min_buy[cu] = min(min_buy[cu], cmin[cu]);\n            best_profit[cu] = max(best_profit[cu], cmax[cu] - min_buy[cu]);\n        }\n        for (int cv : dag[cu]) {\n            if (can[cu]) {\n                can[cv] = 1;\n                min_buy[cv] = min(min_buy[cv], min_buy[cu]);\n                best_profit[cv] = max(best_profit[cv], best_profit[cu]);\n            }\n            if (--indeg[cv] == 0) {\n                q.push(cv);\n            }\n        }\n    }\n\n    cout << best_profit[comp[n]] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定含单向边与双向边的 n 点 m 边有向图及各点点权 price[i]，从 1 出发最终到达 n（可重复经过任意点与边），最多选择先买入一次再卖出一次，求最大差价 price[v] - price[u]（不亏本则最小为 0）。",
+          "brute_force_bottleneck": "题目图中含大量双向边和有向环，无法直接在原图上跑拓扑 DP；若暴力枚举买入点与卖出点再做可达性判定，复杂度高达 O(N^2 (N+M))；而常见基于双遍 SPFA 的解法在特殊构造网格/菊花链图上会退化到 O(NM) 导致超时。",
+          "core_insight_walkthrough": "由于允许重复经过点与边，同一个强连通分量（SCC）内的任意两点彼此可达：一旦进入某 SCC，既可以访问该分量内最低价城市 cmin[C] 买入，也能访问最高价城市 cmax[C] 卖出！因此用 Tarjan 算法缩点后，原图转化为有向无环图（DAG），每个超点 C 仅需保留分量最小价 cmin[C] 与最大价 cmax[C]。在缩点 DAG 上按 Kahn 拓扑序维护三个状态：can[C] 表示能否从 comp[1] 到达 C；min_buy[C] 表示从 comp[1] 到 C 路径上的最小可达买入价；best_profit[C] 表示走到 C 为止能获得的最大利润。当拓扑出队 cu 且 can[cu] 为真时，先用 cmin[cu] 更新 min_buy[cu]，再用 cmax[cu] - min_buy[cu] 更新 best_profit[cu]，随后把 can、min_buy、best_profit 沿出边传给后继 cv。由于不可达 comp[n] 的分量无法向 comp[n] 传递状态，最终 best_profit[comp[n]] 即为严格全局最优解。采用显式栈迭代版 Tarjan，完全消除 n=10^5 链式图的爆栈隐患，严格线性 O(N+M)。",
+          "pitfalls": [
+            "N 高达 10^5，在极端长链图上递归版 Tarjan 在 8MB 栈限制环境下有爆栈风险，改为显式栈迭代版 Tarjan 可彻底杜绝 RE。",
+            "不能直接在所有 SCC 中取 max(cmax[C] - min_buy[C]) 作为答案，因为某些能从 1 到达的 SCC 无法到达 n；通过 best_profit 在 DAG 上顺推到 comp[n] 天然过滤掉了到不了 n 的死胡同。",
+            "双向道路 z=2 需要加双向有向边，缩点后只需忽略同分量自环即可（重边不影响 min/max DP 正确性）。",
+            "拓扑排序必须把所有入度为 0 的超点（而不只是 comp[1]）全部入队，否则 comp[1] 若有非可达前驱会导致入度永不归零而漏算！"
+          ],
+          "annotated_code_notes": "用 frames 显式模拟 DFS 调用栈实现迭代 Tarjan，同时维护每个 SCC 的 cmin/cmax。构建缩点 DAG 与入度数组 indeg，将所有 indeg==0 的分量入队，仅当 can[cu] 为真时更新自身 min_buy/best_profit 并向后继松弛，最终输出 best_profit[comp[n]]。",
+          "pattern_mantra": "环内互达取极值，缩点成图去循环；全零入度起拓扑，顺推终态滤死端。"
+        }
+      },
+      {
+        "approach_name": "三层分层图势能偏移 + 标准 Dijkstra 最短路",
+        "time_complexity": "O((N + M) log N)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<long long> w(n);\n    long long max_w = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> w[i];\n        max_w = max(max_w, w[i]);\n    }\n\n    vector<vector<int>> g(n);\n    for (int i = 0; i < m; ++i) {\n        int x, y, z;\n        cin >> x >> y >> z;\n        --x;\n        --y;\n        g[x].push_back(y);\n        if (z == 2) g[y].push_back(x);\n    }\n\n    const long long INF = numeric_limits<long long>::max() / 4;\n    vector<long long> dist(3 * n, INF);\n    using State = pair<long long, int>;\n    priority_queue<State, vector<State>, greater<State>> pq;\n\n    int target = 2 * n + (n - 1);\n    dist[0] = 0;\n    pq.push({0, 0});\n\n    while (!pq.empty()) {\n        auto [d, id] = pq.top();\n        pq.pop();\n        if (d != dist[id]) continue;\n        if (id == target) break;\n\n        int layer = id / n;\n        int u = id - layer * n;\n\n        for (int v : g[u]) {\n            int nid = layer * n + v;\n            if (d < dist[nid]) {\n                dist[nid] = d;\n                pq.push({d, nid});\n            }\n        }\n\n        if (layer == 0) {\n            int nid = n + u;\n            long long nd = d + w[u];\n            if (nd < dist[nid]) {\n                dist[nid] = nd;\n                pq.push({nd, nid});\n            }\n        } else if (layer == 1) {\n            int nid = 2 * n + u;\n            long long nd = d + (max_w - w[u]);\n            if (nd < dist[nid]) {\n                dist[nid] = nd;\n                pq.push({nd, nid});\n            }\n        }\n    }\n\n    long long ans = 0;\n    if (dist[target] < INF) {\n        ans = max(0LL, max_w - dist[target]);\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在有向图中寻找一条从 1 到 n 的行走路线，沿途最多经历“尚未买入 -> 持有水晶球 -> 已经卖出”两次状态跃迁，最大化卖出价减去买入价。",
+          "brute_force_bottleneck": "经典三层分层图将买入边设为 -w[u]、卖出边设为 +w[v] 求最长路，但存在负权边甚至环路，导致标准 Dijkstra 失效，只能退而使用最坏 O(NM) 可被卡掉的 SPFA；而且直接在原图对 min_buy 跑带锁定标记的 Dijkstra 也是错误的（因路径最小值非递增）。",
+          "core_insight_walkthrough": "任何一条从第 0 层起点 (0, 1) 到第 2 层终点 (2, n) 的合法路径，必然且恰好经过一条“0 层 -> 1 层”买入边和一条“1 层 -> 2 层”卖出边！设全局最高价格为 C = max_i w[i]，我们将“最大化 w[v] - w[u]”等价转化为“最小化 C - (w[v] - w[u]) = w[u] + (C - w[v])”。据此重新赋非负边权：层内移动边权全为 0；买入跃迁 (0, u) -> (1, u) 边权为 w[u] >= 0；卖出跃迁 (1, v) -> (2, v) 边权为 C - w[v] >= 0！此时整张 3N 节点的分层图所有边权严格非负，可直接运行标准小根堆 Dijkstra 求 (0, 1) 到 (2, n) 的最短路 dist[target]，答案即为 max(0, C - dist[target])。无需显式复制三份邻接表，仅按 id = layer * n + u 隐式展开即可在 O((N+M) log N) 稳妥通过且完全免疫卡 SPFA 数据。",
+          "pitfalls": [
+            "切勿把三层图直接赋负边权跑 Dijkstra，也切勿在原图上对“路径最小值”跑 Dijkstra（路径最小点权沿路递减而非递增，出队时无法保证最优）。",
+            "C 必须取 >= max_i w[i]（直接取数组最大值即可），确保所有卖出边权 C - w[u] >= 0，才能维持 Dijkstra 的非负边权前提。",
+            "若在同一点买入又卖出，对应路径 (0,1)->(1,1)->(2,1)~>(2,n) 的代价恰为 C，因此 C - dist[target] 自动满足 >= 0，无需额外构造“不交易”跳层边。"
+          ],
+          "annotated_code_notes": "读图同时求出全局最大价格 max_w；Dijkstra 状态编码 id = layer * n + u，从队列弹出 id == target 时可提前结束。每层复用同一份邻接表 g[u] 进行 0 权转移，并在 layer==0 时以 w[u] 跃迁至 layer 1，layer==1 时以 max_w - w[u] 跃迁至 layer 2，最终输出 max(0, max_w - dist[target])。",
+          "pattern_mantra": "买持卖分三层图，常势平移消负权；所有边非负跑迪杰，稳避 SPFA 卡常坑。"
+        }
+      },
+      {
+        "approach_name": "按价格升序贪心染色 BFS + 双向可达性筛选",
+        "time_complexity": "O(N log N + M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_07_greedy_models",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <vector>\nusing namespace std;\n\nstatic vector<char> bfs_reach(int n, int start, const vector<vector<int>>& graph) {\n    vector<char> vis(n + 1, 0);\n    queue<int> q;\n    vis[start] = 1;\n    q.push(start);\n    while (!q.empty()) {\n        int u = q.front();\n        q.pop();\n        for (int v : graph[u]) {\n            if (!vis[v]) {\n                vis[v] = 1;\n                q.push(v);\n            }\n        }\n    }\n    return vis;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> val(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> val[i];\n\n    vector<vector<int>> g(n + 1), rg(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int x, y, z;\n        cin >> x >> y >> z;\n        g[x].push_back(y);\n        rg[y].push_back(x);\n        if (z == 2) {\n            g[y].push_back(x);\n            rg[x].push_back(y);\n        }\n    }\n\n    vector<char> from1 = bfs_reach(n, 1, g);\n    vector<char> to_n = bfs_reach(n, n, rg);\n\n    vector<int> order;\n    order.reserve(n);\n    for (int i = 1; i <= n; ++i) {\n        if (from1[i]) order.push_back(i);\n    }\n    sort(order.begin(), order.end(), [&](int a, int b) {\n        return val[a] < val[b];\n    });\n\n    vector<int> min_buy(n + 1, -1);\n    queue<int> q;\n    for (int src : order) {\n        if (min_buy[src] != -1) continue;\n        min_buy[src] = val[src];\n        q.push(src);\n        while (!q.empty()) {\n            int u = q.front();\n            q.pop();\n            for (int v : g[u]) {\n                if (min_buy[v] == -1) {\n                    min_buy[v] = val[src];\n                    q.push(v);\n                }\n            }\n        }\n    }\n\n    int best = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (from1[i] && to_n[i] && min_buy[i] != -1) {\n            best = max(best, val[i] - min_buy[i]);\n        }\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "求所有满足“1 可达 u、u 可达 v、v 可达 n”的点对 (u, v) 中 w[v] - w[u] 的最大值（至少为 0）。",
+          "brute_force_bottleneck": "若对每个卖出点 v 反推所有能到达它的前驱以求最低买入价，每次遍历整张图需要 O(N(N+M))，在 N=10^5 时完全不可接受。",
+          "core_insight_walkthrough": "先做两遍基础 BFS：在正图从 1 出发标记所有 1 可达的点 from1[]，在反图从 n 出发标记所有能到达 n 的点 to_n[]。接下来要为每个满足 from1[v] 的点 v 求出所有“满足 from1[u] 且 u 可达 v”的最小点权 min_buy[v]。核心贪心染色技巧：把所有 from1[u] 为真的点按价格 w[u] 从小到大排序，依次作为起点在正图上发起 BFS，把所有尚未染色的可达点全部染成当前起点价格 w[src]！证明：若某点 v 首次被价格为 w[src] 的 BFS 访问，则存在 1 ~> src ~> v，且不可能存在更便宜的 1 ~> t ~> v（否则 t 排在 src 之前，t 发起的 BFS 早已把 v 染过色）。因为每个顶点在整个多源染色过程中至多入队一次、每条边至多遍历一次，总染色耗时严格 O(N + M)！最后枚举所有同时满足 from1[i] && to_n[i] 的卖出点 i，取 max(w[i] - min_buy[i]) 即可。",
+          "pitfalls": [
+            "发起升序染色 BFS 的起点必须限定在 from1[src] == true 的点集内，否则 1 根本到不了的极低价孤立点会错误污染后续节点。",
+            "最终统计答案时必须同时验证 from1[i] && to_n[i]，若只验 from1[i] 会把无法走到终点 n 的高价死胡同点算作卖出点导致 WA。",
+            "虽然本题价格范围仅 1..100 可用桶排做到严格 O(N+M)，但用 std::sort 排序点编号仅需 O(N log N) 且能直接兼容任意 10^9 级价格值域。"
+          ],
+          "annotated_code_notes": "编写通用 bfs_reach 函数在正图求 from1、反图求 to_n；将所有 from1 为真的城市按 val 升序排列存入 order。遍历 order，对未染色点以 val[src] 作为颜色值跑正图 BFS 批量染色 min_buy[]，最后扫一遍所有双向可达点统计 val[i] - min_buy[i] 最大值。",
+          "pattern_mantra": "正反宽搜筛通途，低价先行染可达；每点仅入一次队，线性求得最低买。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "9bb45ac3-70a2-4a6c-b802-e9476308ec86",
+    "code": "CSPS1003",
+    "pid": "CSPS1003",
+    "slug": "qy-csps1003-5254",
+    "solutions": [
+      {
+        "approach_name": "贪心降序 + 扩展域并查集（2N 敌对关系合并）",
+        "time_complexity": "O(M log M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_07_greedy_models",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nstruct Conflict {\n    int u, v, w;\n};\n\nstruct DSU {\n    vector<int> p;\n    explicit DSU(int n) : p(n + 1) {\n        iota(p.begin(), p.end(), 0);\n    }\n    int find(int x) {\n        while (p[x] != x) {\n            p[x] = p[p[x]];\n            x = p[x];\n        }\n        return x;\n    }\n    void unite(int a, int b) {\n        a = find(a);\n        b = find(b);\n        if (a != b) p[a] = b;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<Conflict> edges(m);\n    for (int i = 0; i < m; ++i) {\n        cin >> edges[i].u >> edges[i].v >> edges[i].w;\n    }\n\n    sort(edges.begin(), edges.end(), [](const Conflict &a, const Conflict &b) {\n        return a.w > b.w;\n    });\n\n    DSU dsu(2 * n);\n    for (const auto &e : edges) {\n        if (dsu.find(e.u) == dsu.find(e.v)) {\n            cout << e.w << '\\n';\n            return 0;\n        }\n        dsu.unite(e.u, e.v + n);\n        dsu.unite(e.v, e.u + n);\n    }\n\n    cout << 0 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 N 名罪犯划分到两座监狱，已知 M 对罪犯间的怨气值 c_j。若某对仇敌被分在同一监狱会产生影响力 c_j 的冲突，需最小化所有实际发生冲突中的最大影响力（若可完全避免则输出 0）。",
+          "brute_force_bottleneck": "暴力枚举每名罪犯的监狱归属复杂度为 O(2^N M)，仅能通过 30%（N <= 15）的部分分，无法承受 N = 20000 的满分规模。",
+          "core_insight_walkthrough": "采用贪心策略：将全部 M 条怨气边按 c_j 从大到小排序，尽量把怨气最大的仇敌强行分到不同监狱，直到首次出现无法拆分的一对仇敌为止——该边的权值即为最小可能的最大冲突值（因为此前所有更大权值的边都已被无矛盾拆开，而一旦加上当前边便构成奇环，任何方案都不可能同时拆开此前所有更大边与当前边）。为高效维护“必须分属不同监狱”的二元对立关系，建立 2N 大小的扩展域并查集：点 u 表示 u 的本尊集合，点 u + N 表示 u 的敌对阵营。每处理一条边 (u, v, w)：若 find(u) == find(v) 说明 u 与 v 已被迫处于同一阵营，立即输出 w 结束；否则合并 (u, v + N) 与 (v, u + N)（敌人的敌人即朋友）。若全部边均无矛盾，说明整图是二分图，输出 0。",
+          "pitfalls": [
+            "扩展域并查集数组必须开足 2N + 1 大小，且合并时要对称执行 unite(u, v + N) 和 unite(v, u + N)，缺一不可。",
+            "当所有边都顺利拆分未触发冲突时（包括 M = 0 的特殊情况），务必在循环结束后输出 0。",
+            "边权排序是从大到小（降序），且遇首次冲突必须立即输出并 return，不能继续合并后续小边。"
+          ],
+          "annotated_code_notes": "定义 Conflict 结构体与带路径压缩的 2N 规模 DSU。将 edges 按 w 降序排序后顺次扫描，检查 find(e.u) == find(e.v) 判冲突，无冲突则双向交叉合并本体域与敌对域；扫描结束仍无冲突输出 0。",
+          "pattern_mantra": "大怨优先拆两监，敌之敌即为同袍；二倍扩展并查集，首撞同根即终解。"
+        }
+      },
+      {
+        "approach_name": "二分答案 + BFS 二分图染色判定",
+        "time_complexity": "O((N + M) log M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_05_binary_answer",
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<pair<int, int>>> adj(n + 1);\n    vector<int> weights;\n    weights.reserve(m + 1);\n    weights.push_back(0);\n\n    for (int i = 0; i < m; ++i) {\n        int u, v, c;\n        cin >> u >> v >> c;\n        adj[u].push_back({v, c});\n        adj[v].push_back({u, c});\n        weights.push_back(c);\n    }\n\n    sort(weights.begin(), weights.end());\n    weights.erase(unique(weights.begin(), weights.end()), weights.end());\n\n    vector<int> color(n + 1);\n    auto can_split = [&](int limit) -> bool {\n        fill(color.begin(), color.end(), -1);\n        queue<int> q;\n        for (int s = 1; s <= n; ++s) {\n            if (color[s] != -1) continue;\n            color[s] = 0;\n            q.push(s);\n            while (!q.empty()) {\n                int u = q.front();\n                q.pop();\n                for (const auto &pr : adj[u]) {\n                    int v = pr.first;\n                    int w = pr.second;\n                    if (w <= limit) continue;\n                    if (color[v] == -1) {\n                        color[v] = color[u] ^ 1;\n                        q.push(v);\n                    } else if (color[v] == color[u]) {\n                        return false;\n                    }\n                }\n            }\n        }\n        return true;\n    };\n\n    int lo = 0, hi = static_cast<int>(weights.size()) - 1;\n    while (lo < hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (can_split(weights[mid])) {\n            hi = mid;\n        } else {\n            lo = mid + 1;\n        }\n    }\n\n    cout << weights[lo] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "求最小的冲突上限 limit，使得存在一种两座监狱的分配方案，令所有怨气值严格大于 limit 的罪犯对都被分在不同监狱。",
+          "brute_force_bottleneck": "若把全部可能阈值从小到大线性尝试并判定二分图，耗时 O(M(N+M))，在 M=10^5 下必然 TLE。",
+          "core_insight_walkthrough": "“最大冲突不超过 limit”具备明显的单调性：若上限 limit 存在合法分监方案，则对任意 limit' > limit 该方案依然合法。给定上限 limit 后，忽略所有权值 <= limit 的边（允许同监发生不超过 limit 的冲突），仅保留权值 > limit 的必须拆分边；存在合法分监方案当且仅当该导出子图是二分图（可 2-染色且无奇环）！由于答案必然属于集合 {0} ∪ {c_1, ..., c_M}，对去重排序后的候选权值数组做二分查找（至多约 17 次），每次用 O(N+M) 的 BFS 扫描全图各连通块进行 0/1 黑白染色检验即可。",
+          "pitfalls": [
+            "图可能不连通，BFS 染色必须用外层循环遍历 1..N 对每个未染色节点启动 BFS，切勿只从 1 号点搜索一次。",
+            "二分候选集必须包含 0（无冲突情形），且判定函数中跳过的是 w <= limit 的边而非 w < limit 的边。",
+            "若直接用递归 DFS 染色在链状图 N=20000 时有一定栈深度开销，使用迭代 BFS 队列染色更稳健且常数更优。"
+          ],
+          "annotated_code_notes": "建无向邻接表同时将 0 与全部边权收集入 weights 并排序去重。can_split(limit) 重置 color 为 -1，对每个未访问点运行 BFS 仅沿 w > limit 的边交替染 color[u]^1，发现同色相邻立刻返回 false。二分最小合法下标并输出 weights[lo]。",
+          "pattern_mantra": "极小化大先二分，滤去轻边留重仇；全图宽搜黑白染，无奇环处缩右界。"
+        }
+      },
+      {
+        "approach_name": "Prim 最大生成森林染色 + 奇环割边定理",
+        "time_complexity": "O((N + M) log N)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_08_mst",
+          "p2_11_graph_storage_traversal",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <tuple>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<pair<int, int>>> g(n + 1);\n    vector<tuple<int, int, int>> edges;\n    edges.reserve(m);\n\n    for (int i = 0; i < m; ++i) {\n        int a, b, c;\n        cin >> a >> b >> c;\n        g[a].push_back({b, c});\n        g[b].push_back({a, c});\n        edges.emplace_back(a, b, c);\n    }\n\n    vector<char> vis(n + 1, 0);\n    vector<int> side(n + 1, 0);\n    vector<int> best_w(n + 1, -1);\n    priority_queue<tuple<int, int, int>> pq;\n\n    for (int root = 1; root <= n; ++root) {\n        if (vis[root]) continue;\n        pq.emplace(0, root, 0);\n        while (!pq.empty()) {\n            auto [w, u, col] = pq.top();\n            pq.pop();\n            if (vis[u]) continue;\n            vis[u] = 1;\n            side[u] = col;\n            for (const auto &e : g[u]) {\n                int v = e.first;\n                int c = e.second;\n                if (!vis[v] && c > best_w[v]) {\n                    best_w[v] = c;\n                    pq.emplace(c, v, col ^ 1);\n                }\n            }\n        }\n    }\n\n    int ans = 0;\n    for (const auto &[a, b, c] : edges) {\n        if (side[a] == side[b]) {\n            ans = max(ans, c);\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将无向带权图的顶点二染色，使得两端点同色边的最大边权尽可能小，本质上是求图中所有奇环“最小边权”的最大值（无奇环则为 0）。",
+          "brute_force_bottleneck": "图中奇环数量可呈指数级增长，不可能枚举所有奇环来统计瓶颈边；而若已掌握生成树理论，甚至无需并查集也无需二分，直接通过最大生成森林的唯一二染色就能一步到位。",
+          "core_insight_walkthrough": "最大生成森林奇环定理：设 F 为原图的任意一棵最大生成森林，按树边深度奇偶性对 F 进行唯一的 0/1 二染色 side[]。声称原题最优解严格等于 ans = max({0} ∪ {w(e) : e=(u,v) 且 side[u] == side[v]})。证明分两步：(1) 上界：直接采用 side[] 作为分监方案，所有树边及异色非树边均无冲突，唯一产生冲突的恰是满足 side[u]==side[v] 的同色非树边，故最优解 <= ans。(2) 下界：对任意同色非树边 e=(u,v)，它在 F 中的唯一树路径 P(u,v) 必为偶数长，故 P(u,v) ∪ {e} 是一个奇环；又由最大生成树的环性质，P(u,v) 上每条树边的权值都不小于 w(e)，因此任意二染色方案在该奇环上必至少违背一条权值 >= w(e) 的边，故最优解 >= ans！使用大根堆 Prim 算法（带 best_w 剪枝）求最大生成森林的同时直接随树边交替赋色 col ^ 1，随后线性扫描所有 M 条边取同色边最大权值即可，复杂度 O((N+M) log N)。",
+          "pitfalls": [
+            "原图可能包含多个连通分量，外层循环必须对每个未访问节点启动 Prim，确保构造的是完整的最大生成森林而非单棵树。",
+            "大根堆 Prim 中每个点可能被多次入队，出队时必须检查 if (vis[u]) continue 跳过过期条目，同时仅在确认首次出队时才锁定 vis[u] 和 side[u]。",
+            "best_w[v] 应初始化为 -1（而非 0），防止边权较小或边界测试出现 0 权边时漏入队。"
+          ],
+          "annotated_code_notes": "建无向邻接表 g 与边表 edges；外层枚举未访问连通块根，以三元组 (边权, 节点, 目标颜色) 入大根堆 pq，配合 best_w 剪枝减少堆内冗余元素。Prim 建树同时生成最大生成森林二染色 side[]，最后一遍循环扫描 edges 统计 side[a] == side[b] 的最大 c。",
+          "pattern_mantra": "最大生成森林成，树边黑白定阵营；奇环瓶颈皆非树，同色重边即答案。"
+        }
+      }
+    ]
+  }
+]

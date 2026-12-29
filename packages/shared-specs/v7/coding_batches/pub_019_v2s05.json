@@ -1,0 +1,550 @@
+[
+  {
+    "queue_id": "PUB-0369",
+    "batch_id": "pub_019",
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "exam_reserved": false,
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_series": "atcoder",
+    "source_uid": "atcoder:abc148_f",
+    "code": "AT_ABC148_F",
+    "pid": "AT_ABC148_F",
+    "slug": "at_abc148_f",
+    "title": "树上追逐博弈",
+    "target_phase": 3,
+    "difficulty": 4,
+    "difficulty_rating": 1907,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "node_code": "p3_09_tree_lca_diff",
+    "node_links": [
+      {
+        "code": "p3_09_tree_lca_diff",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p3_12_tree_reroot_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      },
+      {
+        "code": "p2_10_tree_binary_tree",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "tags": [
+      "树上博弈",
+      "BFS",
+      "倍增",
+      "树形DP",
+      "AtCoder"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n给定一棵包含 $N$ 个顶点的无向树，顶点编号为 $1$ 到 $N$，第 $i$ 条边双向连接顶点 $A_i$ 和 $B_i$。\n\n小高（逃跑者）初始位于顶点 $u$，小青（追逐者）初始位于顶点 $v$，且保证 $u \\neq v$。两人将在树上进行如下回合制追逐游戏：\n\n1. 若此时小高与小青位于同一顶点，游戏立即结束；否则，小高**必须**移动到与当前所在顶点直接相邻的某一个顶点（不可停留在原地）。\n2. 若此时小高与小青位于同一顶点，游戏立即结束；否则，小青**必须**移动到与当前所在顶点直接相邻的某一个顶点（不可停留在原地）。\n3. 返回第 1 步继续进行。\n\n双方均知晓彼此的当前位置，并采取绝对最优策略：小高希望游戏尽可能**晚**结束（即最大化小青的移动次数），而小青希望游戏尽可能**早**结束（即最小化自己的移动次数）。\n\n可以证明游戏一定会在有限步内结束。请计算双方均采用最优策略时，在游戏结束之前小青一共移动了多少次。\n\n## 输入格式\n\n第一行包含三个整数 $N, u, v$，分别表示树的顶点数、小高的初始位置和小青的初始位置。\n\n接下来 $N - 1$ 行，每行包含两个整数 $A_i, B_i$，表示树上存在一条连接顶点 $A_i$ 和 $B_i$ 的无向边。\n\n## 输出格式\n\n输出一个整数，表示双方均采用最优策略时，游戏结束前小青的移动次数。\n\n## 样例说明\n\n对于样例 1，树的结构为链 $1 - 2 - 3 - 4$，且顶点 $3$ 额外连接顶点 $5$；小高在 $4$，小青在 $1$。双方最优博弈过程如下：\n\n- 小高从 $4$ 移动到 $3$；\n- 小青从 $1$ 移动到 $2$；\n- 小高从 $3$ 移动到 $5$；\n- 小青从 $2$ 移动到 $3$；\n- 小高被迫从 $5$ 移动到 $3$，与小青相遇，游戏结束。\n\n全过程小青共移动了 $2$ 次。注意每次轮到行动方时**禁止停留在原地**。\n\n## 数据范围\n\n- $2 \\le N \\le 10^5$\n- $1 \\le u, v \\le N$，且 $u \\neq v$\n- $1 \\le A_i, B_i \\le N$，输入保证构成一棵合法的树。\n\n### 子任务约束\n\n- **Subtask 1（30 分）**：$2 \\le N \\le 300$\n- **Subtask 2（30 分）**：$2 \\le N \\le 2\\,000$\n- **Subtask 3（40 分）**：无特殊限制（$2 \\le N \\le 10^5$）\n",
+    "samples": [
+      {
+        "input": "5 4 1\n1 2\n2 3\n3 4\n3 5\n",
+        "output": "2\n"
+      },
+      {
+        "input": "5 4 5\n1 2\n1 3\n1 4\n1 5\n",
+        "output": "1\n"
+      },
+      {
+        "input": "2 1 2\n1 2\n",
+        "output": "0\n"
+      },
+      {
+        "input": "9 6 1\n1 2\n2 3\n3 4\n4 5\n5 6\n4 7\n7 8\n8 9\n",
+        "output": "5\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef build_case(args):\n    kind = args[0]\n    if kind == \"min2\":\n        return 2, 1, 2, [(1, 2)]\n\n    n = int(args[1])\n    seed = int(args[2])\n    rng = random.Random(seed)\n    edges = []\n\n    if kind == \"star_even\":\n        # Center 1 with short paths of length 2; u and v are on different leaves (even dist)\n        cur = 2\n        while cur <= n:\n            edges.append((1, cur))\n            if cur + 1 <= n:\n                edges.append((cur, cur + 1))\n            cur += 2\n        u, v = 3, 5\n        return n, u, v, edges\n\n    if kind == \"broom_odd\":\n        # Spine 1..spine_len, deep subtree at spine_len, u near end, v at 1 (odd dist)\n        spine = max(6, n // 2)\n        if spine % 2 == 1:\n            spine += 1  # dist(1, spine) = spine - 1 (odd)\n        for i in range(1, spine):\n            edges.append((i, i + 1))\n        for x in range(spine + 1, n + 1):\n            p = rng.randint(spine // 2 + 1, x - 1)\n            edges.append((p, x))\n        u, v = spine, 1\n        return n, u, v, edges\n\n    if kind == \"chain\":\n        for i in range(1, n):\n            edges.append((i, i + 1))\n        u = n - n // 5\n        v = n // 6 + 1\n        return n, u, v, edges\n\n    if kind == \"broom_even\":\n        # Hack case: even distance D = dist(v, u) between v=1 and u=spine.\n        # Exact midpoint p_mid has d_u == d_v: hang a deeper trap chain on p_mid!\n        # Critical root m = p_mid + 1 has d_u < d_v: hang a strictly shorter legal chain on m.\n        # Remaining vertices form contiguous star clusters for high compression at large N.\n        spine = min(401, max(5, (n // 4) | 1))  # odd >= 5 => D = spine - 1 is even\n        p_mid = (spine + 1) // 2\n        m_root = p_mid + 1\n        for i in range(1, spine):\n            edges.append((i, i + 1))\n        cur = spine + 1\n        rem = n - spine\n        trap_len = min(600, max(1, rem * 2 // 5))\n        valid_len = min(450, max(1, trap_len * 3 // 4))\n        prev = p_mid\n        for _ in range(trap_len):\n            if cur > n:\n                break\n            edges.append((prev, cur))\n            prev = cur\n            cur += 1\n        prev = m_root\n        for _ in range(valid_len):\n            if cur > n:\n                break\n            edges.append((prev, cur))\n            prev = cur\n            cur += 1\n        # Attach remaining nodes in contiguous star clusters at 1, p_mid, m_root\n        left = n - cur + 1\n        c1 = left // 3\n        c2 = left // 3\n        for _ in range(c1):\n            edges.append((1, cur))\n            cur += 1\n        for _ in range(c2):\n            edges.append((p_mid, cur))\n            cur += 1\n        while cur <= n:\n            edges.append((m_root, cur))\n            cur += 1\n        return n, spine, 1, edges\n\n    if kind == \"binary_deep\":\n        # Complete binary core + deep tail on u=core (forcing large answer >= 600)\n        # + contiguous star clusters for compact ZIP at N >= 20000.\n        core = min(2000, max(7, n // 4))\n        for i in range(2, core + 1):\n            edges.append((i // 2, i))\n        cur = core + 1\n        tail_len = min(600, max(1, (n - core) // 2))\n        prev = core\n        for _ in range(tail_len):\n            if cur > n:\n                break\n            edges.append((prev, cur))\n            prev = cur\n            cur += 1\n        left = n - cur + 1\n        half = left // 2\n        for _ in range(half):\n            edges.append((1, cur))\n            cur += 1\n        while cur <= n:\n            edges.append((2, cur))\n            cur += 1\n        return n, core, 1, edges\n\n    if kind == \"caterpillar\":\n        # Scaled proportionally with n: even D spine + deeper trap chain at mid_eq (du == dv)\n        # + shorter valid chain at m (du < dv) + contiguous star clusters along spine.\n        L = min(401, max(5, (n // 5) | 1))  # odd >= 5 => D = L - 1 is even\n        mid_eq = (L + 1) // 2\n        m_root = mid_eq + 1\n        for i in range(1, L):\n            edges.append((i, i + 1))\n        cur = L + 1\n        rem = n - L\n        trap_len = min(600, max(1, rem * 2 // 5))\n        valid_len = min(450, max(1, trap_len * 3 // 4))\n        prev = mid_eq\n        for _ in range(trap_len):\n            if cur > n:\n                break\n            edges.append((prev, cur))\n            prev = cur\n            cur += 1\n        prev = m_root\n        for _ in range(valid_len):\n            if cur > n:\n                break\n            edges.append((prev, cur))\n            prev = cur\n            cur += 1\n        # Contiguous star clusters on 1, mid_eq, m_root, L\n        anchors = [1, mid_eq, m_root, L]\n        left = n - cur + 1\n        chunk = max(1, left // len(anchors))\n        for a_idx, anc in enumerate(anchors):\n            take = (n - cur + 1) if a_idx == len(anchors) - 1 else min(chunk, n - cur + 1)\n            for _ in range(take):\n                edges.append((anc, cur))\n                cur += 1\n        return n, L, 1, edges\n\n    if kind == \"chain_branch\":\n        # Large structured tree: long odd-D spine + deep valid branch inside m's subtree\n        # + contiguous star clusters for compact DEFLATE representation.\n        spine = min(2400, max(6, n // 3))\n        if spine % 2 == 1:\n            spine += 1  # dist(1, spine) = spine - 1 (odd), m = spine // 2 + 1\n        m_root = spine // 2 + 1\n        for i in range(1, spine):\n            edges.append((i, i + 1))\n        cur = spine + 1\n        branch_len = min(1500, max(1, (n - spine) // 2))\n        prev = m_root\n        for _ in range(branch_len):\n            if cur > n:\n                break\n            edges.append((prev, cur))\n            prev = cur\n            cur += 1\n        left = n - cur + 1\n        half = left // 2\n        for _ in range(half):\n            edges.append((1, cur))\n            cur += 1\n        while cur <= n:\n            edges.append((m_root, cur))\n            cur += 1\n        return n, spine, 1, edges\n\n    if kind == \"rand\":\n        perm = list(range(1, n + 1))\n        rng.shuffle(perm)\n        for i in range(1, n):\n            # Mix shallow & deep parent choices for interesting tree height\n            if i % 3 == 0:\n                p_idx = rng.randint(max(0, i - 15), i - 1)\n            else:\n                p_idx = rng.randint(0, i - 1)\n            edges.append((perm[p_idx], perm[i]))\n        u = perm[-1]\n        v = perm[0]\n        return n, u, v, edges\n\n    raise ValueError(f\"Unknown kind: {kind}\")\n\n\ndef main():\n    n, u, v, edges = build_case(sys.argv[1:])\n    out = [f\"{n} {u} {v}\"]\n    out.extend(f\"{a} {b}\" for a, b in edges)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min2"
+            ]
+          },
+          {
+            "args": [
+              "star_even",
+              "17",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "broom_odd",
+              "120",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "280",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "chain",
+              "1500",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "broom_even",
+              "1800",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "2000",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "binary_deep",
+              "24000",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "caterpillar",
+              "21000",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "broom_even",
+              "22000",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "chain_branch",
+              "26000",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "博弈状态图逆向拓扑搜索（部分分暴力）",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, u, v;\n    if (!(cin >> n >> u >> v)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int a, b;\n        cin >> a >> b;\n        adj[a].push_back(b);\n        adj[b].push_back(a);\n    }\n\n    const size_t n_sz = static_cast<size_t>(n);\n    const size_t total_states = n_sz * n_sz;\n    auto encode = [n_sz](int t, int a) -> size_t {\n        return static_cast<size_t>(t - 1) * n_sz + static_cast<size_t>(a - 1);\n    };\n\n    // val0[t, a]: 轮到小高(最大化步数)时的最终步数\n    // val1[t, a]: 轮到小青(最小化步数)时的最终步数\n    // rem_deg[t, a]: 小高在 t 处尚未定值的相邻后继状态数\n    vector<int> val0(total_states, -1);\n    vector<int> val1(total_states, -1);\n    vector<int> rem_deg(total_states, 0);\n\n    for (int t = 1; t <= n; ++t) {\n        int d_t = static_cast<int>(adj[t].size());\n        size_t base = static_cast<size_t>(t - 1) * n_sz;\n        for (int a = 1; a <= n; ++a) {\n            rem_deg[base + static_cast<size_t>(a - 1)] = d_t;\n        }\n    }\n\n    vector<pair<int, int>> layer0, layer1, next_layer1;\n    layer0.reserve(n_sz * 2);\n    layer1.reserve(n_sz * 2);\n    for (int x = 1; x <= n; ++x) {\n        size_t id = encode(x, x);\n        val0[id] = 0;\n        val1[id] = 0;\n        layer0.emplace_back(x, x);\n        layer1.emplace_back(x, x);\n    }\n\n    // 逆向拓扑倒推：按小青剩余移动次数 d = 0, 1, ..., n 逐层确定所有博弈态\n    for (int d = 0; d <= n; ++d) {\n        for (const auto& st : layer1) {\n            int t = st.first;\n            int a = st.second;\n            for (int prev_t : adj[t]) {\n                if (prev_t == a) continue;\n                size_t pid = encode(prev_t, a);\n                if (--rem_deg[pid] == 0 && val0[pid] == -1) {\n                    val0[pid] = d;\n                    layer0.emplace_back(prev_t, a);\n                }\n            }\n        }\n        layer1.clear();\n\n        if (val0[encode(u, v)] != -1) {\n            cout << val0[encode(u, v)] << '\\n';\n            return 0;\n        }\n\n        next_layer1.clear();\n        for (const auto& st : layer0) {\n            int t = st.first;\n            int a = st.second;\n            for (int prev_a : adj[a]) {\n                if (prev_a == t) continue;\n                size_t pid = encode(t, prev_a);\n                if (val1[pid] == -1) {\n                    val1[pid] = d + 1;\n                    next_layer1.emplace_back(t, prev_a);\n                }\n            }\n        }\n        layer0.clear();\n        layer1.swap(next_layer1);\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在无向树上，逃跑者小高（从 $u$ 出发，先手）与追逐者小青（从 $v$ 出发，后手）轮流必须沿边走一步，相遇即停。双方完全信息且采取极大极小最优策略，求结束前小青的移动总次数。",
+          "brute_force_bottleneck": "最直接且无需猜结论的思路是显式建出博弈状态图：状态 $(t, a, \\text{turn})$ 表示小高在 $t$、小青在 $a$ 且轮到 $\\text{turn}$ 行动。三个 `int` 状态数组共占 $12N^2$ 字节、时间复杂度 $O(N^2)$。当 $N \\le 2000$ 时内存仅约 $48\\text{ MB}$、运行远快于 $1\\text{ s}$，可稳定拿到 Subtask 1 与 Subtask 2 共 60 分；但当 $N > 6600$ 时仅状态数组即突破 $512\\text{ MB}$ 内存上限，面对 Subtask 3（$N \\ge 21000$ 至 $10^5$）时空均会严重超限。",
+          "core_insight_walkthrough": "采用经典有环博弈的**逆向拓扑倒推（Retrograde Analysis）**：\n1. 终局态 $(x, x, 0)$ 与 $(x, x, 1)$ 的剩余步数均为 $0$。\n2. 轮到小青（极小化节点，`val1`）时，边权为 $+1$：只要任一后继 $(t, a', 0)$ 在第 $d$ 层定值，$(t, a, 1)$ 即可立即以 $d+1$ 定值。\n3. 轮到小高（极大化节点，`val0`）时，边权为 $0$：只有当 $t$ 的全部 $\\deg(t)$ 个相邻后继 $(t', a, 1)$ 均已定值（入度计数器 `rem_deg` 归零）时，$(t, a, 0)$ 才以当前层值 $d$ 定值。\n4. 由于树上追逐必在有限步内结束，按层 $d = 0, 1, \\dots, N$ 扩展即可无环求出 `val0[u][v]`，还能作为考场对拍验证标程的绝对真值器。",
+          "pitfalls": [
+            "忽略同一层内 `layer1` 转移到 `layer0` 边权为 0、而 `layer0` 转移到 `layer1` 边权为 +1 的顺序，导致层次错乱。",
+            "终局态 $(x, x)$ 同时属于两类状态，若只把 $(x, x, 0)$ 入队而漏掉 $(x, x, 1)$，叶子节点的 `rem_deg` 无法归零。",
+            "计算状态下标 `t * n + a` 时未转 `size_t` / `long long`，在较大 $N$ 下可能触发 32 位有符号整数溢出。"
+          ],
+          "annotated_code_notes": "使用一维数组 `val0`、`val1` 和 `rem_deg` 存储 $N^2$ 个状态；外层按小青步数 $d$ 递增，先消费 `layer1` 递减前驱 `rem_deg` 产生同层 `layer0`，再消费 `layer0` 松弛下一层 `next_layer1`，一旦 `val0[u, v]` 定值立即提前退出。",
+          "pattern_mantra": "有环博弈别硬搜，终局倒推分层走；极小首到即定值，极大入度清零收。"
+        }
+      },
+      {
+        "approach_name": "双源 BFS 树上距离对比法",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_10_tree_binary_tree",
+          "p3_09_tree_lca_diff"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, u, v;\n    if (!(cin >> n >> u >> v)) return 0;\n\n    // 链式前向星建树，避免动态 vector 开销\n    vector<int> head(n + 1, -1);\n    vector<int> to(2 * (n - 1));\n    vector<int> nxt(2 * (n - 1));\n    int edge_cnt = 0;\n    auto add_edge = [&](int a, int b) {\n        to[edge_cnt] = b;\n        nxt[edge_cnt] = head[a];\n        head[a] = edge_cnt++;\n    };\n\n    for (int i = 0; i < n - 1; ++i) {\n        int a, b;\n        cin >> a >> b;\n        add_edge(a, b);\n        add_edge(b, a);\n    }\n\n    vector<int> que(n);\n    auto calc_dist = [&](int start) -> vector<int> {\n        vector<int> dist(n + 1, -1);\n        int qh = 0, qt = 0;\n        dist[start] = 0;\n        que[qt++] = start;\n        while (qh < qt) {\n            int cur = que[qh++];\n            int nd = dist[cur] + 1;\n            for (int e = head[cur]; e != -1; e = nxt[e]) {\n                int nb = to[e];\n                if (dist[nb] == -1) {\n                    dist[nb] = nd;\n                    que[qt++] = nb;\n                }\n            }\n        }\n        return dist;\n    };\n\n    vector<int> dist_u = calc_dist(u);\n    vector<int> dist_v = calc_dist(v);\n\n    int best_moves = 0;\n    for (int x = 1; x <= n; ++x) {\n        if (dist_u[x] < dist_v[x]) {\n            best_moves = max<int>(best_moves, dist_v[x] - 1);\n        }\n    }\n\n    cout << best_moves << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将树上博弈转化为可达顶点集合的最值问题：判断小高能在不被提前拦截的前提下安全抵达哪些顶点 $x$，以及抵达后小高最多能拖延小青走多少步。",
+          "brute_force_bottleneck": "显式维护双方位置状态 $(t, a)$ 需要 $O(N^2)$ 空间与时间。观察树无环的刚性结构，小青只需不断沿最短路逼近小高，逃跑者无法绕圈摆脱，因此必然存在只依赖单点距离 $d_u(x)$ 与 $d_v(x)$ 的线性充要判据。",
+          "core_insight_walkthrough": "设 $d_u(x) = \\text{dist}(u, x)$，$d_v(x) = \\text{dist}(v, x)$。核心定理：最优答案恒等于\n$$\\max_{d_u(x) < d_v(x)} (d_v(x) - 1)。$$\n**下界（小高可达）**：任取满足 $d_u(x) < d_v(x)$ 的顶点 $x$，设 $u \\to x$ 的简单路径为 $p_0, p_1, \\dots, p_k$（$k = d_u(x) \\le d_v(x) - 1$）。由三角不等式，$d_v(p_j) \\ge d_v(x) - (k - j) \\ge j + 1$，而第 $j$ 轮后小青距 $v$ 不超过 $j$，故小高沿路直奔 $x$ 全程不会被拦截。到达 $x$ 后，小高只需在 $x$ 与其朝向 $v$ 的父节点 $\\text{par}(x)$ 之间往返，直到小青走到 $\\text{par}(x)$ 为止，至少迫使小青走 $d_v(x) - 1$ 步。\n**上界（小青可压）**：以 $v$ 为根，小青每步沿树边向小高所在子树深处走一步，则 $t$ 步后小青必位于深度 $t$ 且为小高祖先。若小青一共走了 $M \\ge 1$ 步，考察小高第 $M$ 步落脚点 $y$ 及其上一步位置 $w'$：若 $d_v(y) \\ge M+1$，则 $d_u(y) \\le M < d_v(y)$；若 $d_v(y) = M$（小高朝小青退了一步），则 $w'$ 为 $y$ 的子节点，满足 $d_u(w') \\le M-1 < M+1 = d_v(w')$。两种情况均存在满足 $d_u(z) < d_v(z)$ 且 $d_v(z) - 1 \\ge M$ 的顶点 $z$。",
+          "pitfalls": [
+            "将判定条件错写成 `dist_u[x] <= dist_v[x]`：当 $d_u(x) = d_v(x)$ 时，小高先手踩上 $x$ 的瞬间，小青紧接着下一步就会踩上 $x$ 直接结束游戏，无法再深入 $x$ 远离 $v$ 一侧的子树。",
+            "在 $N = 10^5$ 的退化链上使用递归 DFS 求距离，可能在默认栈空间较小的评测机上爆栈，改用迭代 BFS 更稳健。",
+            "忘记减 1（直接输出 `dist_v[x]`）：当 $x$ 是终点叶节点时，小青只需到达 $x$ 的父节点就能把小高逼死，小高被迫自投罗网，小青少走最后 1 步。"
+          ],
+          "annotated_code_notes": "采用链式前向星存树并复用队列 `que`，分别以 $u$、$v$ 为起点执行两次 $O(N)$ 迭代 BFS 得到 `dist_u` 与 `dist_v`，最后单遍扫描所有满足 `dist_u[x] < dist_v[x]` 的节点维护 `max(dist_v[x] - 1)`。",
+          "pattern_mantra": "树上追逃比双距，严小于处皆领地；最深落脚再减一，父点封门定胜局。"
+        }
+      },
+      {
+        "approach_name": "追逐者定根倍增中点 + 子树最深树形 DP",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N log N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p3_12_tree_reroot_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, u, v;\n    if (!(cin >> n >> u >> v)) return 0;\n\n    vector<vector<int>> tree(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int a, b;\n        cin >> a >> b;\n        tree[a].push_back(b);\n        tree[b].push_back(a);\n    }\n\n    constexpr int LOGN = 18;\n    vector<array<int, LOGN>> jump(n + 1);\n    vector<int> depth(n + 1, -1);\n    vector<int> order;\n    order.reserve(static_cast<size_t>(n));\n\n    // 以追逐者小青起点 v 为根，迭代遍历生成拓扑序、深度与父指针\n    depth[v] = 0;\n    jump[v][0] = v;\n    order.push_back(v);\n    for (size_t i = 0; i < order.size(); ++i) {\n        int cur = order[i];\n        for (int nb : tree[cur]) {\n            if (depth[nb] == -1) {\n                depth[nb] = depth[cur] + 1;\n                jump[nb][0] = cur;\n                order.push_back(nb);\n            }\n        }\n    }\n\n    // 预处理倍增祖先表\n    for (int k = 1; k < LOGN; ++k) {\n        for (int x = 1; x <= n; ++x) {\n            jump[x][k] = jump[jump[x][k - 1]][k - 1];\n        }\n    }\n\n    // 逆拓扑序做树形 DP：求每个子树内能到达的最大深度\n    vector<int> sub_max_depth = depth;\n    for (int i = n - 1; i >= 1; --i) {\n        int cur = order[static_cast<size_t>(i)];\n        int par = jump[cur][0];\n        if (sub_max_depth[cur] > sub_max_depth[par]) {\n            sub_max_depth[par] = sub_max_depth[cur];\n        }\n    }\n\n    // 小高可抢占的领地恰好是以 u 向上跳 floor((depth[u]-1)/2) 步所得节点为根的子树\n    int lift_steps = (depth[u] - 1) / 2;\n    int territory_root = u;\n    for (int k = 0; k < LOGN; ++k) {\n        if ((lift_steps >> k) & 1) {\n            territory_root = jump[territory_root][k];\n        }\n    }\n\n    cout << (sub_max_depth[territory_root] - 1) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "换一个纯树形结构的视角审视追逐博弈：把追逐者小青的起点 $v$ 提作树根，刻画小高在以 $v$ 为根的有根树中所能抢占的几何区域，并直接在有根树上求取该区域内的最深叶节点。",
+          "brute_force_bottleneck": "若对每个点暴力求与 $u$ 的 LCA 来比较到 $u, v$ 的距离，朴素跳父指针在链上退化为 $O(N^2)$。实际上，所有满足 $d_u(x) < d_v(x)$ 的顶点并非零散分布，而是构成一棵极其规整的连续子树！",
+          "core_insight_walkthrough": "以 $v$ 为根建有根树，设 $D = \\text{depth}[u]$，任意节点 $x$ 与 $u$ 的最近公共祖先为 $w = \\text{LCA}_v(u, x)$。\n则 $d_v(x) = \\text{depth}[x]$，$d_u(x) = D + \\text{depth}[x] - 2\\,\\text{depth}[w]$，于是\n$$d_u(x) < d_v(x) \\iff 2\\,\\text{depth}[w] > D \\iff \\text{depth}[w] \\ge \\left\\lfloor \\frac{D}{2} \\right\\rfloor + 1。$$\n令 $m$ 为 $u$ 沿父指针向上跳 $k = \\lfloor (D - 1) / 2 \\rfloor$ 步到达的祖先，可统一验证无论 $D$ 奇偶均有 $\\text{depth}[m] = D - \\lfloor (D - 1)/2 \\rfloor = \\lfloor D/2 \\rfloor + 1$。\n因此，$\\{x : d_u(x) < d_v(x)\\}$ **恰好等于以 $m$ 为根的整棵子树**！\n算法步骤：迭代建树求出拓扑序 `order`、深度 `depth` 与倍增祖先表 `jump`；按逆拓扑序做树形 DP 求出每个子树的最大深度 `sub_max_depth[x]`；利用倍增表 $O(\\log N)$ 精准定位领地根节点 `territory_root = m`，答案直接为 `sub_max_depth[m] - 1`。",
+          "pitfalls": [
+            "上跳步数错写成 `depth[u] / 2`：当 $D$ 为偶数时，跳 $D/2$ 步会落到满足 $d_u = d_v$ 的中点上，从而错误吞并掉小高无法进入的旁支子树；正确公式统一为 `(depth[u] - 1) / 2`。",
+            "构造倍增表 `jump[x][k]` 时内外层循环写反（必须先枚举 `k` 再枚举节点 `x`），或者忘记初始化根节点 `jump[v][0] = v`。",
+            "树形 DP 合并子节点深度时用递归 DFS 导致长链爆栈，利用 BFS 生成的 `order` 逆序迭代转移即可 100% 避免爆栈。"
+          ],
+          "annotated_code_notes": "先用 `order` 队列完成以 $v$ 为根的迭代遍历并记录 `depth` 与 `jump[x][0]`，再构建 18 层倍增表；随后从 `n - 1` 倒序到 `1` 完成子树最大深度 DP，最后二进制拆分 `(depth[u] - 1) / 2` 上跳定位 `territory_root` 并输出其子树最深值减 1。",
+          "pattern_mantra": "追者定根看领地，中点下方整子树；倍增精准跳临界，逆序树 DP 取最深。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0370",
+    "batch_id": "pub_019",
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "exam_reserved": false,
+    "source": "international_oi_usaco",
+    "sub_source": "joi_atcoder",
+    "source_series": "joi",
+    "source_uid": "atcoder_joi:joi2006yo_e",
+    "code": "JOI_JOI2006YO_E",
+    "pid": "JOI_JOI2006YO_E",
+    "slug": "joi_joi2006yo_e",
+    "title": "洗牌接龙概率",
+    "target_phase": 3,
+    "difficulty": 4,
+    "difficulty_rating": 1820,
+    "cognitive_level": "T3",
+    "quality_tier": "S",
+    "node_code": "p3_15_combinatorics_mod",
+    "node_links": [
+      {
+        "code": "p3_15_combinatorics_mod",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p1_09_bigint_basic_sort",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.7
+      },
+      {
+        "code": "p2_06_divide_merge",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      }
+    ],
+    "tags": [
+      "组合概率",
+      "延迟决策",
+      "高精度计算",
+      "分治通分",
+      "JOI"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n考虑如下单人抽牌接龙游戏：\n\n共有 $k$ 副完全相同的卡牌，每副包含编号为 $1$ 到 $n$ 的卡牌各 $1$ 张（因此总计有 $kn$ 张卡牌，每种编号 $1, 2, \\dots, n$ 各有 $k$ 张）。\n\n游戏开始前，将这 $kn$ 张卡牌充分洗匀，平均分成 $n$ 叠，每叠恰好 $k$ 张，从左到右排成一排，依次记为“第 $1$ 叠”、“第 $2$ 叠”、……、“第 $n$ 叠”。\n\n游戏按如下规则进行：\n\n- 初始从**第 $1$ 叠**开始：抽取当前牌叠最上面的一张牌（抽出的牌不再放回）。\n- 若抽出的牌上的数字为 $i$，则下一步必须抽取**第 $i$ 叠**最上面的一张牌。\n- 不断重复上述过程：每次根据刚抽出的牌面数字前往对应编号的牌叠抽取顶牌。\n- 若所有牌叠中的卡牌全部被抽空，则本局游戏**成功**；若此时仍有牌叠残留卡牌，但下一步应抽取的目标牌叠已经为空，则本轮探索**失败**。\n\n若中途失败，你可以选择直接结束，也可以在**保持剩余各叠卡牌及其编号不变**的前提下，**重新启动**游戏：重启时，从当前**还有剩余卡牌的最左侧牌叠**（即编号最小的非空牌叠）抽取顶牌，继续按照相同规则接龙，直至全部抽空（成功）或再次遇到目标牌叠为空（失败）。\n\n你最多允许执行 $m$ 次重启，其中 $m \\in \\{0, 1\\}$（即不允许重启，或至多允许重启 $1$ 次）。\n\n假设洗牌完全均匀，每一种初始卡牌排列出现的概率相等。请计算在至多重启 $m$ 次的条件下成功完成游戏的概率 $p$，并将其表示为十进制小数，**截断保留至小数点后第 $r$ 位**输出（不进行四舍五入），且满足：\n\n1. 若 $p$ 为有限小数（包含 $p = 1$），小数部分末尾不足 $r$ 位时必须补足尾随的 `0`（例如 $p = \\frac{3}{8} = 0.375$ 时，$r = 5$ 输出 `0.37500`，$r = 2$ 输出 `0.37`；$p = 1$ 且 $r = 3$ 时输出 `1.000`）。\n2. 有限小数一律采用末尾补 `0` 的表示形式（例如 `0.150000...`），不得写成 `0.149999...`。\n\n## 输入格式\n\n输入仅一行，包含四个以空格分隔的整数 $n, k, m, r$。\n\n## 输出格式\n\n输出一行，为按题目要求截断保留至小数点后第 $r$ 位的成功概率 $p$。\n\n## 样例说明\n\n- 样例 1：$n = 2, k = 1, m = 0, r = 5$。两种初始排列 `(1, 2)` 失败、`(2, 1)` 成功，成功概率 $p = \\frac{1}{2} = 0.50000$。\n- 样例 2：$n = 3, k = 1, m = 1, r = 3$。$3! = 6$ 种排列中有 $5$ 种在至多重启 $1$ 次内成功，概率 $p = \\frac{5}{6} = 0.8333\\dots$，截断保留 $3$ 位小数得 `0.833`。\n- 样例 3：$n = 2, k = 2, m = 1, r = 3$。无论初始如何洗牌，第一轮停下时第 $1$ 叠必空，重启后从第 $2$ 叠必可抽空所有剩余的 `2`，成功概率 $p = 1$，输出 `1.000`。\n\n## 数据范围\n\n- $1 \\le n \\le 10\\,000$\n- $1 \\le k \\le 100$\n- $m \\in \\{0, 1\\}$\n- $1 \\le r \\le 10\\,000$\n\n### 子任务约束\n\n- **Subtask 1（20 分）**：$kn \\le 9$，$r \\le 100$\n- **Subtask 2（30 分）**：$m = 0$\n- **Subtask 3（50 分）**：$m = 1$\n",
+    "samples": [
+      {
+        "input": "2 1 0 5\n",
+        "output": "0.50000\n"
+      },
+      {
+        "input": "3 1 1 3\n",
+        "output": "0.833\n"
+      },
+      {
+        "input": "2 2 1 3\n",
+        "output": "1.000\n"
+      }
+    ],
+    "testdata_generator": "import sys\n\n\ndef main():\n    n, k, m, r = [int(x) for x in sys.argv[1:5]]\n    sys.stdout.write(f\"{n} {k} {m} {r}\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "5",
+              "0",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "7",
+              "1",
+              "25"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2",
+              "1",
+              "50"
+            ]
+          },
+          {
+            "args": [
+              "4",
+              "2",
+              "1",
+              "80"
+            ]
+          },
+          {
+            "args": [
+              "5",
+              "1",
+              "1",
+              "60"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "40",
+              "10",
+              "0",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "125",
+              "20",
+              "0",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "9973",
+              "100",
+              "0",
+              "5000"
+            ]
+          },
+          {
+            "args": [
+              "10000",
+              "100",
+              "0",
+              "10000"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "100",
+              "1",
+              "1000"
+            ]
+          },
+          {
+            "args": [
+              "7",
+              "50",
+              "1",
+              "2000"
+            ]
+          },
+          {
+            "args": [
+              "2000",
+              "77",
+              "1",
+              "5000"
+            ]
+          },
+          {
+            "args": [
+              "10000",
+              "100",
+              "1",
+              "10000"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "多重集全排列模拟与打表找规律（部分分暴力）",
+        "time_complexity": "O((kn)! / (k!)^n * kn + r)",
+        "space_complexity": "O(kn)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k, m, r;\n    if (!(cin >> n >> k >> m >> r)) return 0;\n\n    int total_cards = n * k;\n    vector<int> deck;\n    deck.reserve(static_cast<size_t>(total_cards));\n    for (int v = 1; v <= n; ++v) {\n        for (int c = 0; c < k; ++c) {\n            deck.push_back(v);\n        }\n    }\n\n    int64_t total_perms = 0;\n    int64_t win_perms = 0;\n    vector<int> ptr(n + 1, 0);\n\n    // 枚举全部多重集排列，逐一按题意完整模拟 0 次或 1 次重启的抽牌过程\n    do {\n        fill(ptr.begin(), ptr.end(), 0);\n        int drawn = 0;\n        int cur = 1;\n        while (ptr[cur] < k) {\n            int next_pile = deck[static_cast<size_t>((cur - 1) * k + ptr[cur])];\n            ++ptr[cur];\n            ++drawn;\n            cur = next_pile;\n        }\n        if (drawn < total_cards && m == 1) {\n            int restart_pile = -1;\n            for (int p = 1; p <= n; ++p) {\n                if (ptr[p] < k) {\n                    restart_pile = p;\n                    break;\n                }\n            }\n            if (restart_pile != -1) {\n                cur = restart_pile;\n                while (ptr[cur] < k) {\n                    int next_pile = deck[static_cast<size_t>((cur - 1) * k + ptr[cur])];\n                    ++ptr[cur];\n                    ++drawn;\n                    cur = next_pile;\n                }\n            }\n        }\n        if (drawn == total_cards) {\n            ++win_perms;\n        }\n        ++total_perms;\n    } while (next_permutation(deck.begin(), deck.end()));\n\n    // 精确长除法截断输出至小数点后第 r 位\n    int64_t int_part = win_perms / total_perms;\n    int64_t rem = win_perms % total_perms;\n    cout << int_part << '.';\n    for (int i = 0; i < r; ++i) {\n        rem *= 10;\n        cout << (rem / total_perms);\n        rem %= total_perms;\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 $k$ 副 $1 \\sim n$ 的卡牌共 $kn$ 张等概率排成 $n$ 叠（每叠 $k$ 张），从第 $1$ 叠出发按牌面编号追踪抽牌，允许至多 $m \\in \\{0, 1\\}$ 次从最左非空叠重启，求全部抽空的概率并截断保留 $r$ 位小数。",
+          "brute_force_bottleneck": "直接枚举全部 $\\frac{(kn)!}{(k!)^n}$ 种等概率发牌排列并按规则模拟抽牌，无需任何数学推导，但排列数随 $kn$ 呈阶乘级爆炸：当 $kn \\le 9$ 时至多 $9! = 362880$ 种可毫秒跑完（稳过 Subtask 1），而一旦 $kn \\ge 20$ 便必然超时。",
+          "core_insight_walkthrough": "虽然暴力枚举只能拿到 Subtask 1 的 20 分，但在 NOI/IOI 实战中它是最关键的**打表探路器**：\n1. 用 `std::next_permutation` 不重不漏地生成全部等概率发牌布局；每叠用下标指针 `ptr[p]` 模拟顶牌位置。\n2. 第一轮从 `cur = 1` 模拟；若未抽完且 $m = 1$，扫描找最小满足 `ptr[p] < k` 的牌叠重启第二轮。\n3. 统计成功局数 `win_perms` 与总排列数 `total_perms`，通过精确整数长除法输出 $r$ 位截断小数。\n4. 运行小数据打表会立刻惊奇地发现：无论 $k$ 取 $1, 2, 3$，答案完全与 $k$ 无关！$m=0$ 恒为 $1/n$，$m=1$ 依次为 $1, 1, 5/6, 17/24, 37/60$，精准指向 $(1 + H_{n-1})/n$。",
+          "pitfalls": [
+            "误用 `double` 输出概率导致精度不足或发生四舍五入，必须使用整数余数长除法逐位截断输出。",
+            "重启时误以为固定从第 $2$ 叠开始，实际上可能第 $2$ 叠在第一轮已抽空，必须从小到大寻找第一个仍有剩余牌的牌叠。",
+            "未按升序初始化 `deck` 就调用 `std::next_permutation`，会导致漏掉字典序更小的排列。"
+          ],
+          "annotated_code_notes": "构造含每个数字 $k$ 次的升序数组 `deck`，在 `next_permutation` 循环中以 `ptr[1..n]` 记录各叠已抽张数完成最多两轮抽牌模拟，最后用 `int64_t` 长除法 `rem = rem * 10` 输出精确截断的 $r$ 位小数。",
+          "pattern_mantra": "概率难题先打表，全排模拟探玄妙；看穿参数不变性，长除截断防精度。"
+        }
+      },
+      {
+        "approach_name": "延迟决策化简 + 压位高精度累加与区间认证",
+        "time_complexity": "O(n * r / 9)",
+        "space_complexity": "O(r)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p3_15_combinatorics_mod"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nnamespace {\nconstexpr uint64_t BASE = 1000000000ULL;\nconstexpr int BASE_DIGITS = 9;\n\nstring format_decimal(uint64_t int_part, const vector<uint32_t>& frac, int r) {\n    string out = to_string(int_part);\n    out.push_back('.');\n    out.reserve(out.size() + static_cast<size_t>(r));\n    int remaining = r;\n    for (uint32_t limb : frac) {\n        if (remaining <= 0) break;\n        char buf[BASE_DIGITS];\n        uint32_t x = limb;\n        for (int i = BASE_DIGITS - 1; i >= 0; --i) {\n            buf[i] = static_cast<char>('0' + (x % 10));\n            x /= 10;\n        }\n        int take = min<int>(remaining, BASE_DIGITS);\n        out.append(buf, static_cast<size_t>(take));\n        remaining -= take;\n    }\n    return out;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k, m, r;\n    if (!(cin >> n >> k >> m >> r)) return 0;\n    (void)k;\n\n    // 情形 1：p = 1（n = 1，或 m = 1 且 n = 2）\n    if (n == 1 || (m == 1 && n == 2)) {\n        cout << \"1.\" << string(static_cast<size_t>(r), '0') << '\\n';\n        return 0;\n    }\n\n    // 情形 2：m = 0，精确概率为 1 / n\n    if (m == 0) {\n        cout << \"0.\";\n        uint64_t rem = 1;\n        const uint64_t den = static_cast<uint64_t>(n);\n        for (int i = 0; i < r; ++i) {\n            rem *= 10;\n            cout << static_cast<char>('0' + (rem / den));\n            rem %= den;\n        }\n        cout << '\\n';\n        return 0;\n    }\n\n    // 情形 3：m = 1 且 n >= 3，精确概率为 (1 + H_{n-1}) / n = (2 + sum_{t=2}^{n-1} 1/t) / n\n    // 采用压位 10^9 定点数累加 + 区间误差认证（总截断误差严格 < 2 个末位压位单元）\n    const int need_limbs = (r + BASE_DIGITS - 1) / BASE_DIGITS;\n    int guard_limbs = 2;\n    const uint64_t n_u64 = static_cast<uint64_t>(n);\n\n    while (true) {\n        const int L = need_limbs + guard_limbs;\n        vector<uint64_t> acc(static_cast<size_t>(L), 0);\n\n        for (uint64_t t = 2; t < n_u64; ++t) {\n            uint64_t rem = 1;\n            for (int j = 0; j < L; ++j) {\n                uint64_t cur = rem * BASE;\n                acc[static_cast<size_t>(j)] += cur / t;\n                rem = cur % t;\n            }\n        }\n\n        // 统一进位归一化\n        uint64_t carry = 0;\n        for (int j = L - 1; j >= 0; --j) {\n            uint64_t v = acc[static_cast<size_t>(j)] + carry;\n            acc[static_cast<size_t>(j)] = v % BASE;\n            carry = v / BASE;\n        }\n        uint64_t sum_int = 2 + carry;\n\n        // 一次性除以 n\n        uint64_t q_int_lo = sum_int / n_u64;\n        uint64_t rem = sum_int % n_u64;\n        vector<uint32_t> q_lo(static_cast<size_t>(L), 0);\n        for (int j = 0; j < L; ++j) {\n            uint64_t cur = rem * BASE + acc[static_cast<size_t>(j)];\n            q_lo[static_cast<size_t>(j)] = static_cast<uint32_t>(cur / n_u64);\n            rem = cur % n_u64;\n        }\n\n        // 构造严格上界 q_hi = q_lo + 2 * BASE^{-L}，验证前 r 位完全一致\n        vector<uint32_t> q_hi = q_lo;\n        uint64_t up_carry = 2;\n        for (int j = L - 1; j >= 0 && up_carry > 0; --j) {\n            uint64_t v = static_cast<uint64_t>(q_hi[static_cast<size_t>(j)]) + up_carry;\n            q_hi[static_cast<size_t>(j)] = static_cast<uint32_t>(v % BASE);\n            up_carry = v / BASE;\n        }\n        uint64_t q_int_hi = q_int_lo + up_carry;\n\n        string s_lo = format_decimal(q_int_lo, q_lo, r);\n        string s_hi = format_decimal(q_int_hi, q_hi, r);\n        if (s_lo == s_hi) {\n            cout << s_lo << '\\n';\n            return 0;\n        }\n        guard_limbs *= 2;\n    }\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "把每张牌视为牌叠间的有向边，利用平衡有向图度守恒与延迟决策（Principle of Deferred Decisions）把多叠洗牌过程等价转化为随机排列问题，再在 $n, r \\le 10^4$ 下精确无误地截断计算调和级数和 $\\frac{1 + H_{n-1}}{n}$ 的前 $r$ 位小数。",
+          "brute_force_bottleneck": "直接模拟发牌排列是指数级的；即便推导出闭式公式 $p = \\frac{1}{n}(1 + \\sum_{t=1}^{n-1} \\frac{1}{t})$，常规 `double`/`long double` 只有 15–19 位有效数字，完全无法满足 $r = 10^4$ 位的高精度截断要求；而若按十进制逐位做 $n$ 次除法，操作次数达 $nr = 10^8$ 次除法，且还存在累加截断误差触发进位翻转的风险。",
+          "core_insight_walkthrough": "**第一步（组合概率证明——为何与 $k$ 完全无关）**：\n初始每个编号 $i$ 既有 $k$ 张在叠 $i$ 中（出度 $=k$），又有 $k$ 张牌面写着 $i$（入度 $=k$）。从叠 $1$ 出发时，任何时刻只要当前位于非 $1$ 牌叠 $x$，其剩余牌数必比剩余牌面为 $x$ 的牌数多 $1$，绝不可能提前抽空！因此第一轮**必然且只可能**在抽出第 $k$ 张牌面为 $1$ 的牌时停在叠 $1$，且停下瞬间所有未翻开的卡槽恰好构成全对称的随机剩余牌堆。\n由延迟决策原理，把整个过程翻出的牌拼成长度为 $kn$ 的等概率随机排列 $C_1, \\dots, C_{kn}$，记数字 $v$ 最后一次出现的位置为 $L_v$：\n- $m = 0$ 成功 $\\iff L_1 = kn$（最后一张牌为 $1$），概率 $= \\frac{k}{kn} = \\frac{1}{n}$。\n- $m = 1$ 时若第一轮未全清，重启牌叠恰为 $j = \\min\\{v \\ge 2 : L_v > L_1\\}$，第二轮成功 $\\iff$ 最后一张牌 $C_{kn} = j$。枚举最后一张牌 $w = C_{kn} \\in \\{2, \\dots, n\\}$（概率 $\\frac{1}{n}$），条件 $w = j$ 等价于 $2, \\dots, w-1$ 的末次出现全在 $L_1$ 之前，即在 $\\{1, 2, \\dots, w-1\\}$ 这 $(w-1)k$ 张牌中最后一张为 $1$，由对称性概率恰为 $\\frac{k}{(w-1)k} = \\frac{1}{w-1}$！\n故总概率 $p = \\frac{1}{n} + \\sum_{w=2}^n \\frac{1}{n(w-1)} = \\frac{1}{n}\\left(1 + \\sum_{t=1}^{n-1} \\frac{1}{t}\\right)$。\n\n**第二步（压位高精度与零误差区间认证）**：\n按 $B = 10^9$ 压位存储小数部分，先累加 $2 + \\sum_{t=2}^{n-1} \\frac{1}{t}$ 再统一进位并一次性除以 $n$，将除法次数压缩 9 倍至约 $1.1 \\times 10^7$ 次。由于每项向下截断 $< B^{-L}$，除以 $n$ 后总截断误差严格满足 $0 \\le p \\cdot B^L - Q < \\frac{n-2}{n} + 1 < 2$！此外，对任意 $n \\ge 3$，$p$ 的最简分母必含不同于 $2, 5$ 的素因子：$3 \\le n \\le 6$ 可直接验算分母均含素因子 $3$；$n \\ge 7$ 时（$7 \\le n \\le 13$ 直接取 $q = 7$，$n \\ge 14$ 由伯特兰公设）总存在素数 $q \\in (\\lfloor n/2 \\rfloor, n]$ 满足 $q \\ge 7$——若 $q < n$，因 $2q > n$，$1/q$ 在 $H_{n-1}$ 中唯一贡献 $v_q(p) = -1$；若 $q = n$，由配对 $\\frac{1}{t} + \\frac{1}{q-t} = \\frac{q}{t(q-t)}$ 得 $H_{q-1} \\equiv 0 \\pmod{q}$，故 $q$ 不整除 $1 + H_{q-1}$ 的分子，除以 $n = q$ 后仍有 $v_q(p) = -1$，从而 $p$ 永非有限小数。只需检查下界 `Q` 与严格上界 `Q + 2` 的前 $r$ 位十进制串是否完全一致，若偶遇极罕见的连续 18 个 `9` 边界则倍增保护位重算，100% 数学认证零误差！",
+          "pitfalls": [
+            "忽略 $n = 1$ 或 $n = 2, m = 1$ 时 $p = 1$ 的边界，直接硬编码输出 `0.` 导致样例 3 挂掉。",
+            "直接把 $\\frac{1}{nt}$ 分别截断累加却不校验保护位，若小数点后第 $r$ 位恰好紧跟一长串 `9`（或把有限小数错算成 `0.14999...`），可能造成末位差 1。",
+            "在 $B = 10^9$ 压位输出时，忘记给每个压位单元补足前导 `0`（例如数值 `42` 应输出 `000000042`），或超过 $r$ 位未截断。"
+          ],
+          "annotated_code_notes": "特判 $p=1$ 与 $m=0$（直接精确十进制长除 $1/n$）；对 $m=1, n \\ge 3$ 使用 `uint64_t` 数组 `acc` 延迟进位累加全部 $1/t$，统一归一化并除以 $n$ 得到下界 `q_lo`，加 `2` 得到严格上界 `q_hi`，当两者前 $r$ 位字符串相等时输出认证结果。",
+          "pattern_mantra": "出入平衡定停点，延迟决策现等概；压位累加除一次，上下夹逼证零错。"
+        }
+      },
+      {
+        "approach_name": "分治有理数通分（Binary Splitting）+ 精确大整数试商除法",
+        "time_complexity": "O((n log n)^(log_2 3) + r n log n)",
+        "space_complexity": "O(n log n + r)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_06_divide_merge",
+          "p1_09_bigint_basic_sort",
+          "p3_15_combinatorics_mod"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nnamespace {\n\nconstexpr uint32_t LIMB_BASE = 1000000000U;\nconstexpr int LIMB_DIGITS = 9;\nusing u128 = unsigned __int128;\n\n// 小端序 10^9 进制非负大整数\nstruct BigInt {\n    vector<uint32_t> d;\n\n    BigInt() = default;\n    explicit BigInt(uint64_t x) {\n        while (x > 0) {\n            d.push_back(static_cast<uint32_t>(x % LIMB_BASE));\n            x /= LIMB_BASE;\n        }\n    }\n\n    bool is_zero() const { return d.empty(); }\n\n    void trim() {\n        while (!d.empty() && d.back() == 0) d.pop_back();\n    }\n};\n\nint cmp_big(const BigInt& a, const BigInt& b) {\n    if (a.d.size() != b.d.size()) return a.d.size() < b.d.size() ? -1 : 1;\n    for (size_t i = a.d.size(); i-- > 0;) {\n        if (a.d[i] != b.d[i]) return a.d[i] < b.d[i] ? -1 : 1;\n    }\n    return 0;\n}\n\nBigInt add_big(const BigInt& a, const BigInt& b) {\n    BigInt res;\n    size_t n = max<size_t>(a.d.size(), b.d.size());\n    res.d.resize(n);\n    uint64_t carry = 0;\n    for (size_t i = 0; i < n; ++i) {\n        uint64_t cur = carry;\n        if (i < a.d.size()) cur += a.d[i];\n        if (i < b.d.size()) cur += b.d[i];\n        res.d[i] = static_cast<uint32_t>(cur % LIMB_BASE);\n        carry = cur / LIMB_BASE;\n    }\n    if (carry > 0) res.d.push_back(static_cast<uint32_t>(carry));\n    return res;\n}\n\n// 前提：a >= b\nBigInt sub_big(const BigInt& a, const BigInt& b) {\n    BigInt res;\n    res.d.resize(a.d.size());\n    int64_t borrow = 0;\n    for (size_t i = 0; i < a.d.size(); ++i) {\n        int64_t cur = static_cast<int64_t>(a.d[i]) - borrow;\n        if (i < b.d.size()) cur -= static_cast<int64_t>(b.d[i]);\n        if (cur < 0) {\n            cur += static_cast<int64_t>(LIMB_BASE);\n            borrow = 1;\n        } else {\n            borrow = 0;\n        }\n        res.d[i] = static_cast<uint32_t>(cur);\n    }\n    res.trim();\n    return res;\n}\n\nBigInt mul_u32(const BigInt& a, uint32_t m) {\n    if (a.is_zero() || m == 0) return BigInt();\n    BigInt res;\n    res.d.resize(a.d.size());\n    uint64_t carry = 0;\n    for (size_t i = 0; i < a.d.size(); ++i) {\n        uint64_t cur = static_cast<uint64_t>(a.d[i]) * m + carry;\n        res.d[i] = static_cast<uint32_t>(cur % LIMB_BASE);\n        carry = cur / LIMB_BASE;\n    }\n    if (carry > 0) res.d.push_back(static_cast<uint32_t>(carry));\n    return res;\n}\n\nBigInt mul_schoolbook(const BigInt& a, const BigInt& b) {\n    if (a.is_zero() || b.is_zero()) return BigInt();\n    vector<uint64_t> tmp(a.d.size() + b.d.size(), 0);\n    for (size_t i = 0; i < a.d.size(); ++i) {\n        uint64_t ai = a.d[i];\n        uint64_t carry = 0;\n        for (size_t j = 0; j < b.d.size(); ++j) {\n            uint64_t cur = tmp[i + j] + ai * b.d[j] + carry;\n            tmp[i + j] = cur % LIMB_BASE;\n            carry = cur / LIMB_BASE;\n        }\n        size_t pos = i + b.d.size();\n        while (carry > 0) {\n            uint64_t cur = tmp[pos] + carry;\n            tmp[pos] = cur % LIMB_BASE;\n            carry = cur / LIMB_BASE;\n            ++pos;\n        }\n    }\n    BigInt res;\n    res.d.resize(tmp.size());\n    for (size_t i = 0; i < tmp.size(); ++i) {\n        res.d[i] = static_cast<uint32_t>(tmp[i]);\n    }\n    res.trim();\n    return res;\n}\n\nBigInt mul_karatsuba(const BigInt& a, const BigInt& b) {\n    if (a.is_zero() || b.is_zero()) return BigInt();\n    if (min<size_t>(a.d.size(), b.d.size()) < 48) {\n        return mul_schoolbook(a, b);\n    }\n\n    size_t half = max<size_t>(a.d.size(), b.d.size()) / 2;\n    auto split = [half](const BigInt& x) -> pair<BigInt, BigInt> {\n        BigInt lo, hi;\n        size_t cut = min<size_t>(half, x.d.size());\n        lo.d.assign(x.d.begin(), x.d.begin() + static_cast<ptrdiff_t>(cut));\n        if (cut < x.d.size()) {\n            hi.d.assign(x.d.begin() + static_cast<ptrdiff_t>(cut), x.d.end());\n        }\n        lo.trim();\n        hi.trim();\n        return {lo, hi};\n    };\n\n    auto [a0, a1] = split(a);\n    auto [b0, b1] = split(b);\n    BigInt z0 = mul_karatsuba(a0, b0);\n    BigInt z2 = mul_karatsuba(a1, b1);\n    BigInt z1 = sub_big(sub_big(mul_karatsuba(add_big(a0, a1), add_big(b0, b1)), z0), z2);\n\n    size_t out_len = max<size_t>(\n        z0.d.size(),\n        max<size_t>(z1.is_zero() ? 0 : z1.d.size() + half, z2.is_zero() ? 0 : z2.d.size() + 2 * half)\n    );\n    BigInt res;\n    res.d.assign(out_len + 2, 0);\n    for (size_t i = 0; i < z0.d.size(); ++i) res.d[i] = z0.d[i];\n    uint64_t carry = 0;\n    for (size_t i = 0; i < z1.d.size() || carry > 0; ++i) {\n        size_t idx = i + half;\n        if (idx >= res.d.size()) res.d.push_back(0);\n        uint64_t cur = static_cast<uint64_t>(res.d[idx]) + carry + (i < z1.d.size() ? z1.d[i] : 0);\n        res.d[idx] = static_cast<uint32_t>(cur % LIMB_BASE);\n        carry = cur / LIMB_BASE;\n    }\n    carry = 0;\n    for (size_t i = 0; i < z2.d.size() || carry > 0; ++i) {\n        size_t idx = i + 2 * half;\n        if (idx >= res.d.size()) res.d.push_back(0);\n        uint64_t cur = static_cast<uint64_t>(res.d[idx]) + carry + (i < z2.d.size() ? z2.d[i] : 0);\n        res.d[idx] = static_cast<uint32_t>(cur % LIMB_BASE);\n        carry = cur / LIMB_BASE;\n    }\n    res.trim();\n    return res;\n}\n\n// 分治有理数通分（Binary Splitting）：返回 sum_{t=l}^{r} 1/t 的精确分子与分母\npair<BigInt, BigInt> harmonic_split(int l, int r) {\n    if (l == r) {\n        return {BigInt(1), BigInt(static_cast<uint64_t>(l))};\n    }\n    int mid = l + (r - l) / 2;\n    auto [pL, qL] = harmonic_split(l, mid);\n    auto [pR, qR] = harmonic_split(mid + 1, r);\n    BigInt num = add_big(mul_karatsuba(pL, qR), mul_karatsuba(pR, qL));\n    BigInt den = mul_karatsuba(qL, qR);\n    return {move(num), move(den)};\n}\n\n// 前提：0 <= rem < LIMB_BASE * den，返回 floor(rem / den) 并原地更新 rem %= den\nuint32_t extract_quotient_limb(BigInt& rem, const BigInt& den) {\n    if (cmp_big(rem, den) < 0) return 0;\n    size_t m = den.d.size();\n    uint32_t q = 0;\n    if (m == 1) {\n        uint64_t top = rem.d[0];\n        if (rem.d.size() > 1) top += static_cast<uint64_t>(rem.d[1]) * LIMB_BASE;\n        q = static_cast<uint32_t>(top / den.d[0]);\n        uint64_t new_rem = top % den.d[0];\n        rem = BigInt(new_rem);\n        return q;\n    }\n\n    // 利用高 2~3 位构造严格下界试商 q_est，数学保证 q_est <= q <= q_est + 1\n    u128 r_top = rem.d.size() > m ? static_cast<u128>(rem.d[m]) : 0;\n    u128 r_hi = (r_top * LIMB_BASE + rem.d[m - 1]) * LIMB_BASE + rem.d[m - 2];\n    u128 d_hi = static_cast<u128>(den.d[m - 1]) * LIMB_BASE + den.d[m - 2];\n    uint32_t q_est = static_cast<uint32_t>(r_hi / (d_hi + 1));\n\n    if (q_est > 0) {\n        rem = sub_big(rem, mul_u32(den, q_est));\n    }\n    q = q_est;\n    while (cmp_big(rem, den) >= 0) {\n        rem = sub_big(rem, den);\n        ++q;\n    }\n    return q;\n}\n\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k, m, r;\n    if (!(cin >> n >> k >> m >> r)) return 0;\n    (void)k;\n\n    if (n == 1 || (m == 1 && n == 2)) {\n        cout << \"1.\" << string(static_cast<size_t>(r), '0') << '\\n';\n        return 0;\n    }\n\n    BigInt num(1);\n    BigInt den(static_cast<uint64_t>(n));\n    if (m == 1) {\n        auto [p, q] = harmonic_split(1, n - 1);\n        num = add_big(p, q);                           // 1 + H_{n-1}\n        den = mul_u32(q, static_cast<uint32_t>(n));    // 精确分母 n * (n-1)!\n    }\n\n    // 精确大整数长除法逐段输出小数点后前 r 位（0 近似误差，无需保护位）\n    string ans = \"0.\";\n    ans.reserve(static_cast<size_t>(r) + 2);\n    int steps = (r + LIMB_DIGITS - 1) / LIMB_DIGITS;\n    int left_digits = r;\n\n    for (int s = 0; s < steps; ++s) {\n        if (!num.is_zero()) {\n            num.d.insert(num.d.begin(), 0);\n        }\n        uint32_t limb = extract_quotient_limb(num, den);\n        char buf[LIMB_DIGITS];\n        uint32_t x = limb;\n        for (int i = LIMB_DIGITS - 1; i >= 0; --i) {\n            buf[i] = static_cast<char>('0' + (x % 10));\n            x /= 10;\n        }\n        int take = min<int>(left_digits, LIMB_DIGITS);\n        ans.append(buf, static_cast<size_t>(take));\n        left_digits -= take;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在已经证明 $p = \\frac{1 + H_{n-1}}{n}$ 的基础上，彻底抛弃浮点与定点数截断近似，直接把有理数 $p = \\frac{P}{D}$ 精确通分成一对大整数分子与分母，再做一次精确大整数长除法输出小数点后前 $r$ 位。",
+          "brute_force_bottleneck": "若从 $t = 1$ 到 $n - 1$ 顺序累乘通分：$P \\leftarrow P \\cdot t + Q,\\, Q \\leftarrow Q \\cdot t$，需要做 $n$ 次大整数与小整数的乘法，分母长度达 $3.5 \\times 10^4$ 位（约 4000 个 $10^9$ 压位单元），总代价约 $2 \\times 10^7$ 次且无法利用分治乘法加速；而如果直接把两个巨型大整数做朴素二进制试商除法，每输出一位都要做多次大整数减法，耗时偏高。",
+          "core_insight_walkthrough": "采用经典数论与计算数学双核组合：**分治有理数通分（Binary Splitting）+ Karatsuba 分治大整数乘法 + $10^9$ 进制下界试商除法**：\n1. **分治通分**：`harmonic_split(l, r)` 将 $[l, r]$ 均分为两半递归求出精确分数 $\\frac{P_L}{Q_L}$ 与 $\\frac{P_R}{Q_R}$，利用 $\\frac{P_L Q_R + P_R Q_L}{Q_L Q_R}$ 合并。分母 $(n-1)!$ 位数为 $\\Theta(n \\log n)$，搭配阈值 48 位的 **Karatsuba 分治乘法**（单次 $O(L^{\\log_2 3})$），递归树各级合并总代价按公比 $2/3$ 收敛为 $O((n \\log n)^{\\log_2 3})$，求得 $H_{9999}$ 的完整 35656 位精确分子分母仅需十余毫秒！\n2. **零误差下界试商除法**：令 $P \\leftarrow P + Q$，$D \\leftarrow Q \\cdot n$。每轮将余数 $R$ 左移一个 $10^9$ 压位（即乘以 $B = 10^9$），取 $R$ 的最高 2–3 位组成 `u128` 整数 $r_{\\text{hi}}$，取 $D$ 的最高 2 位组成 $d_{\\text{hi}}$，计算 $q_{\\text{est}} = \\lfloor r_{\\text{hi}} / (d_{\\text{hi}} + 1) \\rfloor$。\n可严格证明：由于 $d_{\\text{hi}} \\ge B$ 且 $R < B \\cdot D$，必有 $q_{\\text{est}} \\le \\lfloor R / D \\rfloor \\le q_{\\text{est}} + 1$！因此减一次 `q_est * D` 后最多再补减一次 `D` 即可精确提取 9 位十进制商，共执行 $\\lceil r/9 \\rceil$ 轮、每轮对 $\\Theta(n \\log n)$ 长度分母做线性扫描，总耗时 $O(r n \\log n)$；连同存储大整数分母与输出串共占 $O(n \\log n + r)$ 空间，全程零近似、无需保护位、天然避免有限小数写成循环 9。",
+          "pitfalls": [
+            "大整数 `BigInt` 运算后忘记调用 `trim()` 去除高位前导 `0`，会导致 `cmp_big` 大小误判以及试商时最高位 `den.d[m - 1]` 为 `0` 破坏 $d_{\\text{hi}} \\ge B$ 的下界性质。",
+            "试商时直接用 `r_hi / d_hi` 可能比真商大 1，从而在无符号减法 `rem - q_est * den` 时下溢；改除以 `d_hi + 1` 可保证永不高估，最多仅需向上微调 1 次。",
+            "在 64 位 Linux 下混用 `size_t` / `uint64_t` 与字面量调用 `std::min` 会触发模板类型推导失败，须显式写 `min<size_t>(...)` 或统一类型。"
+          ],
+          "annotated_code_notes": "小端序 `BigInt` 封装加减、小整数乘、朴素乘与 Karatsuba 乘；`harmonic_split(1, n - 1)` 递归合并得精确分数后转化为 $P / (Q \\cdot n)$，最后循环 `(r + 8) / 9` 轮调用 `extract_quotient_limb` 每次精确吐出 9 位十进制数字并截断至总长 $r$。",
+          "pattern_mantra": "调和级数分治并，卡拉楚巴快通分；高位加一稳试商，精确长除零误差。"
+        }
+      }
+    ]
+  }
+]

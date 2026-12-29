@@ -1,0 +1,488 @@
+[
+  {
+    "queue_id": "EXAM-0123",
+    "batch_id": "exam_007",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "international_oi_usaco",
+    "sub_source": "usaco_bronze",
+    "source_uid": "usaco:989",
+    "code": "USACO_JAN20_B3_989",
+    "pid": "USACO_JAN20_B3_989",
+    "slug": "usaco-jan20-b3-989",
+    "orig_title": "[USACO JAN20 Bronze P3] Race",
+    "title": "变速长跑冲刺",
+    "rating": 1210,
+    "difficulty_rating": 1210,
+    "difficulty_calibration_basis": "USACO JAN20 Bronze Problem 3 (yr=2020) -> OI 1210",
+    "tags": [
+      "USACO",
+      "USACO-Bronze",
+      "jan20",
+      "精细模拟",
+      "数学推导"
+    ],
+    "url": "https://usaco.org/index.php?page=viewproblem2&cpid=989",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_kps": [
+      "p1_04_enum_optimize",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_tier": "S",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n贝茜正在参加一场总长度为 $K$ 米的长跑比赛。出发时刻她的初速度为 $0$ 米/秒。\n\n在接下来的每一秒内，贝茜都可以先将当前速度**增加 $1$ 米/秒**、**保持不变**，或**减少 $1$ 米/秒**（速度在任何时刻都不能低于 $0$ 米/秒），然后以调整后的速度向前匀速奔跑这一整秒。例如，在第 $1$ 秒内，她可以把速度提高到 $1$ 米/秒并前进 $1$ 米，或者保持速度为 $0$ 米/秒并前进 $0$ 米。\n\n贝茜希望在某个**整数秒**结束时恰好完成比赛（即截至该秒结束时，累计奔跑距离首次达到或超过 $K$ 米）。此外，为了防止冲过终点线时因惯性过大而刹不住车，她要求在完成比赛的那一秒内，自己奔跑时的速度不能超过 $X$ 米/秒。\n\n现在给出 $N$ 个不同的终点限速要求 $X$，请你分别求出在每种限速下，贝茜完成这场 $K$ 米长跑所需的最少整数秒数。\n\n## 输入格式\n\n第一行包含两个正整数 $K$ 和 $N$，分别表示赛道总长度（米）和询问次数。\n\n接下来 $N$ 行，每行包含一个正整数 $X$，表示该次询问允许的终点最大速度（米/秒）。\n\n## 输出格式\n\n输出共 $N$ 行，每行一个正整数，依次对应每次询问中贝茜完成比赛所需的最少时间（秒）。\n\n## 样例解释\n\n对于第一组样例（$K = 10$）：\n- 当 $X = 1$ 时，一种最优速度方案为 $1, 2, 2, 2, 2, 1$，累计路程依次为 $1, 3, 5, 7, 9, 10$，在第 $6$ 秒冲过终点且末速度为 $1 \\le 1$，故最少耗时 $6$ 秒。\n- 当 $X = 3$ 时，一种最优速度方案为 $1, 2, 3, 3, 3$，累计路程依次为 $1, 3, 6, 9, 12$，在第 $5$ 秒冲过终点且末速度为 $3 \\le 3$，故最少耗时 $5$ 秒。注意方案 $1, 2, 3, 4$ 虽然在第 $4$ 秒累计路程达到 $10$ 米，但冲线时刻速度为 $4 > 3$，因此不合法。\n\n## 数据范围\n\n- 子任务 1（20 分）：$1 \\le K \\le 1000$，$1 \\le N \\le 20$，$1 \\le X \\le 50$。\n- 子任务 2（30 分）：$1 \\le K \\le 10^9$，$N = 1$，$X = 1$。\n- 子任务 3（50 分）：$1 \\le K \\le 10^9$，$1 \\le N \\le 1000$，$1 \\le X \\le 10^5$。",
+    "samples": [
+      {
+        "input": "10 5\n1\n2\n3\n4\n5\n",
+        "output": "6\n5\n5\n4\n4\n"
+      },
+      {
+        "input": "28 4\n1\n3\n7\n10\n",
+        "output": "10\n9\n7\n7\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "双端对称增量模拟法",
+        "time_complexity": "O(N sqrt(K))",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_04_enum_optimize",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nlong long solve_by_two_sided_sim(long long k, long long x) {\n    long long accel_dist = 0;\n    long long decel_dist = 0;\n    long long elapsed = 0;\n    for (long long spd = 1; ; ++spd) {\n        accel_dist += spd;\n        ++elapsed;\n        if (accel_dist + decel_dist >= k) {\n            return elapsed;\n        }\n        if (spd >= x) {\n            decel_dist += spd;\n            ++elapsed;\n            if (accel_dist + decel_dist >= k) {\n                return elapsed;\n            }\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long k = 0;\n    int n = 0;\n    if (!(cin >> k >> n)) {\n        return 0;\n    }\n    for (int i = 0; i < n; ++i) {\n        long long x = 0;\n        cin >> x;\n        cout << solve_by_two_sided_sim(k, x) << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "初速度为 0，每秒速度变化量属于 {-1, 0, +1} 且非负，求总路程首次达到或超过 K 且冲线末速度不超过 X 的最少秒数。核心等价转化为：求最小的整数时间 T，使得所有满足初速 0、末速 <= X 的合法速度序列在 T 秒内能跑出的最大路程 f(T, X) >= K。",
+          "brute_force_bottleneck": "如果对每一秒都尝试加速、匀速、减速三种决策，总状态数呈指数级 3^T 爆炸；即便固定总时间 T 后再从 1 到 T 逐秒累加最大允许速度 min(i, X + T - i)，单次查询也会达到 O(K)，当 K = 10^9、N = 1000 时必然超时。",
+          "core_insight_walkthrough": "想在给定时间 T 内跑得尽可能远，速度曲线必然是先从 1 逐步加速到某个峰值，再逐步减速回 X（若未达到 X 就冲线则无需减速）。因此可以按速度层级 spd = 1, 2, 3, ... 从小到大对称地向“加速段”和“减速段”追加时间步：每一层先给加速段增加 1 秒并累加距离 spd，若总路程已 >= K 立即返回；随后只要 spd >= X，说明该速度层也可以成对地出现在减速段中，于是再给减速段增加 1 秒并累加距离 spd，再次检查总路程是否 >= K。因为每层增加后总路程呈平方级增长，最多循环约 sqrt(2K) <= 44722 次即可结束。",
+          "pitfalls": [
+            "K 最大为 10^9，累加距离变量 accel_dist、decel_dist 必须使用 long long，防止在临界叠加时发生 32 位 int 溢出。",
+            "切勿误以为最大路程超过 K 会导致提前违规冲线：只要最小合法时间 T 满足 f(T, X) >= K 且 f(T-1, X) < K，就总可以把峰值处多余的速度逐次降 1，压成恰好在第 T 秒总路程等于 K 且末速度在 [1, X] 之间的合法方案。",
+            "只有当 spd >= X 时才能在减速段追加当前速度；若误写成 spd > X，等价于把限速放宽为 X+1（允许冲线速度达到 X+1），会导致答案偏小；例如 X=1, K=3 时正确答案为 3（方案 1, 1, 1），误写后会漏掉减速步 [1, 1] 并直接把 [1, 2] 判为合法，错误输出 2。"
+          ],
+          "annotated_code_notes": "函数 solve_by_two_sided_sim(k, x) 封装单次查询：外层 for 循环枚举当前速度层级 spd，第一步更新加速段 accel_dist 与秒数 elapsed 并判停，第二步在 spd >= x 时对称更新减速段 decel_dist 与 elapsed 并判停。主函数关闭同步流后逐个读取 X 输出结果。",
+          "pattern_mantra": "先升后降对称填，小于限速只加前；达到限速双边补，触线即停根号完。"
+        }
+      },
+      {
+        "approach_name": "数学闭式推导与整数开方法",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_10_math_funcs",
+          "p1_04_enum_optimize",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cmath>\n#include <iostream>\n\nusing namespace std;\n\nlong long calc_min_time_formula(long long k, long long x) {\n    long long direct_cap = x * (x + 1) / 2;\n    if (k <= direct_cap) {\n        long long twice_k = 2LL * k;\n        long long t = static_cast<long long>(sqrt(static_cast<double>(twice_k)));\n        if (t < 1) {\n            t = 1;\n        }\n        while (t * (t + 1) < twice_k) {\n            ++t;\n        }\n        while (t > 1 && (t - 1) * t >= twice_k) {\n            --t;\n        }\n        return t;\n    }\n    long long tail_offset = x * (x - 1) / 2;\n    long long four_d = 4LL * (k + tail_offset);\n    long long s = static_cast<long long>(sqrt(static_cast<double>(four_d)));\n    long long min_s = 2LL * x;\n    if (s < min_s) {\n        s = min_s;\n    }\n    while (s * s < four_d) {\n        ++s;\n    }\n    while (s > min_s && (s - 1) * (s - 1) >= four_d) {\n        --s;\n    }\n    return s - x;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long k = 0;\n    int n = 0;\n    if (!(cin >> k >> n)) {\n        return 0;\n    }\n    while (n-- > 0) {\n        long long x = 0;\n        cin >> x;\n        cout << calc_min_time_formula(k, x) << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将动态变速过程直接转化为数列求和界限问题：对于任意总秒数 T，第 i 秒（1 <= i <= T）受起点 0 约束有 v_i <= i，受终点 X 约束有 v_i <= X + T - i，因此最优序列就是 v_i = min(i, X + T - i)，只需直接求满足总和 >= K 的最小整数 T。",
+          "brute_force_bottleneck": "双端增量模拟虽然能在 O(N sqrt(K)) 内通过本题，但每次询问仍需循环数万次；若查询次数 N 进一步增大到 10^5 或 K 更大，线性累加模拟就会成为性能瓶颈。",
+          "core_insight_walkthrough": "分两种情形化简最大路程 f(T, X) = sum_{i=1}^{T} min(i, X + T - i)：\n1) 若 K <= X(X+1)/2，说明全程无需超过速度 X 即可冲线，此时 T <= X 且 f(T, X) = T(T+1)/2，只需解不等式 T(T+1) >= 2K；\n2) 若 K > X(X+1)/2，则 T > X。令 S = T + X，无论 S 是偶数 2M 还是奇数 2M+1，均可统一验证 f(T, X) = floor(S^2 / 4) - X(X-1)/2！因此 f(T, X) >= K 等价于 floor(S^2 / 4) >= K + X(X-1)/2，即 S^2 >= 4(K + X(X-1)/2)。用 sqrt 求出近似平方根后，再用整数 while 循环向左右微调 1~2 步消除浮点误差，即可在 O(1) 内得到精确解 T = S - X。",
+          "pitfalls": [
+            "计算 X(X+1)/2 和 X(X-1)/2 时，当 X = 10^5 乘积高达 10^10，必须全程使用 long long，否则直接溢出为负数。",
+            "严禁直接信任 double 的 sqrt 向上取整结果，因为大整数附近可能存在 1 的舍入误差；必须配合精确整数 while 循环上下校准。",
+            "情形 2 中要保证校准下界 s >= 2 * x，避免在边界 K = X(X+1)/2 + 1 处向回多减。"
+          ],
+          "annotated_code_notes": "函数 calc_min_time_formula 先计算 direct_cap = x*(x+1)/2 判断是否进入纯加速段：若 k <= direct_cap，围绕 sqrt(2k) 精确微调最小 t；否则计算 four_d = 4*(k + x*(x-1)/2)，围绕 sqrt(four_d) 精确微调最小 s 并返回 s - x。",
+          "pattern_mantra": "未超限速三角和，超限统一四分方；浮点开根做初值，整数微调保无伤。"
+        }
+      },
+      {
+        "approach_name": "离线插入排序与单调指针扫描法",
+        "time_complexity": "O(N^2 + sqrt(K))",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nconst int MAXN = 1005;\n\nlong long query_x[MAXN];\nint order_idx[MAXN];\nlong long answer_t[MAXN];\n\nlong long max_distance_in_time(long long t, long long x) {\n    if (t <= x) {\n        return t * (t + 1) / 2;\n    }\n    long long sum_tx = t + x;\n    long long peak = sum_tx / 2;\n    long long asc_part = peak * (peak + 1) / 2;\n    long long desc_top = (sum_tx % 2 == 0) ? (peak - 1) : peak;\n    long long desc_part = desc_top * (desc_top + 1) / 2 - x * (x - 1) / 2;\n    return asc_part + desc_part;\n}\n\nvoid insertion_sort_queries(int n) {\n    for (int i = 1; i < n; ++i) {\n        int key_id = order_idx[i];\n        long long key_val = query_x[key_id];\n        int j = i - 1;\n        while (j >= 0 && query_x[order_idx[j]] > key_val) {\n            order_idx[j + 1] = order_idx[j];\n            --j;\n        }\n        order_idx[j + 1] = key_id;\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long k = 0;\n    int n = 0;\n    if (!(cin >> k >> n)) {\n        return 0;\n    }\n    for (int i = 0; i < n; ++i) {\n        cin >> query_x[i];\n        order_idx[i] = i;\n    }\n\n    insertion_sort_queries(n);\n\n    long long cur_t = 1;\n    long long first_x = query_x[order_idx[0]];\n    while (max_distance_in_time(cur_t, first_x) < k) {\n        ++cur_t;\n    }\n\n    for (int i = 0; i < n; ++i) {\n        int qid = order_idx[i];\n        long long lim_x = query_x[qid];\n        while (cur_t > 1 && max_distance_in_time(cur_t - 1, lim_x) >= k) {\n            --cur_t;\n        }\n        answer_t[qid] = cur_t;\n    }\n\n    for (int i = 0; i < n; ++i) {\n        cout << answer_t[i] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "题目一次性给出同一赛道长度 K 下的 N 个不同终点限速 X_1, ..., X_N。注意到放宽终点限速只会让原本合法的方案依然合法，因此最少耗时 T(X) 随 X 增大必然单调不增。",
+          "brute_force_bottleneck": "如果对每个询问独立从 T = 1 向上递增试探，重复计算会导致 O(N sqrt(K)) 次调用；在既不使用二分答案也不使用浮点开根的前提下，如何把所有询问的试探总次数压缩到一次 sqrt(K) 级别？",
+          "core_insight_walkthrough": "采用离线排序 + 单调指针思想：先把所有询问的下标按 X 从小到大用插入排序排好序（N <= 1000，插入排序仅需约 5*10^5 次操作，完全符合基础算法要求）。对最小的 X_min，从 cur_t = 1 向上递增直到最大可达距离 max_distance_in_time(cur_t, X_min) >= K，求出初始最大时间 cur_t（不超过 63246）。此后按 X 递增顺序处理每个询问，由于最优时间单调不增，只需让指针 cur_t 不断尝试减 1，只要 max_distance_in_time(cur_t - 1, lim_x) >= K 就继续左移 cur_t。整个过程中 cur_t 向上和向下移动的总步数合计不超过 2 * sqrt(4K)，最后按原下标顺序输出答案。",
+          "pitfalls": [
+            "离线排序改变了询问顺序，必须用 order_idx 数组记录原始询问编号，把结果写回 answer_t[qid]，最后按输入顺序输出。",
+            "计算分段最大路程 max_distance_in_time(t, x) 时，当 t + x 为偶数时峰值 peak 只出现一次（下降段从 peak - 1 到 x），为奇数时峰值出现两次（下降段从 peak 到 x），奇偶分支不可写混。",
+            "指针 cur_t 向左收缩时必须加上 cur_t > 1 的边界保护，防止 K = 1 时 cur_t 减为 0。"
+          ],
+          "annotated_code_notes": "insertion_sort_queries 对下标数组 order_idx 按 query_x 升序排序；max_distance_in_time 通过峰顶上升段与下降段等差求和 O(1) 计算给定 (t, x) 的最大路程；主循环先为最小 X 找到上界 cur_t，再单调递减 cur_t 一次扫完所有查询。",
+          "pattern_mantra": "限速越宽耗时短，离线排序建单调；先抬指针求上界，一路左移全扫掉。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef fill_distinct(fixed: list[int], lo: int, hi: int, total: int, rng: random.Random) -> list[int]:\n    seen = set(fixed)\n    res = list(fixed)\n    while len(res) < total:\n        v = rng.randint(lo, hi)\n        if v not in seen:\n            seen.add(v)\n            res.append(v)\n    return res\n\n\ndef emit_case(mode: str, seed: int) -> None:\n    rng = random.Random(seed)\n    if mode == \"s1_tiny\":\n        k = 1\n        xs = [1, 2, 50]\n    elif mode == \"s1_small_exact\":\n        k = 15\n        xs = [1, 2, 3, 4, 5, 6, 10, 50]\n    elif mode == \"s1_small_rand\":\n        k = rng.randint(100, 1000)\n        xs = fill_distinct([1, 2, 5, 10, 20, 35, 50], 1, 50, 20, rng)\n        rng.shuffle(xs)\n    elif mode == \"s1_two\":\n        k = 2\n        xs = [1, 2, 3]\n    elif mode == \"s2_exact_sq\":\n        k = 31622 * 31622  # 999950884\n        xs = [1]\n    elif mode == \"s2_sq_plus1\":\n        k = 31622 * 31622 + 1\n        xs = [1]\n    elif mode == \"s2_rect\":\n        k = 31622 * 31623\n        xs = [1]\n    elif mode == \"s2_max\":\n        k = 10**9\n        xs = [1]\n    elif mode == \"s3_max_wide\":\n        k = 10**9\n        xs = fill_distinct(\n            [1, 2, 3, 10, 100, 1000, 44720, 44721, 44722, 44723, 99999, 100000],\n            1,\n            100000,\n            1000,\n            rng,\n        )\n        rng.shuffle(xs)\n    elif mode == \"s3_boundary_tri\":\n        base = 44720\n        k = base * (base + 1) // 2  # 999961560\n        fixed = [base - 5 + i for i in range(15)] + [1, 2, 100000]\n        xs = fill_distinct(fixed, 1, 60000, 1000, rng)\n        rng.shuffle(xs)\n    elif mode == \"s3_small_x_dense\":\n        k = 987654321\n        xs = list(range(1, 1001))\n    elif mode == \"s3_large_x_overflow\":\n        k = 999999937\n        fixed = [100000 - i for i in range(500)]\n        xs = fill_distinct(fixed, 40000, 99500, 1000, rng)\n    elif mode == \"s3_mid_k\":\n        k = 123456789\n        xs = fill_distinct([1, 2, 15713, 15714, 15715, 100000], 1, 30000, 1000, rng)\n        rng.shuffle(xs)\n    elif mode == \"s3_perfect_grid\":\n        k = 500000000\n        xs = fill_distinct([1, 2, 31622, 31623, 100000], 1, 100000, 1000, rng)\n        rng.shuffle(xs)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n    assert len(xs) == len(set(xs)), f\"Duplicate X in {mode}\"\n    out = [f\"{k} {len(xs)}\"] + [str(v) for v in xs]\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    emit_case(sys.argv[1], int(sys.argv[2]))",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_tiny",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_two",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_small_exact",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_small_rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_exact_sq",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_sq_plus1",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_rect",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_max",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_max_wide",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_boundary_tri",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_small_x_dense",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_large_x_overflow",
+              "304"
+            ]
+          },
+          {
+            "args": [
+              "s3_mid_k",
+              "305"
+            ]
+          },
+          {
+            "args": [
+              "s3_perfect_grid",
+              "306"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0124",
+    "batch_id": "exam_007",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_081",
+    "code": "V7EXM_P1_081",
+    "pid": "V7EXM_P1_081",
+    "slug": "v7exm-p1-081",
+    "orig_title": "[GESP3-4仿真] 光缆骨干网重构·进制转换与原码/反码/补码（动态修改版 V7EXM-21）",
+    "title": "光缆骨干网编码校验",
+    "rating": 1010,
+    "difficulty_rating": 1010,
+    "difficulty_calibration_basis": "国内名校联考 GESP3-4仿真 原创改编规格 (Phase 1, p1_01_radix_twos_comp) -> OI 1010",
+    "tags": [
+      "GESP3-4仿真",
+      "初赛理论",
+      "p1_01_radix_twos_comp",
+      "进制转换",
+      "补码"
+    ],
+    "url": "",
+    "target_phase": 1,
+    "node_code": "p1_01_radix_twos_comp",
+    "primary_kp": "p1_01_radix_twos_comp",
+    "secondary_kps": [
+      "p1_02_bitwise_ops",
+      "p1_05_simulation"
+    ],
+    "difficulty_tier": "S",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某条光缆骨干网由 $N$ 个串联的中继节点组成，编号为 $1$ 到 $N$。每个中继节点 $i$ 当前都保存着一个有符号整数校准信号 $a_i \\in [-127, 127]$。\n\n为了在线路上稳定传输，控制系统需要将每个节点的校准信号 $x \\in [-127, 127]$ 统一编码为 **8 位二进制编码**，支持以下三种模式：\n\n1. **模式 1（8 位原码）**：当 $x \\ge 0$ 时，最高位（符号位）为 `0`，低 7 位为 $x$ 的 7 位无符号二进制表示；当 $x < 0$ 时，最高位为 `1`，低 7 位为 $|x|$ 的 7 位无符号二进制表示。\n2. **模式 2（8 位反码）**：当 $x \\ge 0$ 时，与 8 位原码相同；当 $x < 0$ 时，最高位保持为 `1`，低 7 位为 8 位原码的低 7 位逐位取反（`0` 变 `1`，`1` 变 `0`）。\n3. **模式 3（8 位补码）**：当 $x \\ge 0$ 时，与 8 位原码相同；当 $x < 0$ 时，在其 8 位反码的基础上数值加 $1$。\n\n对于某个节点的 8 位二进制编码，记该 8 位二进制串按**无符号 8 位整数**解析得到的数值为 $U_t(x) \\in [0, 255]$，记其中数字 `1` 出现的总个数（光脉冲数）为 $C_t(x) \\in [0, 8]$（$t \\in \\{1, 2, 3\\}$ 表示编码模式）。特别地，当 $x = 0$ 时，三种模式的 8 位编码均为 `00000000`，即 $U_t(0) = 0, C_t(0) = 0$。\n\n在骨干网动态重构期间，系统会按顺序执行 $Q$ 次操作，每次操作属于以下两种类型之一：\n\n- `1 p b s`：**动态修改操作**。将第 $p$ 号节点的校准信号修改为 $b$ 进制字符串 $s$ 所表示的有符号整数（$2 \\le b \\le 16$）。字符串 $s$ 若表示负数，则以字符 `-` 开头；数字 $10 \\sim 15$ 用大写字母 `A`–`F` 表示；输入字符串 $s$ 不含多余前导零（数值为 $0$ 时写作 `0`），且保证解析后的十进制数值仍在 $[-127, 127]$ 范围内。\n- `2 t k`：**全局校验查询**。统计当前全网所有 $N$ 个节点在编码模式 $t \\in \\{1, 2, 3\\}$ 下的两项全局总和：\n  - 编码无符号数值总和 $S_t = \\sum_{i=1}^{N} U_t(a_i)$；\n  - 光脉冲总个数 $P_t = \\sum_{i=1}^{N} C_t(a_i)$。\n  并将 $S_t$ 与 $P_t$ 分别转换为 **$k$ 进制**（$2 \\le k \\le 16$，数字 $10 \\sim 15$ 用大写字母 `A`–`F` 表示，不含多余前导零，数值为 $0$ 时输出 `0`），按顺序输出在同一行，中间以单个空格分隔。\n\n## 输入格式\n\n第一行包含两个正整数 $N$ 和 $Q$，分别表示中继节点数量和操作次数。\n\n第二行包含 $N$ 个以空格分隔的十进制整数 $a_1, a_2, \\dots, a_N$，表示各节点的初始校准信号。\n\n接下来 $Q$ 行，每行描述一次操作，格式为 `1 p b s` 或 `2 t k`。数据保证至少包含一次查询操作（类型 `2`）。\n\n## 输出格式\n\n对于每次类型为 `2` 的查询操作，输出一行，包含两个以单个空格分隔的字符串，分别为 $S_t$ 和 $P_t$ 的 $k$ 进制表示。\n\n## 样例解释\n\n以第一组样例为例，初始节点信号为 $[5, -6, 0]$：\n- $5$ 的 8 位原码、反码、补码均为 `00000101`，对应 $U=5, C=2$；\n- $-6$ 的 8 位原码为 `10000110`（$U_1=134, C_1=3$），反码为 `11111001`（$U_2=249, C_2=6$），补码为 `11111010`（$U_3=250, C_3=6$）；\n- $0$ 的三种编码均为 `00000000`（$U=0, C=0$）。\n\n1. 查询 `2 1 10`：$S_1 = 5 + 134 + 0 = 139$，$P_1 = 2 + 3 + 0 = 5$，十进制输出 `139 5`。\n2. 查询 `2 3 16`：$S_3 = 5 + 250 + 0 = 255$，$P_3 = 2 + 6 + 0 = 8$，十六进制输出 `FF 8`。\n3. 修改 `1 3 2 -1111111`：二进制 `-1111111` 等于十进制 $-127$，节点 3 变为 $-127$，其 8 位反码为 `10000000`（$U_2 = 128, C_2 = 1$）。\n4. 查询 `2 2 8`：$S_2 = 5 + 249 + 128 = 382$（八进制 `576`），$P_2 = 2 + 6 + 1 = 9$（八进制 `11`），输出 `576 11`。\n\n## 数据范围\n\n- 子任务 1（20 分）：$1 \\le N \\le 100$，$1 \\le Q \\le 100$。\n- 子任务 2（30 分）：$1 \\le N \\le 3000$，$1 \\le Q \\le 3000$。\n- 子任务 3（50 分）：$1 \\le N \\le 50000$，$1 \\le Q \\le 50000$。\n- 对于全部测试数据，满足 $-127 \\le a_i \\le 127$，$1 \\le p \\le N$，$2 \\le b, k \\le 16$，$t \\in \\{1, 2, 3\\}$，且每次修改操作解析后的十进制值均在 $[-127, 127]$ 范围内。",
+    "samples": [
+      {
+        "input": "3 4\n5 -6 0\n2 1 10\n2 3 16\n1 3 2 -1111111\n2 2 8\n",
+        "output": "139 5\nFF 8\n576 11\n"
+      },
+      {
+        "input": "2 5\n0 0\n2 3 2\n1 1 16 -1\n1 2 16 7F\n2 3 2\n2 1 12\n",
+        "output": "0 0\n101111110 1111\n194 9\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "逐位8比特模拟编码与全局差量维护法",
+        "time_complexity": "O(N + Q log(N))",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nconst int MAXN = 50005;\n\nint node_sig[MAXN];\nlong long sum_u[4];\nlong long sum_c[4];\n\nint char_to_val(char ch) {\n    if (ch >= '0' && ch <= '9') {\n        return ch - '0';\n    }\n    return ch - 'A' + 10;\n}\n\nint parse_base_string(const string& s, int base) {\n    int pos = 0;\n    int sign = 1;\n    if (s[0] == '-') {\n        sign = -1;\n        pos = 1;\n    }\n    int mag = 0;\n    for (size_t i = static_cast<size_t>(pos); i < s.size(); ++i) {\n        mag = mag * base + char_to_val(s[i]);\n    }\n    return sign * mag;\n}\n\nvoid encode_bits_metrics(int x, int mode, int& out_u, int& out_c) {\n    int bits[8] = {0, 0, 0, 0, 0, 0, 0, 0};\n    if (x < 0) {\n        bits[7] = 1;\n        int mag = -x;\n        for (int b = 0; b < 7; ++b) {\n            bits[b] = mag % 2;\n            mag /= 2;\n        }\n        if (mode >= 2) {\n            for (int b = 0; b < 7; ++b) {\n                bits[b] = 1 - bits[b];\n            }\n        }\n        if (mode == 3) {\n            int carry = 1;\n            for (int b = 0; b < 8 && carry > 0; ++b) {\n                int s = bits[b] + carry;\n                bits[b] = s % 2;\n                carry = s / 2;\n            }\n        }\n    } else {\n        int mag = x;\n        for (int b = 0; b < 7; ++b) {\n            bits[b] = mag % 2;\n            mag /= 2;\n        }\n    }\n    int u = 0;\n    int c = 0;\n    for (int b = 7; b >= 0; --b) {\n        u = u * 2 + bits[b];\n        c += bits[b];\n    }\n    out_u = u;\n    out_c = c;\n}\n\nvoid apply_delta(int x, int coef) {\n    for (int m = 1; m <= 3; ++m) {\n        int u = 0;\n        int c = 0;\n        encode_bits_metrics(x, m, u, c);\n        sum_u[m] += static_cast<long long>(coef) * u;\n        sum_c[m] += static_cast<long long>(coef) * c;\n    }\n}\n\nstring to_radix_string(long long num, int k) {\n    if (num == 0) {\n        return \"0\";\n    }\n    const char digits[] = \"0123456789ABCDEF\";\n    string res;\n    while (num > 0) {\n        res.push_back(digits[num % k]);\n        num /= k;\n    }\n    reverse(res.begin(), res.end());\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int q = 0;\n    if (!(cin >> n >> q)) {\n        return 0;\n    }\n    for (int i = 1; i <= n; ++i) {\n        cin >> node_sig[i];\n        apply_delta(node_sig[i], 1);\n    }\n\n    for (int step = 0; step < q; ++step) {\n        int op = 0;\n        cin >> op;\n        if (op == 1) {\n            int p = 0;\n            int b = 10;\n            string s;\n            cin >> p >> b >> s;\n            int nv = parse_base_string(s, b);\n            apply_delta(node_sig[p], -1);\n            node_sig[p] = nv;\n            apply_delta(node_sig[p], 1);\n        } else {\n            int t = 1;\n            int k = 10;\n            cin >> t >> k;\n            cout << to_radix_string(sum_u[t], k) << ' ' << to_radix_string(sum_c[t], k) << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "维护长度为 N 的数组，每个元素在 [-127, 127] 内；支持把单点改为 b 进制输入的新值，以及查询全网元素在 8 位原码、反码或补码下的无符号值之和与 1 比特总个数，并以 k 进制输出。",
+          "brute_force_bottleneck": "如果每次查询 `2 t k` 都重新从 1 到 N 遍历整个数组并逐个构造 8 位二进制编码，单次查询耗时 O(N)，面对 N, Q <= 50000 时总运算量高达 2.5*10^9，会在 1 秒内超时。",
+          "core_insight_walkthrough": "采用“按定义逐位模拟 + 差量维护全局总和”的经典建模思路：对任意 x in [-127, 127]，用 8 格数组 bits[0..7] 严格按照教科书步骤构造原码（符号位 + 绝对值除 2 取余）、反码（负数低 7 位取反）、补码（反码最低位加 1 并向左传递进位），即可算出该节点的 (U_m, C_m)。全局仅维护 3 个编码模式对应的 6 个总和 sum_u[1..3]、sum_c[1..3]。每次修改第 p 号节点时，先用秦九韶算法（霍纳法则）将 b 进制串解析为十进制新值，再在全局总和中减去旧值 node_sig[p] 的贡献、加上新值的贡献，从而实现 O(1) 修改与 O(log_k S) 查询。",
+          "pitfalls": [
+            "输出 k 进制时若 S_t = 0 或 P_t = 0，除基取余循环不会执行，必须特判返回 \"0\"，否则会输出空串导致格式错误。",
+            "负数求反码时只能对低 7 位 bits[0..6] 取反，最高位符号位 bits[7] 必须保持为 1。",
+            "当 N = 50000 且全员无符号值接近 255 时，总和可达 1.275*10^7，应统一使用 long long 累加并注意大写字母 A-F 的映射。"
+          ],
+          "annotated_code_notes": "parse_base_string 从左到右按秦九韶法则解析带可选负号的 b 进制串；encode_bits_metrics 用 bits[8] 逐步完成原/反/补码转换与数值、1 位数统计；apply_delta 以 coef = +1/-1 复用同一份增减逻辑；to_radix_string 用除 k 取余并反转输出。",
+          "pattern_mantra": "原码定号反取低，补码末位进一齐；单点改值先减旧，零值特判除基逆。"
+        }
+      },
+      {
+        "approach_name": "位运算值域查表与频次桶统计法",
+        "time_complexity": "O(N + Q * V)",
+        "space_complexity": "O(N + V)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_02_bitwise_ops",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nconst int MAXN = 50005;\nconst int OFFSET = 127;\nconst int DOMAIN_SZ = 255;\n\nint cur_val[MAXN];\nint freq_cnt[DOMAIN_SZ];\nint lut_u[4][DOMAIN_SZ];\nint lut_c[4][DOMAIN_SZ];\n\nint count_bits_kernighan(int v) {\n    int cnt = 0;\n    while (v != 0) {\n        v &= (v - 1);\n        ++cnt;\n    }\n    return cnt;\n}\n\nvoid build_encoding_tables() {\n    for (int x = -127; x <= 127; ++x) {\n        int id = x + OFFSET;\n        int u1 = 0;\n        int u2 = 0;\n        int u3 = 0;\n        if (x >= 0) {\n            u1 = x;\n            u2 = x;\n            u3 = x;\n        } else {\n            int mag = -x;\n            u1 = 128 | mag;\n            u2 = 255 ^ mag;\n            u3 = (256 - mag) & 255;\n        }\n        lut_u[1][id] = u1;\n        lut_u[2][id] = u2;\n        lut_u[3][id] = u3;\n        lut_c[1][id] = count_bits_kernighan(u1);\n        lut_c[2][id] = count_bits_kernighan(u2);\n        lut_c[3][id] = count_bits_kernighan(u3);\n    }\n}\n\nint decode_rtl(const string& raw, int base) {\n    int left_bound = (raw[0] == '-') ? 1 : 0;\n    long long pw = 1;\n    long long total = 0;\n    for (int i = static_cast<int>(raw.size()) - 1; i >= left_bound; --i) {\n        int d = (raw[i] <= '9') ? (raw[i] - '0') : (raw[i] - 'A' + 10);\n        total += d * pw;\n        if (i > left_bound) {\n            pw *= base;\n        }\n    }\n    return static_cast<int>((left_bound == 1) ? -total : total);\n}\n\nvoid print_radix_recursive(long long val, int base) {\n    if (val >= base) {\n        print_radix_recursive(val / base, base);\n    }\n    int rem = static_cast<int>(val % base);\n    char ch = (rem < 10) ? static_cast<char>('0' + rem) : static_cast<char>('A' + (rem - 10));\n    cout << ch;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    build_encoding_tables();\n\n    int n = 0;\n    int q = 0;\n    if (!(cin >> n >> q)) {\n        return 0;\n    }\n    for (int i = 1; i <= n; ++i) {\n        cin >> cur_val[i];\n        ++freq_cnt[cur_val[i] + OFFSET];\n    }\n\n    while (q-- > 0) {\n        int kind = 0;\n        cin >> kind;\n        if (kind == 1) {\n            int pos = 0;\n            int base = 10;\n            string token;\n            cin >> pos >> base >> token;\n            int parsed = decode_rtl(token, base);\n            --freq_cnt[cur_val[pos] + OFFSET];\n            cur_val[pos] = parsed;\n            ++freq_cnt[cur_val[pos] + OFFSET];\n        } else {\n            int mode = 1;\n            int target_base = 10;\n            cin >> mode >> target_base;\n            long long total_u = 0;\n            long long total_c = 0;\n            for (int id = 0; id < DOMAIN_SZ; ++id) {\n                if (freq_cnt[id] > 0) {\n                    total_u += static_cast<long long>(freq_cnt[id]) * lut_u[mode][id];\n                    total_c += static_cast<long long>(freq_cnt[id]) * lut_c[mode][id];\n                }\n            }\n            print_radix_recursive(total_u, target_base);\n            cout << ' ';\n            print_radix_recursive(total_c, target_base);\n            cout << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "注意到节点信号取值范围极小（仅 [-127, 127] 共 V = 255 个不同整数），而查询只关心全网求和，与节点排列顺序无关，因此全网状态完全由每种取值的出现次数唯一决定。",
+          "brute_force_bottleneck": "直接在原数组上遍历查询需要 O(N) 时间，且重复对相同数值反复做二进制位展开会带来大量冗余计算。",
+          "core_insight_walkthrough": "将两个优化结合：\n1) 值域位运算预处理打表：预处理所有 x in [-127, 127]（平移 +127 映射到下标 0..254）在三种编码下的无符号值：负数原码为 128 | (-x)、反码为 255 ^ (-x)、补码为 (256 + x) & 255；再用 Brian Kernighan 位技巧 v &= (v - 1) 统计 1 比特个数，存入 lut_u 与 lut_c；\n2) 值域频次桶维护：仅维护数组 freq_cnt[255]，单点修改只需将旧值桶计数减 1、新值桶计数加 1（O(1)）；查询时仅扫描 255 个值域桶累加 freq_cnt[id] * lut[mode][id]，单次查询固定 255 次乘加，50000 次查询仅约 1.27*10^7 次运算，十余毫秒即可稳过；输出进制转换则使用函数递归 print_radix_recursive 自然实现高位优先输出。",
+          "pitfalls": [
+            "C++ 数组下标不能为负，映射 x in [-127, 127] 时务必统一加上偏移量 OFFSET = 127，对应下标 0..254。",
+            "freq_cnt[id] 最大为 50000，乘以 lut_u[mode][id]（最大 255）虽未超 int，但累加到 total_u 时应先转为 long long 再相乘，养成防溢出习惯。",
+            "右向左按位权展开解析 b 进制字符串时，若字符串以负号开头，循环左边界须停在下标 1 而不是 0。"
+          ],
+          "annotated_code_notes": "build_encoding_tables 用位或、异或与按位与预处理 255 个数值的三模式编码表；decode_rtl 从字符串末位向高位乘位权解析输入；主循环维护 freq_cnt 频次桶，查询时遍历 255 格查表求和并调用 print_radix_recursive 递归打印 k 进制结果。",
+          "pattern_mantra": "值域窄小仅二五五，位运打表存桶数；改点增减两步完，扫桶递归进制出。"
+        }
+      },
+      {
+        "approach_name": "正负分组代数恒等式与高幂转进制法",
+        "time_complexity": "O(N + Q log(N))",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_02_bitwise_ops",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nconst int MAXN = 50005;\n\nint arr[MAXN];\n\nlong long neg_cnt = 0;\nlong long pos_sum = 0;\nlong long neg_abs_sum = 0;\nlong long pos_ones = 0;\nlong long neg_abs_ones = 0;\nlong long neg_abs_tz = 0;\n\nint popcount_7bit(int v) {\n    int ans = 0;\n    for (int sh = 0; sh < 7; ++sh) {\n        ans += (v >> sh) & 1;\n    }\n    return ans;\n}\n\nint trailing_zeros_pos(int v) {\n    int tz = 0;\n    while ((v & 1) == 0) {\n        v >>= 1;\n        ++tz;\n    }\n    return tz;\n}\n\nvoid adjust_stats(int x, long long delta) {\n    if (x >= 0) {\n        pos_sum += delta * x;\n        pos_ones += delta * popcount_7bit(x);\n    } else {\n        int mag = -x;\n        neg_cnt += delta;\n        neg_abs_sum += delta * mag;\n        neg_abs_ones += delta * popcount_7bit(mag);\n        neg_abs_tz += delta * trailing_zeros_pos(mag);\n    }\n}\n\nint convert_to_dec(const string& text, int b) {\n    bool is_neg = false;\n    int idx = 0;\n    if (text[0] == '-') {\n        is_neg = true;\n        idx = 1;\n    }\n    int acc = 0;\n    int len = static_cast<int>(text.size());\n    while (idx < len) {\n        char c = text[idx];\n        int dv = (c >= 'A') ? (c - 'A' + 10) : (c - '0');\n        acc = acc * b + dv;\n        ++idx;\n    }\n    return is_neg ? -acc : acc;\n}\n\nvoid output_top_down_radix(long long num, int k) {\n    if (num == 0) {\n        cout << '0';\n        return;\n    }\n    long long pw = 1;\n    while (pw <= num / k) {\n        pw *= k;\n    }\n    char buf[72];\n    int ptr = 0;\n    while (pw > 0) {\n        int d = static_cast<int>(num / pw);\n        num %= pw;\n        pw /= k;\n        buf[ptr++] = (d < 10) ? static_cast<char>('0' + d) : static_cast<char>('A' + d - 10);\n    }\n    buf[ptr] = '\\0';\n    cout << buf;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int q = 0;\n    if (!(cin >> n >> q)) {\n        return 0;\n    }\n    for (int i = 1; i <= n; ++i) {\n        cin >> arr[i];\n        adjust_stats(arr[i], 1);\n    }\n\n    for (int qi = 0; qi < q; ++qi) {\n        int type = 0;\n        cin >> type;\n        if (type == 1) {\n            int p = 0;\n            int b = 10;\n            string s;\n            cin >> p >> b >> s;\n            int val = convert_to_dec(s, b);\n            adjust_stats(arr[p], -1);\n            arr[p] = val;\n            adjust_stats(arr[p], 1);\n        } else {\n            int t = 1;\n            int k = 10;\n            cin >> t >> k;\n            long long s_val = 0;\n            long long p_val = 0;\n            if (t == 1) {\n                s_val = pos_sum + 128LL * neg_cnt + neg_abs_sum;\n                p_val = pos_ones + neg_cnt + neg_abs_ones;\n            } else if (t == 2) {\n                s_val = pos_sum + 255LL * neg_cnt - neg_abs_sum;\n                p_val = pos_ones + 8LL * neg_cnt - neg_abs_ones;\n            } else {\n                s_val = pos_sum + 256LL * neg_cnt - neg_abs_sum;\n                p_val = pos_ones + 9LL * neg_cnt - neg_abs_ones - neg_abs_tz;\n            }\n            output_top_down_radix(s_val, k);\n            cout << ' ';\n            output_top_down_radix(p_val, k);\n            cout << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "剖析 8 位原码、反码、补码三者之间的深层数学联系：所有非负数在三种模式下编码完全一致；而对于任意负数 x = -v（v in [1, 127]），三种编码的无符号值和 1 比特数均可直接表示为 v 的简单函数。",
+          "brute_force_bottleneck": "如果每种编码模式都单独模拟 8 位串或开辟查表数组，虽能通过，但未能提炼出原码、反码、补码之间的本质代数关系与进位规律。",
+          "core_insight_walkthrough": "对任意负数 x = -v（1 <= v <= 127）推导精确恒等式：\n- 原码：U_1 = 128 + v，C_1 = 1 + popcount(v)；\n- 反码：U_2 = 255 - v，C_2 = 8 - popcount(v)；\n- 补码：U_3 = 256 - v = U_2 + 1。至于 1 比特数 C_3，注意到 v 的最低 k = ctz(v) 位都是 0，因此反码最低 k 位都是 1、第 k 位是 0；反码加 1 时，这 k 个尾部 1 全部进位翻为 0，第 k 位的 0 翻为 1，故 1 的个数净变化为 1 - ctz(v)，即 C_3 = C_2 + 1 - ctz(v) = 9 - popcount(v) - ctz(v)！\n因此全网只需动态维护 6 个基础统计量（负数个数 neg_cnt、非负数之和 pos_sum、负数绝对值之和 neg_abs_sum、非负数 1 位数之和 pos_ones、负数绝对值 1 位数之和 neg_abs_ones、负数绝对值末尾零个数之和 neg_abs_tz），三种模式查询全部 O(1) 一步代公式得出！输出时采用从最高位权 pw = k^e 向下贪心拆位法直接顺序写入缓冲区，无需反转字符串。",
+          "pitfalls": [
+            "计算 trailing_zeros_pos(v) 时仅能对严格正整数 v = -x >= 1 调用；若误传入 0 会导致 while ((v & 1) == 0) 死循环。",
+            "高幂贪心转进制求最大不超过 num 的 k 的幂时，必须写 while (pw <= num / k) pw *= k，严禁写 while (pw * k <= num)，防止 pw * k 发生整型溢出。",
+            "推导补码 1 位数公式时容易忘记 +1 进位把第一个 0 变成 1，误写成 8 - popcount(v) - ctz(v)，正确系数应为 9。"
+          ],
+          "annotated_code_notes": "adjust_stats 按正负分组以 delta = +1/-1 维护 6 个代数不变量；查询分支直接套用三组 O(1) 闭式公式算出 s_val 与 p_val；output_top_down_radix 先用防溢出除法找到最高位权 pw，再逐位整除取模顺序输出。",
+          "pattern_mantra": "原加一二八反减全，补码加一尾零翻；六量维护一步算，高幂试除不反转。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nDIGITS = \"0123456789ABCDEF\"\n\n\ndef to_base_signed(val: int, base: int) -> str:\n    if val == 0:\n        return \"0\"\n    neg = val < 0\n    v = -val if neg else val\n    chars = []\n    while v > 0:\n        chars.append(DIGITS[v % base])\n        v //= base\n    s = \"\".join(reversed(chars))\n    return (\"-\" + s) if neg else s\n\n\ndef emit_case(mode: str, seed: int) -> None:\n    rng = random.Random(seed)\n    lines = []\n\n    if mode == \"s1_edge_single\":\n        n = 1\n        init = [0]\n        ops = [\n            \"2 1 2\", \"2 2 8\", \"2 3 16\",\n            \"1 1 2 -1\", \"2 1 10\", \"2 2 10\", \"2 3 10\",\n            \"1 1 16 -7F\", \"2 1 2\", \"2 2 2\", \"2 3 2\",\n            \"1 1 8 177\", \"2 1 16\", \"2 2 12\", \"2 3 7\",\n            \"1 1 10 0\", \"2 3 2\",\n        ]\n    elif mode == \"s1_pow2_neg\":\n        init = [-1, -2, -4, -8, -16, -32, -64, -127, 0, 1, 64, 127]\n        n = len(init)\n        ops = []\n        for t in (1, 2, 3):\n            for k in (2, 8, 10, 16):\n                ops.append(f\"2 {t} {k}\")\n        for idx in range(1, n + 1):\n            nv = -init[idx - 1]\n            b = rng.choice([2, 3, 5, 8, 10, 12, 16])\n            ops.append(f\"1 {idx} {b} {to_base_signed(nv, b)}\")\n            ops.append(f\"2 {(idx % 3) + 1} {rng.randint(2, 16)}\")\n    elif mode == \"s1_all_bases\":\n        n = 30\n        init = [rng.randint(-127, 127) for _ in range(n)]\n        ops = []\n        for b in range(2, 17):\n            p = rng.randint(1, n)\n            nv = rng.randint(-127, 127)\n            ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            ops.append(f\"2 {(b % 3) + 1} {b}\")\n        ops.append(\"2 1 2\")\n        ops.append(\"2 2 15\")\n        ops.append(\"2 3 16\")\n    elif mode == \"s1_rand\":\n        n = 100\n        init = [rng.randint(-127, 127) for _ in range(n)]\n        ops = []\n        for i in range(99):\n            if i % 2 == 0:\n                p = rng.randint(1, n)\n                b = rng.randint(2, 16)\n                nv = rng.randint(-127, 127)\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                ops.append(f\"2 {rng.randint(1, 3)} {rng.randint(2, 16)}\")\n        ops.append(\"2 3 10\")\n    elif mode == \"s2_all_neg\":\n        n = 600\n        init = [rng.randint(-127, -1) for _ in range(n)]\n        ops = []\n        for i in range(600):\n            if i % 3 != 2:\n                p = rng.randint(1, n)\n                b = rng.choice([2, 8, 10, 16])\n                nv = rng.randint(-127, 127)\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                ops.append(f\"2 {rng.randint(1, 3)} {rng.randint(2, 16)}\")\n    elif mode == \"s2_flip_extremes\":\n        n = 1000\n        init = [127 if i % 2 == 0 else -127 for i in range(n)]\n        ops = []\n        for i in range(1000):\n            if i % 4 == 3:\n                ops.append(f\"2 {(i % 3) + 1} {2 + (i % 15)}\")\n            else:\n                p = (i % n) + 1\n                nv = -127 if (i % 2 == 0) else 127\n                b = 2 + (i % 15)\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n    elif mode == \"s2_mixed_rand\":\n        n = 1200\n        init = [rng.randint(-127, 127) for _ in range(n)]\n        ops = []\n        for i in range(1200):\n            if i % 2 == 0:\n                p = rng.randint(1, n)\n                b = rng.randint(2, 16)\n                nv = rng.randint(-127, 127)\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                ops.append(f\"2 {rng.randint(1, 3)} {rng.randint(2, 16)}\")\n    elif mode == \"s2_zero_heavy\":\n        n = 3000\n        init = [0] * n\n        ops = [\"2 1 2\", \"2 2 10\", \"2 3 16\"]\n        for i in range(997):\n            if i % 3 == 0:\n                p = rng.randint(1, n)\n                nv = rng.choice([0, -1, 1, -64, -127, 127])\n                b = rng.choice([2, 8, 10, 16])\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                ops.append(f\"2 {(i % 3) + 1} {rng.choice([2, 8, 10, 16])}\")\n    elif mode == \"s3_max_extreme_sum\":\n        n = 50000\n        init = [-1] * n\n        ops = [\"2 1 10\", \"2 2 10\", \"2 3 10\", \"2 1 2\", \"2 2 16\", \"2 3 16\"]\n        hot_vals = [-127, -1, 127, 0, -64, -2, 63, -126]\n        for i in range(39994):\n            if i % 1000 == 0:\n                step = i // 1000\n                p = ((step * 1009) % n) + 1\n                nv = hot_vals[step % len(hot_vals)]\n                b = [2, 8, 10, 16][step % 4]\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                ops.append(f\"2 {(i % 3) + 1} {2 + (i % 15)}\")\n    elif mode == \"s3_large_mixed\":\n        n = 2500\n        init = [rng.randint(-127, 127) for _ in range(n)]\n        ops = []\n        for i in range(2500):\n            if i % 2 == 0:\n                p = rng.randint(1, n)\n                nv = rng.randint(-127, 127)\n                b = rng.randint(2, 16)\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                ops.append(f\"2 {rng.randint(1, 3)} {rng.randint(2, 16)}\")\n    elif mode == \"s3_max_50k_50k\":\n        n = 50000\n        init = [-127 if (i % 2 == 0) else 127 for i in range(n)]\n        ops = []\n        for i in range(50000):\n            if i % 2 == 0:\n                j = i // 2\n                p = ((j * 1009) % n) + 1\n                nv = 127 if (j % 2 == 0) else -127\n                b = [2, 8, 10, 16][j % 4]\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                j = i // 2\n                ops.append(f\"2 {(j % 3) + 1} {[8, 10, 12, 16][j % 4]}\")\n    elif mode == \"s3_twos_carry_hack\":\n        n = 50000\n        vals = [-1, -2, -4, -8, -16, -32, -64, -127]\n        init = [vals[i % len(vals)] for i in range(n)]\n        ops = []\n        for i in range(20000):\n            if i % 2 == 0:\n                j = i // 2\n                idx = (j * 503) % n\n                p = idx + 1\n                nv = vals[(idx % len(vals)) ^ 1]\n                b = [2, 8, 10, 16][j % 4]\n                ops.append(f\"1 {p} {b} {to_base_signed(nv, b)}\")\n            else:\n                j = i // 2\n                ops.append(f\"2 {(j % 3) + 1} {[2, 8, 10, 16][j % 4]}\")\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n    lines.append(f\"{n} {len(ops)}\")\n    lines.append(\" \".join(str(x) for x in init))\n    lines.extend(ops)\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    emit_case(sys.argv[1], int(sys.argv[2]))",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_edge_single",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_pow2_neg",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_all_bases",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_all_neg",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_flip_extremes",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_mixed_rand",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_zero_heavy",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_max_extreme_sum",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_large_mixed",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_max_50k_50k",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_twos_carry_hack",
+              "304"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

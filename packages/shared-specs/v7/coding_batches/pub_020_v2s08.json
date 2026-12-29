@@ -1,0 +1,518 @@
+[
+  {
+    "code": "AT_AGC049_B",
+    "pid": "AT_AGC049_B",
+    "slug": "at_agc049_b",
+    "source_uid": "atcoder:agc049_b",
+    "source": "atcoder",
+    "sub_source": "atcoder_agc",
+    "source_series": "atcoder_agc",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "title": "翻转二进制串",
+    "node_code": "p2_07_greedy_models",
+    "node_links": [
+      {
+        "code": "p2_07_greedy_models",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p1_10_complexity_prefix_two_ptr",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.7
+      },
+      {
+        "code": "p2_12_linear_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      }
+    ],
+    "difficulty": 4,
+    "difficulty_rating": 1717,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "tags": [
+      "AGC",
+      "贪心",
+      "前缀异或",
+      "双指针",
+      "线性DP"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n给定两个长度为 $N$ 的 `01` 字符串 $S$ 和 $T$（下标从 $1$ 到 $N$）。\n\n你可以对字符串 $S$ 执行任意次如下操作：\n\n- 选择一个下标 $i$（$2 \\le i \\le N$），要求当前满足 $S_i = \\texttt{1}$；\n- 将 $S_i$ 修改为 $\\texttt{0}$，并同时翻转 $S_{i-1}$（即若 $S_{i-1} = \\texttt{0}$ 则改为 $\\texttt{1}$，若 $S_{i-1} = \\texttt{1}$ 则改为 $\\texttt{0}$）。\n\n请你判断能否通过若干次操作使 $S$ 与 $T$ 完全相同。如果可以，求出所需的**最少操作次数**；如果无法做到，输出 `-1`。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示字符串长度。\n\n第二行包含一个长度为 $N$、仅由字符 `0` 和 `1` 组成的字符串 $S$。\n\n第三行包含一个长度为 $N$、仅由字符 `0` 和 `1` 组成的字符串 $T$。\n\n## 输出格式\n\n输出一行一个整数：若能将 $S$ 变为 $T$，输出最少操作次数；否则输出 `-1`。\n\n## 样例说明\n\n- 样例 1：`001` $\\xrightarrow{i=3}$ `010` $\\xrightarrow{i=2}$ `100`，共需 $2$ 次操作。\n- 样例 2：每次操作只会让 `1` 的个数不变或减少 $2$，而 `001` 有 $1$ 个 `1`、`110` 有 $2$ 个 `1`，奇偶性不同，无解。\n- 样例 3：`10111` $\\xrightarrow{i=3}$ `11011` $\\xrightarrow{i=2}$ `00011` $\\xrightarrow{i=4}$ `00101` $\\xrightarrow{i=3}$ `01001` $\\xrightarrow{i=5}$ `01010`，共需 $5$ 次操作。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le N \\le 5 \\times 10^5$，$S, T \\in \\{\\texttt{0}, \\texttt{1}\\}^N$。\n\n| 子任务 | 分值 | 数据范围 |\n| :--- | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le N \\le 1200$ |\n| Subtask 2 | 30 | $1 \\le N \\le 1.5 \\times 10^5$ |\n| Subtask 3 | 50 | $1 \\le N \\le 5 \\times 10^5$ |\n",
+    "samples": [
+      {
+        "input": "3\n001\n100\n",
+        "output": "2\n"
+      },
+      {
+        "input": "3\n001\n110\n",
+        "output": "-1\n"
+      },
+      {
+        "input": "5\n10111\n01010\n",
+        "output": "5\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef make_feasible(n: int, seed: int, density: float = 0.45, annihilate_prob: float = 0.35):\n    rng = random.Random(seed)\n    ones = [i for i in range(n) if rng.random() < density]\n    s = ['0'] * n\n    for p in ones:\n        s[p] = '1'\n    t = ['0'] * n\n    last_q = -1\n    idx = 0\n    m = len(ones)\n    while idx < m:\n        if idx + 1 < m and rng.random() < annihilate_prob:\n            idx += 2\n            continue\n        p = ones[idx]\n        low = last_q + 1\n        if low <= p:\n            span = p - low\n            q = p - rng.randint(0, min(span, max(1, span // 2 + 1)))\n            if q < low:\n                q = low\n            t[q] = '1'\n            last_q = q\n            idx += 1\n        else:\n            if idx + 1 < m:\n                idx += 2\n            else:\n                break\n    return ''.join(s), ''.join(t)\n\n\ndef main():\n    mode = int(sys.argv[1])\n    if mode == 1:\n        # Subtask 1: min N=1 impossible\n        n, s, t = 1, \"0\", \"1\"\n    elif mode == 2:\n        # Subtask 1: min N=1 trivial equal\n        n, s, t = 1, \"1\", \"1\"\n    elif mode == 3:\n        # Subtask 1: N=500 dense alternating annihilation & shift\n        n = 500\n        s = (\"10110\" * 100)[:n]\n        t = (\"01001\" * 60 + \"0\" * 200)[:n]\n        # Ensure feasible parity by constructing cleanly\n        s, t = make_feasible(n, 4903, density=0.65, annihilate_prob=0.4)\n    elif mode == 4:\n        # Subtask 1: N=1200 random feasible (max for O(N^2) partial)\n        n = 1200\n        s, t = make_feasible(n, 4904, density=0.5, annihilate_prob=0.35)\n    elif mode == 5:\n        # Subtask 2: N=150000 parity mismatch impossible (-1)\n        n = 150000\n        s = (\"101100\" * 25000)[:n]\n        t_list = list((\"010100\" * 25000)[:n])\n        # Flip one bit so parity mismatches\n        t_list[-1] = '1' if t_list[-1] == '0' else '0'\n        t = ''.join(t_list)\n    elif mode == 6:\n        # Subtask 2: N=120000 genuine random feasible (TLEs O(N^2) DP)\n        n = 120000\n        s, t = make_feasible(n, 4906, density=0.25, annihilate_prob=0.3)\n    elif mode == 7:\n        # Subtask 2: N=150000 same parity but impossible (T needs a '1' right of all remaining S '1's)\n        n = 150000\n        s = \"1\" * 50000 + \"0\" * 100000\n        t = \"0\" * 100000 + \"1\" * 50000\n    elif mode == 8:\n        # Subtask 2: N=150000 pure annihilation to all zeros with varied gaps\n        n = 150000\n        rng = random.Random(4908)\n        s_list = ['0'] * n\n        pos = 0\n        while pos + 5 < n:\n            s_list[pos] = '1'\n            gap = rng.randint(1, 5)\n            s_list[pos + gap] = '1'\n            pos += gap + rng.randint(1, 4)\n        s = ''.join(s_list)\n        t = '0' * n\n    elif mode == 9:\n        # Subtask 3: N=500000 64-bit overflow hack (ans = 250000^2 = 62,500,000,000)\n        n = 500000\n        s = \"0\" * 250000 + \"1\" * 250000\n        t = \"1\" * 250000 + \"0\" * 250000\n    elif mode == 10:\n        # Subtask 3: N=500000 structured multi-block dense shifts & annihilations\n        n = 500000\n        rng = random.Random(4910)\n        sb = []\n        tb = []\n        motifs = [\n            (\"10111\", \"01010\"),\n            (\"00110\", \"10010\"),\n            (\"11011\", \"00000\"),\n            (\"01011\", \"10000\"),\n            (\"10001\", \"00000\"),\n            (\"00011\", \"11000\"),\n            (\"11101\", \"01001\"),\n            (\"01101\", \"10000\"),\n        ]\n        for _ in range(n // 5):\n            ms, mt = motifs[rng.randrange(len(motifs))]\n            sb.append(ms)\n            tb.append(mt)\n        s = ''.join(sb)\n        t = ''.join(tb)\n    elif mode == 11:\n        # Subtask 3: N=500000 late-stage impossible trap (same parity, fails near the end)\n        n = 500000\n        s = \"01\" * 249995 + \"1100000000\"\n        t = \"10\" * 249995 + \"0000000011\"\n    else:\n        # Subtask 3: N=500000 sparse-to-moderate random feasible\n        n = 500000\n        s, t = make_feasible(n, 4912, density=0.08, annihilate_prob=0.35)\n    sys.stdout.write(f\"{n}\\n{s}\\n{t}\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "前缀异或转化 + 滚动数组线性 DP",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s, t;\n    if (!(cin >> n >> s >> t)) return 0;\n\n    vector<int> px(n + 1, 0), py(n + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        px[i + 1] = px[i] ^ (s[i] - '0');\n        py[i + 1] = py[i] ^ (t[i] - '0');\n    }\n\n    const long long INF = numeric_limits<long long>::max() / 4;\n    vector<long long> dp(n + 1, INF), ndp(n + 1, INF);\n    dp[0] = 0;\n\n    for (int k = 1; k <= n; ++k) {\n        fill(ndp.begin(), ndp.end(), INF);\n        long long best_prev = INF;\n        for (int j = 0; j < k; ++j) {\n            if (dp[j] < best_prev) best_prev = dp[j];\n        }\n        for (int j = k; j <= n; ++j) {\n            if (px[j] == py[k]) {\n                long long cand = INF;\n                if (best_prev < INF) {\n                    cand = min(cand, best_prev + static_cast<long long>(j - k));\n                }\n                if (dp[j] < INF) {\n                    cand = min(cand, dp[j]);\n                }\n                ndp[j] = cand;\n            }\n            if (dp[j] < best_prev) best_prev = dp[j];\n        }\n        dp.swap(ndp);\n    }\n\n    if (dp[n] >= INF) {\n        cout << -1 << '\\n';\n    } else {\n        cout << dp[n] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "操作选 $S_i=1$ 后同时翻转 $S_{i-1}$ 和 $S_i$。若引入前缀异或数组 $A_k=\\bigoplus_{j=1}^k S_j$（$A_0=0$）与 $B_k=\\bigoplus_{j=1}^k T_j$，则 $S_i=1$ 等价于 $A_{i-1}\\ne A_i$，而同时翻转 $S_{i-1}, S_i$ 恰好只改变了 $A_{i-1}$ 一项，令 $A_{i-1} \\leftarrow A_i$。原问题被彻底等价转化为：每次可将不同的右邻值向左复制一步，求将序列 $A[1..N]$ 变为 $B[1..N]$ 的最少步数。",
+          "brute_force_bottleneck": "直接在原串上按状态做 BFS 需要 $O(2^N \\cdot N)$ 复杂度，连 $N=25$ 都无法承受。通过前缀异或转化为单向向左复制后，每个目标位置 $k$ 的最终值必然来自某个满足 $f(k) \\ge k$ 且单调不降的源位置 $f(k)$，由此可写出 $O(N^2)$ 线性 DP 稳拿 Subtask 1，但 $N=5\\times 10^5$ 时二次状态数仍会超时。",
+          "core_insight_walkthrough": "记 $dp[k][j]$ 表示已匹配完 $B[1..k]$ 且 $B_k$ 的来源下标为 $f(k)=j$（要求 $j \\ge k$ 且 $A_j = B_k$）时的最少操作数。若某个源下标 $j$ 被连续多个位置共享（$f(k)=f(k-1)=j$），只需把 $A_j$ 从 $j$ 一路向左复制到最左使用者 $L(j)$ 即可，后续位置复用 $j$ 不再产生额外代价，因此转移为 $dp[k][j] = \\min(dp[k-1][j], \\min_{p < j} dp[k-1][p] + (j - k))$。利用前缀最小值 `best_prev` 与滚动数组，单层转移可降至 $O(N)$，总复杂度 $O(N^2)$。",
+          "pitfalls": [
+            "前缀异或数组下标为 $0 \\sim N$，其中 $A_0=0$ 和 $A_N$ 均不可被操作修改，最终必须取 $dp[N][N]$ 作为答案。",
+            "代价和可达 $N^2/4 \\approx 6.25 \\times 10^{10}$，状态值与无穷大 `INF` 必须使用 64 位整数 `long long`。",
+            "维护 `best_prev` 时必须严格满足 $p < j$，不能把当前列的 `dp[j]` 提前混入新开来源的转移中。"
+          ],
+          "annotated_code_notes": "代码先构建 $0..N$ 的前缀异或数组 `px` 与 `py`，随后用滚动数组 `dp`/`ndp` 逐位推进 $k=1..N$：内层先统计 $j<k$ 处的前缀最优值 `best_prev`，再对 $j \\ge k$ 判断 `px[j] == py[k]`，在“开启新源 `best_prev + (j-k)`”与“复用旧源 `dp[j]`”间取较小值，最后输出 `dp[n]`。",
+          "pattern_mantra": "邻位同翻看前缀，异或差分变左移；同源复用零加费，前小滚动稳拿分。"
+        }
+      },
+      {
+        "approach_name": "“1”粒子左移与两两湮灭贪心匹配",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s, t;\n    if (!(cin >> n >> s >> t)) return 0;\n\n    vector<int> pos_s, pos_t;\n    pos_s.reserve(n);\n    pos_t.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        if (s[i] == '1') pos_s.push_back(i);\n        if (t[i] == '1') pos_t.push_back(i);\n    }\n\n    const int cs = static_cast<int>(pos_s.size());\n    const int ct = static_cast<int>(pos_t.size());\n    if (cs < ct || ((cs - ct) & 1) != 0) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    long long total_ops = 0;\n    int ti = 0;\n    int pending_cancel = -1;\n\n    for (int idx = 0; idx < cs; ++idx) {\n        int cur = pos_s[idx];\n        if (pending_cancel != -1) {\n            total_ops += static_cast<long long>(cur - pending_cancel);\n            pending_cancel = -1;\n        } else if (ti < ct && cur >= pos_t[ti]) {\n            total_ops += static_cast<long long>(cur - pos_t[ti]);\n            ++ti;\n        } else {\n            pending_cancel = cur;\n        }\n    }\n\n    if (ti != ct || pending_cancel != -1) {\n        cout << -1 << '\\n';\n    } else {\n        cout << total_ops << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将字符串中的每个 `1` 看作一枚粒子，观察单次操作对 `1` 的物理效应：当 $S_{i-1}=\\texttt{0}$ 时，`01 -> 10`，粒子严格左移 1 格；当 $S_{i-1}=\\texttt{1}$ 时，`11 -> 00`，两枚相邻粒子相遇并同时湮灭。因此，所有 `1` 只能向左移动，或在途中两两配对相消。",
+          "brute_force_bottleneck": "无论是状态搜索还是 $O(N^2)$ 动态规划，都没有充分利用粒子“只能左移、不可越过”的局部最优结构，面对 $N \\le 5 \\times 10^5$ 的数据规模无法在 2 秒内完成。",
+          "core_insight_walkthrough": "先提取 $S$ 和 $T$ 中所有 `1` 的升序下标数组 `pos_s` 与 `pos_t`。必要条件是 $|pos\\_s| \\ge |pos\\_t|$ 且差值为偶数。从左到右扫描每个源粒子 `cur` 并维护当前尚未匹配的目标 `pos_t[ti]` 与待湮灭源粒子 `pending_cancel`：\n1. 若存在 `pending_cancel`，说明此前有一个源粒子已位于 `pos_t[ti]` 左侧（或目标已全部用完），它不可能右移，必须与右侧某个粒子湮灭；由交换论证，让最近的 `cur` 与之湮灭代价恒不劣且绝不阻挡后续路径，立即累加 `cur - pending_cancel` 并清空。\n2. 否则，若仍有目标且 `cur >= pos_t[ti]`，立即让 `cur` 左移匹配 `pos_t[ti]`（若推迟到更右的粒子来匹配，代价严格增大 $2(p'-p)$）；\n3. 否则 `cur` 无法覆盖任何未匹配目标，记为 `pending_cancel = cur` 等待下一枚源粒子前来湮灭。",
+          "pitfalls": [
+            "操作次数最大为 $250000^2 = 6.25 \\times 10^{10}$，答案累加变量 `total_ops` 必须用 `long long`。",
+            "即使 `pos_s` 与 `pos_t` 个数奇偶性一致且满足 $|pos\\_s| \\ge |pos\\_t|$，仍可能因为右侧 `1` 数量不足而无解，循环结束后必须同时检查 `ti == ct && pending_cancel == -1`。",
+            "比较 `pos_s.size()` 与下标时应先转为 `int` 避免无符号减法下溢。"
+          ],
+          "annotated_code_notes": "程序先一遍线性扫描收集 `pos_s`、`pos_t`，特判数量和奇偶性后，仅用一个整型变量 `pending_cancel` 与指针 `ti` 即可在线性时间内完成贪心状态机：三分支依次对应“配对湮灭”“左移对齐目标”“挂起待消”，逻辑紧凑且零额外数据结构开销。",
+          "pattern_mantra": "一为粒子只能左，遇零平推遇一消；挂起即配最近右，能盖目标不迟留。"
+        }
+      },
+      {
+        "approach_name": "前缀异或单调源指针贪心",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s, t;\n    if (!(cin >> n >> s >> t)) return 0;\n\n    vector<int> a(n + 1, 0), b(n + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        a[i + 1] = a[i] ^ (s[i] - '0');\n        b[i + 1] = b[i] ^ (t[i] - '0');\n    }\n\n    if (a[n] != b[n]) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    long long cost = 0;\n    int src = 0;\n    int active_src = -1;\n\n    for (int k = 1; k <= n; ++k) {\n        if (src < k) src = k;\n        while (src <= n && a[src] != b[k]) {\n            ++src;\n        }\n        if (src > n) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n        if (src != active_src) {\n            cost += static_cast<long long>(src - k);\n            active_src = src;\n        }\n    }\n\n    cout << cost << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "对 $S, T$ 分别求前缀异或数组 $A[0..N], B[0..N]$（$A_0=B_0=0$）。原操作“选 $S_i=1$ 并翻转 $S_{i-1}, S_i$”在前缀异或视角下等价于：若 $A_{i-1} \\ne A_i$，令 $A_{i-1} \\leftarrow A_i$。由于只有 $1 \\le i-1 \\le N-1$ 可以被修改，$A_N = B_N$ 是必要条件。",
+          "brute_force_bottleneck": "解法 1 的 $O(N^2)$ DP 枚举了每个目标位 $k$ 的全部候选来源 $j$，但实际上单调不降映射 $f(k)$ 的决策存在严格贪心支配性——总应尽可能取最靠左的合法来源，无需枚举所有 $j$。",
+          "core_insight_walkthrough": "对 $k = 1, 2, \\dots, N$ 贪心取最小合法源下标 $f(k) = \\min\\{j \\ge \\max(k, f(k-1)) \\mid A_j = B_k\\}$。任取合法操作序列对应的最终来源映射 $g$，归纳可得 $f(k) \\le g(k)$。考察每条左移边 $(x+1 \\to x)$ 被跨越的次数：对任意 $x$，使 $L_f(j) \\le x < j$ 的不同源下标 $j$ 对应的目标值必然在 $0,1$ 间严格交替，因此 $g$ 在这些位置上也必须映射到同样多互不相同且大于 $x$ 的源下标，故 $f$ 在每一条边上都逐点达到下界！同时，每当 $f(k)$ 切换到新源 $j$ 时，区间 $[k, j-1]$ 当前值必然全为 $1-A_j$，将其左移到 $k$ 恰好花费 $j-k$ 步。",
+          "pitfalls": [
+            "必须先保证 $src \\ge k$，因为值只能从右侧向左复制，绝不能取 $src < k$。",
+            "当多个连续位置 $k$ 复用了同一个源下标 `src == active_src` 时，不能重复累加 `src - k`，只在 `src != active_src` 时计入一次。",
+            "当 `src > n` 或 `a[n] != b[n]` 时要立即判定无解输出 `-1`；累加代价必须使用 `long long`。"
+          ],
+          "annotated_code_notes": "代码构造前缀异或数组 `a`、`b` 后，用单调不退指针 `src` 扫描 `a`：对每个 $k$ 将 `src` 推进到不小于 $k$ 且满足 `a[src] == b[k]` 的最左位置；若与上一轮使用的 `active_src` 不同，则将距离 `src - k` 计入总代价 `cost`。指针全程至多右移 $N$ 次，严格 $O(N)$。",
+          "pattern_mantra": "前缀异或消耦合，单向拷贝找最左；换源记距同源省，单调指针一步过。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "AT_ARC005_3",
+    "pid": "AT_ARC005_3",
+    "slug": "at_arc005_3",
+    "source_uid": "atcoder:arc005_3",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "source_series": "atcoder_arc",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "title": "破墙迷宫最短路",
+    "node_code": "p3_07_shortest_path",
+    "node_links": [
+      {
+        "code": "p3_07_shortest_path",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_09_bfs_shortest",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.9
+      },
+      {
+        "code": "p3_01_dsu",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      }
+    ],
+    "difficulty": 3,
+    "difficulty_rating": 1500,
+    "cognitive_level": "T2",
+    "quality_tier": "A",
+    "tags": [
+      "ARC",
+      "0-1 BFS",
+      "Dijkstra",
+      "并查集",
+      "网格最短路"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n高桥君居住的小镇是一个 $H$ 行 $W$ 列的矩形网格。网格中的每个格子要么是道路，要么是围墙。高桥君每次可以向**上、下、左、右**四个相邻方向移动一格（不能斜向移动，也不能走出网格边界），正常情况下只能通行道路而不能穿过围墙。\n\n高桥君想从家里（字符 `s`）出发前往鱼店（字符 `g`）。由于道路曲折，他决定发挥怪力：**最多可以击碎 $2$ 块围墙**（每击碎一块与当前可达道路四连通相邻的围墙，该格子就会永久变成可通行的道路）。\n\n请你判断高桥君在至多击碎 $2$ 块围墙的前提下，是否能够从家抵达鱼店。\n\n## 输入格式\n\n第一行包含两个正整数 $H, W$，分别表示网格的行数与列数。\n\n接下来 $H$ 行，每行包含一个长度为 $W$ 的字符串，描述网格每个格子的状态：\n\n- `s`：高桥君的家（可通行，全图恰好出现 $1$ 次）；\n- `g`：鱼店（可通行，全图恰好出现 $1$ 次）；\n- `.`：普通道路（可通行）；\n- `#`：围墙（击碎后变为道路）。\n\n## 输出格式\n\n如果高桥君在至多击碎 $2$ 块围墙的条件下能从 `s` 到达 `g`，输出一行 `YES`；否则输出一行 `NO`。\n\n## 样例说明\n\n- 样例 1：击碎第 $3$ 行（从 $1$ 计数）第 $2, 3, 4$ 列中的任意 $1$ 块围墙即可到达 `g`，输出 `YES`。\n- 样例 2：无需击碎任何围墙即可到达 `g`，输出 `YES`。\n- 样例 3 与样例 4：均可通过击碎 $2$ 块围墙打通路径，输出 `YES`。\n- 样例 5：起点和终点之间被 $4$ 块连续围墙彻底隔断，击碎 $2$ 块围墙仍无法到达，输出 `NO`。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le H, W \\le 500$，网格中恰好包含一个 `s` 和一个 `g`，其余字符均为 `.` 或 `#`。\n\n| 子任务 | 分值 | 数据范围 |\n| :--- | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le H, W \\le 12$ |\n| Subtask 2 | 30 | $1 \\le H, W \\le 120$ |\n| Subtask 3 | 50 | $1 \\le H, W \\le 500$ |\n",
+    "samples": [
+      {
+        "input": "4 5\ns####\n....#\n#####\n#...g\n",
+        "output": "YES\n"
+      },
+      {
+        "input": "4 4\n...s\n....\n....\n.g..\n",
+        "output": "YES\n"
+      },
+      {
+        "input": "10 10\ns.........\n#########.\n#.......#.\n#..####.#.\n##....#.#.\n#####.#.#.\ng##.#.#.#.\n###.#.#.#.\n###.#.#.#.\n#.....#...\n",
+        "output": "YES\n"
+      },
+      {
+        "input": "6 6\n.....s\n###...\n###...\n######\n...###\ng.####\n",
+        "output": "YES\n"
+      },
+      {
+        "input": "1 10\ns..####..g\n",
+        "output": "NO\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(grid):\n    h = len(grid)\n    w = len(grid[0])\n    out = [f\"{h} {w}\"] + [''.join(row) for row in grid]\n    sys.stdout.write('\\n'.join(out) + '\\n')\n\n\ndef main():\n    mode = int(sys.argv[1])\n    if mode == 1:\n        # Subtask 1: min 1x2 direct adjacent\n        emit([['s', 'g']])\n    elif mode == 2:\n        # Subtask 1: 1x10 3-wall barrier -> NO\n        emit([list(\"s..###...g\")])\n    elif mode == 3:\n        # Subtask 1: 10x10 2 separated wall barriers (Topology A -> YES)\n        h, w = 10, 10\n        g = [['.' for _ in range(w)] for _ in range(h)]\n        for r in range(h):\n            g[r][3] = '#'\n            g[r][6] = '#'\n        g[0][0] = 's'\n        g[9][9] = 'g'\n        emit(g)\n    elif mode == 4:\n        # Subtask 1: 12x12 3 barriers + noise -> NO (brute-force finishes fast)\n        rng = random.Random(504)\n        h, w = 12, 12\n        g = [['#' if rng.random() < 0.45 else '.' for _ in range(w)] for _ in range(h)]\n        for r in range(h):\n            g[r][2] = '#'\n            g[r][5] = '#'\n            g[r][8] = '#'\n        g[1][0] = 's'\n        g[10][11] = 'g'\n        emit(g)\n    elif mode == 5:\n        # Subtask 2: 100x100 3 concentric barriers around g + dense noise -> NO (TLEs brute force)\n        rng = random.Random(505)\n        h, w = 100, 100\n        g = [['#' if rng.random() < 0.35 else '.' for _ in range(w)] for _ in range(h)]\n        for c in (25, 50, 75):\n            for r in range(h):\n                g[r][c] = '#'\n        g[5][5] = 's'\n        g[94][94] = 'g'\n        emit(g)\n    elif mode == 6:\n        # Subtask 2: 100x100 double thick wall (2 adjacent walls, Topology B -> YES)\n        rng = random.Random(506)\n        h, w = 100, 100\n        g = [['#' if rng.random() < 0.25 else '.' for _ in range(w)] for _ in range(h)]\n        for r in range(h):\n            g[r][48] = '#'\n            g[r][49] = '#'\n            g[r][50] = '#'\n        # Open one spot on col 50 so exactly 2 adjacent walls remain at r=73\n        g[73][50] = '.'\n        for c in range(0, 48):\n            g[73][c] = '.'\n        for c in range(50, w):\n            g[73][c] = '.'\n        g[73][0] = 's'\n        g[73][w - 1] = 'g'\n        emit(g)\n    elif mode == 7:\n        # Subtask 2: 120x120 2 separated thin walls + decoy 3-wall straight path -> YES\n        h, w = 120, 120\n        g = [['.' for _ in range(w)] for _ in range(h)]\n        for r in range(h):\n            g[r][40] = '#'\n            g[r][41] = '#'\n            g[r][80] = '#'\n        # Make a gap in col 41 at row 115 so passing (115,40) + (115,80) takes 2 walls\n        g[115][41] = '.'\n        g[0][0] = 's'\n        g[0][w - 1] = 'g'\n        emit(g)\n    elif mode == 8:\n        # Subtask 2: 1x120 1D corridor with 2 walls -> YES\n        w = 120\n        row = ['.'] * w\n        row[0] = 's'\n        row[w - 1] = 'g'\n        row[37] = '#'\n        row[89] = '#'\n        emit([row])\n    elif mode == 9:\n        # Subtask 3: 500x500 serpentine corridor blocked by 2 adjacent walls -> YES\n        h, w = 500, 500\n        g = [['#' for _ in range(w)] for _ in range(h)]\n        for r in range(0, h, 2):\n            for c in range(w):\n                g[r][c] = '.'\n            if r + 1 < h:\n                turn_col = (w - 1) if (r // 2) % 2 == 0 else 0\n                g[r + 1][turn_col] = '.'\n        # Block a single horizontal stretch near the middle with 2 adjacent walls\n        # Wait: make sure adjacent rows don't let 1-wall jump shortcut; actually 0-1 BFS/Dijkstra/DSU all agree!\n        # Better: isolate top half and bottom half by 3 full rows of walls except a 2-wall bridge!\n        for c in range(w):\n            g[248][c] = '#'\n            g[249][c] = '#'\n            g[250][c] = '#'\n        g[248][0] = '.'\n        g[0][0] = 's'\n        g[h - 2][0] = 'g'\n        emit(g)\n    elif mode == 10:\n        # Subtask 3: 500x500 3 solid curtains + chambers -> NO\n        h, w = 500, 500\n        g = [['.' for _ in range(w)] for _ in range(h)]\n        for col in (125, 250, 375):\n            for r in range(h):\n                g[r][col] = '#'\n        for r in range(0, h, 4):\n            for c in range(0, w, 5):\n                g[r][c] = '#'\n        g[1][1] = 's'\n        g[498][498] = 'g'\n        emit(g)\n    elif mode == 11:\n        # Subtask 3: 500x500 2 separated thin barriers (Topology A) + checkerboard-like rooms -> YES\n        h, w = 500, 500\n        g = [['.' for _ in range(w)] for _ in range(h)]\n        for r in range(h):\n            g[r][160] = '#'\n            g[r][161] = '#'\n            g[r][340] = '#'\n            g[r][341] = '#'\n        # Thin each double barrier to 1 wall at opposite vertical ends\n        g[495][161] = '.'\n        g[5][340] = '.'\n        g[0][0] = 's'\n        g[499][499] = 'g'\n        emit(g)\n    else:\n        # Subtask 3: 500x500 high-entropy random maze (45% walls)\n        rng = random.Random(512)\n        h, w = 500, 500\n        g = [['#' if rng.random() < 0.45 else '.' for _ in range(w)] for _ in range(h)]\n        g[0][0] = 's'\n        g[h - 1][w - 1] = 'g'\n        emit(g)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "枚举至多两面破墙 + 普通 BFS 验连通",
+        "time_complexity": "O((HW)^3)",
+        "space_complexity": "O(HW)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int h, w;\n    if (!(cin >> h >> w)) return 0;\n    vector<string> grid(h);\n    int sr = 0, sc = 0, gr = 0, gc = 0;\n    vector<pair<int, int>> walls;\n\n    for (int r = 0; r < h; ++r) {\n        cin >> grid[r];\n        for (int c = 0; c < w; ++c) {\n            if (grid[r][c] == 's') {\n                sr = r;\n                sc = c;\n            } else if (grid[r][c] == 'g') {\n                gr = r;\n                gc = c;\n            } else if (grid[r][c] == '#') {\n                walls.push_back({r, c});\n            }\n        }\n    }\n\n    const int dr[4] = {-1, 1, 0, 0};\n    const int dc[4] = {0, 0, -1, 1};\n    vector<int> vis(h * w, 0);\n    int stamp = 0;\n\n    auto can_reach = [&]() -> bool {\n        ++stamp;\n        queue<pair<int, int>> q;\n        q.push({sr, sc});\n        vis[sr * w + sc] = stamp;\n        while (!q.empty()) {\n            auto [r, c] = q.front();\n            q.pop();\n            if (r == gr && c == gc) return true;\n            for (int d = 0; d < 4; ++d) {\n                int nr = r + dr[d];\n                int nc = c + dc[d];\n                if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;\n                if (grid[nr][nc] == '#') continue;\n                int id = nr * w + nc;\n                if (vis[id] == stamp) continue;\n                vis[id] = stamp;\n                q.push({nr, nc});\n            }\n        }\n        return false;\n    };\n\n    if (can_reach()) {\n        cout << \"YES\\n\";\n        return 0;\n    }\n\n    const int m = static_cast<int>(walls.size());\n    for (int i = 0; i < m; ++i) {\n        auto [r1, c1] = walls[i];\n        grid[r1][c1] = '.';\n        if (can_reach()) {\n            cout << \"YES\\n\";\n            return 0;\n        }\n        grid[r1][c1] = '#';\n    }\n\n    for (int i = 0; i < m; ++i) {\n        auto [r1, c1] = walls[i];\n        grid[r1][c1] = '.';\n        for (int j = i + 1; j < m; ++j) {\n            auto [r2, c2] = walls[j];\n            grid[r2][c2] = '.';\n            if (can_reach()) {\n                cout << \"YES\\n\";\n                return 0;\n            }\n            grid[r2][c2] = '#';\n        }\n        grid[r1][c1] = '#';\n    }\n\n    cout << \"NO\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目询问能否击碎至多 $2$ 块围墙，使起点 `s` 与终点 `g` 在四连通网格中互通。把网格看作静态地图，实质上就是挑选 $0$、$1$ 或 $2$ 个 `#` 格子临时改成 `.`，再检验 `s` 到 `g` 的连通性。",
+          "brute_force_bottleneck": "直接按题意枚举所有“击碎 $0/1/2$ 块墙”的方案并逐次跑普通 BFS，设墙数为 $M \\le HW$，最坏需要做 $O(M^2)$ 次 $O(HW)$ 的 BFS，总复杂度高达 $O((HW)^3)$。在 $H, W \\le 12$ 的小数据上可以瞬间通过，但面对 $H, W \\le 500$（$M \\approx 10^5$）必然严重超时。",
+          "core_insight_walkthrough": "先扫描全图记录 `s`、`g` 坐标以及所有围墙坐标列表 `walls`。编写时间戳复用的 `can_reach()` 辅助函数执行一次普通队列 BFS（避免每次 `memset` 清空访问数组）。依次验证：\n1. 不拆墙直接可达；\n2. 单重循环拆掉 $1$ 面墙后可达；\n3. 双重循环拆掉任意 $2$ 面墙后可达。\n任一分支成立立即输出 `YES` 并结束，否则输出 `NO`。",
+          "pitfalls": [
+            "每轮试拆围墙并验证失败后，必须把修改过的格子还原回 `#`，否则会污染后续枚举方案。",
+            "使用递增时间戳 `stamp` 标记 `vis[id] == stamp` 可避免反复清空访问数组，显著减小常数。",
+            "即使围墙位于相邻位置（先拆第一面墙才能走到并拆第二面墙），在枚举视角下同时改成 `.` 后连通性检验是完全等价的。"
+          ],
+          "annotated_code_notes": "代码将全部 `#` 坐标存入 `walls`，借助 lambda `can_reach` 与时间戳数组 `vis` 执行无清空开销的普通 BFS；随后按拆 $0$、$1$、$2$ 面墙由简到繁枚举，演示了最直观的考场 Subtask 1 暴力骗分写法。",
+          "pattern_mantra": "最多拆俩直接枚，试改还原跑广搜；小点稳拿基础分，顺势引出最短路。"
+        }
+      },
+      {
+        "approach_name": "0-1 BFS 双端队列最短路",
+        "time_complexity": "O(HW)",
+        "space_complexity": "O(HW)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <deque>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int h, w;\n    if (!(cin >> h >> w)) return 0;\n    vector<string> grid(h);\n    int sr = 0, sc = 0, gr = 0, gc = 0;\n    for (int r = 0; r < h; ++r) {\n        cin >> grid[r];\n        for (int c = 0; c < w; ++c) {\n            if (grid[r][c] == 's') {\n                sr = r;\n                sc = c;\n            } else if (grid[r][c] == 'g') {\n                gr = r;\n                gc = c;\n            }\n        }\n    }\n\n    const int INF = 3;\n    vector<vector<int>> dist(h, vector<int>(w, INF));\n    deque<pair<int, int>> dq;\n    dist[sr][sc] = 0;\n    dq.push_front({sr, sc});\n\n    const int dr[4] = {-1, 1, 0, 0};\n    const int dc[4] = {0, 0, -1, 1};\n\n    while (!dq.empty()) {\n        auto [r, c] = dq.front();\n        dq.pop_front();\n        int cur_d = dist[r][c];\n        if (r == gr && c == gc) break;\n\n        for (int k = 0; k < 4; ++k) {\n            int nr = r + dr[k];\n            int nc = c + dc[k];\n            if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;\n            int cost = (grid[nr][nc] == '#') ? 1 : 0;\n            int nd = cur_d + cost;\n            if (nd < dist[nr][nc]) {\n                dist[nr][nc] = nd;\n                if (cost == 0) {\n                    dq.push_front({nr, nc});\n                } else {\n                    dq.push_back({nr, nc});\n                }\n            }\n        }\n    }\n\n    cout << (dist[gr][gc] <= 2 ? \"YES\\n\" : \"NO\\n\");\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将网格中每个格子视为图的一个顶点，四连通相邻格之间连有向边：走入道路（`.`、`s`、`g`）的边权为 $0$，走入围墙（`#`）的边权为 $1$（代表击碎该围墙）。题目要求的“至多破 $2$ 面墙到达 `g`”，完全等价于该 0-1 边权图上从 `s` 到 `g` 的最短路是否满足 $\\text{dist}(g) \\le 2$。",
+          "brute_force_bottleneck": "暴力枚举破墙组合把搜索空间膨胀到了 $O((HW)^3)$；而普通单端队列 BFS 仅适用于全 $1$ 边权图，在 0-1 边权图上直接入队会破坏队列中节点距离的单调性，导致非最优状态先扩展。",
+          "core_insight_walkthrough": "0-1 BFS 使用双端队列 `std::deque` 维护队列中的距离单调性（任意时刻队内至多只有相邻两个距离层 $d$ 与 $d+1$）：\n- 每次从队首弹出当前最小破墙数状态 $(r, c)$；\n- 若向道路移动（边权 $0$），新距离仍为 $d$，若能松弛则 `push_front` 插入队首；\n- 若向围墙移动（边权 $1$），新距离为 $d+1$，若能松弛则 `push_back` 插入队尾。\n此外可将 `dist` 初值直接设为 `INF = 3`，自动剪掉所有破墙超过 $2$ 次的无效扩展，每个点至多有效扩展常数次，时间严格线性 $O(HW)$。",
+          "pitfalls": [
+            "切勿用布尔 `vis` 在入队时直接锁死节点——同一格子可能先经由 1-边被放入队尾，随后又经由 0-边得到更小的距离并放入队首，必须用 `nd < dist[nr][nc]` 判定松弛。",
+            "将 `INF` 设为 `3` 后，任何 $nd \\ge 3$ 的状态天然无法通过 `nd < dist[nr][nc]`，顺带实现深度剪枝。",
+            "输出严格区分大小写，必须为全大写 `YES` 或 `NO`。"
+          ],
+          "annotated_code_notes": "代码初始化二维距离表 `dist` 为 `3`，起点设为 `0` 并压入双端队列队首；主循环中按邻格是否为 `#` 计算 `cost`（0 或 1），松弛成功后分别走 `push_front` / `push_back`，队首一旦弹出终点 `g` 即可提前终止。",
+          "pattern_mantra": "边权只有零和一，双端队列保单调；零权插头一插尾，线性最短一招秒。"
+        }
+      },
+      {
+        "approach_name": "堆优化 Dijkstra 最短路",
+        "time_complexity": "O(HW log(HW))",
+        "space_complexity": "O(HW)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <functional>\n#include <iostream>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int h, w;\n    if (!(cin >> h >> w)) return 0;\n    vector<string> board(h);\n    int start_node = 0, goal_node = 0;\n    for (int r = 0; r < h; ++r) {\n        cin >> board[r];\n        for (int c = 0; c < w; ++c) {\n            if (board[r][c] == 's') start_node = r * w + c;\n            if (board[r][c] == 'g') goal_node = r * w + c;\n        }\n    }\n\n    const int n = h * w;\n    const int INF = 1e9;\n    vector<int> best(n, INF);\n    using State = pair<int, int>;\n    priority_queue<State, vector<State>, greater<State>> pq;\n\n    best[start_node] = 0;\n    pq.push({0, start_node});\n\n    const int dr[4] = {-1, 1, 0, 0};\n    const int dc[4] = {0, 0, -1, 1};\n\n    while (!pq.empty()) {\n        auto [d, u] = pq.top();\n        pq.pop();\n        if (d > best[u]) continue;\n        if (d > 2) break;\n        if (u == goal_node) {\n            cout << \"YES\\n\";\n            return 0;\n        }\n\n        int r = u / w;\n        int c = u % w;\n        for (int dir = 0; dir < 4; ++dir) {\n            int nr = r + dr[dir];\n            int nc = c + dc[dir];\n            if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;\n            int v = nr * w + nc;\n            int nd = d + (board[nr][nc] == '#' ? 1 : 0);\n            if (nd <= 2 && nd < best[v]) {\n                best[v] = nd;\n                pq.push({nd, v});\n            }\n        }\n    }\n\n    cout << (best[goal_node] <= 2 ? \"YES\\n\" : \"NO\\n\");\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样把“进入道路花费 0、击碎围墙花费 1”建模为非负权有向图最短路问题，并将二维坐标 $(r, c)$ 压平为一维节点编号 $u = r \\cdot W + c$。本题不仅可用 0-1 BFS，还是练习通用非负权最短路算法堆优化 Dijkstra 的经典载体（当破墙代价推广到不同墙体硬度 $w(r, c)$ 时，Dijkstra 依然无缝适用）。",
+          "brute_force_bottleneck": "当网格规模达到 $500 \\times 500 = 2.5 \\times 10^5$ 个点、约 $10^6$ 条边时，朴素 $O(V^2)$ Dijkstra 或暴力枚举均会超时；使用二叉小根堆维护未定型节点，可将复杂度压到 $O(HW \\log(HW))$，在 2 秒时限内轻松通过。",
+          "core_insight_walkthrough": "建立最小堆 `priority_queue<pair<int, int>, vector<...>, greater<...>>` 存放 `(已破墙数 d, 节点编号 u)`。每次取出堆顶最小值：若 `d > best[u]` 说明是过时旧记录直接跳过；若 `d > 2` 则堆中剩余状态破墙数全大于 2，直接终止；若 `u == goal_node` 立即输出 `YES`。否则枚举四邻格并只把满足 `nd <= 2 && nd < best[v]` 的状态压入堆中。",
+          "pitfalls": [
+            "务必加过时状态惰性删除 `if (d > best[u]) continue;`，否则同一节点被多次松弛后可能引发重复扩展。",
+            "小根堆必须显式传入 `greater<State>`，默认的 `priority_queue` 是大根堆。",
+            "一维编号还原坐标时应为 `r = u / w, c = u % w`，切忌把除数误写成 `h`。"
+          ],
+          "annotated_code_notes": "程序将二维网格压缩为 `[0, H*W)` 的一维节点空间，使用 `best` 数组与小根堆 `pq` 执行带阈值剪枝（`nd <= 2`）的标准 Dijkstra，逻辑清晰且可直接迁移到任意非负边权网格最短路题。",
+          "pattern_mantra": "网格压平编一维，非负边权上小堆；过期即弃超限停，通解模板处处威。"
+        }
+      },
+      {
+        "approach_name": "并查集道路缩点 + 双向一步破墙桥接",
+        "time_complexity": "O(HW α(HW))",
+        "space_complexity": "O(HW)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <numeric>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct DSU {\n    vector<int> fa;\n    vector<int> sz;\n\n    explicit DSU(int n) : fa(n), sz(n, 1) {\n        iota(fa.begin(), fa.end(), 0);\n    }\n\n    int find(int x) {\n        while (fa[x] != x) {\n            fa[x] = fa[fa[x]];\n            x = fa[x];\n        }\n        return x;\n    }\n\n    void unite(int a, int b) {\n        a = find(a);\n        b = find(b);\n        if (a == b) return;\n        if (sz[a] < sz[b]) swap(a, b);\n        fa[b] = a;\n        sz[a] += sz[b];\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int h, w;\n    if (!(cin >> h >> w)) return 0;\n    vector<string> mp(h);\n    int sid = 0, gid = 0;\n    for (int r = 0; r < h; ++r) {\n        cin >> mp[r];\n        for (int c = 0; c < w; ++c) {\n            if (mp[r][c] == 's') sid = r * w + c;\n            if (mp[r][c] == 'g') gid = r * w + c;\n        }\n    }\n\n    const int total = h * w;\n    DSU dsu(total);\n    for (int r = 0; r < h; ++r) {\n        for (int c = 0; c < w; ++c) {\n            if (mp[r][c] == '#') continue;\n            int u = r * w + c;\n            if (r + 1 < h && mp[r + 1][c] != '#') dsu.unite(u, u + w);\n            if (c + 1 < w && mp[r][c + 1] != '#') dsu.unite(u, u + 1);\n        }\n    }\n\n    int rs = dsu.find(sid);\n    int rg = dsu.find(gid);\n    if (rs == rg) {\n        cout << \"YES\\n\";\n        return 0;\n    }\n\n    vector<char> wall_s(total, 0), wall_g(total, 0);\n    vector<char> comp_s(total, 0), comp_g(total, 0);\n    const int dr[4] = {-1, 1, 0, 0};\n    const int dc[4] = {0, 0, -1, 1};\n\n    for (int r = 0; r < h; ++r) {\n        for (int c = 0; c < w; ++c) {\n            if (mp[r][c] != '#') continue;\n            int u = r * w + c;\n            int nb_roots[4];\n            int cnt = 0;\n            bool touch_s = false, touch_g = false;\n            for (int d = 0; d < 4; ++d) {\n                int nr = r + dr[d];\n                int nc = c + dc[d];\n                if (nr < 0 || nr >= h || nc < 0 || nc >= w) continue;\n                if (mp[nr][nc] == '#') continue;\n                int rt = dsu.find(nr * w + nc);\n                nb_roots[cnt++] = rt;\n                if (rt == rs) touch_s = true;\n                if (rt == rg) touch_g = true;\n            }\n            if (touch_s && touch_g) {\n                cout << \"YES\\n\";\n                return 0;\n            }\n            if (touch_s) {\n                wall_s[u] = 1;\n                for (int i = 0; i < cnt; ++i) comp_s[nb_roots[i]] = 1;\n            }\n            if (touch_g) {\n                wall_g[u] = 1;\n                for (int i = 0; i < cnt; ++i) comp_g[nb_roots[i]] = 1;\n            }\n        }\n    }\n\n    for (int i = 0; i < total; ++i) {\n        if (comp_s[i] && comp_g[i]) {\n            cout << \"YES\\n\";\n            return 0;\n        }\n    }\n\n    for (int r = 0; r < h; ++r) {\n        for (int c = 0; c < w; ++c) {\n            if (mp[r][c] != '#') continue;\n            int u = r * w + c;\n            if (r + 1 < h && mp[r + 1][c] == '#') {\n                int v = u + w;\n                if ((wall_s[u] && wall_g[v]) || (wall_g[u] && wall_s[v])) {\n                    cout << \"YES\\n\";\n                    return 0;\n                }\n            }\n            if (c + 1 < w && mp[r][c + 1] == '#') {\n                int v = u + 1;\n                if ((wall_s[u] && wall_g[v]) || (wall_g[u] && wall_s[v])) {\n                    cout << \"YES\\n\";\n                    return 0;\n                }\n            }\n        }\n    }\n\n    cout << \"NO\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由于只能破墙至多 $2$ 次，我们可以抛开传统最短路搜索，改从**图论连通块与双向折半**的视角剖析路径结构：先将所有相邻的道路格合并为若干连通块，令起点所在连通块为 $R_S$，终点所在连通块为 $R_G$。",
+          "brute_force_bottleneck": "如果对每个中间连通块或每对围墙做两两枚举检查，复杂度仍是平方级别。借助双向标记（从 $R_S$ 向外扩展 1 面墙、从 $R_G$ 向外扩展 1 面墙），只需线性遍历所有围墙与相邻围墙对即可完成全部拓扑分类判定。",
+          "core_insight_walkthrough": "利用并查集合并所有四连通相邻的非墙格子后，任何合法路径（破墙数 $\\le 2$）只有 $4$ 种互不遗漏的结构：\n1. **0 墙**：$R_S = R_G$，直接可达；\n2. **1 墙**：存在一面围墙 $u$ 同时邻接 $R_S$ 和 $R_G$；\n3. **2 墙夹道路块**：起点经围墙 $u$ 进入某中间道路连通块 $C$，再经围墙 $v$ 抵达终点。等价于存在连通块根 $C$ 同时满足 `comp_s[C]`（邻接某面紧贴 $R_S$ 的墙）与 `comp_g[C]`（邻接某面紧贴 $R_G$ 的墙）；\n4. **2 墙直接相连**：存在一对四连通相邻的围墙 $(u, v)$，一面紧贴 $R_S$（`wall_s`），另一面紧贴 $R_G$（`wall_g`）。\n逐一线性扫描即可 $O(HW \\alpha(HW))$ 精确判定。",
+          "pitfalls": [
+            "切勿遗漏“两面相邻围墙直接相连”（如 `s##g`）的情形——此时两面墙之间没有中间道路连通块，`comp_s[C] && comp_g[C]` 不会触发，必须单独枚举相邻围墙对 `(u, v)`。",
+            "所有连通块标记必须打在并查集根节点 `dsu.find(...)` 上，不可打在原始格子编号上。",
+            "规模达 $2.5 \\times 10^5$ 时，并查集 `find` 建议写成迭代路径减半（配按秩/按大小合并），彻底杜绝递归爆栈。"
+          ],
+          "annotated_code_notes": "代码首先用迭代路径压缩 + 按大小合并的 `DSU` 合并全部道路格；随后一遍扫墙记录 `wall_s`/`wall_g` 并向邻接道路根传播 `comp_s`/`comp_g`（顺手判完 1 墙情况）；最后分别检查是否存在共享中间道路块以及是否存在紧邻的 `(wall_s, wall_g)` 墙对。",
+          "pattern_mantra": "道路缩点并查集，首尾各扩一层墙；共块相连皆两步，相邻双墙莫遗忘。"
+        }
+      }
+    ]
+  }
+]

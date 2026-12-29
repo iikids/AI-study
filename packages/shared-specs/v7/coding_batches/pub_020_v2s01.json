@@ -1,0 +1,575 @@
+[
+  {
+    "code": "AT_ABC019_4",
+    "pid": "AT_ABC019_4",
+    "slug": "at_abc019_4",
+    "source_uid": "atcoder:abc019_4",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_series": "atcoder_abc",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_09_tree_lca_diff",
+    "node_links": [
+      {
+        "code": "p3_09_tree_lca_diff",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p3_12_tree_reroot_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      }
+    ],
+    "difficulty": 3,
+    "difficulty_rating": 1650,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "title": "高桥君与树的直径（离线改编版）",
+    "tags": [
+      "树",
+      "树的直径",
+      "BFS",
+      "树形DP",
+      "换根DP"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n**【题型说明：非交互离线改编版】** 本题改编自 AtCoder ABC019 D《高桥君与树的直径》。原题为交互式提问（隐藏树结构并通过 `? u v` 询问两点距离）；为适配标准离线评测并全面区分 $O(N^3)$、$O(N^2)$ 与 $O(N)$ 算法复杂度，本版改为直接从标准输入给出全部 $N-1$ 条带权无向边，并扩大节点规模。\n\n所谓**树**，是一种特殊的连通无环图：一棵包含 $N$ 个节点的树恰好有 $N-1$ 条无向边，并且任意两个节点之间都存在唯一一条简单路径。\n\n本题中，每条边都带有正整数边权。定义两个节点之间的**距离**为连接它们的唯一简单路径上所有边的权值之和；定义**树的直径**为树中距离最远的两个节点之间的距离。\n\n给定一棵包含 $N$ 个节点的带正权无根树，请你求出这棵树的直径。\n\n## 输入格式\n\n第一行包含一个整数 $N$，表示树的节点总数（节点编号为 $1 \\sim N$）。\n\n接下来 $N-1$ 行，每行包含三个正整数 $u_i, v_i, w_i$，表示节点 $u_i$ 与节点 $v_i$ 之间存在一条权值为 $w_i$ 的无向边。\n\n## 输出格式\n\n输出一行一个整数，表示这棵树的直径。\n\n## 数据范围\n\n- 对于全部测试数据，保证 $2 \\le N \\le 30000$，$1 \\le u_i, v_i \\le N$，$u_i \\ne v_i$，$1 \\le w_i \\le 10^6$，且给定的边恰好构成一棵连通无环树。\n- 本题共设 $3$ 个子任务（Subtask）：\n  - **Subtask 1（20 分）**：$2 \\le N \\le 150$；\n  - **Subtask 2（30 分）**：$2 \\le N \\le 2500$；\n  - **Subtask 3（50 分）**：$2 \\le N \\le 30000$，无特殊限制（包含深度达到 $30000$ 的长链树，递归实现请注意防爆栈）。\n\n**提示**：树的直径可达 $3 \\times 10^{10}$，远超 32 位有符号整数上限，请务必使用 64 位整数类型（如 C++ 中的 `long long`）保存距离。\n",
+    "samples": [
+      {
+        "input": "5\n1 2 1\n1 4 2\n2 3 3\n2 5 4\n",
+        "output": "7\n"
+      },
+      {
+        "input": "5\n1 2 5\n2 4 1\n4 5 2\n2 3 9\n",
+        "output": "14\n"
+      },
+      {
+        "input": "4\n1 2 1000000\n2 3 1000000\n3 4 1000000\n",
+        "output": "3000000\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef main() -> None:\n    if len(sys.argv) >= 4:\n        mode = sys.argv[1]\n        n = int(sys.argv[2])\n        seed = int(sys.argv[3])\n    else:\n        seed = int(sys.argv[1]) if len(sys.argv) >= 2 else 1\n        mode = \"random\"\n        n = 150 if seed <= 4 else 2500\n\n    rng = random.Random(seed)\n    out = [str(n)]\n\n    if mode == \"chain_fast\":\n        for i in range(1, n):\n            out.append(f\"{i} {i + 1} 1000000\")\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n        return\n\n    if mode == \"banded_random\":\n        for i in range(2, n + 1):\n            lo = max(1, i - 16)\n            p = rng.randint(lo, i - 1)\n            out.append(f\"{p} {i} 1000000\")\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n        return\n\n    if mode == \"s2_binary\":\n        for i in range(2, n + 1):\n            w = 900000 if (i & 1) else 1000000\n            out.append(f\"{i // 2} {i} {w}\")\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n        return\n\n    if mode == \"s2_dumbbell\":\n        spine = n // 3\n        for i in range(1, spine):\n            out.append(f\"{i} {i + 1} 50000\")\n        hub_a = spine // 3\n        hub_b = spine\n        mid = spine + (n - spine) // 2\n        for i in range(spine + 1, mid + 1):\n            out.append(f\"{hub_a} {i} {900000 + (i % 10) * 10000}\")\n        for i in range(mid + 1, n + 1):\n            out.append(f\"{hub_b} {i} {900000 + (i % 10) * 10000}\")\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n        return\n\n    if mode == \"s2_caterpillar\":\n        spine = n // 2\n        for i in range(1, spine):\n            out.append(f\"{i} {i + 1} {500000 + (i % 5) * 100000}\")\n        for i in range(spine + 1, n + 1):\n            hub = ((i - spine - 1) % spine) + 1\n            out.append(f\"{hub} {i} {600000 + (i % 4) * 100000}\")\n        sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n        return\n\n    perm = list(range(1, n + 1))\n    if not (mode == \"chain\" and seed == 101):\n        rng.shuffle(perm)\n\n    edges = []\n    if mode == \"chain\":\n        for i in range(n - 1):\n            w = 1000000 if seed in (101, 103) else rng.randint(500000, 1000000)\n            edges.append((perm[i], perm[i + 1], w))\n    elif mode == \"star\":\n        center = perm[0]\n        for i in range(1, n):\n            edges.append((center, perm[i], rng.randint(900000, 1000000)))\n    else:\n        for i in range(2, n + 1):\n            p = rng.randrange(i - 1)\n            w = rng.randint(1, 20) * 50000 if n > 500 else rng.randint(1, 1000000)\n            edges.append((perm[p], perm[i - 1], w))\n\n    if not (mode == \"chain\" and seed == 101):\n        rng.shuffle(edges)\n\n    for u, v, w in edges:\n        if rng.random() < 0.5:\n            out.append(f\"{u} {v} {w}\")\n        else:\n            out.append(f\"{v} {u} {w}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "chain",
+              "2",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "star",
+              "20",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "chain",
+              "80",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "150",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "random",
+              "2200",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_dumbbell",
+              "2350",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_binary",
+              "2450",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_caterpillar",
+              "2500",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "chain_fast",
+              "30000",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "banded_random",
+              "22000",
+              "302"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "两次 BFS 贪心求正权树直径（链式前向星）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p3_09_tree_lca_diff"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n\n    vector<int> head(n + 1, -1);\n    vector<int> to;\n    vector<int> nxt;\n    vector<long long> wt;\n    to.reserve(2 * n);\n    nxt.reserve(2 * n);\n    wt.reserve(2 * n);\n\n    auto add_edge = [&](int u, int v, long long w) {\n        to.push_back(v);\n        wt.push_back(w);\n        nxt.push_back(head[u]);\n        head[u] = static_cast<int>(to.size()) - 1;\n    };\n\n    for (int i = 0; i < n - 1; ++i) {\n        int u = 0, v = 0;\n        long long w = 0;\n        cin >> u >> v >> w;\n        add_edge(u, v, w);\n        add_edge(v, u, w);\n    }\n\n    auto bfs_farthest = [&](int src) -> pair<int, long long> {\n        vector<long long> dist(n + 1, -1);\n        queue<int> q;\n        dist[src] = 0;\n        q.push(src);\n\n        int far_node = src;\n        long long far_dist = 0;\n        while (!q.empty()) {\n            int cur = q.front();\n            q.pop();\n            if (dist[cur] > far_dist) {\n                far_dist = dist[cur];\n                far_node = cur;\n            }\n            for (int e = head[cur]; e != -1; e = nxt[e]) {\n                int v = to[e];\n                if (dist[v] == -1) {\n                    dist[v] = dist[cur] + wt[e];\n                    q.push(v);\n                }\n            }\n        }\n        return {far_node, far_dist};\n    };\n\n    pair<int, long long> first_pass = bfs_farthest(1);\n    pair<int, long long> second_pass = bfs_farthest(first_pass.first);\n    cout << second_pass.second << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "本离线改编版直接给出含 N 个节点、所有边权均为正整数的无根树，求任意两点间唯一简单路径权值和的最大值（即树的直径）。",
+          "brute_force_bottleneck": "若用 Floyd 求全源最短路需要 O(N^3) 时间，仅能通过 Subtask 1（N <= 150）；若枚举每个点跑一次全树遍历需要 O(N^2) 时间，虽可通过 Subtask 2（N <= 2500），但在 Subtask 3（N <= 30000，操作数突破 9×10^8）中必然超时。必须把求直径压缩至 O(N) 线性时间。",
+          "core_insight_walkthrough": "正权树直径具有核心反证性质（同时也是 AtCoder ABC019 D 原交互版仅用 2N-2 次询问即可锁定直径的数学根基）：从任意节点 s 出发找到距离最远的节点 u，则 u 必然是某条树直径的端点。证明概要：设某条直径为 (a, b)。若路径 (s, u) 与 (a, b) 相交于点 x，由于 dist(s, u) >= dist(s, b)，减去公共前缀 dist(s, x) 得 dist(x, u) >= dist(x, b)，从而 dist(a, u) = dist(a, x) + dist(x, u) >= dist(a, b)，故 (a, u) 也是直径；若不相交，连结两路径的桥边权值为正，沿桥走向直径更远端点必严格更长，矛盾。因此第一次 BFS 从 1 出发找到最远点 u，第二次 BFS 从 u 出发找到的最远距离即为直径。",
+          "pitfalls": [
+            "所有边权必须非负：若存在负权边，反证法中“减去或加上桥边后路径更长”的推论失效，此时必须改用树形 DP。",
+            "长链树且边权均为 10^6 时直径可达 3×10^10，远超 32 位 int 范围，距离数组 dist 与答案必须开 long long。",
+            "使用队列实现的 BFS 避免 30000 层长链递归爆栈，且对无根树遍历时只需用 dist[v] == -1 判重即可防止回走父节点。"
+          ],
+          "annotated_code_notes": "采用链式前向星（head/to/nxt/wt）存双向边以降低内存碎片；封装 lambda 函数 bfs_farthest(src) 执行标准广度优先搜索，返回最远节点编号及其距离。主函数仅需连续调用两次 bfs_farthest(1) 与 bfs_farthest(u) 即可在严格 O(N) 时间内输出答案。",
+          "pattern_mantra": "正权树直径两遍搜，任选起点找最远端；二搜端点得全长，非负前提记心间。"
+        }
+      },
+      {
+        "approach_name": "树形 DP（迭代后序合并子树最长链）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p3_12_tree_reroot_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Edge {\n    int target;\n    long long weight;\n};\n\nstruct Frame {\n    int node;\n    int parent;\n    int edge_idx;\n    long long parent_w;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n\n    vector<vector<Edge>> tree_adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int u = 0, v = 0;\n        long long w = 0;\n        cin >> u >> v >> w;\n        tree_adj[u].push_back({v, w});\n        tree_adj[v].push_back({u, w});\n    }\n\n    vector<long long> best_down(n + 1, 0);\n    long long diameter_ans = 0;\n\n    vector<Frame> call_stack;\n    call_stack.reserve(n);\n    call_stack.push_back({1, 0, 0, 0});\n\n    while (!call_stack.empty()) {\n        Frame& cur = call_stack.back();\n        int u = cur.node;\n        if (cur.edge_idx < static_cast<int>(tree_adj[u].size())) {\n            Edge ed = tree_adj[u][cur.edge_idx++];\n            if (ed.target == cur.parent) continue;\n            call_stack.push_back({ed.target, u, 0, ed.weight});\n        } else {\n            int p = cur.parent;\n            long long pw = cur.parent_w;\n            call_stack.pop_back();\n            if (p != 0) {\n                long long sub_len = best_down[u] + pw;\n                if (best_down[p] + sub_len > diameter_ans) {\n                    diameter_ans = best_down[p] + sub_len;\n                }\n                if (sub_len > best_down[p]) {\n                    best_down[p] = sub_len;\n                }\n            }\n        }\n    }\n\n    cout << diameter_ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将无根树任选 1 号点作为根转化为有根树后，树上任意一条简单路径都有唯一一个深度最浅的节点（即路径两端点的 LCA），据此可按最高点分类枚举所有路径。",
+          "brute_force_bottleneck": "枚举全源起点遍历需 O(N^2)，在 N = 30000 时彻底超时；而直接写递归版树形 DP 在 Subtask 3 长度为 30000 的单链树上，在默认栈空间较小的平台（如 Windows 默认 2 MB 栈）存在栈溢出（RE）风险。",
+          "core_insight_walkthrough": "定义状态 best_down[u] 为从节点 u 出发、完全在其子树内向下延伸的最长路径长度（初值为 0）。在后序遍历依次回溯合并子节点 u 到父节点 p 时，u 通过父边提供的向下链长为 sub_len = best_down[u] + pw：先用已合并子树的最佳链与当前子树链拼接 best_down[p] + sub_len 更新全局直径 diameter_ans，再用 sub_len 更新 best_down[p]。此顺序自然保证拼接的两条链来自不同子树。关于负权边推广需注意严谨前提：在允许 0 边空路径（长度下界为 0）时该写法直接适用；若题目严格要求路径两端点相异（至少包含一条边），则需将 diameter_ans 初值设为 -INF 并按非空子树链转移，即可完整兼容全负权树。",
+          "pitfalls": [
+            "必须先用 best_down[p] + sub_len 更新全局直径，再更新 best_down[p] = max(best_down[p], sub_len)，若顺序颠倒会把同一条子树链重复拼接两次导致答案翻倍。",
+            "使用显式栈 Frame（记录 node/parent/edge_idx/parent_w）模拟后序 DFS，注意必须在 call_stack.push_back 之前取出当前边 ed，避免扩容引起引用失效；由此彻底避免 30000 层长链递归爆栈。",
+            "单链边权和可达 3×10^10，best_down 与 diameter_ans 均须使用 long long。"
+          ],
+          "annotated_code_notes": "用显式调用帧栈 call_stack 在 O(N) 时间内非递归完成后序树形 DP，每条边恰好扫描一次，弹出子节点帧时即时向父节点 p 合并，兼顾了树形 DP 模板通用性与工程级防爆栈安全性。",
+          "pattern_mantra": "路径拆成最高点，先拼旧链再更新；显式栈防长链爆，负权初值记前提。"
+        }
+      },
+      {
+        "approach_name": "换根 DP（二次扫描求全树各点离心率）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p3_12_tree_reroot_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n\n    vector<vector<pair<int, long long>>> adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int u = 0, v = 0;\n        long long w = 0;\n        cin >> u >> v >> w;\n        adj[u].push_back({v, w});\n        adj[v].push_back({u, w});\n    }\n\n    // Build parent pointers and BFS topological order rooted at 1\n    vector<int> order;\n    order.reserve(n);\n    vector<int> par(n + 1, 0);\n    vector<long long> par_w(n + 1, 0);\n    vector<char> vis(n + 1, 0);\n    order.push_back(1);\n    vis[1] = 1;\n    for (int idx = 0; idx < static_cast<int>(order.size()); ++idx) {\n        int u = order[idx];\n        for (const auto& kv : adj[u]) {\n            int v = kv.first;\n            long long w = kv.second;\n            if (!vis[v]) {\n                vis[v] = 1;\n                par[v] = u;\n                par_w[v] = w;\n                order.push_back(v);\n            }\n        }\n    }\n\n    // Pass 1 (bottom-up): longest & second-longest downward path from each node\n    vector<long long> first_down(n + 1, 0);\n    vector<long long> second_down(n + 1, 0);\n    vector<int> best_child(n + 1, 0);\n    for (int idx = n - 1; idx >= 0; --idx) {\n        int u = order[idx];\n        int p = par[u];\n        if (p == 0) continue;\n        long long cand = first_down[u] + par_w[u];\n        if (cand > first_down[p]) {\n            second_down[p] = first_down[p];\n            first_down[p] = cand;\n            best_child[p] = u;\n        } else if (cand > second_down[p]) {\n            second_down[p] = cand;\n        }\n    }\n\n    // Pass 2 (top-down reroot): longest path going outside u's subtree\n    vector<long long> up_len(n + 1, 0);\n    for (int idx = 1; idx < n; ++idx) {\n        int u = order[idx];\n        int p = par[u];\n        long long sibling_best = (best_child[p] == u) ? second_down[p] : first_down[p];\n        up_len[u] = max(up_len[p], sibling_best) + par_w[u];\n    }\n\n    long long ans = 0;\n    for (int u = 1; u <= n; ++u) {\n        long long ecc = max(first_down[u], up_len[u]);\n        if (ecc > ans) ans = ecc;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "若不仅想知道全局直径，还希望同时得到树中每一个节点 u 到其余所有节点的最远距离（即节点离心率 ecc[u]），则树的直径正是所有 ecc[u] 的最大值。",
+          "brute_force_bottleneck": "若对每个节点分别跑一次全树 BFS/DFS 求其最远点，总复杂度为 O(N^2)，在 Subtask 3（N <= 30000）中必然超时，无法扩展到大规模树上全点查询场景。",
+          "core_insight_walkthrough": "采用经典换根 DP（二次扫描）思想：先通过一次非递归 BFS 建立以 1 为根的拓扑序 order。第一遍自底向上（逆序遍历 order），对每个节点 p 维护子树内的最长向下链 first_down[p]、来自不同子树的次长向下链 second_down[p]，以及取得最长链的子节点编号 best_child[p]。第二遍自顶向下（顺序遍历 order）计算不进入 u 子树、先走向父节点 p 再延伸的最长路径 up_len[u]：若 u 正是 p 的最长链来源，则借道 p 的次长链 second_down[p]，否则借道 first_down[p]，再与 up_len[p] 取较大值并加上边权 par_w[u]。最终每个点最远距离为 max(first_down[u], up_len[u])。",
+          "pitfalls": [
+            "维护 first_down 与 second_down 时，必须在发现更大链时同步把原 first_down 下放给 second_down，否则会丢失次大值。",
+            "记录 best_child[p] 用来判断当前子节点 u 是否落在最长向下链上，避免向上转移时折返进入 u 自己的子树。",
+            "使用迭代式 BFS 序列 order 完成两遍扫描，可彻底杜绝 30000 节点长链树在任意平台上的递归栈溢出风险。"
+          ],
+          "annotated_code_notes": "全程无递归：先用 vector 模拟队列构建根序 order 及父边权 par_w；逆序扫描 order 完成子树最大/次大向下链统计；正序扫描 order 递推每个节点的向上最远距离 up_len；最后扫一遍所有节点取 max(first_down[u], up_len[u]) 的最大值，直接打通换根 DP 模板体系。",
+          "pattern_mantra": "一扫子树记冠亚，二扫换根算向上；撞车冠军改走亚，全点最远一次拿。"
+        }
+      },
+      {
+        "approach_name": "枚举起点全源迭代 DFS 暴力（部分分）",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n\n    vector<vector<pair<int, long long>>> graph(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int u = 0, v = 0;\n        long long w = 0;\n        cin >> u >> v >> w;\n        graph[u].push_back({v, w});\n        graph[v].push_back({u, w});\n    }\n\n    vector<int> st;\n    st.reserve(n);\n    vector<int> parent(n + 1, 0);\n    vector<long long> dist(n + 1, 0);\n    long long best = 0;\n\n    for (int src = 1; src <= n; ++src) {\n        st.clear();\n        parent[src] = 0;\n        dist[src] = 0;\n        st.push_back(src);\n\n        while (!st.empty()) {\n            int u = st.back();\n            st.pop_back();\n            long long du = dist[u];\n            if (du > best) best = du;\n            int pu = parent[u];\n            for (const auto& ed : graph[u]) {\n                int v = ed.first;\n                if (v == pu) continue;\n                parent[v] = u;\n                dist[v] = du + ed.second;\n                st.push_back(v);\n            }\n        }\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "根据树直径的定义，直接枚举树上每一个节点 src 作为路径起点，求 src 到其余全部节点的最大距离，取所有起点的最大值即可得到树的直径。",
+          "brute_force_bottleneck": "相比 O(N^3) 的 Floyd（仅能过 Subtask 1，在 Subtask 2 的 N=2500 全部超时），利用树仅有 N-1 条边的稀疏特性将单源求距降至 O(N)，总复杂度优化至 O(N^2)、空间仅 O(N)，可轻松稳过 Subtask 1 与 Subtask 2（合计 50 分）。但在 Subtask 3（N 高达 30000）中，总边访问次数高达 1.8×10^9，必然全部超时。",
+          "core_insight_walkthrough": "建立无向邻接表 graph 存储所有带权边；外层循环枚举起点 src = 1..N，内层使用显式栈 st 进行无递归深度优先遍历，维护每个节点的父节点 parent[v] 与到当前起点的距离 dist[v] = dist[u] + w，并实时用 dist[u] 更新全局答案 best。因为树无环，只需判断 v == parent[u] 即可避免走回头路，无需重置 vis 数组。",
+          "pitfalls": [
+            "切勿在每次外层循环内重新分配 vector<long long> dist(n + 1)，应在外层复用固定数组 st/parent/dist，否则高频内存分配会拖慢常数。",
+            "使用迭代栈遍历树并在入栈时记录 parent[v] = u，既避免了 30000 层长链爆栈，又能精确复现 O(N^2) 的纯粹时间瓶颈。",
+            "距离累加同样会超过 32 位整数范围，dist 与 best 必须使用 long long。"
+          ],
+          "annotated_code_notes": "是考场上最典型的 50 分暴力与对拍标尺：代码短小、空间 O(N) 无 MLE 风险，能精准拿下 Subtask 1+2 全部 50 分，同时在 Subtask 3 清晰暴露二次复杂度的瓶颈，自然引出两次 BFS、树形 DP 与换根 DP 等线性正解。",
+          "pattern_mantra": "逐点出发搜全树，父指针防回头路；小中规模稳拿半，大树须换线性解。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "LOJ10029",
+    "pid": "LOJ10029",
+    "slug": "loj10029",
+    "source_uid": "loj:10029",
+    "source": "cses_classic",
+    "sub_source": "loj_ybt_classic",
+    "source_series": "loj_ybt_classic",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_14_advanced_search",
+    "node_links": [
+      {
+        "code": "p3_14_advanced_search",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_09_bfs_shortest",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      },
+      {
+        "code": "p3_13_bitmask_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p1_02_bitwise_ops",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "difficulty": 3,
+    "difficulty_rating": 1648,
+    "cognitive_level": "T3",
+    "quality_tier": "S",
+    "title": "棋盘游戏",
+    "tags": [
+      "搜索",
+      "状态压缩",
+      "BFS",
+      "双向BFS",
+      "状压DP"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n在一个 $4 \\times 4$ 的棋盘上放有 $8$ 枚黑棋（用数字 `1` 表示）和 $8$ 枚白棋（用数字 `0` 表示）。当且仅当两个格子拥有公共边（上下左右相邻）时，这两个格子上的棋子是相邻的。\n\n每次操作允许**交换任意两个相邻格子上的棋子**。\n\n现在给定一个初始棋盘状态和一个目标棋盘状态，请你求出将初始棋盘变为目标棋盘所需的**最少移动步数**。\n\n## 输入格式\n\n前 $4$ 行，每行包含一个长度为 $4$、仅由字符 `0` 和 `1` 组成的字符串，描述初始棋盘；\n\n第 $5$ 行为一个空行；\n\n第 $6$ 到第 $9$ 行，每行包含一个长度为 $4$、仅由字符 `0` 和 `1` 组成的字符串，描述目标棋盘。\n\n## 输出格式\n\n输出一行一个整数，表示将初始棋盘变为目标棋盘所需的最少交换步数。\n\n## 数据范围\n\n- 保证初始棋盘与目标棋盘均为 $4 \\times 4$ 大小，且各自恰好包含 $8$ 个 `1` 和 $8$ 个 `0`。\n- 可以证明：任意两个合法状态之间总是相互可达，且最少交换步数不超过 $20$。\n- 本题共设 $3$ 个子任务（Subtask）：\n  - **Subtask 1（30 分）**：保证最少交换步数不超过 $4$；\n  - **Subtask 2（30 分）**：保证最少交换步数在 $[9, 11]$ 范围内；\n  - **Subtask 3（40 分）**：无额外限制，包含步数达到上界 $20$ 的极端测试数据。\n",
+    "samples": [
+      {
+        "input": "1111\n0000\n1110\n0010\n\n1010\n0101\n1010\n0101\n",
+        "output": "4\n"
+      },
+      {
+        "input": "1111\n1111\n0000\n0000\n\n0000\n0000\n1111\n1111\n",
+        "output": "16\n"
+      },
+      {
+        "input": "1010\n0101\n1010\n0101\n\n1010\n0101\n1010\n0101\n",
+        "output": "0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef exact_dist(a: int, b: int) -> int:\n    src = []\n    dst = []\n    for pos in range(16):\n        ba = (a >> pos) & 1\n        bb = (b >> pos) & 1\n        if ba == 1 and bb == 0:\n            src.append((pos // 4, pos % 4))\n        elif ba == 0 and bb == 1:\n            dst.append((pos // 4, pos % 4))\n    m = len(src)\n    if m == 0:\n        return 0\n    cost = [\n        [abs(src[i][0] - dst[j][0]) + abs(src[i][1] - dst[j][1]) for j in range(m)]\n        for i in range(m)\n    ]\n    inf = 10**9\n    dp = [inf] * (1 << m)\n    dp[0] = 0\n    for mask in range(1 << m):\n        cur = dp[mask]\n        if cur >= inf:\n            continue\n        i = mask.bit_count()\n        for j in range(m):\n            if not (mask & (1 << j)):\n                nxt = mask | (1 << j)\n                val = cur + cost[i][j]\n                if val < dp[nxt]:\n                    dp[nxt] = val\n    return dp[(1 << m) - 1]\n\n\ndef mask_to_lines(mask: int) -> list[str]:\n    rows = []\n    for r in range(4):\n        s = []\n        for c in range(4):\n            s.append(\"1\" if ((mask >> (r * 4 + c)) & 1) else \"0\")\n        rows.append(\"\".join(s))\n    return rows\n\n\ndef random_board(rng: random.Random) -> int:\n    bits = [1] * 8 + [0] * 8\n    rng.shuffle(bits)\n    m = 0\n    for i, b in enumerate(bits):\n        if b:\n            m |= 1 << i\n    return m\n\n\ndef adj_pairs() -> list[tuple[int, int]]:\n    pairs = []\n    for r in range(4):\n        for c in range(4):\n            u = r * 4 + c\n            if c + 1 < 4:\n                pairs.append((u, u + 1))\n            if r + 1 < 4:\n                pairs.append((u, u + 4))\n    return pairs\n\n\ndef random_walk(mask: int, steps: int, rng: random.Random) -> int:\n    pairs = adj_pairs()\n    cur = mask\n    for _ in range(steps):\n        cands = [p for p in pairs if ((cur >> p[0]) & 1) != ((cur >> p[1]) & 1)]\n        u, v = rng.choice(cands)\n        cur ^= (1 << u) | (1 << v)\n    return cur\n\n\ndef str_to_mask(rows: list[str]) -> int:\n    m = 0\n    for r in range(4):\n        for c in range(4):\n            if rows[r][c] == \"1\":\n                m |= 1 << (r * 4 + c)\n    return m\n\n\ndef main() -> None:\n    if len(sys.argv) >= 4:\n        mode = sys.argv[1]\n        arg = int(sys.argv[2])\n        seed = int(sys.argv[3])\n    else:\n        seed = int(sys.argv[1]) if len(sys.argv) >= 2 else 1\n        mode = \"exact\"\n        arg = 3 if seed <= 4 else 10\n\n    rng = random.Random(seed)\n    a = 0\n    b = 0\n\n    if mode == \"fixed\":\n        if arg == 0:\n            a = random_board(rng)\n            b = a\n        elif arg == 1:\n            a = random_board(rng)\n            b = random_walk(a, 1, rng)\n        elif arg == 16:\n            a = str_to_mask([\"1100\", \"1100\", \"1100\", \"1100\"])\n            b = str_to_mask([\"0011\", \"0011\", \"0011\", \"0011\"])\n        elif arg == 20:\n            a = str_to_mask([\"1111\", \"1110\", \"1000\", \"0000\"])\n            b = str_to_mask([\"0000\", \"0001\", \"0111\", \"1111\"])\n        else:\n            a = str_to_mask([\"1111\", \"0000\", \"1110\", \"0010\"])\n            b = str_to_mask([\"1010\", \"0101\", \"1010\", \"0101\"])\n    else:\n        target_d = arg\n        if target_d <= 4:\n            while True:\n                a = random_board(rng)\n                b = random_walk(a, target_d + 2, rng)\n                if exact_dist(a, b) == target_d:\n                    break\n        elif target_d >= 15:\n            base_a = str_to_mask([\"1111\", \"1110\", \"1000\", \"0000\"])\n            base_b = str_to_mask([\"0000\", \"0001\", \"0111\", \"1111\"])\n            while True:\n                steps = max(1, 20 - target_d)\n                a = random_walk(base_a, rng.randint(0, steps), rng)\n                b = random_walk(base_b, rng.randint(0, steps + 2), rng)\n                if exact_dist(a, b) == target_d:\n                    break\n        else:\n            while True:\n                a = random_board(rng)\n                b = random_board(rng)\n                if exact_dist(a, b) == target_d:\n                    break\n\n    out = \"\\n\".join(mask_to_lines(a)) + \"\\n\\n\" + \"\\n\".join(mask_to_lines(b)) + \"\\n\"\n    sys.stdout.write(out)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "fixed",
+              "0",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "fixed",
+              "1",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "exact",
+              "3",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "exact",
+              "4",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "exact",
+              "9",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "exact",
+              "10",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "exact",
+              "10",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "exact",
+              "11",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "exact",
+              "13",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "fixed",
+              "16",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "exact",
+              "18",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "fixed",
+              "20",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "双向 BFS（逐层小队列交替扩展）",
+        "time_complexity": "O(b^(d/2))",
+        "space_complexity": "O(2^16)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p3_14_advanced_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 0,
+        "std_code": "#include <array>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic int parse_16_bits() {\n    int bits = 0;\n    int cnt = 0;\n    char ch = 0;\n    while (cnt < 16 && (cin >> ch)) {\n        if (ch == '0' || ch == '1') {\n            if (ch == '1') bits |= (1 << cnt);\n            ++cnt;\n        }\n    }\n    return bits;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int src = parse_16_bits();\n    int dst = parse_16_bits();\n    if (src == dst) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    array<int, 65536> df{};\n    array<int, 65536> db{};\n    df.fill(-1);\n    db.fill(-1);\n\n    vector<int> front_layer{src};\n    vector<int> back_layer{dst};\n    df[src] = 0;\n    db[dst] = 0;\n\n    auto expand_one_layer = [](vector<int>& layer, array<int, 65536>& my_d, const array<int, 65536>& opp_d) -> int {\n        vector<int> next_layer;\n        next_layer.reserve(layer.size() * 8);\n        for (int state : layer) {\n            int step = my_d[state] + 1;\n            for (int r = 0; r < 4; ++r) {\n                for (int c = 0; c < 4; ++c) {\n                    int pos = (r << 2) | c;\n                    int bit_cur = (state >> pos) & 1;\n                    if (c < 3) {\n                        int right_pos = pos + 1;\n                        if (bit_cur != ((state >> right_pos) & 1)) {\n                            int nxt = state ^ (1 << pos) ^ (1 << right_pos);\n                            if (opp_d[nxt] != -1) return step + opp_d[nxt];\n                            if (my_d[nxt] == -1) {\n                                my_d[nxt] = step;\n                                next_layer.push_back(nxt);\n                            }\n                        }\n                    }\n                    if (r < 3) {\n                        int down_pos = pos + 4;\n                        if (bit_cur != ((state >> down_pos) & 1)) {\n                            int nxt = state ^ (1 << pos) ^ (1 << down_pos);\n                            if (opp_d[nxt] != -1) return step + opp_d[nxt];\n                            if (my_d[nxt] == -1) {\n                                my_d[nxt] = step;\n                                next_layer.push_back(nxt);\n                            }\n                        }\n                    }\n                }\n            }\n        }\n        layer.swap(next_layer);\n        return -1;\n    };\n\n    int answer = -1;\n    while (!front_layer.empty() && !back_layer.empty()) {\n        if (front_layer.size() <= back_layer.size()) {\n            answer = expand_one_layer(front_layer, df, db);\n        } else {\n            answer = expand_one_layer(back_layer, db, df);\n        }\n        if (answer != -1) break;\n    }\n\n    cout << answer << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 4×4 的 0/1 棋盘视为一个状态图节点，每次交换相邻的 0 和 1 对应一条无向单位权边，求初始状态到目标状态的最短路长度。",
+          "brute_force_bottleneck": "直接深搜会反复访问相同棋盘产生指数级爆炸；即便采用单向 BFS，当答案接近最大直径 20 步时，单向搜索几乎需要扫遍全部 C(16,8) = 12870 个可达状态。",
+          "core_insight_walkthrough": "由于本题起点与终点均已明确给出，且相邻交换操作完全可逆，极适合使用双向 BFS（Meet-in-the-Middle）：同时维护从起点出发的前向层 front_layer（距离数组 df）与从终点出发的后向层 back_layer（距离数组 db）。每轮优先挑选节点数更少的一侧整层向外扩展一步：对当前状态枚举右、下相邻格，若两格棋子不同则用按位异或翻转对应两位生成新状态 nxt；一旦发现 nxt 已被对侧访问过，立即返回 step + opp_d[nxt] 即为全局最优解。",
+          "pitfalls": [
+            "必须特判初始棋盘与目标棋盘完全相同（src == dst）的情况，直接输出 0，否则扩展一步后可能错过 0 步答案。",
+            "双向 BFS 必须“按整层”扩展而非仅弹单个队头，否则容易出现未按最优层深相遇而误报非最短路径的 Bug。",
+            "输入中两个棋盘之间存在空行，逐字符跳过空白读取 16 个 '0'/'1' 字符可完美兼容各种换行格式（LF/CRLF）。"
+          ],
+          "annotated_code_notes": "用 16 位整数压缩整个棋盘，两个定长 array<int, 65536> 分别记录双向最短步数；expand_one_layer 每次把较小 frontier 整层展开，交换相同棋子的无效转移直接跳过，实测在最大步数 20 的极限数据上仅扩展极少状态即可毫秒级会师。",
+          "pattern_mantra": "起终双明且可逆，双向逐层挑小扩；异或翻位避同色，两军会师即最优。"
+        }
+      },
+      {
+        "approach_name": "状态压缩单向 BFS（16 位二进制编码）",
+        "time_complexity": "O(C(16,8) * 24)",
+        "space_complexity": "O(2^16)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic int read_board_mask() {\n    int mask = 0;\n    for (int r = 0; r < 4; ++r) {\n        string row;\n        cin >> row;\n        for (int c = 0; c < 4; ++c) {\n            if (row[c] == '1') {\n                mask |= (1 << (r * 4 + c));\n            }\n        }\n    }\n    return mask;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int start_state = read_board_mask();\n    int goal_state = read_board_mask();\n\n    vector<pair<int, int>> adj_swaps;\n    adj_swaps.reserve(24);\n    for (int r = 0; r < 4; ++r) {\n        for (int c = 0; c < 4; ++c) {\n            int id = r * 4 + c;\n            if (c + 1 < 4) adj_swaps.push_back({id, id + 1});\n            if (r + 1 < 4) adj_swaps.push_back({id, id + 4});\n        }\n    }\n\n    vector<int> dist(1 << 16, -1);\n    queue<int> q;\n    dist[start_state] = 0;\n    q.push(start_state);\n\n    while (!q.empty()) {\n        int cur = q.front();\n        q.pop();\n        if (cur == goal_state) break;\n\n        int next_d = dist[cur] + 1;\n        for (const auto& sw : adj_swaps) {\n            int a = sw.first;\n            int b = sw.second;\n            if (((cur >> a) & 1) != ((cur >> b) & 1)) {\n                int nxt = cur ^ (1 << a) ^ (1 << b);\n                if (dist[nxt] == -1) {\n                    dist[nxt] = next_d;\n                    q.push(nxt);\n                }\n            }\n        }\n    }\n\n    cout << dist[goal_state] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "棋盘仅有 16 个格子且每格只有 0/1 两种取值，要求无权状态转移图上的最短步数。",
+          "brute_force_bottleneck": "若把棋盘存成二维数组或字符串并用哈希表去重，不仅常数巨大，复制棋盘的开销也很高；但注意到状态总数上限仅为 2^16 = 65536（合法 8 黑 8 白状态仅 12870 个），完全可以直接用数组下标表示状态。",
+          "core_insight_walkthrough": "把第 r 行第 c 列映射到整数的第 (4r+c) 个二进制位，整个 4×4 棋盘压成一个 0~65535 的 int。预处理 4×4 网格中全部 24 对相邻格子编号 (a, b)。从 start_state 启动标准单向 BFS，每次取出队头状态 cur，枚举这 24 条相邻边：仅当第 a 位与第 b 位不同时，使用 cur ^ (1<<a) ^ (1<<b) 在 O(1) 时间内完成两格交换；若新状态未访问过则标记距离 dist[cur] + 1 并入队，首次弹出 goal_state 即为最少步数。",
+          "pitfalls": [
+            "交换两个同色棋子不会改变状态，提前用 ((cur >> a) & 1) != ((cur >> b) & 1) 过滤可省去一半无效位运算。",
+            "输入两块棋盘间有空行，使用 cin >> row 读取 4 个字符串会自动跳过任意空行与回车符，切勿用 getline 误读空行。",
+            "不要忘记把 dist 数组初始化为 -1 以区分未访问状态和距离为 0 的起点。"
+          ],
+          "annotated_code_notes": "将 24 组相邻格子预处理进 adj_swaps 列表，主循环逻辑异常清晰；数组大小 65536 仅占 256 KB 内存，最坏遍历全部 12870 个可达状态亦不超过 2 毫秒，是状态压缩 BFS 的黄金模板。",
+          "pattern_mantra": "十六格压一整数，二四邻边预处理；异或双位换棋子，广搜首达即最短。"
+        }
+      },
+      {
+        "approach_name": "曼哈顿最小权匹配转化 + 状压 DP",
+        "time_complexity": "O(m * 2^m)",
+        "space_complexity": "O(2^m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p3_13_bitmask_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdlib>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string start_grid[4];\n    string goal_grid[4];\n    for (int r = 0; r < 4; ++r) cin >> start_grid[r];\n    for (int r = 0; r < 4; ++r) cin >> goal_grid[r];\n\n    vector<pair<int, int>> black_excess;\n    vector<pair<int, int>> black_deficit;\n    for (int r = 0; r < 4; ++r) {\n        for (int c = 0; c < 4; ++c) {\n            if (start_grid[r][c] == '1' && goal_grid[r][c] == '0') {\n                black_excess.push_back({r, c});\n            } else if (start_grid[r][c] == '0' && goal_grid[r][c] == '1') {\n                black_deficit.push_back({r, c});\n            }\n        }\n    }\n\n    int m = static_cast<int>(black_excess.size());\n    if (m == 0) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<vector<int>> manhattan(m, vector<int>(m, 0));\n    for (int i = 0; i < m; ++i) {\n        for (int j = 0; j < m; ++j) {\n            manhattan[i][j] = abs(black_excess[i].first - black_deficit[j].first)\n                            + abs(black_excess[i].second - black_deficit[j].second);\n        }\n    }\n\n    int full = 1 << m;\n    const int INF = 1000000000;\n    vector<int> dp(full, INF);\n    vector<int> popcnt(full, 0);\n    dp[0] = 0;\n\n    for (int mask = 0; mask < full; ++mask) {\n        if (mask > 0) popcnt[mask] = popcnt[mask >> 1] + (mask & 1);\n        int cur_cost = dp[mask];\n        if (cur_cost >= INF) continue;\n        int i = popcnt[mask];\n        for (int j = 0; j < m; ++j) {\n            if ((mask & (1 << j)) == 0) {\n                int nxt = mask | (1 << j);\n                int cand = cur_cost + manhattan[i][j];\n                if (cand < dp[nxt]) dp[nxt] = cand;\n            }\n        }\n    }\n\n    cout << dp[full - 1] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将所有移动看作 8 枚黑棋（1）在网格中各自移动到目标的 8 个黑棋位置，挖掘棋盘交换背后的组合最优化本质。",
+          "brute_force_bottleneck": "搜索类做法把整个棋盘状态显式展开在 65536 空间中，但仔细观察会发现：本来就在目标黑格上的黑棋无需挪动，真正需要重新配对的错位黑棋数 m <= 8，能否彻底摆脱图搜索直接算出答案？",
+          "core_insight_walkthrough": "记初始为 1、目标为 0 的格子集合为 A（多余黑棋），初始为 0、目标为 1 的格子集合为 B（空缺目标黑格），显然 |A| = |B| = m <= 8。一方面，每枚多余黑棋从 a_i 移动到某个目标空位 b_{p(i)} 至少需要曼哈顿距离 d1(a_i, b_{p(i)}) 次 0-1 相邻交换，因此最少步数不小于 A 与 B 之间的曼哈顿最小权完美匹配值 M。另一方面，该下界永远可达：任取最优匹配中一对 (a, b) 及二者的一条曼哈顿最短路径 p_0, p_1, ..., p_L，因起点为 1、终点为 0，路径上必存在最后一个 1 格 p_r 紧邻着 0 格 p_{r+1}；交换 p_r 与 p_{r+1} 后，由三角不等式可把匹配重连使总匹配权值严格减 1。归纳即证答案恒等于 M！由于 m <= 8，直接用状压 DP 求解二分图最小权完美匹配即可，总转移数不超过 8 × 2^8 = 2048。",
+          "pitfalls": [
+            "必须先剔除初始和目标同为 1 的重叠位置（由三角不等式它们原地不动一定不劣），这样 m <= 8 保证 2^m <= 256，状态极小。",
+            "当初始与目标棋盘完全一致时 m = 0，需特判直接输出 0，避免空矩阵越界。",
+            "状压 DP 枚举 mask 时按已匹配个数 i = popcnt[mask] 依次为第 i 个多余黑棋分配目标空位 j，避免重复枚举排列导致多乘 m 倍。"
+          ],
+          "annotated_code_notes": "完全无需建图或 BFS！先扫描 4×4 网格提取 black_excess 与 black_deficit 坐标，构造 m×m 曼哈顿距离表，再通过线性递推 popcnt[mask] 的 O(m·2^m) 状压 DP 求出最小权完美匹配，时间和空间复杂度比 BFS 再降两个数量级。",
+          "pattern_mantra": "同位不动消重叠，错位黑子配空位；路径末一必可移，曼哈顿匹配状压解。"
+        }
+      },
+      {
+        "approach_name": "迭代加深暴力搜索 IDDFS（部分分）",
+        "time_complexity": "O(b^d)",
+        "space_complexity": "O(d)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p3_14_advanced_search"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <utility>\n\nusing namespace std;\n\nstatic int grid_cur[4][4];\nstatic int grid_dst[4][4];\nstatic int edge_r1[24], edge_c1[24], edge_r2[24], edge_c2[24];\nstatic int edge_cnt = 0;\n\nstatic bool boards_equal() {\n    for (int r = 0; r < 4; ++r) {\n        for (int c = 0; c < 4; ++c) {\n            if (grid_cur[r][c] != grid_dst[r][c]) return false;\n        }\n    }\n    return true;\n}\n\nstatic bool iddfs(int step, int limit, int prev_edge) {\n    if (boards_equal()) return true;\n    if (step == limit) return false;\n\n    for (int e = 0; e < edge_cnt; ++e) {\n        if (e == prev_edge) continue;\n        int r1 = edge_r1[e], c1 = edge_c1[e];\n        int r2 = edge_r2[e], c2 = edge_c2[e];\n        if (grid_cur[r1][c1] == grid_cur[r2][c2]) continue;\n\n        swap(grid_cur[r1][c1], grid_cur[r2][c2]);\n        if (iddfs(step + 1, limit, e)) return true;\n        swap(grid_cur[r1][c1], grid_cur[r2][c2]);\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    for (int r = 0; r < 4; ++r) {\n        string line;\n        cin >> line;\n        for (int c = 0; c < 4; ++c) grid_cur[r][c] = line[c] - '0';\n    }\n    for (int r = 0; r < 4; ++r) {\n        string line;\n        cin >> line;\n        for (int c = 0; c < 4; ++c) grid_dst[r][c] = line[c] - '0';\n    }\n\n    edge_cnt = 0;\n    for (int r = 0; r < 4; ++r) {\n        for (int c = 0; c < 4; ++c) {\n            if (c + 1 < 4) {\n                edge_r1[edge_cnt] = r; edge_c1[edge_cnt] = c;\n                edge_r2[edge_cnt] = r; edge_c2[edge_cnt] = c + 1;\n                ++edge_cnt;\n            }\n            if (r + 1 < 4) {\n                edge_r1[edge_cnt] = r; edge_c1[edge_cnt] = c;\n                edge_r2[edge_cnt] = r + 1; edge_c2[edge_cnt] = c;\n                ++edge_cnt;\n            }\n        }\n    }\n\n    for (int limit = 0; limit <= 20; ++limit) {\n        if (iddfs(0, limit, -1)) {\n            cout << limit << '\\n';\n            return 0;\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在不知道状态压缩编码或匹配结论时，最直观的想法是在 4×4 棋盘上直接模拟相邻异色棋子的交换，通过限制搜索深度寻找最短操作序列。",
+          "brute_force_bottleneck": "迭代加深搜索（IDDFS）虽解决了普通 DFS 可能一头扎进死胡同且难以保证最短路的问题，但由于没有记录已访问状态去重，也没有引入曼哈顿下界估价函数（IDA*），平均每步约有 10~14 个合法交换分支，复杂度随答案步数 d 呈 O(b^d) 指数爆炸：在 Subtask 1（d <= 4）可在几毫秒内通过，但到了 Subtask 2（d >= 9）搜索树规模突破 10^9，必然超时。",
+          "core_insight_walkthrough": "预处理全部 24 对相邻格子坐标；外层从小到大枚举步数上限 limit = 0..20，内层递归 iddfs(step, limit, prev_edge) 检查当前棋盘是否与目标一致。若未到达深度上限，则枚举 24 条相邻边，跳过与上一步完全相同的回退交换以及同色棋子交换，执行 swap 后递归搜索并回溯还原。首次返回 true 时的 limit 即为最少步数。",
+          "pitfalls": [
+            "必须跳过同色交换并禁止立刻重复上一步的边 prev_edge，否则极易在原地来回横跳导致即使 d=4 也大幅变慢。",
+            "递归返回 false 时务必再次 swap 将 grid_cur 恢复现场，否则后续分支读到的是被污染的棋盘状态。",
+            "若要将此框架升级为满分 IDA*，必须加入合法下界估价函数（如曼哈顿匹配或错位奇偶下界）进行 f = step + h > limit 剪枝。"
+          ],
+          "annotated_code_notes": "直接操作 4×4 二维整型数组与 24 条预存邻边，仅占 O(d) 递归栈空间。用于直观展示无状态判重搜索在深度加深时的指数级瓶颈，与前三种线性/多项式级正解形成鲜明对比。",
+          "pattern_mantra": "限深迭代找最短，跳过同色防回退；无判重剪枝深必爆，小步拿分知瓶颈。"
+        }
+      }
+    ]
+  }
+]
