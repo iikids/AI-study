@@ -1,0 +1,1274 @@
+[
+  {
+    "id": "c57262fb-3841-41f4-9795-128fd5154c1a",
+    "code": "GESP241207T2",
+    "pid": "GESP241207T2",
+    "slug": "qy-gesp241207t2-5487",
+    "solutions": [
+      {
+        "approach_name": "按小端点点权排序的离线边序 DP（免建邻接表）",
+        "complexity_time": "O(n log n)",
+        "time_complexity": "O(n log n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_01_struct_custom_sort",
+          "p2_10_tree_binary_tree",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct DirEdge {\n    int from;\n    int to;\n    int from_val;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    vector<DirEdge> edges;\n    edges.reserve(n > 0 ? n - 1 : 0);\n    for (int i = 0; i < n - 1; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (a[u] < a[v]) {\n            edges.push_back({u, v, a[u]});\n        } else if (a[v] < a[u]) {\n            edges.push_back({v, u, a[v]});\n        }\n    }\n\n    sort(edges.begin(), edges.end(), [](const DirEdge& lhs, const DirEdge& rhs) {\n        return lhs.from_val < rhs.from_val;\n    });\n\n    vector<int> dp(n + 1, 1);\n    for (const DirEdge& e : edges) {\n        dp[e.to] += dp[e.from];\n    }\n\n    int ans = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (dp[i] > ans) ans = dp[i];\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定一棵 n 个节点、带正整数点权 a_i 的树，任选一个初始节点引燃后，火焰会不断向相邻且点权严格更小的节点扩散，求最多能燃烧的节点数。",
+          "naive_idea": "枚举每个节点作为初始引燃点并做一次 BFS/DFS 模拟扩散，单次最坏 O(n)，总时间复杂度 O(n^2)，当 n = 10^5 时约 10^10 次运算必然超时。",
+          "core_insight": "火焰只能沿点权严格递减的边扩散，因此每条无向边至多保留一个传播方向（权值相等的边完全断开）。因为原图是一棵树，不含任何无向环，从节点 u 出发沿严格递减边可达的所有子树两两互不相交，绝不会重复计数。于是有精确递推 dp[u] = 1 + sum_{v相邻且 a[v] < a[u]} dp[v]。将每条有效边定向为小权点指向大权点 (from -> to) 并按 a[from] 升序排序：处理边 (from -> to) 时，所有指向 from 的边其起点权值都严格小于 a[from]，早已处理完毕，dp[from] 必然定值，直接累加 dp[to] += dp[from] 即可，连邻接表都无需建立。",
+          "pitfalls": "- 题目要求相邻节点权值严格小于自身才会被引燃，若 a[u] == a[v] 则双方互不引燃，必须直接丢弃该边。\n- 此累加公式成立的前提是原图为树（无环保证各分支可达点集严格不交），若是普通有向无环图则可能存在汇合点导致重复计数。\n- 排序关键字必须是转移源头的点权 a[from]（而非 a[to] 降序或节点编号），这样才能严格保证任意入边在出边之前完成松弛。\n- 当 n = 1 或所有节点权值相等时没有有效边，dp 初值全为 1，最终正确输出 1。",
+          "code_walkthrough": "读入点权与 n - 1 条边，仅保留两端点权不等的边并定向为小权指向大权；按小端点权值 from_val 升序排序后，初始化 dp[1..n] = 1 并顺序遍历所有定向边执行 dp[e.to] += dp[e.from]，最后输出 dp 的最大值。",
+          "takeaway": "树上递减绝无环，子树互斥可直加；边按小权排先后，免建邻表一扫答。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定一棵 n 个节点、带正整数点权 a_i 的树，任选一个初始节点引燃后，火焰会不断向相邻且点权严格更小的节点扩散，求最多能燃烧的节点数。",
+          "brute_force_bottleneck": "枚举每个节点作为初始引燃点并做一次 BFS/DFS 模拟扩散，单次最坏 O(n)，总时间复杂度 O(n^2)，当 n = 10^5 时约 10^10 次运算必然超时。",
+          "core_insight_walkthrough": "火焰只能沿点权严格递减的边扩散，因此每条无向边至多保留一个传播方向（权值相等的边完全断开）。因为原图是一棵树，不含任何无向环，从节点 u 出发沿严格递减边可达的所有子树两两互不相交，绝不会重复计数。于是有精确递推 dp[u] = 1 + sum_{v相邻且 a[v] < a[u]} dp[v]。将每条有效边定向为小权点指向大权点 (from -> to) 并按 a[from] 升序排序：处理边 (from -> to) 时，所有指向 from 的边其起点权值都严格小于 a[from]，早已处理完毕，dp[from] 必然定值，直接累加 dp[to] += dp[from] 即可，连邻接表都无需建立。",
+          "pitfalls": [
+            "题目要求相邻节点权值严格小于自身才会被引燃，若 a[u] == a[v] 则双方互不引燃，必须直接丢弃该边。",
+            "此累加公式成立的前提是原图为树（无环保证各分支可达点集严格不交），若是普通有向无环图则可能存在汇合点导致重复计数。",
+            "排序关键字必须是转移源头的点权 a[from]（而非 a[to] 降序或节点编号），这样才能严格保证任意入边在出边之前完成松弛。",
+            "当 n = 1 或所有节点权值相等时没有有效边，dp 初值全为 1，最终正确输出 1。"
+          ],
+          "annotated_code_notes": "读入点权与 n - 1 条边，仅保留两端点权不等的边并定向为小权指向大权；按小端点权值 from_val 升序排序后，初始化 dp[1..n] = 1 并顺序遍历所有定向边执行 dp[e.to] += dp[e.from]，最后输出 dp 的最大值。",
+          "pattern_mantra": "树上递减绝无环，子树互斥可直加；边按小权排先后，免建邻表一扫答。"
+        }
+      },
+      {
+        "approach_name": "反向有向无环图 (DAG) + Kahn 拓扑排序递推",
+        "complexity_time": "O(n)",
+        "time_complexity": "O(n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag",
+          "p2_11_graph_storage_traversal",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstddef>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    vector<int> head(n + 1, -1);\n    vector<int> to;\n    vector<int> nxt;\n    to.reserve(n);\n    nxt.reserve(n);\n    vector<int> indeg(n + 1, 0);\n\n    auto add_edge = [&](int u, int v) {\n        to.push_back(v);\n        nxt.push_back(head[u]);\n        head[u] = static_cast<int>(to.size()) - 1;\n        ++indeg[v];\n    };\n\n    for (int i = 0; i < n - 1; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (a[u] < a[v]) {\n            add_edge(u, v);\n        } else if (a[v] < a[u]) {\n            add_edge(v, u);\n        }\n    }\n\n    vector<int> q;\n    q.reserve(n);\n    for (int i = 1; i <= n; ++i) {\n        if (indeg[i] == 0) {\n            q.push_back(i);\n        }\n    }\n\n    vector<int> dp(n + 1, 1);\n    int ans = 0;\n    for (size_t front = 0; front < q.size(); ++front) {\n        int u = q[front];\n        if (dp[u] > ans) ans = dp[u];\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            dp[v] += dp[u];\n            if (--indeg[v] == 0) {\n                q.push_back(v);\n            }\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "在带点权的树上寻找一个引燃起点，使沿点权严格递减边扩散覆盖的连通节点总数最大。",
+          "naive_idea": "若从每个节点出发直接做记忆化递归 DFS，链状树在点权单调递增时递归深度可达 10^5，在栈空间受限环境下存在爆栈风险；而按权值排序则会带来额外的 O(n log n) 排序开销。",
+          "core_insight": "将火焰的逆扩散方向（从点权严格更小的一端指向更大的一端）建成有向图。由于边权满足严格不等式 a[u] < a[v]，该有向图必然是无环的 DAG，且无向底层是森林，任意两支汇总路径绝不相交。在反向 DAG 上执行 Kahn 拓扑排序：所有入度为 0 的极小值点（无法再引燃其他邻居）首先入队，dp 初值为 1；每次出队 u 时把 dp[u] 贡献给每个更大的邻居 v，并将 indeg[v] 减 1，归零时入队。全过程严格 O(n) 线性时间且零递归调用。",
+          "pitfalls": "- 建边方向必须是小权点指向大权点（即依赖汇聚方向），而非引燃方向，这样入度为 0 的节点才对应递推边界。\n- 链式前向星中 head 初始化必须为 -1，且边表容量至多 n - 1 条有向边，循环条件为 e != -1。\n- 只有当节点 u 出队时，所有指向它的邻居贡献才全部汇总完毕，因此可以在出队时顺手更新全局最大值 ans。\n- 切勿对点权相同的边建边，否则不仅违反严格小于条件，还会造成错误依赖。",
+          "code_walkthrough": "使用链式前向星存反向有向边并统计每个节点的入度 indeg；将所有入度为 0 的节点压入数组队列 q，依次出队向后继节点累加 dp[v] += dp[u] 并在入度归零时入队，边出队边维护最大答案 ans。",
+          "takeaway": "小权连大建逆图，无环森林拓扑推；入度归零汇全数，线性无栈最安稳。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "在带点权的树上寻找一个引燃起点，使沿点权严格递减边扩散覆盖的连通节点总数最大。",
+          "brute_force_bottleneck": "若从每个节点出发直接做记忆化递归 DFS，链状树在点权单调递增时递归深度可达 10^5，在栈空间受限环境下存在爆栈风险；而按权值排序则会带来额外的 O(n log n) 排序开销。",
+          "core_insight_walkthrough": "将火焰的逆扩散方向（从点权严格更小的一端指向更大的一端）建成有向图。由于边权满足严格不等式 a[u] < a[v]，该有向图必然是无环的 DAG，且无向底层是森林，任意两支汇总路径绝不相交。在反向 DAG 上执行 Kahn 拓扑排序：所有入度为 0 的极小值点（无法再引燃其他邻居）首先入队，dp 初值为 1；每次出队 u 时把 dp[u] 贡献给每个更大的邻居 v，并将 indeg[v] 减 1，归零时入队。全过程严格 O(n) 线性时间且零递归调用。",
+          "pitfalls": [
+            "建边方向必须是小权点指向大权点（即依赖汇聚方向），而非引燃方向，这样入度为 0 的节点才对应递推边界。",
+            "链式前向星中 head 初始化必须为 -1，且边表容量至多 n - 1 条有向边，循环条件为 e != -1。",
+            "只有当节点 u 出队时，所有指向它的邻居贡献才全部汇总完毕，因此可以在出队时顺手更新全局最大值 ans。",
+            "切勿对点权相同的边建边，否则不仅违反严格小于条件，还会造成错误依赖。"
+          ],
+          "annotated_code_notes": "使用链式前向星存反向有向边并统计每个节点的入度 indeg；将所有入度为 0 的节点压入数组队列 q，依次出队向后继节点累加 dp[v] += dp[u] 并在入度归零时入队，边出队边维护最大答案 ans。",
+          "pattern_mantra": "小权连大建逆图，无环森林拓扑推；入度归零汇全数，线性无栈最安稳。"
+        }
+      },
+      {
+        "approach_name": "换根树形 DP（两次显式栈迭代 DFS）",
+        "complexity_time": "O(n)",
+        "time_complexity": "O(n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p2_11_graph_storage_traversal",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int u, v;\n        cin >> u >> v;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    vector<int> parent(n + 1, 0);\n    vector<int> order;\n    order.reserve(n);\n    vector<int> stk;\n    stk.reserve(n);\n    stk.push_back(1);\n    parent[1] = -1;\n\n    while (!stk.empty()) {\n        int u = stk.back();\n        stk.pop_back();\n        order.push_back(u);\n        for (int v : adj[u]) {\n            if (v == parent[u]) continue;\n            parent[v] = u;\n            stk.push_back(v);\n        }\n    }\n\n    vector<int> down(n + 1, 1);\n    for (int idx = n - 1; idx >= 0; --idx) {\n        int u = order[idx];\n        int p = parent[u];\n        if (p != -1 && a[u] < a[p]) {\n            down[p] += down[u];\n        }\n    }\n\n    vector<int> up(n + 1, 0);\n    int ans = 0;\n    for (int idx = 0; idx < n; ++idx) {\n        int u = order[idx];\n        int p = parent[u];\n        if (p != -1 && a[p] < a[u]) {\n            up[u] = down[p] + up[p];\n        }\n        int total = down[u] + up[u];\n        if (total > ans) ans = total;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "把无根树以任意节点（如 1 号）为根，将从节点 u 引燃可烧到的所有节点拆分为「u 子树内部」和「经父节点走向子树外部」两部分，通过标准换根树形 DP 在 O(n) 内求出全部节点的燃烧总数。",
+          "naive_idea": "如果对每个候选根 u 都重新以 u 为根做一次树形 DP 计算子树内燃烧点数，需要做 n 次 DFS，复杂度 O(n^2) 超时。",
+          "core_insight": "任意定根为 1 后，设 down[u] 为从 u 出发仅在 u 的子树内能烧到的点数（含 u 自身），设 up[u] 为从 u 出发先向父节点 p 扩散从而在 u 子树外能烧到的点数。第一遍按逆序（后序）汇总：若 a[u] < a[p]，则 down[p] += down[u]。第二遍按正序（前序）换根下推：若 a[p] >= a[u]，u 无法引燃父节点 p，故 up[u] = 0；若 a[p] < a[u]，u 引燃 p 后 p 能烧到其子树内 down[p] 与子树外 up[p] 的全部节点——最妙之处在于，由于 a[u] > a[p]，p 本身绝不可能向下引燃 u，所以 down[p] 天然不包含 u 的子树，无需容斥减除，直接有 up[u] = down[p] + up[p]！总燃烧数即 down[u] + up[u]。",
+          "pitfalls": "- 切勿直接写系统递归 DFS，遇到链状树 n = 10^5 会爆系统栈；先用显式栈跑出前序序列 order，倒序即后序、正序即前序，彻底避免爆栈。\n- 根节点的 parent 应设为特殊哨兵（如 -1），防止下标访问 a[0] 或 parent[1] 误判。\n- 在计算 up[u] 时，必须确认条件为 a[p] < a[u]（严格小于），此时 down[p] 一定未累入 down[u]，因此直接相加无需减去 down[u]。\n- 初始化 down[1..n] = 1（自身必燃烧），up[1..n] = 0（默认无法向上扩散）。",
+          "code_walkthrough": "用显式栈从节点 1 出发生成前序访问序列 order 与父节点数组 parent；倒序遍历 order，当 a[u] < a[p] 时把 down[u] 加到 down[p]；再正序遍历 order，当 a[p] < a[u] 时令 up[u] = down[p] + up[p]，同时取 down[u] + up[u] 的最大值输出。",
+          "takeaway": "定根先算子树内，逆序汇总正序推；父小必不含子支，换根直加免容斥。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "把无根树以任意节点（如 1 号）为根，将从节点 u 引燃可烧到的所有节点拆分为「u 子树内部」和「经父节点走向子树外部」两部分，通过标准换根树形 DP 在 O(n) 内求出全部节点的燃烧总数。",
+          "brute_force_bottleneck": "如果对每个候选根 u 都重新以 u 为根做一次树形 DP 计算子树内燃烧点数，需要做 n 次 DFS，复杂度 O(n^2) 超时。",
+          "core_insight_walkthrough": "任意定根为 1 后，设 down[u] 为从 u 出发仅在 u 的子树内能烧到的点数（含 u 自身），设 up[u] 为从 u 出发先向父节点 p 扩散从而在 u 子树外能烧到的点数。第一遍按逆序（后序）汇总：若 a[u] < a[p]，则 down[p] += down[u]。第二遍按正序（前序）换根下推：若 a[p] >= a[u]，u 无法引燃父节点 p，故 up[u] = 0；若 a[p] < a[u]，u 引燃 p 后 p 能烧到其子树内 down[p] 与子树外 up[p] 的全部节点——最妙之处在于，由于 a[u] > a[p]，p 本身绝不可能向下引燃 u，所以 down[p] 天然不包含 u 的子树，无需容斥减除，直接有 up[u] = down[p] + up[p]！总燃烧数即 down[u] + up[u]。",
+          "pitfalls": [
+            "切勿直接写系统递归 DFS，遇到链状树 n = 10^5 会爆系统栈；先用显式栈跑出前序序列 order，倒序即后序、正序即前序，彻底避免爆栈。",
+            "根节点的 parent 应设为特殊哨兵（如 -1），防止下标访问 a[0] 或 parent[1] 误判。",
+            "在计算 up[u] 时，必须确认条件为 a[p] < a[u]（严格小于），此时 down[p] 一定未累入 down[u]，因此直接相加无需减去 down[u]。",
+            "初始化 down[1..n] = 1（自身必燃烧），up[1..n] = 0（默认无法向上扩散）。"
+          ],
+          "annotated_code_notes": "用显式栈从节点 1 出发生成前序访问序列 order 与父节点数组 parent；倒序遍历 order，当 a[u] < a[p] 时把 down[u] 加到 down[p]；再正序遍历 order，当 a[p] < a[u] 时令 up[u] = down[p] + up[p]，同时取 down[u] + up[u] 的最大值输出。",
+          "pattern_mantra": "定根先算子树内，逆序汇总正序推；父小必不含子支，换根直加免容斥。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "72b34ecc-b8fa-4e91-b63e-77e0b9af42db",
+    "code": "GESP250307T1",
+    "pid": "GESP250307T1",
+    "slug": "qy-gesp250307t1-5502",
+    "solutions": [
+      {
+        "approach_name": "奇偶分层最短路 BFS + 同奇偶前缀和",
+        "complexity_time": "O(n(n + m + k))",
+        "time_complexity": "O(n(n + m + k))",
+        "complexity_space": "O(n + m + k)",
+        "space_complexity": "O(n + m + k)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k;\n    if (!(cin >> n >> m >> k)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        adj[u].push_back(v);\n        if (u != v) {\n            adj[v].push_back(u);\n        }\n    }\n\n    vector<int> dist(2 * (n + 1), -1);\n    vector<int> bucket(k + 1, 0);\n    queue<pair<int, int>> q;\n\n    for (int s = 1; s <= n; ++s) {\n        if (adj[s].empty()) {\n            for (int j = 1; j <= k; ++j) {\n                cout << 0 << (j == k ? '\\n' : ' ');\n            }\n            continue;\n        }\n\n        fill(dist.begin(), dist.end(), -1);\n        fill(bucket.begin(), bucket.end(), 0);\n\n        dist[s << 1] = 0;\n        bucket[0] = 1;\n        q.push({s, 0});\n\n        while (!q.empty()) {\n            auto [u, par] = q.front();\n            q.pop();\n            int d = dist[(u << 1) | par];\n            if (d == k) continue;\n            int npar = par ^ 1;\n            int nd = d + 1;\n            for (int v : adj[u]) {\n                int idx = (v << 1) | npar;\n                if (dist[idx] == -1) {\n                    dist[idx] = nd;\n                    ++bucket[nd];\n                    q.push({v, npar});\n                }\n            }\n        }\n\n        int even_sum = bucket[0];\n        int odd_sum = 0;\n        for (int j = 1; j <= k; ++j) {\n            if ((j & 1) == 0) {\n                even_sum += bucket[j];\n                cout << even_sum << (j == k ? '\\n' : ' ');\n            } else {\n                odd_sum += bucket[j];\n                cout << odd_sum << (j == k ? '\\n' : ' ');\n            }\n        }\n    }\n\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定 n 点 m 边的无向图和最大步数 k，对每个起点 i（1 <= i <= n）以及每个步数 j（1 <= j <= k），求出从 i 出发恰好走 j 步能到达的不同节点个数。",
+          "naive_idea": "直接做深度为 k 的 DFS 枚举每条长度为 j 的游走路径，最坏分支数可达 d^k（指数级），即使 k = 20 也会瞬间超时。",
+          "core_insight": "无向图游走具有核心奇偶不变性质：只要起点 s 至少有一条关联边（度数大于 0），就可以在出发前沿某条关联边反复来回消耗任意偶数步。因此，从 s 出发恰好 j 步能到达节点 v 的充要条件是：deg(s) > 0 且从 s 到 v 存在一条与 j 同奇偶且长度不超过 j 的游走路径，即奇偶分层最短路 dist[v][j mod 2] <= j！对每个非孤立起点 s 在 2n 状态图 (v, parity) 上跑一次深度截断为 k 的 BFS，用 bucket[d] 统计最短路恰好为 d 的状态数，再按奇偶分别做前缀和即可在 O(n(n + m + k)) 内求出全部答案（甚至当 k 极大时依然极快）。",
+          "pitfalls": "- 必须特判孤立点（adj[s].empty()）：孤立点在 0 步时位于自身，但 1..k 步一步也迈不出，所有步数的答案都必须是 0；不能把 dist[s][0] = 0 错误计入 j = 2, 4, ... 的偶数步中！\n- 无向图可能存在重边或自环：若存在自环 (u, u)，切勿把它当作孤立点，且在 BFS 中 (u, 0) 可一步转移至 (u, 1)，上述充要定理对自环和重边同样完全成立。\n- BFS 队列在深度达到 k 时应停止扩展，避免访问 bucket[k + 1] 造成数组越界。\n- 每个起点开始前务必将 dist 和 bucket 完全清空重置。",
+          "code_walkthrough": "用邻接表建无向图后遍历每个起点 s；孤立点直接输出 k 个 0，否则将 (s, 0) 入队执行奇偶拆点 BFS，记录每个步长 d 首次到达的状态数 bucket[d]，最后按 j 的奇偶性分别累加 even_sum / odd_sum 输出。",
+          "takeaway": "无向往返消偶步，奇偶拆点求最短；孤立零度须特判，同奇前缀一扫清。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n 点 m 边的无向图和最大步数 k，对每个起点 i（1 <= i <= n）以及每个步数 j（1 <= j <= k），求出从 i 出发恰好走 j 步能到达的不同节点个数。",
+          "brute_force_bottleneck": "直接做深度为 k 的 DFS 枚举每条长度为 j 的游走路径，最坏分支数可达 d^k（指数级），即使 k = 20 也会瞬间超时。",
+          "core_insight_walkthrough": "无向图游走具有核心奇偶不变性质：只要起点 s 至少有一条关联边（度数大于 0），就可以在出发前沿某条关联边反复来回消耗任意偶数步。因此，从 s 出发恰好 j 步能到达节点 v 的充要条件是：deg(s) > 0 且从 s 到 v 存在一条与 j 同奇偶且长度不超过 j 的游走路径，即奇偶分层最短路 dist[v][j mod 2] <= j！对每个非孤立起点 s 在 2n 状态图 (v, parity) 上跑一次深度截断为 k 的 BFS，用 bucket[d] 统计最短路恰好为 d 的状态数，再按奇偶分别做前缀和即可在 O(n(n + m + k)) 内求出全部答案（甚至当 k 极大时依然极快）。",
+          "pitfalls": [
+            "必须特判孤立点（adj[s].empty()）：孤立点在 0 步时位于自身，但 1..k 步一步也迈不出，所有步数的答案都必须是 0；不能把 dist[s][0] = 0 错误计入 j = 2, 4, ... 的偶数步中！",
+            "无向图可能存在重边或自环：若存在自环 (u, u)，切勿把它当作孤立点，且在 BFS 中 (u, 0) 可一步转移至 (u, 1)，上述充要定理对自环和重边同样完全成立。",
+            "BFS 队列在深度达到 k 时应停止扩展，避免访问 bucket[k + 1] 造成数组越界。",
+            "每个起点开始前务必将 dist 和 bucket 完全清空重置。"
+          ],
+          "annotated_code_notes": "用邻接表建无向图后遍历每个起点 s；孤立点直接输出 k 个 0，否则将 (s, 0) 入队执行奇偶拆点 BFS，记录每个步长 d 首次到达的状态数 bucket[d]，最后按 j 的奇偶性分别累加 even_sum / odd_sum 输出。",
+          "pattern_mantra": "无向往返消偶步，奇偶拆点求最短；孤立零度须特判，同奇前缀一扫清。"
+        }
+      },
+      {
+        "approach_name": "逐源时间戳分层滚动扩展 DP",
+        "complexity_time": "O(n(n + km))",
+        "time_complexity": "O(n(n + km))",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k;\n    if (!(cin >> n >> m >> k)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        adj[u].push_back(v);\n        if (u != v) {\n            adj[v].push_back(u);\n        }\n    }\n\n    vector<int> seen(n + 1, 0);\n    int stamp = 0;\n    vector<int> cur, nxt;\n    cur.reserve(n);\n    nxt.reserve(n);\n\n    for (int s = 1; s <= n; ++s) {\n        cur.clear();\n        cur.push_back(s);\n        for (int step = 1; step <= k; ++step) {\n            ++stamp;\n            nxt.clear();\n            for (int u : cur) {\n                for (int v : adj[u]) {\n                    if (seen[v] != stamp) {\n                        seen[v] = stamp;\n                        nxt.push_back(v);\n                    }\n                }\n            }\n            cout << nxt.size() << (step == k ? '\\n' : ' ');\n            cur.swap(nxt);\n        }\n    }\n\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "对每个起点 s 模拟恰好移动 1, 2, ..., k 步时的可达节点集合，逐层去重并输出每一层集合的大小。",
+          "naive_idea": "若每次扩展都用布尔矩阵 dp[k][n][n] 存储全部状态并遍历所有点对，时间复杂度 O(k n^3) 在 n = 500, k = 20 时高达 2.5 * 10^9 会超时；若每步都 fill 清空 vis 数组也会多出 O(k n^2) 的清零开销。",
+          "core_insight": "从起点 s 出发，第 step 步的可达点集 S(step) 只由第 step - 1 步的可达点集 S(step - 1) 沿邻接边向外扩展一步并去重得到。用两个动态数组 cur / nxt 交替存放当前层与下一层的活跃点列表，并用单调递增的整型时间戳 stamp（配合数组 seen[v] == stamp）实现 O(1) 去重而无需每次清空标记数组。每层每个节点至多进入 cur 一次，因此每层总扫边数严格不超过 2m，总时间仅 O(n(n + km))，在 n, m <= 500, k <= 20 时至多千万次简单操作即可跑完。",
+          "pitfalls": "- 时间戳 stamp 在最坏情况下累加 n * k = 500 * 20 = 10000 次，远未溢出 int，但绝不可在每轮把 stamp 重置为 0 而不清 seen 数组。\n- 孤立点在 step = 1 时 nxt 为空，cur 交换后也为空，后续 step = 2..k 自然输出 0，切勿在 cur 为空时提前 break 而漏打后面的 0。\n- 当输入存在自环 (u, u) 时，加边若不判 u != v 虽不影响 seen 去重结果，但加判断可避免无意义的重复扫描。\n- 注意输出格式：每行恰好 k 个整数，以空格分隔、行末换行。",
+          "code_walkthrough": "构建无向邻接表后，对每个起点 s 令 cur = {s}；循环 step = 1..k，递增时间戳 stamp，枚举 cur 中所有点 u 的邻接点 v，若 seen[v] != stamp 则标记并加入 nxt；输出 nxt.size() 后 swap(cur, nxt) 进入下一步。",
+          "takeaway": "步步滚动扩前沿，双表互换省空间；递增时戳巧去重，单层扫边不超二m。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "对每个起点 s 模拟恰好移动 1, 2, ..., k 步时的可达节点集合，逐层去重并输出每一层集合的大小。",
+          "brute_force_bottleneck": "若每次扩展都用布尔矩阵 dp[k][n][n] 存储全部状态并遍历所有点对，时间复杂度 O(k n^3) 在 n = 500, k = 20 时高达 2.5 * 10^9 会超时；若每步都 fill 清空 vis 数组也会多出 O(k n^2) 的清零开销。",
+          "core_insight_walkthrough": "从起点 s 出发，第 step 步的可达点集 S(step) 只由第 step - 1 步的可达点集 S(step - 1) 沿邻接边向外扩展一步并去重得到。用两个动态数组 cur / nxt 交替存放当前层与下一层的活跃点列表，并用单调递增的整型时间戳 stamp（配合数组 seen[v] == stamp）实现 O(1) 去重而无需每次清空标记数组。每层每个节点至多进入 cur 一次，因此每层总扫边数严格不超过 2m，总时间仅 O(n(n + km))，在 n, m <= 500, k <= 20 时至多千万次简单操作即可跑完。",
+          "pitfalls": [
+            "时间戳 stamp 在最坏情况下累加 n * k = 500 * 20 = 10000 次，远未溢出 int，但绝不可在每轮把 stamp 重置为 0 而不清 seen 数组。",
+            "孤立点在 step = 1 时 nxt 为空，cur 交换后也为空，后续 step = 2..k 自然输出 0，切勿在 cur 为空时提前 break 而漏打后面的 0。",
+            "当输入存在自环 (u, u) 时，加边若不判 u != v 虽不影响 seen 去重结果，但加判断可避免无意义的重复扫描。",
+            "注意输出格式：每行恰好 k 个整数，以空格分隔、行末换行。"
+          ],
+          "annotated_code_notes": "构建无向邻接表后，对每个起点 s 令 cur = {s}；循环 step = 1..k，递增时间戳 stamp，枚举 cur 中所有点 u 的邻接点 v，若 seen[v] != stamp 则标记并加入 nxt；输出 nxt.size() 后 swap(cur, nxt) 进入下一步。",
+          "pattern_mantra": "步步滚动扩前沿，双表互换省空间；递增时戳巧去重，单层扫边不超二m。"
+        }
+      },
+      {
+        "approach_name": "std::bitset 位并行布尔矩阵滚动递推",
+        "complexity_time": "O(k(n + m)n / w)",
+        "time_complexity": "O(k(n + m)n / w)",
+        "complexity_space": "O(n^2 / w + nk + m)",
+        "space_complexity": "O(n^2 / w + nk + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p2_11_graph_storage_traversal",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bitset>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstatic constexpr int MAXN = 505;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k;\n    if (!(cin >> n >> m >> k)) return 0;\n\n    vector<pair<int, int>> edges;\n    edges.reserve(m);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        edges.push_back({u, v});\n    }\n\n    vector<bitset<MAXN>> cur(n + 1), nxt(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cur[i].set(i);\n    }\n\n    vector<vector<int>> ans(n + 1, vector<int>(k + 1, 0));\n\n    for (int step = 1; step <= k; ++step) {\n        for (int i = 1; i <= n; ++i) {\n            nxt[i].reset();\n        }\n        for (const auto& [u, v] : edges) {\n            nxt[u] |= cur[v];\n            nxt[v] |= cur[u];\n        }\n        cur.swap(nxt);\n        for (int i = 1; i <= n; ++i) {\n            ans[i][step] = static_cast<int>(cur[i].count());\n        }\n    }\n\n    for (int i = 1; i <= n; ++i) {\n        for (int j = 1; j <= k; ++j) {\n            cout << ans[i][j] << (j == k ? '\\n' : ' ');\n        }\n    }\n\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "从代数视角把所有起点在同一时刻的可达关系视作 n x n 布尔矩阵 M^j（其中 M 为邻接矩阵），在布尔半环（OR/AND）下递推计算 M^1, M^2, ..., M^k 每行的 1 的个数。",
+          "naive_idea": "直接做 k 次朴素 n x n 矩阵乘法复杂度为 O(k n^3) = 2.5 * 10^9，会严重超时。",
+          "core_insight": "利用边的稀疏性（m <= 500）与 CPU 64 位字长并行性：将布尔矩阵的每一行压缩为一个 bitset<505>，其中 cur[u] 的第 w 位为 1 表示「从 u 出发经过当前步数可以到达 w」。状态转移方程 cur_new[u] = OR_{(u, v) in E} cur_old[v] 只需遍历 m 条边，对每条无向边 (u, v) 执行两次按位或 nxt[u] |= cur[v] 与 nxt[v] |= cur[u] 即可同步完成全部 n 个起点的转移！每步仅约 2m * (n / 64) 次机器字指令，总运算量约 1.6 * 10^5 次，常数极小且天然兼容重边、自环与孤立点。",
+          "pitfalls": "- bitset 长度常量 MAXN 必须严格大于最大点编号 500（例如取 505），因为节点采用 1..n 编号。\n- 每一步开始前必须将 nxt[1..n] 全部 reset() 清零，不能直接覆盖上一轮残留的位。\n- 对自环 (u, u)，执行 nxt[u] |= cur[u] 两次由于按位或的幂等性依然完全正确；对孤立点 u，nxt[u] 保持全 0，count() 自然为 0。\n- 由于递推按步数 step 推进而输出按起点 i 分行，需先将结果存入 n x k 的 ans 二维数组再统一输出。",
+          "code_walkthrough": "将所有无向边存入边表 edges，初始化 cur[i] 仅第 i 位为 1（0 步只达自身）；外层循环 step = 1..k，清零 nxt 后遍历每条边双向执行 bitset 按位或，交换 cur 与 nxt 并调用 cur[i].count() 存入 ans[i][step]，最后按行打印。",
+          "takeaway": "行压位集代布尔，顺边双向按位或；一轮并行推全源，字长加速瞬出果。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "从代数视角把所有起点在同一时刻的可达关系视作 n x n 布尔矩阵 M^j（其中 M 为邻接矩阵），在布尔半环（OR/AND）下递推计算 M^1, M^2, ..., M^k 每行的 1 的个数。",
+          "brute_force_bottleneck": "直接做 k 次朴素 n x n 矩阵乘法复杂度为 O(k n^3) = 2.5 * 10^9，会严重超时。",
+          "core_insight_walkthrough": "利用边的稀疏性（m <= 500）与 CPU 64 位字长并行性：将布尔矩阵的每一行压缩为一个 bitset<505>，其中 cur[u] 的第 w 位为 1 表示「从 u 出发经过当前步数可以到达 w」。状态转移方程 cur_new[u] = OR_{(u, v) in E} cur_old[v] 只需遍历 m 条边，对每条无向边 (u, v) 执行两次按位或 nxt[u] |= cur[v] 与 nxt[v] |= cur[u] 即可同步完成全部 n 个起点的转移！每步仅约 2m * (n / 64) 次机器字指令，总运算量约 1.6 * 10^5 次，常数极小且天然兼容重边、自环与孤立点。",
+          "pitfalls": [
+            "bitset 长度常量 MAXN 必须严格大于最大点编号 500（例如取 505），因为节点采用 1..n 编号。",
+            "每一步开始前必须将 nxt[1..n] 全部 reset() 清零，不能直接覆盖上一轮残留的位。",
+            "对自环 (u, u)，执行 nxt[u] |= cur[u] 两次由于按位或的幂等性依然完全正确；对孤立点 u，nxt[u] 保持全 0，count() 自然为 0。",
+            "由于递推按步数 step 推进而输出按起点 i 分行，需先将结果存入 n x k 的 ans 二维数组再统一输出。"
+          ],
+          "annotated_code_notes": "将所有无向边存入边表 edges，初始化 cur[i] 仅第 i 位为 1（0 步只达自身）；外层循环 step = 1..k，清零 nxt 后遍历每条边双向执行 bitset 按位或，交换 cur 与 nxt 并调用 cur[i].count() 存入 ans[i][step]，最后按行打印。",
+          "pattern_mantra": "行压位集代布尔，顺边双向按位或；一轮并行推全源，字长加速瞬出果。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "b1cf6625-8428-41ad-a509-f89a91a9000f",
+    "code": "GESP250307T2",
+    "pid": "GESP250307T2",
+    "slug": "qy-gesp250307t2-5503",
+    "solutions": [
+      {
+        "approach_name": "26 位状压前缀异或 + 手写 SplitMix64 开放寻址哈希表",
+        "complexity_time": "O(n)",
+        "time_complexity": "O(n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_10_complexity_prefix_two_ptr",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <cstddef>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstruct OpenHashCounter {\n    static constexpr uint32_t EMPTY = 0xFFFFFFFFu;\n    vector<uint32_t> keys;\n    vector<int> vals;\n    uint32_t mask = 0;\n\n    explicit OpenHashCounter(size_t expected) {\n        size_t cap = 16;\n        while (cap < expected * 2 + 8) cap <<= 1;\n        keys.assign(cap, EMPTY);\n        vals.assign(cap, 0);\n        mask = static_cast<uint32_t>(cap - 1);\n    }\n\n    static uint32_t mix(uint32_t x) {\n        uint64_t z = static_cast<uint64_t>(x) + 0x9e3779b97f4a7c15ULL;\n        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;\n        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;\n        return static_cast<uint32_t>(z ^ (z >> 31));\n    }\n\n    int add_and_get_prev(uint32_t key) {\n        uint32_t idx = mix(key) & mask;\n        while (keys[idx] != EMPTY && keys[idx] != key) {\n            idx = (idx + 1) & mask;\n        }\n        if (keys[idx] == EMPTY) {\n            keys[idx] = key;\n            vals[idx] = 1;\n            return 0;\n        }\n        int prev = vals[idx];\n        ++vals[idx];\n        return prev;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    OpenHashCounter table(static_cast<size_t>(n) + 1);\n    table.add_and_get_prev(0u);\n\n    uint32_t state = 0;\n    long long ans = 0;\n    for (int i = 0; i < n; ++i) {\n        state ^= (1u << (s[i] - 'a'));\n        ans += table.add_and_get_prev(state);\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定长度为 n（n <= 2 * 10^5）的小写字母串 S，统计有多少非空子串可以通过「每次任意删去两个相同字符」最终清空。",
+          "naive_idea": "枚举所有子串 [l, r] 并维护 26 个字母出现次数的奇偶性，总时间复杂度 O(n^2)，当 n = 2 * 10^5 时运算量达 2 * 10^10 必然超时。",
+          "core_insight": "题目允许每次删去串中任意两个相同字符（不要求相邻！），因此一个子串能被彻底消空，当且仅当其中每一种小写字母的出现次数都为偶数。将 26 个字母的奇偶性压缩为一个 26 位无符号整数 state，每扫描一个字符 c 只需令 state ^= (1u << (c - 'a'))。子串 S[l..r] 满足全偶数条件等价于 prefix[r] ^ prefix[l - 1] == 0，即 prefix[r] == prefix[l - 1]。使用基于 SplitMix64 扰动的开放寻址线性探测哈希表记录每个前缀状态已出现的次数（初始插入空前缀 0），每步 O(1) 累加历史同状态个数即可，且彻底免疫 std::unordered_map 的卡哈希构造。",
+          "pitfalls": "- 切勿误读成「相邻相同字符消除」（CSP-S 消消乐模型）：本题样例 #2 中 babacabab 的 baba 和 abab 不含相邻相同字符但均合法，充要条件是各字符频次全为偶数。\n- 答案最大可达约 n^2 / 4 = 10^10（例如全 'a' 串），远超 32 位 int 上限，必须使用 long long 存储 ans。\n- 务必在扫描字符串之前先往计数表中插入空前缀状态 0（计数设为 1），否则会漏掉所有从下标 0 开始的合法子串。\n- 直接开 2^26 长度的计数数组需要 256 MB 且清零偏慢，若使用 std::unordered_map 又存在被构造哈希冲突卡至 O(n^2) 的风险，采用 SplitMix 扰动开放寻址哈希表既省内存又抗 Hack。",
+          "code_walkthrough": "封装 OpenHashCounter（容量取不小于 2(n+1) 的 2 的幂、空槽哨兵 0xFFFFFFFFu、SplitMix64 哈希函数）；先插入空前缀 0，再逐字符异或更新 26 位 state，调用 add_and_get_prev(state) 获取历史出现次数累加到 long long 类型的 ans 中。",
+          "takeaway": "任删双同看全偶，二六比特压前缀；同态配对即合法，扰动哈希线性解。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 n（n <= 2 * 10^5）的小写字母串 S，统计有多少非空子串可以通过「每次任意删去两个相同字符」最终清空。",
+          "brute_force_bottleneck": "枚举所有子串 [l, r] 并维护 26 个字母出现次数的奇偶性，总时间复杂度 O(n^2)，当 n = 2 * 10^5 时运算量达 2 * 10^10 必然超时。",
+          "core_insight_walkthrough": "题目允许每次删去串中任意两个相同字符（不要求相邻！），因此一个子串能被彻底消空，当且仅当其中每一种小写字母的出现次数都为偶数。将 26 个字母的奇偶性压缩为一个 26 位无符号整数 state，每扫描一个字符 c 只需令 state ^= (1u << (c - 'a'))。子串 S[l..r] 满足全偶数条件等价于 prefix[r] ^ prefix[l - 1] == 0，即 prefix[r] == prefix[l - 1]。使用基于 SplitMix64 扰动的开放寻址线性探测哈希表记录每个前缀状态已出现的次数（初始插入空前缀 0），每步 O(1) 累加历史同状态个数即可，且彻底免疫 std::unordered_map 的卡哈希构造。",
+          "pitfalls": [
+            "切勿误读成「相邻相同字符消除」（CSP-S 消消乐模型）：本题样例 #2 中 babacabab 的 baba 和 abab 不含相邻相同字符但均合法，充要条件是各字符频次全为偶数。",
+            "答案最大可达约 n^2 / 4 = 10^10（例如全 'a' 串），远超 32 位 int 上限，必须使用 long long 存储 ans。",
+            "务必在扫描字符串之前先往计数表中插入空前缀状态 0（计数设为 1），否则会漏掉所有从下标 0 开始的合法子串。",
+            "直接开 2^26 长度的计数数组需要 256 MB 且清零偏慢，若使用 std::unordered_map 又存在被构造哈希冲突卡至 O(n^2) 的风险，采用 SplitMix 扰动开放寻址哈希表既省内存又抗 Hack。"
+          ],
+          "annotated_code_notes": "封装 OpenHashCounter（容量取不小于 2(n+1) 的 2 的幂、空槽哨兵 0xFFFFFFFFu、SplitMix64 哈希函数）；先插入空前缀 0，再逐字符异或更新 26 位 state，调用 add_and_get_prev(state) 获取历史出现次数累加到 long long 类型的 ans 中。",
+          "pattern_mantra": "任删双同看全偶，二六比特压前缀；同态配对即合法，扰动哈希线性解。"
+        }
+      },
+      {
+        "approach_name": "26 位状压前缀异或 + 13 位双轮基数排序（确定性线性）",
+        "complexity_time": "O(n + 2^13)",
+        "time_complexity": "O(n + 2^13)",
+        "complexity_space": "O(n + 2^13)",
+        "space_complexity": "O(n + 2^13)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    vector<uint32_t> pref(n + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        pref[i + 1] = pref[i] ^ (1u << (s[i] - 'a'));\n    }\n\n    constexpr int BITS = 13;\n    constexpr int BUCKETS = 1 << BITS;\n    constexpr uint32_t MASK = BUCKETS - 1;\n\n    vector<uint32_t> buf(n + 1);\n    vector<int> cnt(BUCKETS, 0);\n\n    // 第一轮：按低 13 位计数排序\n    for (uint32_t x : pref) {\n        ++cnt[x & MASK];\n    }\n    int pos = 0;\n    for (int b = 0; b < BUCKETS; ++b) {\n        int c = cnt[b];\n        cnt[b] = pos;\n        pos += c;\n    }\n    for (uint32_t x : pref) {\n        buf[cnt[x & MASK]++] = x;\n    }\n\n    // 第二轮：按高 13 位计数排序\n    fill(cnt.begin(), cnt.end(), 0);\n    for (uint32_t x : buf) {\n        ++cnt[(x >> BITS) & MASK];\n    }\n    pos = 0;\n    for (int b = 0; b < BUCKETS; ++b) {\n        int c = cnt[b];\n        cnt[b] = pos;\n        pos += c;\n    }\n    for (uint32_t x : buf) {\n        pref[cnt[(x >> BITS) & MASK]++] = x;\n    }\n\n    long long ans = 0;\n    int total = n + 1;\n    for (int i = 0; i < total; ) {\n        int j = i + 1;\n        while (j < total && pref[j] == pref[i]) {\n            ++j;\n        }\n        long long c = j - i;\n        ans += c * (c - 1) / 2;\n        i = j;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "求前缀异或状态数组 pref[0..n] 中相等元素对 (i, j)（0 <= i < j <= n）的总数，追求无哈希碰撞、无 log n 因子的严格最坏线性解法。",
+          "naive_idea": "使用 std::sort 或 std::map 统计相同前缀状态虽然确定性抗 Hack，但带有 O(n log n) 比较开销；而直接按 26 位开桶又需要 6700 万长度的巨大计数数组。",
+          "core_insight": "观察到 26 位无符号整数恰好可以均分为低 13 位与高 13 位，每段值域仅为 2^13 = 8192！因此对长度为 n + 1 的 pref 数组执行两轮 LSD（最低位优先）基数排序，每轮只需 8192 大小的桶数组做一次前缀和定位与线性重排。排序完成后，所有相同的前缀异或值必然连续相邻，用双指针扫描每段连续相等区间的长度 c，累加组合数 C(c, 2) = c * (c - 1) / 2 即可，最坏时间严格 O(n + 8192) 且仅需不到 2 MB 内存。",
+          "pitfalls": "- 数组 pref 长度为 n + 1（包含 pref[0] = 0），两轮排序与双指针扫描的上界都必须是 n + 1 而非 n。\n- 第二轮排序前务必将桶数组 cnt 全部清零，且两轮计数排序的起始位置表由前向累加生成，以保持稳定性。\n- 计算组合数 c * (c - 1) / 2 前必须把 c 转为 long long，否则在相同状态出现次数 c >= 46342 时，中间乘积 c * (c - 1) 即会超过 32 位有符号 int 上限 2147483647（且当 c >= 65537 时连商 c * (c - 1) / 2 也会溢出 int）。\n- 位运算构造掩码时必须用无符号 1u << (s[i] - 'a')，避免移位符号位习惯隐患。",
+          "code_walkthrough": "线性计算 pref[0..n]；第一轮以 x & 8191 为键将 pref 稳定散射到 buf，第二轮以 (x >> 13) & 8191 为键将 buf 稳定散射回 pref；最后双指针统计有序数组每段相等元素个数 c 并累加 c * (c - 1) / 2。",
+          "takeaway": "二六位宽拆十三，两轮基排严线性；同值聚段算组合，无哈无对稳极速。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "求前缀异或状态数组 pref[0..n] 中相等元素对 (i, j)（0 <= i < j <= n）的总数，追求无哈希碰撞、无 log n 因子的严格最坏线性解法。",
+          "brute_force_bottleneck": "使用 std::sort 或 std::map 统计相同前缀状态虽然确定性抗 Hack，但带有 O(n log n) 比较开销；而直接按 26 位开桶又需要 6700 万长度的巨大计数数组。",
+          "core_insight_walkthrough": "观察到 26 位无符号整数恰好可以均分为低 13 位与高 13 位，每段值域仅为 2^13 = 8192！因此对长度为 n + 1 的 pref 数组执行两轮 LSD（最低位优先）基数排序，每轮只需 8192 大小的桶数组做一次前缀和定位与线性重排。排序完成后，所有相同的前缀异或值必然连续相邻，用双指针扫描每段连续相等区间的长度 c，累加组合数 C(c, 2) = c * (c - 1) / 2 即可，最坏时间严格 O(n + 8192) 且仅需不到 2 MB 内存。",
+          "pitfalls": [
+            "数组 pref 长度为 n + 1（包含 pref[0] = 0），两轮排序与双指针扫描的上界都必须是 n + 1 而非 n。",
+            "第二轮排序前务必将桶数组 cnt 全部清零，且两轮计数排序的起始位置表由前向累加生成，以保持稳定性。",
+            "计算组合数 c * (c - 1) / 2 前必须把 c 转为 long long，否则在相同状态出现次数 c >= 46342 时，中间乘积 c * (c - 1) 即会超过 32 位有符号 int 上限 2147483647（且当 c >= 65537 时连商 c * (c - 1) / 2 也会溢出 int）。",
+            "位运算构造掩码时必须用无符号 1u << (s[i] - 'a')，避免移位符号位习惯隐患。"
+          ],
+          "annotated_code_notes": "线性计算 pref[0..n]；第一轮以 x & 8191 为键将 pref 稳定散射到 buf，第二轮以 (x >> 13) & 8191 为键将 buf 稳定散射回 pref；最后双指针统计有序数组每段相等元素个数 c 并累加 c * (c - 1) / 2。",
+          "pattern_mantra": "二六位宽拆十三，两轮基排严线性；同值聚段算组合，无哈无对稳极速。"
+        }
+      },
+      {
+        "approach_name": "26 位状压前缀异或 + 26 层 01-Trie 字典树在线计数",
+        "complexity_time": "O(n |Sigma|)",
+        "time_complexity": "O(n |Sigma|)",
+        "complexity_space": "O(n |Sigma|)",
+        "space_complexity": "O(n |Sigma|)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p3_16_hash_trie_csps_subtask",
+          "p2_10_tree_binary_tree"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    vector<array<int, 2>> ch;\n    vector<int> leaf_cnt;\n    size_t est_nodes = static_cast<size_t>(n + 1) * 10;\n    if (est_nodes > 2200000) est_nodes = 2200000;\n    ch.reserve(est_nodes);\n    leaf_cnt.reserve(est_nodes);\n\n    auto new_node = [&]() -> int {\n        ch.push_back({0, 0});\n        leaf_cnt.push_back(0);\n        return static_cast<int>(ch.size()) - 1;\n    };\n\n    new_node();  // root = 0\n\n    auto insert_and_count = [&](uint32_t mask) -> int {\n        int u = 0;\n        for (int b = 25; b >= 0; --b) {\n            int bit = static_cast<int>((mask >> b) & 1u);\n            if (ch[u][bit] == 0) {\n                int nxt = new_node();\n                ch[u][bit] = nxt;\n            }\n            u = ch[u][bit];\n        }\n        int prev = leaf_cnt[u];\n        ++leaf_cnt[u];\n        return prev;\n    };\n\n    insert_and_count(0u);\n\n    uint32_t state = 0;\n    long long ans = 0;\n    for (int i = 0; i < n; ++i) {\n        state ^= (1u << (s[i] - 'a'));\n        ans += insert_and_count(state);\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "使用无哈希依赖的树形索引结构（01-Trie）在线维护所有 26 位前缀异或状态的出现频次，逐字符统计以当前位置结尾的合法子串数量。",
+          "naive_idea": "若使用 std::map<uint32_t, int> 虽然确定性抗 Hack，但红黑树动态指针分配常数大；而若不对 01-Trie 节点数做上界分析，可能误以为 26 层树会超过内存限制。",
+          "core_insight": "将每个 26 位前缀状态视为长度为 26 的 01 串插入 01-Trie：深度 0..17 构成满二叉树至多只有 2^18 - 1 = 262143 个节点，深度 18..26 共 9 层每层至多 n + 1 = 200001 个节点，因此总节点数有严格的数学上界约 2.06 * 10^6（内存仅约 25 MB，远低于 512 MB 限制）。每次在线插入当前前缀 state，沿 26 层比特下行至叶节点，叶节点原有计数即为与当前右端点配对的合法左端点数，随后将其加 1。全程确定性 O(26n) 时间，完全杜绝哈希碰撞风险。",
+          "pitfalls": "- 切勿写成 ch[u][bit] = new_node();！当 ch 发生 vector 扩容重分配时，先求值的 ch[u][bit] 左值引用可能失效导致 UB；必须先用局部变量 int nxt = new_node(); 再赋值 ch[u][bit] = nxt;。\n- 必须预先插入空前缀状态 0u，才能统计从字符串开头起始的合法子串。\n- 答案 ans 必须使用 64 位整数 long long 存储。\n- 预留空间 est_nodes 应结合 n 动态设定上界，避免小数据测试点浪费大量内存分配时间。",
+          "code_walkthrough": "用紧凑的数组型 01-Trie（ch 与 leaf_cnt）存储 26 位二进制前缀；先插入 0u，再遍历字符串更新异或掩码 state，调用 insert_and_count(state) 沿第 25 位到第 0 位向下查找或建点，将叶节点旧计数累加进 ans 并自增。",
+          "takeaway": "异或掩码作零一串，廿六深树在线查；浅层满树深层限，先存新点防悬引。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "使用无哈希依赖的树形索引结构（01-Trie）在线维护所有 26 位前缀异或状态的出现频次，逐字符统计以当前位置结尾的合法子串数量。",
+          "brute_force_bottleneck": "若使用 std::map<uint32_t, int> 虽然确定性抗 Hack，但红黑树动态指针分配常数大；而若不对 01-Trie 节点数做上界分析，可能误以为 26 层树会超过内存限制。",
+          "core_insight_walkthrough": "将每个 26 位前缀状态视为长度为 26 的 01 串插入 01-Trie：深度 0..17 构成满二叉树至多只有 2^18 - 1 = 262143 个节点，深度 18..26 共 9 层每层至多 n + 1 = 200001 个节点，因此总节点数有严格的数学上界约 2.06 * 10^6（内存仅约 25 MB，远低于 512 MB 限制）。每次在线插入当前前缀 state，沿 26 层比特下行至叶节点，叶节点原有计数即为与当前右端点配对的合法左端点数，随后将其加 1。全程确定性 O(26n) 时间，完全杜绝哈希碰撞风险。",
+          "pitfalls": [
+            "切勿写成 ch[u][bit] = new_node();！当 ch 发生 vector 扩容重分配时，先求值的 ch[u][bit] 左值引用可能失效导致 UB；必须先用局部变量 int nxt = new_node(); 再赋值 ch[u][bit] = nxt;。",
+            "必须预先插入空前缀状态 0u，才能统计从字符串开头起始的合法子串。",
+            "答案 ans 必须使用 64 位整数 long long 存储。",
+            "预留空间 est_nodes 应结合 n 动态设定上界，避免小数据测试点浪费大量内存分配时间。"
+          ],
+          "annotated_code_notes": "用紧凑的数组型 01-Trie（ch 与 leaf_cnt）存储 26 位二进制前缀；先插入 0u，再遍历字符串更新异或掩码 state，调用 insert_and_count(state) 沿第 25 位到第 0 位向下查找或建点，将叶节点旧计数累加进 ans 并自增。",
+          "pattern_mantra": "异或掩码作零一串，廿六深树在线查；浅层满树深层限，先存新点防悬引。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "67d20788-1e06-4521-9aa4-44ffb77d379f",
+    "code": "GESP250607T1",
+    "pid": "GESP250607T1",
+    "slug": "qy-gesp250607t1-5518",
+    "solutions": [
+      {
+        "approach_name": "顶点团分解与度数流式组合计数",
+        "complexity_time": "O(n + m)",
+        "time_complexity": "O(n + m)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p1_04_enum_optimize",
+          "p3_15_combinatorics_mod"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<long long> deg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        ++deg[u];\n        ++deg[v];\n    }\n\n    long long ans = 0;\n    for (int i = 1; i <= n; ++i) {\n        ans += deg[i] * (deg[i] - 1) / 2;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定 n 点 m 边的简单无向图 G（无重边、无自环），其线图 L(G) 以 G 的每条边为点、G 中共享端点的两条不同边在 L(G) 中连无向边，求 L(G) 的总边数。",
+          "naive_idea": "直接构造线图或枚举 G 中所有无序边对 (e_1, e_2) 判断是否共端点，时间复杂度 O(m^2)，在 m = 10^5 时达 5 * 10^9 次比较必然超时。",
+          "core_insight": "关键在于 G 是「简单无向图」（无重边且无自环）：任意两条不同的边至多共享 1 个公共端点，绝不会同时共享两个端点！因此 L(G) 的每条边都唯一对应 G 中某个公共顶点 v 以及关联于 v 的一对无序边。顶点 v 关联了 deg[v] 条边，这些边在线图 L(G) 中形成一个大小为 deg[v] 的完全子图（团），恰贡献 C(deg[v], 2) = deg[v] * (deg[v] - 1) / 2 条边。对所有顶点求和即可 O(n + m) 得出精确答案。",
+          "pitfalls": "- 简单图 n <= 10^5 下，极端星形图中心点最大度数为 n - 1 = 99999（m = 99999），此时 C(99999, 2) = 4999850001 仍远超 32 位 int 上限，deg 或乘法计算必须使用 long long。\n- 该公式严密依赖于简单图无重边；若有重边则两条重边共享两个端点会被重复计算两次，本题明确保证无重边无自环，故直接求和完全无重。\n- 当 deg[i] = 0 或 1 时，deg[i] * (deg[i] - 1) / 2 自然为 0，无需额外特判。\n- 无需把整张图存进邻接表，仅开一个长度为 n + 1 的度数数组即可流式完成统计。",
+          "code_walkthrough": "读入 n, m 与每条无向边 (u, v)，分别将 deg[u] 与 deg[v] 加 1；最后遍历全部顶点 1..n，累加 deg[i] * (deg[i] - 1) / 2 并以 long long 输出。",
+          "takeaway": "简单无重共唯一，一点成团配双边；统计度数算组合，长整求和一线穿。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n 点 m 边的简单无向图 G（无重边、无自环），其线图 L(G) 以 G 的每条边为点、G 中共享端点的两条不同边在 L(G) 中连无向边，求 L(G) 的总边数。",
+          "brute_force_bottleneck": "直接构造线图或枚举 G 中所有无序边对 (e_1, e_2) 判断是否共端点，时间复杂度 O(m^2)，在 m = 10^5 时达 5 * 10^9 次比较必然超时。",
+          "core_insight_walkthrough": "关键在于 G 是「简单无向图」（无重边且无自环）：任意两条不同的边至多共享 1 个公共端点，绝不会同时共享两个端点！因此 L(G) 的每条边都唯一对应 G 中某个公共顶点 v 以及关联于 v 的一对无序边。顶点 v 关联了 deg[v] 条边，这些边在线图 L(G) 中形成一个大小为 deg[v] 的完全子图（团），恰贡献 C(deg[v], 2) = deg[v] * (deg[v] - 1) / 2 条边。对所有顶点求和即可 O(n + m) 得出精确答案。",
+          "pitfalls": [
+            "简单图 n <= 10^5 下，极端星形图中心点最大度数为 n - 1 = 99999（m = 99999），此时 C(99999, 2) = 4999850001 仍远超 32 位 int 上限，deg 或乘法计算必须使用 long long。",
+            "该公式严密依赖于简单图无重边；若有重边则两条重边共享两个端点会被重复计算两次，本题明确保证无重边无自环，故直接求和完全无重。",
+            "当 deg[i] = 0 或 1 时，deg[i] * (deg[i] - 1) / 2 自然为 0，无需额外特判。",
+            "无需把整张图存进邻接表，仅开一个长度为 n + 1 的度数数组即可流式完成统计。"
+          ],
+          "annotated_code_notes": "读入 n, m 与每条无向边 (u, v)，分别将 deg[u] 与 deg[v] 加 1；最后遍历全部顶点 1..n，累加 deg[i] * (deg[i] - 1) / 2 并以 long long 输出。",
+          "pattern_mantra": "简单无重共唯一，一点成团配双边；统计度数算组合，长整求和一线穿。"
+        }
+      },
+      {
+        "approach_name": "线图握手定理（边视角统计 L(G) 各点度数之和除 2）",
+        "complexity_time": "O(n + m)",
+        "time_complexity": "O(n + m)",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p1_04_enum_optimize"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<pair<int, int>> edges;\n    edges.reserve(m);\n    vector<vector<int>> adj(n + 1);\n\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        edges.push_back({u, v});\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    long long total_line_degree = 0;\n    for (const auto& [u, v] : edges) {\n        long long du = static_cast<long long>(adj[u].size());\n        long long dv = static_cast<long long>(adj[v].size());\n        total_line_degree += (du - 1) + (dv - 1);\n    }\n\n    cout << (total_line_degree / 2) << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "从线图 L(G) 自身顶点的度数出发，结合图论基本定理——握手定理（任意无向图所有顶点度数之和等于边数的 2 倍），直接计算 |E(L(G))|。",
+          "naive_idea": "在线图中真的把每条边 e 与其所有相邻边连边建图，星形图下 L(G) 边数达 5 * 10^9，时间和空间都会直接爆炸。",
+          "core_insight": "在简单无向图 G 中，任意一条边 e = (u, v) 对应线图 L(G) 中的一个顶点。在 G 中，除了 e 自身之外，与端点 u 相连的其他边有 deg_G(u) - 1 条，与端点 v 相连的其他边有 deg_G(v) - 1 条；因为 G 无重边无自环，这两组边完全互不相交，所以顶点 e 在线图 L(G) 中的精确度数为 deg_{L(G)}(e) = deg_G(u) + deg_G(v) - 2。依据握手定理，将全部 m 条边对应的线图度数相加再除以 2，即得 |E(L(G))| = (1/2) * sum_{(u,v) in E(G)} (deg_G(u) + deg_G(v) - 2)。",
+          "pitfalls": "- total_line_degree 最高可达 2 * C(99999, 2) = 9999700002（约 10^10），必须用 long long 累加，且不能在累加每一项时先除以 2（单个 (du - 1) + (dv - 1) 可能是奇数导致截断误差）。\n- adj[u].size() 返回的是无符号 size_t，在减 1 前先转换为有符号 long long，能彻底杜绝无符号下溢风险。\n- 注意必须先把全部 m 条边读入完成再遍历 edges 计算线图度数，不能边读边用不完整的邻接表长度计算。\n- 该公式同样揭示了 sum_{e=(u,v)} (d_u + d_v) = sum_v d_v^2 这一经典图论恒等式。",
+          "code_walkthrough": "同时保存边表 edges 与无向邻接表 adj；随后遍历 edges 中每条边 (u, v)，用 adj[u].size() - 1 + adj[v].size() - 1 计算该边在 L(G) 中的度数并累加至 total_line_degree，最后除以 2 输出。",
+          "takeaway": "每边线度两端减，无重交集必为空；握手定理求半和，图论视角亦通达。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "从线图 L(G) 自身顶点的度数出发，结合图论基本定理——握手定理（任意无向图所有顶点度数之和等于边数的 2 倍），直接计算 |E(L(G))|。",
+          "brute_force_bottleneck": "在线图中真的把每条边 e 与其所有相邻边连边建图，星形图下 L(G) 边数达 5 * 10^9，时间和空间都会直接爆炸。",
+          "core_insight_walkthrough": "在简单无向图 G 中，任意一条边 e = (u, v) 对应线图 L(G) 中的一个顶点。在 G 中，除了 e 自身之外，与端点 u 相连的其他边有 deg_G(u) - 1 条，与端点 v 相连的其他边有 deg_G(v) - 1 条；因为 G 无重边无自环，这两组边完全互不相交，所以顶点 e 在线图 L(G) 中的精确度数为 deg_{L(G)}(e) = deg_G(u) + deg_G(v) - 2。依据握手定理，将全部 m 条边对应的线图度数相加再除以 2，即得 |E(L(G))| = (1/2) * sum_{(u,v) in E(G)} (deg_G(u) + deg_G(v) - 2)。",
+          "pitfalls": [
+            "total_line_degree 最高可达 2 * C(99999, 2) = 9999700002（约 10^10），必须用 long long 累加，且不能在累加每一项时先除以 2（单个 (du - 1) + (dv - 1) 可能是奇数导致截断误差）。",
+            "adj[u].size() 返回的是无符号 size_t，在减 1 前先转换为有符号 long long，能彻底杜绝无符号下溢风险。",
+            "注意必须先把全部 m 条边读入完成再遍历 edges 计算线图度数，不能边读边用不完整的邻接表长度计算。",
+            "该公式同样揭示了 sum_{e=(u,v)} (d_u + d_v) = sum_v d_v^2 这一经典图论恒等式。"
+          ],
+          "annotated_code_notes": "同时保存边表 edges 与无向邻接表 adj；随后遍历 edges 中每条边 (u, v)，用 adj[u].size() - 1 + adj[v].size() - 1 计算该边在 L(G) 中的度数并累加至 total_line_degree，最后除以 2 输出。",
+          "pattern_mantra": "每边线度两端减，无重交集必为空；握手定理求半和，图论视角亦通达。"
+        }
+      },
+      {
+        "approach_name": "端点序列离线排序 + 连续段双指针计数（免 O(n) 点数组）",
+        "complexity_time": "O(m log m)",
+        "time_complexity": "O(m log m)",
+        "complexity_space": "O(m)",
+        "space_complexity": "O(m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_11_graph_storage_traversal"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    (void)n;\n\n    vector<int> endpoints;\n    endpoints.reserve(static_cast<size_t>(m) * 2);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        endpoints.push_back(u);\n        endpoints.push_back(v);\n    }\n\n    sort(endpoints.begin(), endpoints.end());\n\n    long long ans = 0;\n    size_t len = endpoints.size();\n    for (size_t i = 0; i < len; ) {\n        size_t j = i + 1;\n        while (j < len && endpoints[j] == endpoints[i]) {\n            ++j;\n        }\n        long long c = static_cast<long long>(j - i);\n        ans += c * (c - 1) / 2;\n        i = j;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "脱离以顶点编号为下标开数组的常规套路，将所有边的端点视作长度为 2m 的多重集合，通过排序聚类直接统计每个顶点的出现频次并求和。",
+          "naive_idea": "若把所有边按端点用哈希表或平衡树映射统计度数，动态分配开销较高；而如果题目将点编号范围放宽到 10^9，直接开长度为 n 的度数数组会直接 MLE。",
+          "core_insight": "每条边 (u, v) 在端点多重集合中恰好贡献一次 u 与一次 v，因此顶点 x 在该集合中出现的次数就是它在图 G 中的度数 deg[x]。将全部 2m 个端点放入连续内存 vector 后排序，同一个顶点的所有出现都会聚集为一段连续区间 [i, j)，区间长度 c = j - i 即为该点度数，直接累加 c * (c - 1) / 2 即可。空间与时间仅依赖边数 m，完全不依赖点数 n（即使点编号高达 10^9 仍无需离散化即可直接 AC）。",
+          "pitfalls": "- c = j - i 必须转成 long long 后再计算 c * (c - 1) / 2，防止星形图下 99999 * 99998 = 9999700002 溢出 32 位 int。\n- endpoints 需预先 reserve(2 * m)，减少动态扩容次数，提升大边数下的缓存性能。\n- 当 m = 0 时 endpoints 为空，循环不执行直接输出 0，边界安全。\n- 注意保留读入的 n 以对齐标准输入格式，并用 (void)n 消除未使用变量告警。",
+          "code_walkthrough": "将 m 条边的 2m 个端点依次压入 endpoints 后调用 std::sort 排序；再用双指针 [i, j) 逐段提取相同端点的出现次数 c，累加 c * (c - 1) / 2 输出。",
+          "takeaway": "二m端点聚一列，排序同号自成堆；双针数段算组合，无视点域稳不爆。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "脱离以顶点编号为下标开数组的常规套路，将所有边的端点视作长度为 2m 的多重集合，通过排序聚类直接统计每个顶点的出现频次并求和。",
+          "brute_force_bottleneck": "若把所有边按端点用哈希表或平衡树映射统计度数，动态分配开销较高；而如果题目将点编号范围放宽到 10^9，直接开长度为 n 的度数数组会直接 MLE。",
+          "core_insight_walkthrough": "每条边 (u, v) 在端点多重集合中恰好贡献一次 u 与一次 v，因此顶点 x 在该集合中出现的次数就是它在图 G 中的度数 deg[x]。将全部 2m 个端点放入连续内存 vector 后排序，同一个顶点的所有出现都会聚集为一段连续区间 [i, j)，区间长度 c = j - i 即为该点度数，直接累加 c * (c - 1) / 2 即可。空间与时间仅依赖边数 m，完全不依赖点数 n（即使点编号高达 10^9 仍无需离散化即可直接 AC）。",
+          "pitfalls": [
+            "c = j - i 必须转成 long long 后再计算 c * (c - 1) / 2，防止星形图下 99999 * 99998 = 9999700002 溢出 32 位 int。",
+            "endpoints 需预先 reserve(2 * m)，减少动态扩容次数，提升大边数下的缓存性能。",
+            "当 m = 0 时 endpoints 为空，循环不执行直接输出 0，边界安全。",
+            "注意保留读入的 n 以对齐标准输入格式，并用 (void)n 消除未使用变量告警。"
+          ],
+          "annotated_code_notes": "将 m 条边的 2m 个端点依次压入 endpoints 后调用 std::sort 排序；再用双指针 [i, j) 逐段提取相同端点的出现次数 c，累加 c * (c - 1) / 2 输出。",
+          "pattern_mantra": "二m端点聚一列，排序同号自成堆；双针数段算组合，无视点域稳不爆。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "cbf84a66-171e-4ed4-9750-38b7adc27ad1",
+    "code": "GESP250607T2",
+    "pid": "GESP250607T2",
+    "slug": "qy-gesp250607t2-5519",
+    "solutions": [
+      {
+        "approach_name": "偏移量差值 0-1 背包 DP（动态边界原地滚动）",
+        "complexity_time": "O(n sum(|a_i - b_i|))",
+        "time_complexity": "O(n sum(|a_i - b_i|))",
+        "complexity_space": "O(sum(|a_i - b_i|))",
+        "space_complexity": "O(sum(|a_i - b_i|))",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_13_knapsack_dp",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> diff(n), val(n);\n    int sum_pos = 0, sum_neg = 0;\n    for (int i = 0; i < n; ++i) {\n        int a, b;\n        cin >> a >> b;\n        diff[i] = a - b;\n        val[i] = a + b;\n        if (diff[i] > 0) {\n            sum_pos += diff[i];\n        } else {\n            sum_neg += -diff[i];\n        }\n    }\n\n    constexpr int NEG_INF = -1000000000;\n    int offset = sum_neg;\n    vector<int> dp(sum_neg + sum_pos + 1, NEG_INF);\n    dp[offset] = 0;\n\n    int lo = 0, hi = 0;\n    for (int i = 0; i < n; ++i) {\n        int d = diff[i];\n        int w = val[i];\n        if (d >= 0) {\n            for (int x = hi; x >= lo; --x) {\n                if (dp[x + offset] != NEG_INF) {\n                    dp[x + d + offset] = max(dp[x + d + offset], dp[x + offset] + w);\n                }\n            }\n            hi += d;\n        } else {\n            for (int x = lo; x <= hi; ++x) {\n                if (dp[x + offset] != NEG_INF) {\n                    dp[x + d + offset] = max(dp[x + d + offset], dp[x + offset] + w);\n                }\n            }\n            lo += d;\n        }\n    }\n\n    cout << dp[offset] << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定 n（n <= 100）种食材的酸度 a_i 与甜度 b_i（1 <= a_i, b_i <= 500），每种食材选或不选，要求总酸度 A 等于总甜度 B，求 A + B 的最大值。",
+          "naive_idea": "直接 2^n 暴力搜索子集在 n = 100 时不可行；若把总酸度 A 和总甜度 B 分别设为二维 DP 状态，值域高达 50000 x 50000 = 2.5 * 10^9，时空均严重超限。",
+          "core_insight": "平衡条件只关心差值 A - B 是否为 0！因此将第 i 种食材视作「带符号重量 d_i = a_i - b_i、价值 w_i = a_i + b_i」的 0-1 背包物品，定义 dp[x + offset] 为当前酸甜差 A - B = x 时所能达到的最大 A + B。差值区间在 [-sum_neg, sum_pos] 内，总宽度不超过 50000。利用原地滚动方向控制避免同一物品被重复选择：d_i >= 0 时从当前上界 hi 倒序扫到 lo，d_i < 0 时从当前下界 lo 正序扫到 hi，并动态维护可达范围 [lo, hi] 压缩常数。",
+          "pitfalls": "- 差值 d_i 可正可负，原地滚动 0-1 背包时正差值必须倒序枚举、负差值必须正序枚举，写反就会变成完全背包导致同一食材被放多次！\n- 不可达状态必须初始化为足够小的负无穷（如 -1e9）并在转移前显式判断 != NEG_INF，切不可初始化为 0，否则会从虚假平衡点转移出非法答案。\n- 所有食材都不放时 A = B = 0 是合法平衡态，因此 dp[offset] = 0，哪怕没有任何非空平衡子集也能正确输出 0。\n- d_i == 0（即 a_i == b_i）进入 d >= 0 分支时，x + d == x，每个可达状态恰好原地加一次 w_i，不会重复累加。",
+          "code_walkthrough": "预处理每种食材的差值 diff[i] 与和值 val[i]，累加正负差值上界确定偏移量 offset = sum_neg 与数组长度；初始化 dp[offset] = 0 及动态区间 [lo, hi] = [0, 0]，按 d 的正负分方向原地更新 0-1 背包，最终输出 dp[offset]。",
+          "takeaway": "两维合并看差值，正倒负正滚零一；动态紧缩可达界，零偏基态稳最值。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n（n <= 100）种食材的酸度 a_i 与甜度 b_i（1 <= a_i, b_i <= 500），每种食材选或不选，要求总酸度 A 等于总甜度 B，求 A + B 的最大值。",
+          "brute_force_bottleneck": "直接 2^n 暴力搜索子集在 n = 100 时不可行；若把总酸度 A 和总甜度 B 分别设为二维 DP 状态，值域高达 50000 x 50000 = 2.5 * 10^9，时空均严重超限。",
+          "core_insight_walkthrough": "平衡条件只关心差值 A - B 是否为 0！因此将第 i 种食材视作「带符号重量 d_i = a_i - b_i、价值 w_i = a_i + b_i」的 0-1 背包物品，定义 dp[x + offset] 为当前酸甜差 A - B = x 时所能达到的最大 A + B。差值区间在 [-sum_neg, sum_pos] 内，总宽度不超过 50000。利用原地滚动方向控制避免同一物品被重复选择：d_i >= 0 时从当前上界 hi 倒序扫到 lo，d_i < 0 时从当前下界 lo 正序扫到 hi，并动态维护可达范围 [lo, hi] 压缩常数。",
+          "pitfalls": [
+            "差值 d_i 可正可负，原地滚动 0-1 背包时正差值必须倒序枚举、负差值必须正序枚举，写反就会变成完全背包导致同一食材被放多次！",
+            "不可达状态必须初始化为足够小的负无穷（如 -1e9）并在转移前显式判断 != NEG_INF，切不可初始化为 0，否则会从虚假平衡点转移出非法答案。",
+            "所有食材都不放时 A = B = 0 是合法平衡态，因此 dp[offset] = 0，哪怕没有任何非空平衡子集也能正确输出 0。",
+            "d_i == 0（即 a_i == b_i）进入 d >= 0 分支时，x + d == x，每个可达状态恰好原地加一次 w_i，不会重复累加。"
+          ],
+          "annotated_code_notes": "预处理每种食材的差值 diff[i] 与和值 val[i]，累加正负差值上界确定偏移量 offset = sum_neg 与数组长度；初始化 dp[offset] = 0 及动态区间 [lo, hi] = [0, 0]，按 d 的正负分方向原地更新 0-1 背包，最终输出 dp[offset]。",
+          "pattern_mantra": "两维合并看差值，正倒负正滚零一；动态紧缩可达界，零偏基态稳最值。"
+        }
+      },
+      {
+        "approach_name": "正负差值分离双背包 + 平衡点配对（免负偏移、容量折半）",
+        "complexity_time": "O(n min(S_+, S_-))",
+        "time_complexity": "O(n min(S_+, S_-))",
+        "complexity_space": "O(min(S_+, S_-))",
+        "space_complexity": "O(min(S_+, S_-))",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_13_knapsack_dp",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstatic vector<int> run_knapsack(const vector<pair<int, int>>& items, int limit) {\n    constexpr int NEG_INF = -1000000000;\n    vector<int> dp(limit + 1, NEG_INF);\n    dp[0] = 0;\n    int cur_max = 0;\n    for (const auto& [w, v] : items) {\n        if (w > limit) continue;\n        cur_max = min(limit, cur_max + w);\n        for (int c = cur_max; c >= w; --c) {\n            if (dp[c - w] != NEG_INF) {\n                dp[c] = max(dp[c], dp[c - w] + v);\n            }\n        }\n    }\n    return dp;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    int base_sum = 0;\n    int sum_pos = 0, sum_neg = 0;\n    vector<pair<int, int>> pos_items, neg_items;\n\n    for (int i = 0; i < n; ++i) {\n        int a, b;\n        cin >> a >> b;\n        if (a == b) {\n            base_sum += a + b;\n        } else if (a > b) {\n            int d = a - b;\n            pos_items.push_back({d, a + b});\n            sum_pos += d;\n        } else {\n            int d = b - a;\n            neg_items.push_back({d, a + b});\n            sum_neg += d;\n        }\n    }\n\n    int limit = min(sum_pos, sum_neg);\n    vector<int> dp_pos = run_knapsack(pos_items, limit);\n    vector<int> dp_neg = run_knapsack(neg_items, limit);\n\n    int best_pair = 0;\n    for (int k = 0; k <= limit; ++k) {\n        if (dp_pos[k] >= 0 && dp_neg[k] >= 0) {\n            best_pair = max(best_pair, dp_pos[k] + dp_neg[k]);\n        }\n    }\n\n    cout << (base_sum + best_pair) << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "将食材按酸甜大小分为「平衡(a=b)」「偏酸(a>b)」「偏甜(a<b)」三类，通过两个独立的标准非负 0-1 背包求解最优配平方案。",
+          "naive_idea": "带偏移量的单数组差值背包需要处理负下标与正反双向循环，且最坏差值跨度达 sum_pos + sum_neg ≈ 50000，状态数较大且容易写错枚举顺序。",
+          "core_insight": "所有满足 a_i == b_i 的食材既不破坏平衡又严格增加 A + B，贪心必选并直接累加进 base_sum。对于其余食材，偏酸组产生的总盈余 +k 必须恰好等于偏甜组产生的总亏空 -k，因此配平时的 k 绝不可能超过 limit = min(sum_pos, sum_neg)！因为 sum_pos + sum_neg <= 49900，故 limit 严格不超过 24950（容量直接折半甚至在正负失衡时大幅骤降）。对偏酸组与偏甜组分别跑一次最标准的非负 0-1 背包（容量上限 limit），最后枚举 0 <= k <= limit 对接两端可达最大值 dp_pos[k] + dp_neg[k] 即可。",
+          "pitfalls": "- 配对枚举时必须同时校验 dp_pos[k] >= 0 且 dp_neg[k] >= 0（两端均真正可达），不可直接取 dp_pos[k] + dp_neg[k] 防止不可达负无穷参与运算。\n- k = 0 对应偏酸偏甜均不选，dp_pos[0] = dp_neg[0] = 0，此时输出 base_sum，完美覆盖样例 #2（只有 (1,1) 可选）及全不可配平返回 0 的情况。\n- 在 run_knapsack 中若单个物品的差值 w > limit，该物品绝不可能参与任何合法配对，直接跳过可避免 cur_max 与下界越界。\n- 本题所有食材的 a_i, b_i 均为正整数，因此 a_i == b_i 食材的贡献 a_i + b_i > 0 必选无后效性。",
+          "code_walkthrough": "读入食材并三分流：a == b 累加至 base_sum，a > b 存入 pos_items，a < b 存入 neg_items；计算有效容量上限 limit = min(sum_pos, sum_neg)，两次调用标准 0-1 背包函数 run_knapsack 得到 dp_pos 与 dp_neg，遍历 k = 0..limit 取合法配对和最大值加上 base_sum 输出。",
+          "takeaway": "等酸必选先入袋，正负分家各背包；配平上限取较小，免偏折半常数优。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "将食材按酸甜大小分为「平衡(a=b)」「偏酸(a>b)」「偏甜(a<b)」三类，通过两个独立的标准非负 0-1 背包求解最优配平方案。",
+          "brute_force_bottleneck": "带偏移量的单数组差值背包需要处理负下标与正反双向循环，且最坏差值跨度达 sum_pos + sum_neg ≈ 50000，状态数较大且容易写错枚举顺序。",
+          "core_insight_walkthrough": "所有满足 a_i == b_i 的食材既不破坏平衡又严格增加 A + B，贪心必选并直接累加进 base_sum。对于其余食材，偏酸组产生的总盈余 +k 必须恰好等于偏甜组产生的总亏空 -k，因此配平时的 k 绝不可能超过 limit = min(sum_pos, sum_neg)！因为 sum_pos + sum_neg <= 49900，故 limit 严格不超过 24950（容量直接折半甚至在正负失衡时大幅骤降）。对偏酸组与偏甜组分别跑一次最标准的非负 0-1 背包（容量上限 limit），最后枚举 0 <= k <= limit 对接两端可达最大值 dp_pos[k] + dp_neg[k] 即可。",
+          "pitfalls": [
+            "配对枚举时必须同时校验 dp_pos[k] >= 0 且 dp_neg[k] >= 0（两端均真正可达），不可直接取 dp_pos[k] + dp_neg[k] 防止不可达负无穷参与运算。",
+            "k = 0 对应偏酸偏甜均不选，dp_pos[0] = dp_neg[0] = 0，此时输出 base_sum，完美覆盖样例 #2（只有 (1,1) 可选）及全不可配平返回 0 的情况。",
+            "在 run_knapsack 中若单个物品的差值 w > limit，该物品绝不可能参与任何合法配对，直接跳过可避免 cur_max 与下界越界。",
+            "本题所有食材的 a_i, b_i 均为正整数，因此 a_i == b_i 食材的贡献 a_i + b_i > 0 必选无后效性。"
+          ],
+          "annotated_code_notes": "读入食材并三分流：a == b 累加至 base_sum，a > b 存入 pos_items，a < b 存入 neg_items；计算有效容量上限 limit = min(sum_pos, sum_neg)，两次调用标准 0-1 背包函数 run_knapsack 得到 dp_pos 与 dp_neg，遍历 k = 0..limit 取合法配对和最大值加上 base_sum 输出。",
+          "pattern_mantra": "等酸必选先入袋，正负分家各背包；配平上限取较小，免偏折半常数优。"
+        }
+      },
+      {
+        "approach_name": "稀疏有序状态表双指针线性归并 DP + 后缀可达性剪枝",
+        "complexity_time": "O(n min(2^n, min(S_+, S_-)))",
+        "time_complexity": "O(n min(2^n, min(S_+, S_-)))",
+        "complexity_space": "O(min(2^n, min(S_+, S_-)))",
+        "space_complexity": "O(min(2^n, min(S_+, S_-)))",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_13_knapsack_dp",
+          "p2_06_divide_merge",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> diff(n), val(n);\n    for (int i = 0; i < n; ++i) {\n        int a, b;\n        cin >> a >> b;\n        diff[i] = a - b;\n        val[i] = a + b;\n    }\n\n    // 后缀还能贡献的最大正差值与最大负差值绝对值\n    vector<int> rem_pos(n + 1, 0), rem_neg(n + 1, 0);\n    for (int i = n - 1; i >= 0; --i) {\n        rem_pos[i] = rem_pos[i + 1] + (diff[i] > 0 ? diff[i] : 0);\n        rem_neg[i] = rem_neg[i + 1] + (diff[i] < 0 ? -diff[i] : 0);\n    }\n\n    vector<pair<int, int>> states = {{0, 0}};\n    vector<pair<int, int>> shifted, merged;\n\n    for (int i = 0; i < n; ++i) {\n        int d = diff[i];\n        int w = val[i];\n        int min_ok = -rem_pos[i + 1];\n        int max_ok = rem_neg[i + 1];\n\n        shifted.clear();\n        shifted.reserve(states.size());\n        for (const auto& [x, v] : states) {\n            int nx = x + d;\n            if (nx >= min_ok && nx <= max_ok) {\n                shifted.push_back({nx, v + w});\n            }\n        }\n\n        merged.clear();\n        merged.reserve(states.size() + shifted.size());\n        size_t p = 0, q = 0;\n        while (p < states.size() || q < shifted.size()) {\n            // 跳过 states 中已无法回归 0 的死状态\n            if (p < states.size() && (states[p].first < min_ok || states[p].first > max_ok)) {\n                ++p;\n                continue;\n            }\n            if (p == states.size()) {\n                merged.push_back(shifted[q++]);\n            } else if (q == shifted.size()) {\n                merged.push_back(states[p++]);\n            } else if (states[p].first < shifted[q].first) {\n                merged.push_back(states[p++]);\n            } else if (shifted[q].first < states[p].first) {\n                merged.push_back(shifted[q++]);\n            } else {\n                merged.push_back({states[p].first, max(states[p].second, shifted[q].second)});\n                ++p;\n                ++q;\n            }\n        }\n        states.swap(merged);\n    }\n\n    int ans = 0;\n    for (const auto& [x, v] : states) {\n        if (x == 0) {\n            ans = v;\n            break;\n        }\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "用严格按差值有序的稀疏状态表 (diff, max_sum) 维护当前所有真正可达的差值状态，结合后缀可达性区间剪枝，用类似归并排序的双指针线性合并完成每一步转移。",
+          "naive_idea": "稠密数组 DP 无论当前有多少状态可达都必须逐格扫描整个区间；如果改用 std::map 维护稀疏状态则每次转移都会产生 O(|S| log |S|) 的树操作与大量堆节点分配。",
+          "core_insight": "由于原状态表 states 按 diff 严格递增，加入当前物品 (d, w) 后得到的平移表 shifted = {(x + d, v + w)} 依然保持严格递增！因此将「不选」与「选」两张表合并去重只需一次 O(|states|) 的双指针线性归并，同 diff 取最大价值。更进一步，预先倒推后缀剩余正差之和 rem_pos[i + 1] 与负差之和 rem_neg[i + 1]：第 i 步之后任何满足 x < -rem_pos[i + 1] 或 x > rem_neg[i + 1] 的状态都绝无可能回到 0，直接在归并时剪掉！由此有效状态数既不超过 2^n，也不超过 2 * min(S_+, S_-) + 1，稀疏与稠密场景通吃。",
+          "pitfalls": "- 归并循环中当跳过 states[p] 的死状态执行 continue 后，有可能导致 p == states.size()，因此后面必须先判 p == states.size() 再比较 states[p] 与 shifted[q]。\n- 剪枝边界 min_ok = -rem_pos[i + 1] 与 max_ok = rem_neg[i + 1] 的符号切勿写反：当前差值为负时需要靠后续正差值拉回 0，故下界为 -rem_pos[i + 1]；当前差值为正时需要靠后续负差值拉回 0，故上界为 +rem_neg[i + 1]。\n- 当最后一步 i = n - 1 结束时，rem_pos[n] = rem_neg[n] = 0，此时 min_ok = max_ok = 0，状态表会被精确收敛为仅剩 {0, ans}。\n- 复用 shifted 与 merged 两个 vector 缓冲区（clear 后 swap），可避免每轮重复向操作系统申请释放堆内存。",
+          "code_walkthrough": "逆序预处理后缀正负差值上界 rem_pos / rem_neg；初始 states = {{0, 0}}；每处理一种食材先平移生成合法范围内的 shifted，再双指针线性归并 states 与 shifted（同差值取 max、越界即剪枝），最后取出 x == 0 对应的最优值。",
+          "takeaway": "有序状态平移仍序，双针归并免哈希；后缀界限剪死枝，稀密通吃稳线性。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "用严格按差值有序的稀疏状态表 (diff, max_sum) 维护当前所有真正可达的差值状态，结合后缀可达性区间剪枝，用类似归并排序的双指针线性合并完成每一步转移。",
+          "brute_force_bottleneck": "稠密数组 DP 无论当前有多少状态可达都必须逐格扫描整个区间；如果改用 std::map 维护稀疏状态则每次转移都会产生 O(|S| log |S|) 的树操作与大量堆节点分配。",
+          "core_insight_walkthrough": "由于原状态表 states 按 diff 严格递增，加入当前物品 (d, w) 后得到的平移表 shifted = {(x + d, v + w)} 依然保持严格递增！因此将「不选」与「选」两张表合并去重只需一次 O(|states|) 的双指针线性归并，同 diff 取最大价值。更进一步，预先倒推后缀剩余正差之和 rem_pos[i + 1] 与负差之和 rem_neg[i + 1]：第 i 步之后任何满足 x < -rem_pos[i + 1] 或 x > rem_neg[i + 1] 的状态都绝无可能回到 0，直接在归并时剪掉！由此有效状态数既不超过 2^n，也不超过 2 * min(S_+, S_-) + 1，稀疏与稠密场景通吃。",
+          "pitfalls": [
+            "归并循环中当跳过 states[p] 的死状态执行 continue 后，有可能导致 p == states.size()，因此后面必须先判 p == states.size() 再比较 states[p] 与 shifted[q]。",
+            "剪枝边界 min_ok = -rem_pos[i + 1] 与 max_ok = rem_neg[i + 1] 的符号切勿写反：当前差值为负时需要靠后续正差值拉回 0，故下界为 -rem_pos[i + 1]；当前差值为正时需要靠后续负差值拉回 0，故上界为 +rem_neg[i + 1]。",
+            "当最后一步 i = n - 1 结束时，rem_pos[n] = rem_neg[n] = 0，此时 min_ok = max_ok = 0，状态表会被精确收敛为仅剩 {0, ans}。",
+            "复用 shifted 与 merged 两个 vector 缓冲区（clear 后 swap），可避免每轮重复向操作系统申请释放堆内存。"
+          ],
+          "annotated_code_notes": "逆序预处理后缀正负差值上界 rem_pos / rem_neg；初始 states = {{0, 0}}；每处理一种食材先平移生成合法范围内的 shifted，再双指针线性归并 states 与 shifted（同差值取 max、越界即剪枝），最后取出 x == 0 对应的最优值。",
+          "pattern_mantra": "有序状态平移仍序，双针归并免哈希；后缀界限剪死枝，稀密通吃稳线性。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "79b934f3-dab2-4cd5-ada4-da7e11bd2d75",
+    "code": "GESP250907T1",
+    "pid": "GESP250907T1",
+    "slug": "qy-gesp250907t1-5548",
+    "solutions": [
+      {
+        "approach_name": "并查集（路径压缩 + 按大小合并）在线维护连通分量数",
+        "complexity_time": "O(n + m alpha(n))",
+        "time_complexity": "O(n + m alpha(n))",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_11_graph_storage_traversal"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <numeric>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct DSU {\n    vector<int> parent;\n    vector<int> sz;\n    int components;\n\n    explicit DSU(int n) : parent(n + 1), sz(n + 1, 1), components(n) {\n        iota(parent.begin(), parent.end(), 0);\n    }\n\n    int find(int x) {\n        int root = x;\n        while (parent[root] != root) {\n            root = parent[root];\n        }\n        while (parent[x] != root) {\n            int nxt = parent[x];\n            parent[x] = root;\n            x = nxt;\n        }\n        return root;\n    }\n\n    void unite(int u, int v) {\n        int ru = find(u);\n        int rv = find(v);\n        if (ru == rv) return;\n        if (sz[ru] < sz[rv]) swap(ru, rv);\n        parent[rv] = ru;\n        sz[ru] += sz[rv];\n        --components;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    DSU dsu(n);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        dsu.unite(u, v);\n    }\n\n    cout << (dsu.components - 1) << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定 n（n <= 10^5）点 m（m <= 10^5）边的无向图（可能含重边与自环），求最少添加多少条边可使全图连通。",
+          "naive_idea": "如果每加一条边就跑一次全图遍历或用 Floyd 传递闭包判断连通性，复杂度 O(m(n + m)) 或 O(n^3) 会严重超时。",
+          "core_insight": "无向图由若干互不相交的连通分量组成；把 C 个连通分量连成 1 个整体最少需要且仅需要添加 C - 1 条边（将各分量视作超级点连成一棵树）。利用并查集在线流式处理每条边：初始 components = n，读入边 (u, v) 时若 find(u) != find(v) 则按集合大小启发式合并并将 components 减 1；重边与自环自然满足 find(u) == find(v) 而被自动忽略。迭代路径压缩兼顾零爆栈风险与近线性 O(n + m alpha(n)) 效率，且无需存图。",
+          "pitfalls": "- 题目明示图中可能包含自环与重边，合并前必须判断 ru == rv 并直接返回，否则会错误多减 components 甚至算出负数。\n- 切勿在未判连通性时误把答案算成 max(0, n - 1 - m)：若图中包含环、重边或自环，这些冗余边不会减少连通块数——例如样例 #2 中 n = 6, m = 4 但含三元环 1-2-3-1，实际有 3 个连通块需加 2 条边而非 6 - 1 - 4 = 1；甚至当 m >= n - 1 时图也完全可能不连通。\n- 当 n = 1 时初始 components = 1，直接输出 0，符合边界定义。\n- 使用迭代版路径压缩替代递归版，可在最坏情况下彻底消除递归栈开销。",
+          "code_walkthrough": "构建带路径压缩和按大小合并的 DSU 结构体，维护实时连通块计数 components（初值 n）；流式读入 m 条边逐一调用 dsu.unite(u, v)，最终输出 dsu.components - 1。",
+          "takeaway": "连通块数记作C，最少添边C减一；并查在线合边流，重边自环自过滤。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n（n <= 10^5）点 m（m <= 10^5）边的无向图（可能含重边与自环），求最少添加多少条边可使全图连通。",
+          "brute_force_bottleneck": "如果每加一条边就跑一次全图遍历或用 Floyd 传递闭包判断连通性，复杂度 O(m(n + m)) 或 O(n^3) 会严重超时。",
+          "core_insight_walkthrough": "无向图由若干互不相交的连通分量组成；把 C 个连通分量连成 1 个整体最少需要且仅需要添加 C - 1 条边（将各分量视作超级点连成一棵树）。利用并查集在线流式处理每条边：初始 components = n，读入边 (u, v) 时若 find(u) != find(v) 则按集合大小启发式合并并将 components 减 1；重边与自环自然满足 find(u) == find(v) 而被自动忽略。迭代路径压缩兼顾零爆栈风险与近线性 O(n + m alpha(n)) 效率，且无需存图。",
+          "pitfalls": [
+            "题目明示图中可能包含自环与重边，合并前必须判断 ru == rv 并直接返回，否则会错误多减 components 甚至算出负数。",
+            "切勿在未判连通性时误把答案算成 max(0, n - 1 - m)：若图中包含环、重边或自环，这些冗余边不会减少连通块数——例如样例 #2 中 n = 6, m = 4 但含三元环 1-2-3-1，实际有 3 个连通块需加 2 条边而非 6 - 1 - 4 = 1；甚至当 m >= n - 1 时图也完全可能不连通。",
+            "当 n = 1 时初始 components = 1，直接输出 0，符合边界定义。",
+            "使用迭代版路径压缩替代递归版，可在最坏情况下彻底消除递归栈开销。"
+          ],
+          "annotated_code_notes": "构建带路径压缩和按大小合并的 DSU 结构体，维护实时连通块计数 components（初值 n）；流式读入 m 条边逐一调用 dsu.unite(u, v)，最终输出 dsu.components - 1。",
+          "pattern_mantra": "连通块数记作C，最少添边C减一；并查在线合边流，重边自环自过滤。"
+        }
+      },
+      {
+        "approach_name": "链式前向星建图 + 广度优先搜索 (BFS) 统计连通分量",
+        "complexity_time": "O(n + m)",
+        "time_complexity": "O(n + m)",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstddef>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> head(n + 1, -1);\n    vector<int> to;\n    vector<int> nxt;\n    to.reserve(static_cast<size_t>(m) * 2);\n    nxt.reserve(static_cast<size_t>(m) * 2);\n\n    auto add_edge = [&](int u, int v) {\n        to.push_back(v);\n        nxt.push_back(head[u]);\n        head[u] = static_cast<int>(to.size()) - 1;\n    };\n\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (u == v) continue;\n        add_edge(u, v);\n        add_edge(v, u);\n    }\n\n    vector<char> vis(n + 1, 0);\n    vector<int> q(n);\n    int components = 0;\n\n    for (int s = 1; s <= n; ++s) {\n        if (vis[s]) continue;\n        ++components;\n        int qh = 0, qt = 0;\n        vis[s] = 1;\n        q[qt++] = s;\n        while (qh < qt) {\n            int u = q[qh++];\n            for (int e = head[u]; e != -1; e = nxt[e]) {\n                int v = to[e];\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    q[qt++] = v;\n                }\n            }\n        }\n    }\n\n    cout << (components - 1) << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "先以紧凑内存结构建立无向图，再通过全图广度优先搜索枚举全部连通分量，求连通分量数减 1。",
+          "naive_idea": "使用邻接矩阵存图需要 n^2 = 10^10 空间必然 MLE；若用 std::queue<int> 搭配默认 std::deque 动态分配块内存，在大图下常数也偏高。",
+          "core_insight": "使用链式前向星（三条连续数组 head / to / nxt）紧凑存储至多 2m 条无向边，读入时直接过滤自环 u == v；随后顺序扫描 1..n，每遇到未访问顶点 s 就将连通块计数 components 加 1，并复用预分配的固定长度数组队列 q[0..n-1] 执行 BFS 染色该连通分量。每个点与每条边都严格仅访问一次，总时空复杂度严格 O(n + m)。",
+          "pitfalls": "- 无向图存双向边，链式前向星的 to 与 nxt 必须预留 2m 容量（不是 m），且 head 初始化为 -1。\n- 节点入队时必须立刻置 vis[v] = 1（而非出队时才标记），否则在含重边或稠密子图中同一节点会被反复入队，导致数组队列 q 越界！\n- 自环 u == v 对连通性没有任何帮助，建边前直接跳过即可节省边表空间。\n- 最终输出的是 components - 1 而非 components，注意当图原本连通时输出 0。",
+          "code_walkthrough": "用链式前向星存全部非自环无向边；外层遍历顶点 1..n，发现未访问点则累加 components 并以手写数组队列做一次 BFS 将其所在连通块全部标记 vis[v] = 1，最后输出 components - 1。",
+          "takeaway": "前向星存无向边，入队即标防重进；逐点广搜数块数，答案便是块减一。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "先以紧凑内存结构建立无向图，再通过全图广度优先搜索枚举全部连通分量，求连通分量数减 1。",
+          "brute_force_bottleneck": "使用邻接矩阵存图需要 n^2 = 10^10 空间必然 MLE；若用 std::queue<int> 搭配默认 std::deque 动态分配块内存，在大图下常数也偏高。",
+          "core_insight_walkthrough": "使用链式前向星（三条连续数组 head / to / nxt）紧凑存储至多 2m 条无向边，读入时直接过滤自环 u == v；随后顺序扫描 1..n，每遇到未访问顶点 s 就将连通块计数 components 加 1，并复用预分配的固定长度数组队列 q[0..n-1] 执行 BFS 染色该连通分量。每个点与每条边都严格仅访问一次，总时空复杂度严格 O(n + m)。",
+          "pitfalls": [
+            "无向图存双向边，链式前向星的 to 与 nxt 必须预留 2m 容量（不是 m），且 head 初始化为 -1。",
+            "节点入队时必须立刻置 vis[v] = 1（而非出队时才标记），否则在含重边或稠密子图中同一节点会被反复入队，导致数组队列 q 越界！",
+            "自环 u == v 对连通性没有任何帮助，建边前直接跳过即可节省边表空间。",
+            "最终输出的是 components - 1 而非 components，注意当图原本连通时输出 0。"
+          ],
+          "annotated_code_notes": "用链式前向星存全部非自环无向边；外层遍历顶点 1..n，发现未访问点则累加 components 并以手写数组队列做一次 BFS 将其所在连通块全部标记 vis[v] = 1，最后输出 components - 1。",
+          "pattern_mantra": "前向星存无向边，入队即标防重进；逐点广搜数块数，答案便是块减一。"
+        }
+      },
+      {
+        "approach_name": "邻接表 + 显式栈迭代深度优先搜索 (Iterative DFS)",
+        "complexity_time": "O(n + m)",
+        "time_complexity": "O(n + m)",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p2_08_dfs_backtrack"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (u == v) continue;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    vector<char> vis(n + 1, 0);\n    vector<int> stk;\n    stk.reserve(n);\n    int components = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        if (vis[i]) continue;\n        ++components;\n        vis[i] = 1;\n        stk.push_back(i);\n        while (!stk.empty()) {\n            int u = stk.back();\n            stk.pop_back();\n            for (int v : adj[u]) {\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    stk.push_back(v);\n                }\n            }\n        }\n    }\n\n    cout << (components - 1) << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "采用经典邻接表与非递归深度优先搜索遍历无向图所有连通块，计算使其全连通所需的最少补边数。",
+          "naive_idea": "直接写递归 DFS(u) 在图退化为 10^5 个节点的单链时递归深度可达 10^5，在默认栈大小限制较小的评测机或 Windows 环境下极易触发栈溢出 (RE)。",
+          "core_insight": "改用堆内存分配的显式栈 vector<int> stk 模拟深度优先搜索：遇到未访问点 i 时立即标记 vis[i] = 1 并压栈，循环弹栈扩展所有未访问邻接点（压栈前即刻置 vis[v] = 1，保证每个点至多入栈一次）。这样既保持了 O(n + m) 的严格线性时间，又彻底杜绝了深链图的系统栈溢出隐患。",
+          "pitfalls": "- 与 BFS 同样，显式栈迭代 DFS 必须在压栈瞬间就置 vis[v] = 1；若推迟到弹栈时再标记，重边和多路径会让同一顶点多次入栈，增加内存甚至退化性能。\n- 不要用全局大递归 dfs() 赌评测机的栈空间上限，n = 10^5 时显式栈是最稳妥的工程规范。\n- 重边虽然会重复存入邻接表，但因为每条边仅扫描 2 次且 vis 去重，不影响时间复杂度 O(n + m) 与正确性。\n- 注意 1-indexed 顶点范围 1..n，邻接表与标记数组需开 n + 1。",
+          "code_walkthrough": "邻接表读入无向边（跳过自环）；遍历 1..n，对每个未访问节点递增 components 并启动显式栈 DFS 染黑整个连通分量，最后输出 components - 1。",
+          "takeaway": "递归链图易爆栈，显式手栈保平安；入栈即染不重压，线性扫完减一答。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "采用经典邻接表与非递归深度优先搜索遍历无向图所有连通块，计算使其全连通所需的最少补边数。",
+          "brute_force_bottleneck": "直接写递归 DFS(u) 在图退化为 10^5 个节点的单链时递归深度可达 10^5，在默认栈大小限制较小的评测机或 Windows 环境下极易触发栈溢出 (RE)。",
+          "core_insight_walkthrough": "改用堆内存分配的显式栈 vector<int> stk 模拟深度优先搜索：遇到未访问点 i 时立即标记 vis[i] = 1 并压栈，循环弹栈扩展所有未访问邻接点（压栈前即刻置 vis[v] = 1，保证每个点至多入栈一次）。这样既保持了 O(n + m) 的严格线性时间，又彻底杜绝了深链图的系统栈溢出隐患。",
+          "pitfalls": [
+            "与 BFS 同样，显式栈迭代 DFS 必须在压栈瞬间就置 vis[v] = 1；若推迟到弹栈时再标记，重边和多路径会让同一顶点多次入栈，增加内存甚至退化性能。",
+            "不要用全局大递归 dfs() 赌评测机的栈空间上限，n = 10^5 时显式栈是最稳妥的工程规范。",
+            "重边虽然会重复存入邻接表，但因为每条边仅扫描 2 次且 vis 去重，不影响时间复杂度 O(n + m) 与正确性。",
+            "注意 1-indexed 顶点范围 1..n，邻接表与标记数组需开 n + 1。"
+          ],
+          "annotated_code_notes": "邻接表读入无向边（跳过自环）；遍历 1..n，对每个未访问节点递增 components 并启动显式栈 DFS 染黑整个连通分量，最后输出 components - 1。",
+          "pattern_mantra": "递归链图易爆栈，显式手栈保平安；入栈即染不重压，线性扫完减一答。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "46fec5b1-92cb-4688-9e79-9e63661e1dbe",
+    "code": "GESP250907T2",
+    "pid": "GESP250907T2",
+    "slug": "qy-gesp250907t2-5550",
+    "solutions": [
+      {
+        "approach_name": "坐标变换 (x, t - x) + 贪心二分最长不降子序列",
+        "complexity_time": "O(n log n)",
+        "time_complexity": "O(n log n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_01_struct_custom_sort",
+          "p2_04_binary_search",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<pair<long long, long long>> coins;\n    coins.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        long long x, t;\n        cin >> x >> t;\n        if (x <= t) {\n            coins.push_back({x, t - x});\n        }\n    }\n\n    sort(coins.begin(), coins.end());\n\n    vector<long long> tails;\n    tails.reserve(coins.size());\n    for (const auto& [u, v] : coins) {\n        (void)u;\n        auto it = upper_bound(tails.begin(), tails.end(), v);\n        if (it == tails.end()) {\n            tails.push_back(v);\n        } else {\n            *it = v;\n        }\n    }\n\n    cout << tails.size() << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "从 (x=0, t=0) 出发，每单位时间只能向右走 1 格或原地不动；给定 n（n <= 10^5）枚金币出现的坐标与时刻 (x_i, t_i)，求最多能收集多少枚金币。",
+          "naive_idea": "按时间排序后直接做 O(n^2) 动态规划，对每枚金币枚举此前所有可达金币转移，当 n = 10^5 时约 5 * 10^9 次比较必然超时。",
+          "core_insight": "分析可达的充要条件：首先从起点 (0, 0) 可达金币 i 当且仅当 0 <= x_i <= t_i（即 t_i - x_i >= 0），不满足者直接丢弃。其次从金币 i 可顺次到达金币 j 当且仅当 0 <= x_j - x_i <= t_j - t_i，移项化简得两个完全解耦的偏序不等式：x_i <= x_j 且 (t_i - x_i) <= (t_j - x_j)！将每枚合法金币映射为二元组 (u_i, v_i) = (x_i, t_i - x_i)，按第一维 u_i 升序、第一维相同时按第二维 v_i 升序排列后，题目瞬间等价于求序列 v 的「最长不下降子序列（LNDS）」！用 Patience Sorting 维护长度为 L 的不降子序列最小结尾 tails[L-1]，每次用 upper_bound 查找第一个严格大于 v 的位置替换即可 O(n log n) 解决。",
+          "pitfalls": "- 切勿忘记过滤起点不可达的金币（x_i > t_i）：因为初始在 (0, 0)，任何 x_i > t_i 的金币绝对无法在时刻 t_i 赶到，必须先剔除。\n- 两维均为非严格不等式（<=），因此：1) 第一维 x 相等时第二维 t - x 必须升序排序（允许原地等待连收同一坐标多枚金币以及同刻同点重叠金币）；2) 二分查找必须使用 upper_bound（找第一个 > v 的位置）而非 lower_bound！\n- 若所有金币均不可达（coins 为空），tails.size() 自然为 0，切忌把初始答案误设为 1。\n- 由于 x_i, t_i <= 10^9，使用 long long 存储坐标差更为稳健。",
+          "code_walkthrough": "读入金币并过滤掉 x > t 的不可达点，将剩余点转为 (x, t - x) 后调用 std::sort 按字典序升序排列；顺序遍历每枚金币的第二维 v，用 upper_bound 维护非降序列最小末尾数组 tails，最终输出 tails.size()。",
+          "takeaway": "向右不动变双序，x增差不降；同点须升排，上界二分最长链。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "从 (x=0, t=0) 出发，每单位时间只能向右走 1 格或原地不动；给定 n（n <= 10^5）枚金币出现的坐标与时刻 (x_i, t_i)，求最多能收集多少枚金币。",
+          "brute_force_bottleneck": "按时间排序后直接做 O(n^2) 动态规划，对每枚金币枚举此前所有可达金币转移，当 n = 10^5 时约 5 * 10^9 次比较必然超时。",
+          "core_insight_walkthrough": "分析可达的充要条件：首先从起点 (0, 0) 可达金币 i 当且仅当 0 <= x_i <= t_i（即 t_i - x_i >= 0），不满足者直接丢弃。其次从金币 i 可顺次到达金币 j 当且仅当 0 <= x_j - x_i <= t_j - t_i，移项化简得两个完全解耦的偏序不等式：x_i <= x_j 且 (t_i - x_i) <= (t_j - x_j)！将每枚合法金币映射为二元组 (u_i, v_i) = (x_i, t_i - x_i)，按第一维 u_i 升序、第一维相同时按第二维 v_i 升序排列后，题目瞬间等价于求序列 v 的「最长不下降子序列（LNDS）」！用 Patience Sorting 维护长度为 L 的不降子序列最小结尾 tails[L-1]，每次用 upper_bound 查找第一个严格大于 v 的位置替换即可 O(n log n) 解决。",
+          "pitfalls": [
+            "切勿忘记过滤起点不可达的金币（x_i > t_i）：因为初始在 (0, 0)，任何 x_i > t_i 的金币绝对无法在时刻 t_i 赶到，必须先剔除。",
+            "两维均为非严格不等式（<=），因此：1) 第一维 x 相等时第二维 t - x 必须升序排序（允许原地等待连收同一坐标多枚金币以及同刻同点重叠金币）；2) 二分查找必须使用 upper_bound（找第一个 > v 的位置）而非 lower_bound！",
+            "若所有金币均不可达（coins 为空），tails.size() 自然为 0，切忌把初始答案误设为 1。",
+            "由于 x_i, t_i <= 10^9，使用 long long 存储坐标差更为稳健。"
+          ],
+          "annotated_code_notes": "读入金币并过滤掉 x > t 的不可达点，将剩余点转为 (x, t - x) 后调用 std::sort 按字典序升序排列；顺序遍历每枚金币的第二维 v，用 upper_bound 维护非降序列最小末尾数组 tails，最终输出 tails.size()。",
+          "pattern_mantra": "向右不动变双序，x增差不降；同点须升排，上界二分最长链。"
+        }
+      },
+      {
+        "approach_name": "坐标离散化 + 树状数组 (Fenwick Tree) 优化二维偏序 DP",
+        "complexity_time": "O(n log n)",
+        "time_complexity": "O(n log n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_04_fenwick_bit",
+          "p2_01_struct_custom_sort",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct MaxFenwick {\n    int n;\n    vector<int> tree;\n\n    explicit MaxFenwick(int sz) : n(sz), tree(sz + 1, 0) {}\n\n    void update(int idx, int val) {\n        for (; idx <= n; idx += idx & -idx) {\n            if (val > tree[idx]) tree[idx] = val;\n        }\n    }\n\n    int query(int idx) const {\n        int res = 0;\n        for (; idx > 0; idx -= idx & -idx) {\n            if (tree[idx] > res) res = tree[idx];\n        }\n        return res;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<pair<long long, long long>> pts;\n    pts.reserve(n);\n    vector<long long> vals;\n    vals.reserve(n);\n\n    for (int i = 0; i < n; ++i) {\n        long long x, t;\n        cin >> x >> t;\n        if (x <= t) {\n            long long v = t - x;\n            pts.push_back({x, v});\n            vals.push_back(v);\n        }\n    }\n\n    if (pts.empty()) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    sort(pts.begin(), pts.end());\n    sort(vals.begin(), vals.end());\n    vals.erase(unique(vals.begin(), vals.end()), vals.end());\n\n    MaxFenwick bit(static_cast<int>(vals.size()));\n    int ans = 0;\n\n    for (const auto& [u, v] : pts) {\n        (void)u;\n        int r = static_cast<int>(lower_bound(vals.begin(), vals.end(), v) - vals.begin()) + 1;\n        int cur_dp = bit.query(r) + 1;\n        bit.update(r, cur_dp);\n        if (cur_dp > ans) ans = cur_dp;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "从带权二维偏序动态规划的通用框架出发，对经过坐标变换后的 (x, t - x) 点集使用离散化与树状数组维护前缀最大值，在 O(n log n) 内求出全局最优 DP 值。",
+          "naive_idea": "朴素二维偏序 DP 需要对每个点 i 线性扫描所有满足 u_j <= u_i 且 v_j <= v_i 的历史点 j，耗时 O(n^2)；而由于 t_i - x_i 高达 10^9，无法直接开值域数组维护前缀最大值。",
+          "core_insight": "先剔除 x_i > t_i 的不可达点，将剩余点映射为 (u_i, v_i) = (x_i, t_i - x_i) 并按 (u_i, v_i) 双关键字升序排列，使得第一维偏序 u_j <= u_i 自动由扫描顺序满足。再将所有 v_i 排序去重离散化至 1..m（m <= n），用支持单点取 max 与前缀查 max 的树状数组维护 dp 值：每处理一个点 (u, v)，先查 bit.query(rank(v)) 取得所有合法前驱的最大收集数，加 1 得到 cur_dp 后立即执行 bit.update(rank(v), cur_dp)。该框架可无缝推广到每枚金币带不同价值权重的变体题。",
+          "pitfalls": "- 树状数组下标严格从 1 开始，离散化排名计算 lower_bound(...) - vals.begin() 后务必加 1。\n- 当两枚金币坐标与时刻完全相同时，先处理的金币更新完 bit 后，后处理的金币查询 bit.query(r) 会直接取到前者并再加 1，自然正确累加所有重合金币。\n- 当所有金币均满足 x_i > t_i 时，pts 为空需提前输出 0 并返回，避免构造 0 大小结构或异常访问。\n- 树状数组仅支持前缀最大值且单调增大更新，本题所有 dp 值非负递增，完全满足单点取 max 维护前缀 max 的前提。",
+          "code_walkthrough": "过滤不可达金币并记录 (x, t - x) 与所有第二维数值 vals；排序去重离散化 vals，按 (x, t - x) 升序依次查询树状数组前缀最大值加 1 更新当前 dp 并回写树状数组，记录全局最大 ans。",
+          "takeaway": "一维排序定先后，二维离散入树状；前缀查大加一推，通用偏序可拓权。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "从带权二维偏序动态规划的通用框架出发，对经过坐标变换后的 (x, t - x) 点集使用离散化与树状数组维护前缀最大值，在 O(n log n) 内求出全局最优 DP 值。",
+          "brute_force_bottleneck": "朴素二维偏序 DP 需要对每个点 i 线性扫描所有满足 u_j <= u_i 且 v_j <= v_i 的历史点 j，耗时 O(n^2)；而由于 t_i - x_i 高达 10^9，无法直接开值域数组维护前缀最大值。",
+          "core_insight_walkthrough": "先剔除 x_i > t_i 的不可达点，将剩余点映射为 (u_i, v_i) = (x_i, t_i - x_i) 并按 (u_i, v_i) 双关键字升序排列，使得第一维偏序 u_j <= u_i 自动由扫描顺序满足。再将所有 v_i 排序去重离散化至 1..m（m <= n），用支持单点取 max 与前缀查 max 的树状数组维护 dp 值：每处理一个点 (u, v)，先查 bit.query(rank(v)) 取得所有合法前驱的最大收集数，加 1 得到 cur_dp 后立即执行 bit.update(rank(v), cur_dp)。该框架可无缝推广到每枚金币带不同价值权重的变体题。",
+          "pitfalls": [
+            "树状数组下标严格从 1 开始，离散化排名计算 lower_bound(...) - vals.begin() 后务必加 1。",
+            "当两枚金币坐标与时刻完全相同时，先处理的金币更新完 bit 后，后处理的金币查询 bit.query(r) 会直接取到前者并再加 1，自然正确累加所有重合金币。",
+            "当所有金币均满足 x_i > t_i 时，pts 为空需提前输出 0 并返回，避免构造 0 大小结构或异常访问。",
+            "树状数组仅支持前缀最大值且单调增大更新，本题所有 dp 值非负递增，完全满足单点取 max 维护前缀 max 的前提。"
+          ],
+          "annotated_code_notes": "过滤不可达金币并记录 (x, t - x) 与所有第二维数值 vals；排序去重离散化 vals，按 (x, t - x) 升序依次查询树状数组前缀最大值加 1 更新当前 dp 并回写树状数组，记录全局最大 ans。",
+          "pattern_mantra": "一维排序定先后，二维离散入树状；前缀查大加一推，通用偏序可拓权。"
+        }
+      },
+      {
+        "approach_name": "同坐标聚合 + 严格 O(n log n) CDQ 分治二维偏序 DP（免树状数组）",
+        "complexity_time": "O(n log n)",
+        "time_complexity": "O(n log n)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p2_06_divide_merge",
+          "p4_03_dp_ds_opt",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct Point {\n    long long u;\n    long long v;\n    int weight;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<pair<long long, long long>> raw;\n    raw.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        long long x, t;\n        cin >> x >> t;\n        if (x <= t) {\n            raw.push_back({x, t - x});\n        }\n    }\n\n    if (raw.empty()) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    sort(raw.begin(), raw.end());\n\n    // 将完全相同的 (x, t - x) 金币聚合为带权点，消除同点互推歧义\n    vector<Point> pts;\n    pts.reserve(raw.size());\n    for (const auto& [u, v] : raw) {\n        if (!pts.empty() && pts.back().u == u && pts.back().v == v) {\n            ++pts.back().weight;\n        } else {\n            pts.push_back({u, v, 1});\n        }\n    }\n\n    int m = static_cast<int>(pts.size());\n    vector<int> by_v(m);\n    for (int i = 0; i < m; ++i) by_v[i] = i;\n    sort(by_v.begin(), by_v.end(), [&](int a, int b) {\n        if (pts[a].v != pts[b].v) return pts[a].v < pts[b].v;\n        return a < b;\n    });\n\n    vector<int> dp(m, 0);\n\n    auto cdq = [&](auto& self, int l, int r, const vector<int>& order_v) -> void {\n        if (l == r) {\n            dp[l] += pts[l].weight;\n            return;\n        }\n        int mid = (l + r) >> 1;\n        vector<int> lv, rv;\n        lv.reserve(static_cast<size_t>(mid - l + 1));\n        rv.reserve(static_cast<size_t>(r - mid));\n        for (int idx : order_v) {\n            if (idx <= mid) {\n                lv.push_back(idx);\n            } else {\n                rv.push_back(idx);\n            }\n        }\n\n        // 1. 先算左半区间的最终 DP 值\n        self(self, l, mid, lv);\n\n        // 2. 利用按 v 有序的 lv / rv 双指针线性转移左半对右半的贡献\n        int pref_max = 0;\n        size_t p = 0;\n        for (int q_idx : rv) {\n            while (p < lv.size() && pts[lv[p]].v <= pts[q_idx].v) {\n                if (dp[lv[p]] > pref_max) pref_max = dp[lv[p]];\n                ++p;\n            }\n            if (pref_max > dp[q_idx]) dp[q_idx] = pref_max;\n        }\n\n        // 释放 lv 后递归右半区间，确保栈上活跃内存保持 O(m)\n        vector<int>().swap(lv);\n        self(self, mid + 1, r, rv);\n    };\n\n    cdq(cdq, 0, m - 1, by_v);\n\n    int ans = 0;\n    for (int val : dp) {\n        if (val > ans) ans = val;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "采用 CDQ 分治思想处理二维偏序动态规划，完全不使用离散化、树状数组或线段树，通过中序分治与预排序稳定拆分把时间严格控制在 O(n log n)。",
+          "naive_idea": "常规 CDQ 分治如果在每一层递归中对左右区间重新 sort 按第二维排序，复杂度会退化至 O(n log^2 n)；且未聚合相同坐标点时在分治左右边界容易漏计同点贡献。",
+          "core_insight": "首先过滤不可达点、按 (u, v) = (x, t - x) 升序排序，并将完全重合的点合并为一个权值为出现次数 weight 的唯一点，彻底保证任意 i < j 都存在严格偏序方向（不会互相支配）。接着在分治开始前一次性预处理按 v 升序排列的全局下标序列 by_v。在 CDQ 递归 solve(l, r, order_v) 中：1) 用 O(r - l + 1) 将 order_v 稳定拆分为左半 lv（idx <= mid）与右半 rv（idx > mid），两者天然保持按 v 升序；2) 先递归左半 solve(l, mid, lv) 确定左半最终 dp 值；3) 沿 lv 与 rv 做一次线性双指针扫描维护前缀最大值 pref_max，将左半对右半的全部合法转移一次性松弛完毕；4) 最后递归右半 solve(mid + 1, r, rv) 并在叶节点加上 pts[l].weight。总递推式 T(m) = 2T(m/2) + O(m) = O(m log m)，且递归栈上同时存活的向量元素总数不超过 2m = O(n)！",
+          "pitfalls": "- CDQ 分治优化 DP 必须遵循「左 -> 跨中点转移 -> 右」的中序遍历顺序！切不可像静态数点那样先算完左和右再合并，因为右半内部转移依赖左半传来的前置 dp 值。\n- 加权点自身权值 pts[l].weight 只能在叶节点 l == r 处加一次，切勿在跨中点转移时重复叠加。\n- 若存在多个 (x, t) 完全相同的金币，必须先聚合为带权点 weight，确保跨 mid 转移及相同点内部贡献 100% 准确无漏。\n- 全局预排 by_v 后每层线性拆分 lv / rv（而非每层 std::sort），是把复杂度从 O(n log^2 n) 压到严格 O(n log n) 的关键技巧。",
+          "code_walkthrough": "过滤并排序聚合重合点得到带权数组 pts，预先构造按 v 有序的下标数组 by_v；递归执行中序 CDQ 分治：线性拆分 lv/rv -> 递归左半 -> 双指针维护 pref_max 将左半贡献转移至右半 -> 释放 lv 后递归右半；最后取 dp 最大值输出。",
+          "takeaway": "同点聚合定严序，预排二维护有序；左算中转再递归，无树分治严对数。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "采用 CDQ 分治思想处理二维偏序动态规划，完全不使用离散化、树状数组或线段树，通过中序分治与预排序稳定拆分把时间严格控制在 O(n log n)。",
+          "brute_force_bottleneck": "常规 CDQ 分治如果在每一层递归中对左右区间重新 sort 按第二维排序，复杂度会退化至 O(n log^2 n)；且未聚合相同坐标点时在分治左右边界容易漏计同点贡献。",
+          "core_insight_walkthrough": "首先过滤不可达点、按 (u, v) = (x, t - x) 升序排序，并将完全重合的点合并为一个权值为出现次数 weight 的唯一点，彻底保证任意 i < j 都存在严格偏序方向（不会互相支配）。接着在分治开始前一次性预处理按 v 升序排列的全局下标序列 by_v。在 CDQ 递归 solve(l, r, order_v) 中：1) 用 O(r - l + 1) 将 order_v 稳定拆分为左半 lv（idx <= mid）与右半 rv（idx > mid），两者天然保持按 v 升序；2) 先递归左半 solve(l, mid, lv) 确定左半最终 dp 值；3) 沿 lv 与 rv 做一次线性双指针扫描维护前缀最大值 pref_max，将左半对右半的全部合法转移一次性松弛完毕；4) 最后递归右半 solve(mid + 1, r, rv) 并在叶节点加上 pts[l].weight。总递推式 T(m) = 2T(m/2) + O(m) = O(m log m)，且递归栈上同时存活的向量元素总数不超过 2m = O(n)！",
+          "pitfalls": [
+            "CDQ 分治优化 DP 必须遵循「左 -> 跨中点转移 -> 右」的中序遍历顺序！切不可像静态数点那样先算完左和右再合并，因为右半内部转移依赖左半传来的前置 dp 值。",
+            "加权点自身权值 pts[l].weight 只能在叶节点 l == r 处加一次，切勿在跨中点转移时重复叠加。",
+            "若存在多个 (x, t) 完全相同的金币，必须先聚合为带权点 weight，确保跨 mid 转移及相同点内部贡献 100% 准确无漏。",
+            "全局预排 by_v 后每层线性拆分 lv / rv（而非每层 std::sort），是把复杂度从 O(n log^2 n) 压到严格 O(n log n) 的关键技巧。"
+          ],
+          "annotated_code_notes": "过滤并排序聚合重合点得到带权数组 pts，预先构造按 v 有序的下标数组 by_v；递归执行中序 CDQ 分治：线性拆分 lv/rv -> 递归左半 -> 双指针维护 pref_max 将左半贡献转移至右半 -> 释放 lv 后递归右半；最后取 dp 最大值输出。",
+          "pattern_mantra": "同点聚合定严序，预排二维护有序；左算中转再递归，无树分治严对数。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "4bf22de3-da00-4aef-8689-3e5619b67f23",
+    "code": "GESP251207T1",
+    "pid": "GESP251207T1",
+    "slug": "qy-gesp251207t1-5589",
+    "solutions": [
+      {
+        "approach_name": "邻接表全源无权 BFS + 当前最优半径早停剪枝",
+        "complexity_time": "O(n(n + m))",
+        "time_complexity": "O(n(n + m))",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal",
+          "p3_07_shortest_path"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (u == v) continue;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    vector<int> dist(n + 1, -1);\n    vector<int> q(n);\n    int best_ecc = n + 5;\n    int best_city = 1;\n\n    for (int s = 1; s <= n; ++s) {\n        fill(dist.begin(), dist.end(), -1);\n        int qh = 0, qt = 0;\n        dist[s] = 0;\n        q[qt++] = s;\n\n        int max_d = 0;\n        bool pruned = false;\n\n        while (qh < qt) {\n            int u = q[qh++];\n            int du = dist[u];\n            if (du > max_d) max_d = du;\n            if (max_d >= best_ecc) {\n                pruned = true;\n                break;\n            }\n            for (int v : adj[u]) {\n                if (dist[v] == -1) {\n                    dist[v] = du + 1;\n                    q[qt++] = v;\n                }\n            }\n        }\n\n        if (!pruned && max_d < best_ecc) {\n            best_ecc = max_d;\n            best_city = s;\n        }\n    }\n\n    cout << best_city << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "给定 n（n <= 2000）个城市、m（m <= 2000）条双向道路组成的连通无向图，求离心率 ecc(u) = max_v d(u, v) 最小的城市编号（若并列则输出编号最小者），即求无向图的最小编号图中心。",
+          "naive_idea": "使用 Floyd-Warshall 全源最短路需要 O(n^3) = 8 * 10^9 次运算，远超 2 秒时限，只能拿到 n <= 300 的部分分。",
+          "core_insight": "图中每条边权均为 1 且边数极其稀疏（m <= 2000），因此从单个起点做一次 BFS 仅需 O(n + m) 即可求得该点到所有其他点的精确最短路及最大距离（离心率）。枚举起点 s = 1..n 依次运行数组队列 BFS，总时间仅 O(n(n + m)) <= 8 * 10^6。进一步利用「并列取最小编号」规则做可行性早停剪枝：一旦当前 BFS 扩展到任意节点距离达到已找到的最优半径 best_ecc，当前起点绝不可能更优（即使持平编号也更大），直接中止本轮 BFS！",
+          "pitfalls": "- 切勿对 n <= 2000 使用 O(n^3) 的 Floyd 算法，必须利用无权稀疏图特性改用全源 BFS。\n- 早停剪枝条件必须是 max_d >= best_ecc 且配合从小到大枚举起点 s = 1..n，这样持平的较大编号被剪掉完全安全；若不按编号升序枚举则不能用 >= 剪枝。\n- 当 n = 1 时，唯一城市 1 的离心率为 0，循环结束后正确更新 best_ecc = 0, best_city = 1。\n- 复用单个 dist 数组与定长数组队列 q(n) 可显著减少动态内存分配，降低常数。",
+          "code_walkthrough": "邻接表存图（跳过自环）；按编号 1..n 顺序以每个点 s 为源跑数组队列 BFS，实时跟踪最远距离 max_d，一旦达到 best_ecc 立即早停，完整跑完且更优则更新 best_ecc 与 best_city。",
+          "takeaway": "无权稀疏莫弗洛，全源广搜线性扫；顺序枚举加早停，遇超最优立退潮。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n（n <= 2000）个城市、m（m <= 2000）条双向道路组成的连通无向图，求离心率 ecc(u) = max_v d(u, v) 最小的城市编号（若并列则输出编号最小者），即求无向图的最小编号图中心。",
+          "brute_force_bottleneck": "使用 Floyd-Warshall 全源最短路需要 O(n^3) = 8 * 10^9 次运算，远超 2 秒时限，只能拿到 n <= 300 的部分分。",
+          "core_insight_walkthrough": "图中每条边权均为 1 且边数极其稀疏（m <= 2000），因此从单个起点做一次 BFS 仅需 O(n + m) 即可求得该点到所有其他点的精确最短路及最大距离（离心率）。枚举起点 s = 1..n 依次运行数组队列 BFS，总时间仅 O(n(n + m)) <= 8 * 10^6。进一步利用「并列取最小编号」规则做可行性早停剪枝：一旦当前 BFS 扩展到任意节点距离达到已找到的最优半径 best_ecc，当前起点绝不可能更优（即使持平编号也更大），直接中止本轮 BFS！",
+          "pitfalls": [
+            "切勿对 n <= 2000 使用 O(n^3) 的 Floyd 算法，必须利用无权稀疏图特性改用全源 BFS。",
+            "早停剪枝条件必须是 max_d >= best_ecc 且配合从小到大枚举起点 s = 1..n，这样持平的较大编号被剪掉完全安全；若不按编号升序枚举则不能用 >= 剪枝。",
+            "当 n = 1 时，唯一城市 1 的离心率为 0，循环结束后正确更新 best_ecc = 0, best_city = 1。",
+            "复用单个 dist 数组与定长数组队列 q(n) 可显著减少动态内存分配，降低常数。"
+          ],
+          "annotated_code_notes": "邻接表存图（跳过自环）；按编号 1..n 顺序以每个点 s 为源跑数组队列 BFS，实时跟踪最远距离 max_d，一旦达到 best_ecc 立即早停，完整跑完且更优则更新 best_ecc 与 best_city。",
+          "pattern_mantra": "无权稀疏莫弗洛，全源广搜线性扫；顺序枚举加早停，遇超最优立退潮。"
+        }
+      },
+      {
+        "approach_name": "64 路并行位压缩多源 BFS（uint64_t 活跃点批量扩展）",
+        "complexity_time": "O(n(n + m))",
+        "time_complexity": "O(n(n + m))",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p2_09_bfs_shortest",
+          "p3_07_shortest_path"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (u == v) continue;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    vector<int> ecc(n + 1, 0);\n    vector<uint64_t> vis(n + 1, 0), cur(n + 1, 0), nxt(n + 1, 0);\n    vector<int> active, touched;\n    active.reserve(n);\n    touched.reserve(n);\n\n    for (int base = 1; base <= n; base += 64) {\n        int cnt = min(64, n - base + 1);\n        fill(vis.begin(), vis.end(), 0ULL);\n        active.clear();\n\n        for (int b = 0; b < cnt; ++b) {\n            int s = base + b;\n            uint64_t bit = 1ULL << b;\n            vis[s] = bit;\n            cur[s] = bit;\n            active.push_back(s);\n        }\n\n        int step = 0;\n        while (!active.empty()) {\n            touched.clear();\n            for (int u : active) {\n                uint64_t mask = cur[u];\n                cur[u] = 0;\n                for (int v : adj[u]) {\n                    uint64_t newly = mask & ~vis[v];\n                    if (newly != 0) {\n                        if (nxt[v] == 0) {\n                            touched.push_back(v);\n                        }\n                        nxt[v] |= newly;\n                    }\n                }\n            }\n\n            active.clear();\n            uint64_t step_any = 0;\n            for (int v : touched) {\n                uint64_t newly = nxt[v];\n                nxt[v] = 0;\n                vis[v] |= newly;\n                cur[v] = newly;\n                step_any |= newly;\n                active.push_back(v);\n            }\n\n            if (step_any != 0) {\n                ++step;\n                while (step_any != 0) {\n                    int b = __builtin_ctzll(step_any);\n                    ecc[base + b] = step;\n                    step_any &= (step_any - 1);\n                }\n            }\n        }\n    }\n\n    int best_city = 1;\n    for (int i = 2; i <= n; ++i) {\n        if (ecc[i] < ecc[best_city]) {\n            best_city = i;\n        }\n    }\n\n    cout << best_city << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "利用 64 位无符号整数的按位并行能力，把 64 个起点的 BFS 打包进同一轮图遍历中同步推进，求出全部节点的精确离心率后选出最小最优编号。",
+          "naive_idea": "逐点单独运行 n 次 BFS 虽然能通过本题，但每次都在同一张图上重复访问邻接表，未利用 CPU 的字长级位并行优势。",
+          "core_insight": "将起点按每 64 个分为一组 [base, base + cnt - 1]，对每个节点 u 维护三个 64 位掩码：vis[u]（已到达 u 的源点集合）、cur[u]（当前恰好在步数 step 抵达 u 的前沿源点集合）和 nxt[u]（下一步新抵达 u 的源点集合）。每轮仅扫描活跃点列表 active 中的节点 u，沿边将 mask & ~vis[v] 合并进 nxt[v] 并记录被触及节点 touched；统一更新 vis[v] |= nxt[v] 后，汇总所有发生新扩展的源点掩码 step_any，利用 __builtin_ctzll 逐个提取置位比特 b，令 ecc[base + b] = step。因为每个源点至多访问每个节点一次，最坏总边扫描仍严格不超过 O(n(n + m))，在多源前沿高度重合的图上更有数十倍字长加速！",
+          "pitfalls": "- 构造单比特掩码必须写 1ULL << b（不能写 1 << b），否则 b >= 31 时会产生 32 位有符号移位未定义行为！\n- 必须在整轮 active 全部扫描完后才统一把 nxt[v] 合并进 vis[v]，切不可在扫边中途就修改 vis[v]，否则多条同层入边会丢失部分源点比特。\n- 每轮提取出 cur[u] 和 nxt[v] 后必须及时清零（cur[u] = 0, nxt[v] = 0），保证下一轮与下一块无残留位污染。\n- 如果图只有 n = 1 个点，step_any 始终为 0，ecc[1] 保持初始值 0，最终正确输出 1。",
+          "code_walkthrough": "将 1..n 按步长 64 分块；每块初始化 vis/cur 与 active 后按层迭代扩展：用 mask & ~vis[v] 算出新达源点并聚拢到 touched，统一更新 vis/cur 并用 __builtin_ctzll(step_any) 刷新各源点当前最大距离 ecc[base + b]；全部块跑完后线性找最小 ecc 的最小编号。",
+          "takeaway": "六四源点并一字，位掩去重同步推；触点聚拢防污染，末零直提离心距。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "利用 64 位无符号整数的按位并行能力，把 64 个起点的 BFS 打包进同一轮图遍历中同步推进，求出全部节点的精确离心率后选出最小最优编号。",
+          "brute_force_bottleneck": "逐点单独运行 n 次 BFS 虽然能通过本题，但每次都在同一张图上重复访问邻接表，未利用 CPU 的字长级位并行优势。",
+          "core_insight_walkthrough": "将起点按每 64 个分为一组 [base, base + cnt - 1]，对每个节点 u 维护三个 64 位掩码：vis[u]（已到达 u 的源点集合）、cur[u]（当前恰好在步数 step 抵达 u 的前沿源点集合）和 nxt[u]（下一步新抵达 u 的源点集合）。每轮仅扫描活跃点列表 active 中的节点 u，沿边将 mask & ~vis[v] 合并进 nxt[v] 并记录被触及节点 touched；统一更新 vis[v] |= nxt[v] 后，汇总所有发生新扩展的源点掩码 step_any，利用 __builtin_ctzll 逐个提取置位比特 b，令 ecc[base + b] = step。因为每个源点至多访问每个节点一次，最坏总边扫描仍严格不超过 O(n(n + m))，在多源前沿高度重合的图上更有数十倍字长加速！",
+          "pitfalls": [
+            "构造单比特掩码必须写 1ULL << b（不能写 1 << b），否则 b >= 31 时会产生 32 位有符号移位未定义行为！",
+            "必须在整轮 active 全部扫描完后才统一把 nxt[v] 合并进 vis[v]，切不可在扫边中途就修改 vis[v]，否则多条同层入边会丢失部分源点比特。",
+            "每轮提取出 cur[u] 和 nxt[v] 后必须及时清零（cur[u] = 0, nxt[v] = 0），保证下一轮与下一块无残留位污染。",
+            "如果图只有 n = 1 个点，step_any 始终为 0，ecc[1] 保持初始值 0，最终正确输出 1。"
+          ],
+          "annotated_code_notes": "将 1..n 按步长 64 分块；每块初始化 vis/cur 与 active 后按层迭代扩展：用 mask & ~vis[v] 算出新达源点并聚拢到 touched，统一更新 vis/cur 并用 __builtin_ctzll(step_any) 刷新各源点当前最大距离 ecc[base + b]；全部块跑完后线性找最小 ecc 的最小编号。",
+          "pattern_mantra": "六四源点并一字，位掩去重同步推；触点聚拢防污染，末零直提离心距。"
+        }
+      },
+      {
+        "approach_name": "链式前向星 + 直径双扫启发式与三角不等式下界剪枝（精确图中心）",
+        "complexity_time": "O(n(n + m))",
+        "time_complexity": "O(n(n + m))",
+        "complexity_space": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p3_07_shortest_path",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> head(n + 1, -1);\n    vector<int> to;\n    vector<int> nxt;\n    to.reserve(static_cast<size_t>(m) * 2);\n    nxt.reserve(static_cast<size_t>(m) * 2);\n\n    auto add_edge = [&](int u, int v) {\n        to.push_back(v);\n        nxt.push_back(head[u]);\n        head[u] = static_cast<int>(to.size()) - 1;\n    };\n\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        if (u == v) continue;\n        add_edge(u, v);\n        add_edge(v, u);\n    }\n\n    vector<int> dist(n + 1, -1);\n    vector<int> par(n + 1, -1);\n    vector<int> q(n);\n    vector<int> lb(n + 1, 0);\n    vector<char> done(n + 1, 0);\n\n    int best_ecc = n + 5;\n    int best_city = 1;\n\n    // 对节点 s 执行一次精确 BFS，更新全局最优中心并利用三角不等式收紧全体节点的离心率下界\n    auto eval_node = [&](int s) -> int {\n        fill(dist.begin(), dist.end(), -1);\n        int qh = 0, qt = 0;\n        dist[s] = 0;\n        par[s] = -1;\n        q[qt++] = s;\n\n        int far_node = s;\n        while (qh < qt) {\n            int u = q[qh++];\n            if (dist[u] > dist[far_node]) far_node = u;\n            for (int e = head[u]; e != -1; e = nxt[e]) {\n                int v = to[e];\n                if (dist[v] == -1) {\n                    dist[v] = dist[u] + 1;\n                    par[v] = u;\n                    q[qt++] = v;\n                }\n            }\n        }\n\n        int ecc_s = dist[far_node];\n        done[s] = 1;\n        if (ecc_s < best_ecc || (ecc_s == best_ecc && s < best_city)) {\n            best_ecc = ecc_s;\n            best_city = s;\n        }\n\n        // 三角不等式证明：对任意 v，均有 ecc(v) >= d(v, s) 且 ecc(v) >= ecc(s) - d(v, s)\n        for (int v = 1; v <= n; ++v) {\n            int bound = max(dist[v], ecc_s - dist[v]);\n            if (bound > lb[v]) lb[v] = bound;\n        }\n        return far_node;\n    };\n\n    // 双扫启发式定位近似直径端点 p, q 与路径中点，快速压低 best_ecc 并抬高全局下界 lb\n    int p = eval_node(1);\n    int q_end = done[p] ? p : eval_node(p);\n\n    vector<int> diam_path;\n    for (int cur = q_end; cur != -1; cur = par[cur]) {\n        diam_path.push_back(cur);\n    }\n    int mid1 = diam_path[diam_path.size() / 2];\n    int mid2 = diam_path.size() >= 2 ? diam_path[(diam_path.size() - 1) / 2] : mid1;\n\n    if (!done[q_end]) eval_node(q_end);\n    if (!done[mid1]) eval_node(mid1);\n    if (!done[mid2]) eval_node(mid2);\n\n    // 仅对下界仍有希望打破当前最优解的候选点执行精确 BFS\n    for (int v = 1; v <= n; ++v) {\n        if (done[v]) continue;\n        if (lb[v] < best_ecc || (lb[v] == best_ecc && v < best_city)) {\n            eval_node(v);\n        }\n    }\n\n    cout << best_city << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "结合经典图论算法（直径双扫定位中心 + 无向图度量空间三角不等式下界定界），在不失 100% 精确性的前提下极大减少全源 BFS 的执行次数。",
+          "naive_idea": "如果只跑两次 BFS 找近似直径中点直接输出，在含环的一般连通图上可能找不到真正的图中心（例如环上套支链时双扫未必得到真直径）；而老老实实对全部 n 个点跑 BFS 在树和长链图上做了大量冗余计算。",
+          "core_insight": "在任意无向连通图上，最短路距离满足三角不等式。当我们对任一点 s 跑出精确最短路 dist[v] 与离心率 ecc(s) = d(s, w*) 时，对全图任意节点 v 必有两个严格下界：1) ecc(v) >= d(v, s)；2) 由 d(s, w*) <= d(s, v) + d(v, w*) 得 ecc(v) >= d(v, w*) >= ecc(s) - d(s, v)。先用双扫启发式找到近似直径端点 p, q 与路径中点 mid1, mid2 并立即评估它们：对于树/长链/近似树状稀疏图（本题 m <= 2000 且 n <= 2000 绝大多数大点恰是极稀疏图！），仅需这 4 次 BFS 就已经锁定精确半径 best_ecc 并把其余几乎所有节点的下界 lb[v] 抬升到 > best_ecc，后续循环瞬间跳过绝大部分节点，在稀疏图上近乎 O(n + m) 极速出解，同时在任何一般图上依然保持 100% 严格精确！",
+          "pitfalls": "- 切勿只凭「双扫取中点」就直接输出结果——双扫仅在树上严格保证找到直径，在一般无向图（哪怕仅多 1 条边形成基环树）上必须配合下界检验才能保证 100% 正确。\n- 剪枝放行条件必须兼顾最小编号平局规则：只有当 lb[v] > best_ecc 或 (lb[v] == best_ecc && v > best_city) 时才能安全跳过 v；即只要 lb[v] < best_ecc 或 (lb[v] == best_ecc && v < best_city) 就必须实测。\n- 回溯直径路径 diam_path 必须在 eval_node(p) 紧接着执行（此时 par[] 存的是以 p 为根的 BFS 树），不能在调用 eval_node(q_end) 覆盖 par[] 之后再回溯！\n- 注意处理 n = 1 的情况：此时 p = 1 已 done[1] = 1，diam_path 仅含 {1}，代码需避免 (diam_path.size() - 1) / 2 下溢或越界。",
+          "code_walkthrough": "使用链式前向星存图；封装 eval_node(s) 跑 BFS 并同步用 max(dist[v], ecc_s - dist[v]) 收紧全图下界 lb[v]；先双扫定位 p, q_end 及路径中点 mid1, mid2 快速收敛最优半径，最后遍历所有节点仅对 lb[v] 仍有希望胜出的候选点补跑精确 BFS。",
+          "takeaway": "双扫中点定先机，三角不等抬下界；无望候选全剪去，稀疏近线任意准。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "结合经典图论算法（直径双扫定位中心 + 无向图度量空间三角不等式下界定界），在不失 100% 精确性的前提下极大减少全源 BFS 的执行次数。",
+          "brute_force_bottleneck": "如果只跑两次 BFS 找近似直径中点直接输出，在含环的一般连通图上可能找不到真正的图中心（例如环上套支链时双扫未必得到真直径）；而老老实实对全部 n 个点跑 BFS 在树和长链图上做了大量冗余计算。",
+          "core_insight_walkthrough": "在任意无向连通图上，最短路距离满足三角不等式。当我们对任一点 s 跑出精确最短路 dist[v] 与离心率 ecc(s) = d(s, w*) 时，对全图任意节点 v 必有两个严格下界：1) ecc(v) >= d(v, s)；2) 由 d(s, w*) <= d(s, v) + d(v, w*) 得 ecc(v) >= d(v, w*) >= ecc(s) - d(s, v)。先用双扫启发式找到近似直径端点 p, q 与路径中点 mid1, mid2 并立即评估它们：对于树/长链/近似树状稀疏图（本题 m <= 2000 且 n <= 2000 绝大多数大点恰是极稀疏图！），仅需这 4 次 BFS 就已经锁定精确半径 best_ecc 并把其余几乎所有节点的下界 lb[v] 抬升到 > best_ecc，后续循环瞬间跳过绝大部分节点，在稀疏图上近乎 O(n + m) 极速出解，同时在任何一般图上依然保持 100% 严格精确！",
+          "pitfalls": [
+            "切勿只凭「双扫取中点」就直接输出结果——双扫仅在树上严格保证找到直径，在一般无向图（哪怕仅多 1 条边形成基环树）上必须配合下界检验才能保证 100% 正确。",
+            "剪枝放行条件必须兼顾最小编号平局规则：只有当 lb[v] > best_ecc 或 (lb[v] == best_ecc && v > best_city) 时才能安全跳过 v；即只要 lb[v] < best_ecc 或 (lb[v] == best_ecc && v < best_city) 就必须实测。",
+            "回溯直径路径 diam_path 必须在 eval_node(p) 紧接着执行（此时 par[] 存的是以 p 为根的 BFS 树），不能在调用 eval_node(q_end) 覆盖 par[] 之后再回溯！",
+            "注意处理 n = 1 的情况：此时 p = 1 已 done[1] = 1，diam_path 仅含 {1}，代码需避免 (diam_path.size() - 1) / 2 下溢或越界。"
+          ],
+          "annotated_code_notes": "使用链式前向星存图；封装 eval_node(s) 跑 BFS 并同步用 max(dist[v], ecc_s - dist[v]) 收紧全图下界 lb[v]；先双扫定位 p, q_end 及路径中点 mid1, mid2 快速收敛最优半径，最后遍历所有节点仅对 lb[v] 仍有希望胜出的候选点补跑精确 BFS。",
+          "pattern_mantra": "双扫中点定先机，三角不等抬下界；无望候选全剪去，稀疏近线任意准。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "3eb26da6-71fe-49fd-be56-ae9dce9e8831",
+    "code": "GESP251207T2",
+    "pid": "GESP251207T2",
+    "slug": "qy-gesp251207t2-5591",
+    "solutions": [
+      {
+        "approach_name": "排序两端极差配对定理 + 滚动数组分层 DP（O(n) 空间）",
+        "complexity_time": "O(n^3)",
+        "time_complexity": "O(n^3)",
+        "complexity_space": "O(n)",
+        "space_complexity": "O(n)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_12_linear_dp",
+          "p2_13_knapsack_dp"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<long long> c(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> c[i];\n    }\n    vector<long long> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    sort(c.begin() + 1, c.end());\n\n    constexpr long long NEG_INF = -(1LL << 60);\n    int max_r = n / 2;\n    vector<long long> cur(n + 1, NEG_INF), nxt(n + 1, NEG_INF);\n    cur[0] = 0;\n\n    // r = 0：全部 n 名同学各自成 1 人小组\n    long long ans = static_cast<long long>(n) * a[1];\n\n    for (int r = 1; r <= max_r; ++r) {\n        long long pair_gain = c[n - r + 1] - c[r];\n        fill(nxt.begin(), nxt.end(), NEG_INF);\n\n        for (int s = 2 * r; s <= n; ++s) {\n            long long best = NEG_INF;\n            int max_k = s - 2 * (r - 1);\n            for (int k = 2; k <= max_k; ++k) {\n                long long prev = cur[s - k];\n                if (prev != NEG_INF) {\n                    long long cand = prev + a[k] + pair_gain;\n                    if (cand > best) best = cand;\n                }\n            }\n            nxt[s] = best;\n            if (best != NEG_INF) {\n                long long total = best + static_cast<long long>(n - s) * a[1];\n                if (total > ans) ans = total;\n            }\n        }\n        cur.swap(nxt);\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "将 n（n <= 300）名发言积极度为 c_i 的同学划分为若干非空学习小组，人数为 k 的小组综合得分为 a_k + (组内最大 c - 组内最小 c)，求所有划分方案总得分的最大值。",
+          "naive_idea": "常见错误直觉是将 c 排序后认为每个小组必须是排序后的连续一段区间并做 O(n^2) 区间划分 DP——这是完全错误的！如样例 #2 中排序后为 [1,2,3,3,4,4,5,6]，若按连续段划分，所有段的极差之和至多 6 - 1 = 5，总分至多 17；但跨段分组 {1,3,6}, {2,4,5}, {3,4} 的极差和高达 5 + 3 + 1 = 9，总分达到 21。",
+          "core_insight": "先将 c 升序排序 c_1 <= c_2 <= ... <= c_n。任取一种分组方案，设其中人数 >= 2 的小组共有 r 个（0 <= r <= floor(n / 2)），其余全为 1 人小组（极差恒为 0）。每个人数 >= 2 的小组都恰好挑出 1 名不同同学贡献 +max、1 名不同同学贡献 -min，其余同学贡献 0。因此对任意固定的 r，所有小组极差之和的严格上界等于「最大的 r 个 c 之和减去最小的 r 个 c 之和」，即 sum_{t=1}^{r} (c_{n-t+1} - c_t)！更关键的是，该上界对任意合法的 r 个规模 >= 2 的组大小分配都必然可达：把第 t 大与第 t 小分别作为第 t 组的最大与最小值，剩余处于 [c_r, c_{n-r+1}] 之间的中间同学随意塞入任意组都不会改变各组极值。由此极差收益只取决于大组个数 r！用滚动一维数组 cur[s] 维护「前 r 个大组共占用 s 人时的最大基础分与极差之和」，外层逐层枚举 r = 1..n/2，每层自动叠加第 r 对极差 c_{n-r+1} - c_r，剩余 n - s 人全部填单人组加上 (n - s) * a[1]，时间约 n^3 / 12 ≈ 2.25 * 10^6、空间仅 O(n)！",
+          "pitfalls": "- 绝对不可误用「排序后连续分段 O(n^2) DP」：分组并非连续区间划分，可以任意跨位置选人，极差上界由最大的 r 个数减最小的 r 个数决定，而非首尾差 c_n - c_1。\n- 单人小组 (k = 1) 的最大值与最小值是同一个人，极差为 0，不能计入 r（r 仅统计人数 >= 2 的小组数），否则会出现同一个人同时算作最大和最小或者 r 超过 n / 2 的错误。\n- 必须先考虑 r = 0（全部拆成 n 个单人小组，总分 n * a[1]），尤其在 n = 1 时内层循环不执行，ans 初值即最终答案。\n- 当 s 的下界为 2 * r、上一层至少占用 2 * (r - 1) 人时，当前组人数 k 的有效范围精确为 [2, s - 2 * (r - 1)]，循环量缩小为 n^3 / 12。",
+          "code_walkthrough": "对 c 升序排序后初始化 cur[0] = 0 与 r = 0 基准答案 n * a[1]；外层按大组数 r = 1..n/2 分层滚动，算出本层新增极差 pair_gain = c[n - r + 1] - c[r]，枚举占用总人数 s 与当前组大小 k 转移至 nxt[s]，同步用 nxt[s] + (n - s) * a[1] 更新全局最大 ans。",
+          "takeaway": "切莫错当连续段，大组极差两头配；大小各取前r名，滚动分层立方推。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "将 n（n <= 300）名发言积极度为 c_i 的同学划分为若干非空学习小组，人数为 k 的小组综合得分为 a_k + (组内最大 c - 组内最小 c)，求所有划分方案总得分的最大值。",
+          "brute_force_bottleneck": "常见错误直觉是将 c 排序后认为每个小组必须是排序后的连续一段区间并做 O(n^2) 区间划分 DP——这是完全错误的！如样例 #2 中排序后为 [1,2,3,3,4,4,5,6]，若按连续段划分，所有段的极差之和至多 6 - 1 = 5，总分至多 17；但跨段分组 {1,3,6}, {2,4,5}, {3,4} 的极差和高达 5 + 3 + 1 = 9，总分达到 21。",
+          "core_insight_walkthrough": "先将 c 升序排序 c_1 <= c_2 <= ... <= c_n。任取一种分组方案，设其中人数 >= 2 的小组共有 r 个（0 <= r <= floor(n / 2)），其余全为 1 人小组（极差恒为 0）。每个人数 >= 2 的小组都恰好挑出 1 名不同同学贡献 +max、1 名不同同学贡献 -min，其余同学贡献 0。因此对任意固定的 r，所有小组极差之和的严格上界等于「最大的 r 个 c 之和减去最小的 r 个 c 之和」，即 sum_{t=1}^{r} (c_{n-t+1} - c_t)！更关键的是，该上界对任意合法的 r 个规模 >= 2 的组大小分配都必然可达：把第 t 大与第 t 小分别作为第 t 组的最大与最小值，剩余处于 [c_r, c_{n-r+1}] 之间的中间同学随意塞入任意组都不会改变各组极值。由此极差收益只取决于大组个数 r！用滚动一维数组 cur[s] 维护「前 r 个大组共占用 s 人时的最大基础分与极差之和」，外层逐层枚举 r = 1..n/2，每层自动叠加第 r 对极差 c_{n-r+1} - c_r，剩余 n - s 人全部填单人组加上 (n - s) * a[1]，时间约 n^3 / 12 ≈ 2.25 * 10^6、空间仅 O(n)！",
+          "pitfalls": [
+            "绝对不可误用「排序后连续分段 O(n^2) DP」：分组并非连续区间划分，可以任意跨位置选人，极差上界由最大的 r 个数减最小的 r 个数决定，而非首尾差 c_n - c_1。",
+            "单人小组 (k = 1) 的最大值与最小值是同一个人，极差为 0，不能计入 r（r 仅统计人数 >= 2 的小组数），否则会出现同一个人同时算作最大和最小或者 r 超过 n / 2 的错误。",
+            "必须先考虑 r = 0（全部拆成 n 个单人小组，总分 n * a[1]），尤其在 n = 1 时内层循环不执行，ans 初值即最终答案。",
+            "当 s 的下界为 2 * r、上一层至少占用 2 * (r - 1) 人时，当前组人数 k 的有效范围精确为 [2, s - 2 * (r - 1)]，循环量缩小为 n^3 / 12。"
+          ],
+          "annotated_code_notes": "对 c 升序排序后初始化 cur[0] = 0 与 r = 0 基准答案 n * a[1]；外层按大组数 r = 1..n/2 分层滚动，算出本层新增极差 pair_gain = c[n - r + 1] - c[r]，枚举占用总人数 s 与当前组大小 k 转移至 nxt[s]，同步用 nxt[s] + (n - s) * a[1] 更新全局最大 ans。",
+          "pattern_mantra": "切莫错当连续段，大组极差两头配；大小各取前r名，滚动分层立方推。"
+        }
+      },
+      {
+        "approach_name": "二维费用完全背包 DP（外层物品=组大小 k，内层组数与人数）",
+        "complexity_time": "O(n^3)",
+        "time_complexity": "O(n^3)",
+        "complexity_space": "O(n^2)",
+        "space_complexity": "O(n^2)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_13_knapsack_dp",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<long long> c(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> c[i];\n    }\n    vector<long long> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    sort(c.begin() + 1, c.end());\n\n    int max_r = n / 2;\n    vector<long long> bonus(max_r + 1, 0);\n    for (int r = 1; r <= max_r; ++r) {\n        bonus[r] = bonus[r - 1] + (c[n - r + 1] - c[r]);\n    }\n\n    constexpr long long NEG_INF = -(1LL << 60);\n    // dp[r][s]：恰好包含 r 个规模 >= 2 的小组（以及任意多个 1 人小组），总人数恰好为 s 时的最大基础分之和\n    vector<vector<long long>> dp(max_r + 1, vector<long long>(n + 1, NEG_INF));\n    for (int s = 0; s <= n; ++s) {\n        dp[0][s] = static_cast<long long>(s) * a[1];\n    }\n\n    // 把每种小组人数 k >= 2 视为一种无限供应的二维费用物品：占用 (1 个大组, k 个人)，价值 a[k]\n    for (int k = 2; k <= n; ++k) {\n        int r_lim = min(max_r, (n - k) / 2 + 1);\n        for (int r = 1; r <= r_lim; ++r) {\n            int s_start = 2 * (r - 1) + k;\n            for (int s = s_start; s <= n; ++s) {\n                long long prev = dp[r - 1][s - k];\n                if (prev != NEG_INF) {\n                    long long cand = prev + a[k];\n                    if (cand > dp[r][s]) dp[r][s] = cand;\n                }\n            }\n        }\n    }\n\n    long long ans = NEG_INF;\n    for (int r = 0; r <= max_r; ++r) {\n        if (dp[r][n] != NEG_INF) {\n            long long cand = dp[r][n] + bonus[r];\n            if (cand > ans) ans = cand;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "先解耦出 r 个大组的极差总红利 bonus[r]，再将「确定各小组人数构成」完整建模为标准二维费用完全背包问题求解。",
+          "naive_idea": "如果不把基础分与极差红利彻底解耦，或者将每种组大小按 0-1 背包做二进制拆分，都会徒增编码复杂度与多余对数因子。",
+          "core_insight": "由两端极差配对定理，极差总和仅依赖于人数 >= 2 的小组个数 r，预处理前缀和 bonus[r] = sum_{t=1}^{r} (c_{n-t+1} - c_t) 后，剩余问题等价于：有 1..n 共 n 种无限供应的「小组物品」，其中 k = 1 号物品费用为 (0 个大组, 1 人)、价值 a_1，而 k >= 2 号物品费用为 (1 个大组, k 人)、价值 a_k。先用 k = 1 号物品填满基准层 dp[0][s] = s * a_1，再按标准完全背包范式，外层枚举物品 k = 2..n、内层正序枚举大组数 r 与总人数 s，通过 dp[r][s] = max(dp[r][s], dp[r - 1][s - k] + a[k]) 实现同一规模小组任意多次选取！最终枚举 r 合并 dp[r][n] + bonus[r] 即可。",
+          "pitfalls": "- 正序枚举 r 与 s 是完全背包允许同一规模 k 被重复选取的关键：更新 dp[r][s] 时，dp[r - 1][s - k] 已经包含选了 0, 1, 2, ... 个规模 k 的最优解。\n- 基准初始化必须对全部 s = 0..n 设置 dp[0][s] = s * a[1]（而不仅是 dp[0][0] = 0），这样任意数量的 1 人小组都自动融入后续转移。\n- 循环上界 r_lim = min(max_r, (n - k) / 2 + 1) 与下界 s_start = 2 * (r - 1) + k 精准跳过一切不可达格子，保证 s - k >= 2 * (r - 1) 永不越界且总运算量仅约 n^3 / 12。\n- 最后汇总时务必在 dp[r][n] != NEG_INF 的前提下加 bonus[r]（例如当 n = 3 时 r = 1 可达，但当不存在恰好 n 人的方案时需过滤非法态）。",
+          "code_walkthrough": "排序 c 并预处理极差前缀表 bonus[0..n/2]；初始化二维背包第 0 层为单人组基线 s * a[1]，外层枚举物品 k = 2..n 执行正序二维完全背包转移，最后遍历 r = 0..n/2 取 dp[r][n] + bonus[r] 最大值。",
+          "takeaway": "红利预先归组数，规模化作完背包；单人先铺零层底，正序二维轻松推。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "先解耦出 r 个大组的极差总红利 bonus[r]，再将「确定各小组人数构成」完整建模为标准二维费用完全背包问题求解。",
+          "brute_force_bottleneck": "如果不把基础分与极差红利彻底解耦，或者将每种组大小按 0-1 背包做二进制拆分，都会徒增编码复杂度与多余对数因子。",
+          "core_insight_walkthrough": "由两端极差配对定理，极差总和仅依赖于人数 >= 2 的小组个数 r，预处理前缀和 bonus[r] = sum_{t=1}^{r} (c_{n-t+1} - c_t) 后，剩余问题等价于：有 1..n 共 n 种无限供应的「小组物品」，其中 k = 1 号物品费用为 (0 个大组, 1 人)、价值 a_1，而 k >= 2 号物品费用为 (1 个大组, k 人)、价值 a_k。先用 k = 1 号物品填满基准层 dp[0][s] = s * a_1，再按标准完全背包范式，外层枚举物品 k = 2..n、内层正序枚举大组数 r 与总人数 s，通过 dp[r][s] = max(dp[r][s], dp[r - 1][s - k] + a[k]) 实现同一规模小组任意多次选取！最终枚举 r 合并 dp[r][n] + bonus[r] 即可。",
+          "pitfalls": [
+            "正序枚举 r 与 s 是完全背包允许同一规模 k 被重复选取的关键：更新 dp[r][s] 时，dp[r - 1][s - k] 已经包含选了 0, 1, 2, ... 个规模 k 的最优解。",
+            "基准初始化必须对全部 s = 0..n 设置 dp[0][s] = s * a[1]（而不仅是 dp[0][0] = 0），这样任意数量的 1 人小组都自动融入后续转移。",
+            "循环上界 r_lim = min(max_r, (n - k) / 2 + 1) 与下界 s_start = 2 * (r - 1) + k 精准跳过一切不可达格子，保证 s - k >= 2 * (r - 1) 永不越界且总运算量仅约 n^3 / 12。",
+            "最后汇总时务必在 dp[r][n] != NEG_INF 的前提下加 bonus[r]（例如当 n = 3 时 r = 1 可达，但当不存在恰好 n 人的方案时需过滤非法态）。"
+          ],
+          "annotated_code_notes": "排序 c 并预处理极差前缀表 bonus[0..n/2]；初始化二维背包第 0 层为单人组基线 s * a[1]，外层枚举物品 k = 2..n 执行正序二维完全背包转移，最后遍历 r = 0..n/2 取 dp[r][n] + bonus[r] 最大值。",
+          "pattern_mantra": "红利预先归组数，规模化作完背包；单人先铺零层底，正序二维轻松推。"
+        }
+      },
+      {
+        "approach_name": "单人基准剥离净收益转化 + 自顶向下记忆化搜索（DAG 最长路）",
+        "complexity_time": "O(n^3)",
+        "time_complexity": "O(n^3)",
+        "complexity_space": "O(n^2)",
+        "space_complexity": "O(n^2)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p2_12_linear_dp",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<long long> c(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> c[i];\n    }\n    vector<long long> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    sort(c.begin() + 1, c.end());\n\n    // 基准方案：全部 n 人各自为 1 人小组，总分 n * a[1]\n    // 若将 k >= 2 名同学合并为第 t 个大组，相对基准的净收益为 (a[k] - k * a[1]) + (c[n - t + 1] - c[t])\n    int max_r = n / 2;\n    vector<long long> net(n + 1, 0);\n    for (int k = 2; k <= n; ++k) {\n        net[k] = a[k] - static_cast<long long>(k) * a[1];\n    }\n    vector<long long> pair_gain(max_r + 1, 0);\n    for (int t = 1; t <= max_r; ++t) {\n        pair_gain[t] = c[n - t + 1] - c[t];\n    }\n\n    vector<vector<char>> vis(max_r + 2, vector<char>(n + 1, 0));\n    vector<vector<long long>> memo(max_r + 2, vector<long long>(n + 1, 0));\n\n    auto dfs = [&](auto& self, int t, int rem) -> long long {\n        if (t > max_r || rem < 2) return 0;\n        if (vis[t][rem]) return memo[t][rem];\n\n        // 决策 0：不再组建更多大组，剩余 rem 人全部保持 1 人小组（净增 0）\n        long long best = 0;\n\n        // 决策 k：用剩余人数中的 k 人组建第 t 个大组\n        for (int k = 2; k <= rem; ++k) {\n            long long cand = net[k] + pair_gain[t] + self(self, t + 1, rem - k);\n            if (cand > best) best = cand;\n        }\n\n        vis[t][rem] = 1;\n        memo[t][rem] = best;\n        return best;\n    };\n\n    long long ans = static_cast<long long>(n) * a[1] + dfs(dfs, 1, n);\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "先以「全员单人成组」作为基准得分，将所有多人小组转化为相对基准的净收益增量，用自顶向下记忆化搜索在状态有向无环图 (pair_idx, remaining_people) 上求最长路。",
+          "naive_idea": "直接对 n 名同学做集合划分的指数级搜索（贝尔数 B_n）在 n > 12 时就会超时；即使基于极差结论，若不记录状态记忆化也会反复重算相同的 (t, rem) 子问题。",
+          "core_insight": "先令全部 n 名同学各自成为 1 人小组，获得固定基准分 base = n * a[1]。此后每从剩余人群中抽出 k >= 2 名同学合并为第 t 个大组，相当于撤掉 k 个单人组并新增一个 k 人组与第 t 对两端极差，产生的精确净增量是 net[k] + pair_gain[t] = (a[k] - k * a[1]) + (c_{n-t+1} - c_t)。因为 pair_gain[t] 非递增，最优方案中若要建 r 个大组，必顺次取前 r 对。设 dfs(t, rem) 为从第 t 对起、还剩 rem 名未分配同学时能获得的最大额外净收益：要么立刻停手返回 0（余下全留作单人组），要么枚举当前大组规模 k in [2, rem] 转移至 dfs(t + 1, rem - k)。状态仅 (n/2) * n <= 45000 个，递归深度至多 150，绝无爆栈隐患。",
+          "pitfalls": "- 切勿因为某单个 k 出现 net[k] + pair_gain[t] < 0 就提前剪枝跳过——虽然单个大组净收益可能为负，但在枚举 k 时其他规模的 k 仍可能为正；更不要把 best 初值设成负无穷而忘了「直接停手（净增 0）」这一合法选项。\n- vis 与 memo 的第一维须开到 max_r + 2，以安全兼容 t = max_r + 1 的边界递归调用。\n- net[k] = a[k] - k * a[1] 可能为负数，务必使用有符号 long long 存储并避免无符号算术。\n- n = 1 时 max_r = 0，dfs(1, 1) 立刻命中 t > max_r 返回 0，总答案恰为 a[1]。",
+          "code_walkthrough": "排序 c 后预处理基准剥离净收益 net[k] 与各对极差 pair_gain[t]；通过记忆化 lambda dfs(t, rem) 自顶向下求解最大正增量，加上基准分 n * a[1] 即得答案。",
+          "takeaway": "先设全单作基准，合并改算净盈亏；记搜残人与对序，停手为零最长路。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "先以「全员单人成组」作为基准得分，将所有多人小组转化为相对基准的净收益增量，用自顶向下记忆化搜索在状态有向无环图 (pair_idx, remaining_people) 上求最长路。",
+          "brute_force_bottleneck": "直接对 n 名同学做集合划分的指数级搜索（贝尔数 B_n）在 n > 12 时就会超时；即使基于极差结论，若不记录状态记忆化也会反复重算相同的 (t, rem) 子问题。",
+          "core_insight_walkthrough": "先令全部 n 名同学各自成为 1 人小组，获得固定基准分 base = n * a[1]。此后每从剩余人群中抽出 k >= 2 名同学合并为第 t 个大组，相当于撤掉 k 个单人组并新增一个 k 人组与第 t 对两端极差，产生的精确净增量是 net[k] + pair_gain[t] = (a[k] - k * a[1]) + (c_{n-t+1} - c_t)。因为 pair_gain[t] 非递增，最优方案中若要建 r 个大组，必顺次取前 r 对。设 dfs(t, rem) 为从第 t 对起、还剩 rem 名未分配同学时能获得的最大额外净收益：要么立刻停手返回 0（余下全留作单人组），要么枚举当前大组规模 k in [2, rem] 转移至 dfs(t + 1, rem - k)。状态仅 (n/2) * n <= 45000 个，递归深度至多 150，绝无爆栈隐患。",
+          "pitfalls": [
+            "切勿因为某单个 k 出现 net[k] + pair_gain[t] < 0 就提前剪枝跳过——虽然单个大组净收益可能为负，但在枚举 k 时其他规模的 k 仍可能为正；更不要把 best 初值设成负无穷而忘了「直接停手（净增 0）」这一合法选项。",
+            "vis 与 memo 的第一维须开到 max_r + 2，以安全兼容 t = max_r + 1 的边界递归调用。",
+            "net[k] = a[k] - k * a[1] 可能为负数，务必使用有符号 long long 存储并避免无符号算术。",
+            "n = 1 时 max_r = 0，dfs(1, 1) 立刻命中 t > max_r 返回 0，总答案恰为 a[1]。"
+          ],
+          "annotated_code_notes": "排序 c 后预处理基准剥离净收益 net[k] 与各对极差 pair_gain[t]；通过记忆化 lambda dfs(t, rem) 自顶向下求解最大正增量，加上基准分 n * a[1] 即得答案。",
+          "pattern_mantra": "先设全单作基准，合并改算净盈亏；记搜残人与对序，停手为零最长路。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7adb014e-a521-41ea-924a-3c7f7483461b",
+    "code": "GESP260307T1",
+    "pid": "GESP260307T1",
+    "slug": "qy-gesp260307t1-5546",
+    "solutions": [
+      {
+        "approach_name": "贪心拆 3 数学结论 + 二进制快速幂取模",
+        "complexity_time": "O(t log n)",
+        "time_complexity": "O(t log n)",
+        "complexity_space": "O(1)",
+        "space_complexity": "O(1)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_03_elem_number_theory",
+          "p3_15_combinatorics_mod"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000000LL;\n\nstatic long long qpow(long long base, long long exp) {\n    long long res = 1;\n    base %= MOD;\n    while (exp > 0) {\n        if (exp & 1LL) res = (res * base) % MOD;\n        base = (base * base) % MOD;\n        exp >>= 1;\n    }\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n\n    while (t--) {\n        long long n;\n        cin >> n;\n        long long ans = 0;\n        if (n <= 4) {\n            ans = n;\n        } else if (n % 3 == 0) {\n            ans = qpow(3, n / 3);\n        } else if (n % 3 == 1) {\n            ans = (qpow(3, (n - 4) / 3) * 4) % MOD;\n        } else {\n            ans = (qpow(3, (n - 2) / 3) * 2) % MOD;\n        }\n        cout << ans << '\\n';\n    }\n\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "多组测试（t <= 10^4），每组给定正整数 n（1 <= n <= 10^6），将 n 拆成 k（1 <= k <= n）个正整数之和，求拆分乘积的最大值对 10^9 取模的结果。",
+          "naive_idea": "若直接对每组 n 做朴素动态规划 dp[i] = max(dp[i - j] * j)，不仅 O(n^2) 超时，更致命的是乘积可达 3^{333333}（十余万位），绝不能在取模后比较大小！",
+          "core_insight": "用微调反证法可严格证明最大乘积拆分结构：1) 最优拆分不含 >= 5 的因子 x，因为将其拆为 3 和 x - 3 满足 3(x - 3) - x = 2x - 9 > 0；2) 当 n >= 2 时不含 1（并入任意因子必变大）；3) 4 可等价替换为 2 + 2，而至多出现两个 2，因为三个 2（积 8）不如两个 3（积 9）。因此对 n <= 4（注意题目允许 k = 1，即不拆！）答案就是 n 自身；对 n >= 5，按 n mod 3 分类：余 0 拆成 n/3 个 3（3^{n/3}）；余 1 把最后 3 + 1 改为 2 + 2（4 * 3^{(n-4)/3}）；余 2 留一个 2（2 * 3^{(n-2)/3}）。用二进制快速幂 O(log n) 对 10^9 取模，额外空间 O(1)。",
+          "pitfalls": "- 模数是 10^9 = 1000000000，不是常见的 10^9 + 7！千万不要习惯性写成 1000000007。\n- 题目规定 1 <= k <= n（允许 k = 1 不拆！），因此 n = 1, 2, 3, 4 的答案分别是 1, 2, 3, 4；切勿套用「必须至少拆成两段 (k >= 2)」的旧题模板把 n = 2 错算成 1、n = 3 错算成 2！\n- 绝对不能在 DP 转移中一边取模一边取 max，取模会彻底破坏整数的大小序。\n- MOD = 10^9 时 (MOD - 1)^2 ≈ 10^{18} < LLONG_MAX (9.22 * 10^{18})，使用 long long 相乘再取模安全不溢出，但 int 必然溢出。",
+          "code_walkthrough": "读入组数 t，对每组 n 先特判 n <= 4 直接输出 n，否则按 n % 3 的三种余数调用 qpow(3, exp) 并乘上尾因子 1 / 4 / 2 后对 10^9 取模输出。",
+          "takeaway": "不拆亦许四内留，五上尽拆三为优；余一化四余二补，十亿取模快速求。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "多组测试（t <= 10^4），每组给定正整数 n（1 <= n <= 10^6），将 n 拆成 k（1 <= k <= n）个正整数之和，求拆分乘积的最大值对 10^9 取模的结果。",
+          "brute_force_bottleneck": "若直接对每组 n 做朴素动态规划 dp[i] = max(dp[i - j] * j)，不仅 O(n^2) 超时，更致命的是乘积可达 3^{333333}（十余万位），绝不能在取模后比较大小！",
+          "core_insight_walkthrough": "用微调反证法可严格证明最大乘积拆分结构：1) 最优拆分不含 >= 5 的因子 x，因为将其拆为 3 和 x - 3 满足 3(x - 3) - x = 2x - 9 > 0；2) 当 n >= 2 时不含 1（并入任意因子必变大）；3) 4 可等价替换为 2 + 2，而至多出现两个 2，因为三个 2（积 8）不如两个 3（积 9）。因此对 n <= 4（注意题目允许 k = 1，即不拆！）答案就是 n 自身；对 n >= 5，按 n mod 3 分类：余 0 拆成 n/3 个 3（3^{n/3}）；余 1 把最后 3 + 1 改为 2 + 2（4 * 3^{(n-4)/3}）；余 2 留一个 2（2 * 3^{(n-2)/3}）。用二进制快速幂 O(log n) 对 10^9 取模，额外空间 O(1)。",
+          "pitfalls": [
+            "模数是 10^9 = 1000000000，不是常见的 10^9 + 7！千万不要习惯性写成 1000000007。",
+            "题目规定 1 <= k <= n（允许 k = 1 不拆！），因此 n = 1, 2, 3, 4 的答案分别是 1, 2, 3, 4；切勿套用「必须至少拆成两段 (k >= 2)」的旧题模板把 n = 2 错算成 1、n = 3 错算成 2！",
+            "绝对不能在 DP 转移中一边取模一边取 max，取模会彻底破坏整数的大小序。",
+            "MOD = 10^9 时 (MOD - 1)^2 ≈ 10^{18} < LLONG_MAX (9.22 * 10^{18})，使用 long long 相乘再取模安全不溢出，但 int 必然溢出。"
+          ],
+          "annotated_code_notes": "读入组数 t，对每组 n 先特判 n <= 4 直接输出 n，否则按 n % 3 的三种余数调用 qpow(3, exp) 并乘上尾因子 1 / 4 / 2 后对 10^9 取模输出。",
+          "pattern_mantra": "不拆亦许四内留，五上尽拆三为优；余一化四余二补，十亿取模快速求。"
+        }
+      },
+      {
+        "approach_name": "离线线性递推 DP 打表（f[n] = 3 f[n - 3] mod 10^9）",
+        "complexity_time": "O(max(n) + t)",
+        "time_complexity": "O(max(n) + t)",
+        "complexity_space": "O(max(n) + t)",
+        "space_complexity": "O(max(n) + t)",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000000LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n\n    vector<int> queries(t);\n    int max_n = 0;\n    for (int i = 0; i < t; ++i) {\n        cin >> queries[i];\n        if (queries[i] > max_n) max_n = queries[i];\n    }\n\n    vector<int> dp(max(5, max_n + 1), 0);\n    // 小规模 1..4 直接用精确整数 DP 初始化（尚未触及模数，无大小序破坏）\n    for (int i = 1; i <= 4; ++i) {\n        dp[i] = i;\n        for (int j = 1; j < i; ++j) {\n            dp[i] = max(dp[i], dp[j] * (i - j));\n        }\n    }\n\n    // 对所有 i >= 5，最优拆分必含至少一个因子 3，且余下 i - 3 >= 2 亦为最优拆分\n    for (int i = 5; i <= max_n; ++i) {\n        dp[i] = static_cast<int>((3LL * dp[i - 3]) % MOD);\n    }\n\n    for (int n : queries) {\n        cout << dp[n] << '\\n';\n    }\n\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "离线读入全部 t 组查询并求最大查询值 max_n，利用当 n >= 5 时最优乘积满足定常线性递推 f(n) = 3 * f(n - 3) 的性质，一次 O(max_n) 预处理后 O(1) 回答每组询问。",
+          "naive_idea": "对每组询问单独循环累乘 3 需要 O(t * n) = 10^{10} 会超时；而在 DP 中直接枚举所有拆分段也会面临既超时又无法取模比大小的双重困境。",
+          "core_insight": "观察贪心结论的递推结构：对于任意 i >= 5，最优拆分必然至少包含一个 3，且剥离这个 3 后剩下的 i - 3 >= 2 的最优拆分恰为 f(i - 3)（如 f(5) = 3 * f(2) = 6，f(6) = 3 * f(3) = 9，f(7) = 3 * f(4) = 12，f(8) = 3 * f(5) = 18）。因此一旦用无模小规模 DP 算出基态 dp[1..4] = {1, 2, 3, 4}，后续全部 i >= 5 都是确定性的单一线性转移 dp[i] = (3 * dp[i - 3]) mod 10^9，全程不再做任何 max 比较，天然与取模运算完全兼容！离线预处理至 max_n（<= 10^6，仅占 4 MB）后每组询问 O(1) 查表输出。",
+          "pitfalls": "- 线性递推仅从 i = 5 起成立！i = 4 时 3 * dp[1] = 3 < 4 是错的，必须把 dp[1..4] 作为初值单独求准。\n- 计算 3 * dp[i - 3] 时必须写成 3LL * dp[i - 3]，避免 3 * (10^9 - 1) 约 3 * 10^9 超出 32 位有符号 int 上限 2147483647！\n- 先读入全部查询求出 max_n，仅分配 max(5, max_n + 1) 大小的 dp 表，小数据测试点下既省时间又省内存。\n- 模数严格为 10^9（1000000000），切勿误写为 10^9 + 7。",
+          "code_walkthrough": "离线读入所有 t 个查询并记录最大 max_n；用精确无模 DP 初始化 dp[1..4]，再以单一线性递推 dp[i] = (3LL * dp[i - 3]) % MOD 打表至 max_n，最后逐个 O(1) 查表输出。",
+          "takeaway": "四内精确立初值，五起定式三倍推；无须比大直取模，离线打表一查回。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "离线读入全部 t 组查询并求最大查询值 max_n，利用当 n >= 5 时最优乘积满足定常线性递推 f(n) = 3 * f(n - 3) 的性质，一次 O(max_n) 预处理后 O(1) 回答每组询问。",
+          "brute_force_bottleneck": "对每组询问单独循环累乘 3 需要 O(t * n) = 10^{10} 会超时；而在 DP 中直接枚举所有拆分段也会面临既超时又无法取模比大小的双重困境。",
+          "core_insight_walkthrough": "观察贪心结论的递推结构：对于任意 i >= 5，最优拆分必然至少包含一个 3，且剥离这个 3 后剩下的 i - 3 >= 2 的最优拆分恰为 f(i - 3)（如 f(5) = 3 * f(2) = 6，f(6) = 3 * f(3) = 9，f(7) = 3 * f(4) = 12，f(8) = 3 * f(5) = 18）。因此一旦用无模小规模 DP 算出基态 dp[1..4] = {1, 2, 3, 4}，后续全部 i >= 5 都是确定性的单一线性转移 dp[i] = (3 * dp[i - 3]) mod 10^9，全程不再做任何 max 比较，天然与取模运算完全兼容！离线预处理至 max_n（<= 10^6，仅占 4 MB）后每组询问 O(1) 查表输出。",
+          "pitfalls": [
+            "线性递推仅从 i = 5 起成立！i = 4 时 3 * dp[1] = 3 < 4 是错的，必须把 dp[1..4] 作为初值单独求准。",
+            "计算 3 * dp[i - 3] 时必须写成 3LL * dp[i - 3]，避免 3 * (10^9 - 1) 约 3 * 10^9 超出 32 位有符号 int 上限 2147483647！",
+            "先读入全部查询求出 max_n，仅分配 max(5, max_n + 1) 大小的 dp 表，小数据测试点下既省时间又省内存。",
+            "模数严格为 10^9（1000000000），切勿误写为 10^9 + 7。"
+          ],
+          "annotated_code_notes": "离线读入所有 t 个查询并记录最大 max_n；用精确无模 DP 初始化 dp[1..4]，再以单一线性递推 dp[i] = (3LL * dp[i - 3]) % MOD 打表至 max_n，最后逐个 O(1) 查表输出。",
+          "pattern_mantra": "四内精确立初值，五起定式三倍推；无须比大直取模，离线打表一查回。"
+        }
+      },
+      {
+        "approach_name": "根号分块光速幂（B = 1024 高低位幂表 O(1) 查询）",
+        "complexity_time": "O(sqrt(N) + t)",
+        "time_complexity": "O(sqrt(N) + t)",
+        "complexity_space": "O(sqrt(N))",
+        "space_complexity": "O(sqrt(N))",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p4_02_sqrt_mo",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000000LL;\nstatic constexpr int BLOCK = 1024;\nstatic constexpr int BLOCK_MASK = BLOCK - 1;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    // 预处理 3^0 .. 3^(B-1) 以及 (3^B)^0 .. (3^B)^(B-1) (mod 10^9)\n    // 覆盖最大指数 B^2 - 1 = 1048575，远超 floor(10^6 / 3) = 333333\n    long long pw_lo[BLOCK];\n    long long pw_hi[BLOCK];\n\n    pw_lo[0] = 1;\n    for (int i = 1; i < BLOCK; ++i) {\n        pw_lo[i] = (pw_lo[i - 1] * 3) % MOD;\n    }\n\n    long long step_base = (pw_lo[BLOCK - 1] * 3) % MOD;  // 3^1024 mod 10^9\n    pw_hi[0] = 1;\n    for (int i = 1; i < BLOCK; ++i) {\n        pw_hi[i] = (pw_hi[i - 1] * step_base) % MOD;\n    }\n\n    auto pow3_o1 = [&](int e) -> long long {\n        return (pw_hi[e >> 10] * pw_lo[e & BLOCK_MASK]) % MOD;\n    };\n\n    int t;\n    if (!(cin >> t)) return 0;\n\n    while (t--) {\n        int n;\n        cin >> n;\n        long long ans = 0;\n        if (n <= 4) {\n            ans = n;\n        } else {\n            int r = n % 3;\n            if (r == 0) {\n                ans = pow3_o1(n / 3);\n            } else if (r == 1) {\n                ans = (pow3_o1((n - 4) / 3) * 4) % MOD;\n            } else {\n                ans = (pow3_o1((n - 2) / 3) * 2) % MOD;\n            }\n        }\n        cout << ans << '\\n';\n    }\n\n    return 0;\n}\n",
+        "analysis": {
+          "problem_breakdown": "在固定底数 3、固定模数 10^9 且指数上限不超过 3.4 * 10^5 的多组查询场景下，应用「光速幂（根号分块预处理）」同时实现 O(sqrt(N)) 极微时空预处理与 O(1) 单次查询。",
+          "naive_idea": "快速幂每组查询仍需 O(log n) 次 64 位取模（取模是 CPU 较慢指令）；线性打表需要 4 MB 内存与百万次预处理循环。当 t 更大且空间紧张时，两者都不够极致。",
+          "core_insight": "任意非负指数 e < B^2 都可以按进制 B = 1024 = 2^10 唯一写成 e = q * B + r，其中低位 r = e & 1023，高位 q = e >> 10。于是 3^e mod 10^9 = (3^B)^q * 3^r mod 10^9！只需在程序启动时用 2048 次乘法打好两张仅占 16 KB（完整驻留 CPU L1 缓存）的小表 pw_lo[0..1023] 与 pw_hi[0..1023]，此后每次查询 3^e mod 10^9 仅需一次位右移、一次位与、两次查表与一次乘模，严格 O(1) 响应，时空双维度碾压快速幂与全量打表。",
+          "pitfalls": "- step_base 必须是 3^BLOCK = (pw_lo[BLOCK - 1] * 3) % MOD，切勿错写成 pw_lo[BLOCK - 1]（少了乘 3 会变成 3^{1023} 导致所有高位指数全错）。\n- 确认指数上界满足 e < BLOCK * BLOCK：本题 n <= 10^6 时 e <= 333333 < 1024^2 = 1048576，安全覆盖；若题面扩大 n 到 10^9 则需配合欧拉定理降幂或放大 BLOCK。\n- 仍然必须单独特判 n <= 4 返回 n（允许 k = 1 不拆分），且模数严格取 10^9。\n- pw_lo 与 pw_hi 存为 long long，乘法 (pw_hi[...] * pw_lo[...]) % MOD 才不会溢出。",
+          "code_walkthrough": "取块长 B = 1024，先递推算出 3^0..3^1023 存入 pw_lo，再以 3^1024 为公比算出高次块表 pw_hi；对每组查询 n，特判 n <= 4 后按 n % 3 调用 O(1) 光速幂函数 pow3_o1 组合尾因子输出。",
+          "takeaway": "定底定模多询问，根号拆幂分高低；两张千表驻缓存，光速一查零循环。"
+        },
+        "six_part_analysis": {
+          "problem_breakdown": "在固定底数 3、固定模数 10^9 且指数上限不超过 3.4 * 10^5 的多组查询场景下，应用「光速幂（根号分块预处理）」同时实现 O(sqrt(N)) 极微时空预处理与 O(1) 单次查询。",
+          "brute_force_bottleneck": "快速幂每组查询仍需 O(log n) 次 64 位取模（取模是 CPU 较慢指令）；线性打表需要 4 MB 内存与百万次预处理循环。当 t 更大且空间紧张时，两者都不够极致。",
+          "core_insight_walkthrough": "任意非负指数 e < B^2 都可以按进制 B = 1024 = 2^10 唯一写成 e = q * B + r，其中低位 r = e & 1023，高位 q = e >> 10。于是 3^e mod 10^9 = (3^B)^q * 3^r mod 10^9！只需在程序启动时用 2048 次乘法打好两张仅占 16 KB（完整驻留 CPU L1 缓存）的小表 pw_lo[0..1023] 与 pw_hi[0..1023]，此后每次查询 3^e mod 10^9 仅需一次位右移、一次位与、两次查表与一次乘模，严格 O(1) 响应，时空双维度碾压快速幂与全量打表。",
+          "pitfalls": [
+            "step_base 必须是 3^BLOCK = (pw_lo[BLOCK - 1] * 3) % MOD，切勿错写成 pw_lo[BLOCK - 1]（少了乘 3 会变成 3^{1023} 导致所有高位指数全错）。",
+            "确认指数上界满足 e < BLOCK * BLOCK：本题 n <= 10^6 时 e <= 333333 < 1024^2 = 1048576，安全覆盖；若题面扩大 n 到 10^9 则需配合欧拉定理降幂或放大 BLOCK。",
+            "仍然必须单独特判 n <= 4 返回 n（允许 k = 1 不拆分），且模数严格取 10^9。",
+            "pw_lo 与 pw_hi 存为 long long，乘法 (pw_hi[...] * pw_lo[...]) % MOD 才不会溢出。"
+          ],
+          "annotated_code_notes": "取块长 B = 1024，先递推算出 3^0..3^1023 存入 pw_lo，再以 3^1024 为公比算出高次块表 pw_hi；对每组查询 n，特判 n <= 4 后按 n % 3 调用 O(1) 光速幂函数 pow3_o1 组合尾因子输出。",
+          "pattern_mantra": "定底定模多询问，根号拆幂分高低；两张千表驻缓存，光速一查零循环。"
+        }
+      }
+    ]
+  }
+]
