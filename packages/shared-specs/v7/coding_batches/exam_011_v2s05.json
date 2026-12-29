@@ -1,0 +1,358 @@
+[
+  {
+    "queue_id": "EXAM-0209",
+    "batch_id": "exam_011",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "ccf_icpc",
+    "sub_source": "ccf_gesp_adapted",
+    "source_uid": "ccf_adapt:exam_ccf_adapt:V7CCF_P1_033",
+    "code": "V7CCF_P1_033",
+    "pid": "V7CCF_P1_033",
+    "slug": "v7ccf_p1_033",
+    "title": "港口集装箱装卸重排",
+    "target_phase": 1,
+    "node_code": "p1_03_array_string",
+    "secondary_node_codes": [
+      "p1_04_enum_optimize",
+      "p0_08_ascii_cast"
+    ],
+    "difficulty_rating": 1025,
+    "difficulty_calibration_basis": "CCF GESP/CSP 同源改编 CCF-GESP3-4同源 原创改编规格 (Phase 1, p1_03_array_string) -> OI 1025",
+    "tags": [
+      "CCF-GESP3-4同源",
+      "基础结构",
+      "p1_03_array_string"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n港口码头的待装船泊位上，从左到右依次停放着 $N$ 个集装箱（按位置编号为 $1$ 到 $N$）。每个集装箱外壳上印有一个大写英文字母（`A` 到 `Z`）作为货类编码，从左到右拼接起来恰好构成一个长度为 $N$ 的装卸编码字符串 $S$。\n\n按照本班次的调度流程，龙门吊**必须恰好执行一次**位置互换作业：选择两个**不同**的位置 $i$ 和 $j$（$1 \\le i < j \\le N$），将第 $i$ 个集装箱与第 $j$ 个集装箱互换位置。\n\n为了使装船清单在航运批次中排在最前，请你帮助调度员计算：经过这**恰好一次**互换作业后，能够得到的**字典序最小**的编码字符串是什么。\n\n说明：两个等长字符串比较字典序时，从左向右找到第一个字母不同的位置，字母在字母表中越靠前（ASCII 码越小），则该字符串的字典序越小。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示集装箱的数量。\n\n第二行包含一个长度为 $N$、仅由大写英文字母 `A` 到 `Z` 组成的字符串 $S$。\n\n## 输出格式\n\n输出一行一个长度为 $N$ 的字符串，表示恰好执行一次位置互换后能够得到的字典序最小的编码字符串。\n\n## 样例说明\n\n- 样例 1 中，最左侧可以变小的位置是第 $1$ 位（字母 `C`），其右侧最小字母是 `A`，出现在第 $3$ 位和第 $6$ 位。若互换 $(1, 3)$ 得到 `ABCCBA`，若互换 $(1, 6)$ 得到 `ABACBC`，后者字典序更小。\n- 样例 2 中，原串已经按非降序排列，但由于字母 `A`（或 `C`）出现不止一次，互换两个相同字母的位置即可保持原串 `AABCC` 不变。\n- 样例 3 中，原串所有字母严格递增且互不相同，任何一次互换都会使字典序变大，因此只能互换最后两个位置，得到 `ABED`。\n\n## 数据范围\n\n对于所有测试数据，保证 $2 \\le N \\le 10^5$，且 $S$ 仅包含大写英文字母 `A` 到 `Z`。\n\n- Subtask 1（30 分）：$2 \\le N \\le 120$。\n- Subtask 2（30 分）：$2 \\le N \\le 6000$。\n- Subtask 3（40 分）：$2 \\le N \\le 10^5$。\n",
+    "samples": [
+      {
+        "input": "6\nCBACBA\n",
+        "output": "ABACBC\n"
+      },
+      {
+        "input": "5\nAABCC\n",
+        "output": "AABCC\n"
+      },
+      {
+        "input": "4\nABDE\n",
+        "output": "ABED\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "后缀极小下标数组倒序预处理",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    string s;\n    if (!(cin >> n >> s)) {\n        return 0;\n    }\n\n    vector<int> suf_min_pos(n, n - 1);\n    for (int i = n - 2; i >= 0; --i) {\n        int nxt = suf_min_pos[i + 1];\n        if (s[i] < s[nxt]) {\n            suf_min_pos[i] = i;\n        } else {\n            suf_min_pos[i] = nxt;\n        }\n    }\n\n    bool swapped = false;\n    for (int i = 0; i < n - 1; ++i) {\n        int target = suf_min_pos[i + 1];\n        if (s[target] < s[i]) {\n            swap(s[i], s[target]);\n            swapped = true;\n            break;\n        }\n    }\n\n    if (!swapped) {\n        bool has_dup = false;\n        for (int i = 0; i + 1 < n; ++i) {\n            if (s[i] == s[i + 1]) {\n                has_dup = true;\n                break;\n            }\n        }\n        if (!has_dup) {\n            swap(s[n - 2], s[n - 1]);\n        }\n    }\n\n    cout << s << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 $N$ 的大写字母字符串 $S$，要求必须恰好交换一对不同下标 $(i, j)$，使结果字符串字典序最小。需要区分两类情形：存在可使字典序变小的逆序对，或原串已经整体非降序。",
+          "brute_force_bottleneck": "若枚举所有 $\\binom{N}{2}$ 对位置交换并逐字符比较整串字典序，单次比较耗时 $O(N)$，总复杂度高达 $O(N^3)$，当 $N = 10^5$ 时必然超时；即使用后缀扫描每次重找右侧最小值也是 $O(N^2)$，同样无法通过满分组。",
+          "core_insight_walkthrough": "欲让字典序最小，必须优先改小最靠左的下标 $i$：找到最小的 $i$ 使得右侧 $S[i+1 \\dots N-1]$ 中存在严格小于 $S[i]$ 的字母，并把 $S[i]$ 与右侧最小字母交换。若右侧最小字母出现多次，应选择最靠右的位置 $j$，因为被换到右边的较大字母 $S[i]$ 落得越靠右，对字典序造成的劣势越晚出现。为此倒序维护一维数组 `suf_min_pos[i]` 记录 $S[i \\dots N-1]$ 中最小字母的最右下标（仅在严格 `<` 时更新为 `i`）。若全串无逆序（已非降序），则重复字母必然相邻：有重复字母则互换相同字母保持不变，否则被迫互换末尾两位 `n-2` 与 `n-1`。",
+          "pitfalls": [
+            "更新 `suf_min_pos[i]` 时误写成 `<=` 会保留最左最小下标而非最右最小下标，导致如 `CBACBA` 错输出 `ABCCBA`。",
+            "审题漏看“必须恰好执行一次”：当输入严格递增（如 `ABDE`）时直接原样输出会 WA，必须交换最后两位。",
+            "当原串非降序但含有重复字符（如 `AABCC`）时，误以为必须交换末尾两位会破坏最优解，需先判重。"
+          ],
+          "annotated_code_notes": "第一遍倒序循环 `i = n - 2` 至 `0` 构建 `suf_min_pos`；第二遍正序找到首个满足 `s[suf_min_pos[i + 1]] < s[i]` 的位置立即交换并结束；若未交换则线性扫描相邻位置判重，无重则交换末两位。",
+          "pattern_mantra": "高位优先改最小，同值取右伤最轻；非降有重原地换，严格递增换尾双。"
+        }
+      },
+      {
+        "approach_name": "26字母末次位置桶贪心试探",
+        "time_complexity": "O(26N)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p0_08_ascii_cast",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int len = 0;\n    string code;\n    if (!(cin >> len >> code)) {\n        return 0;\n    }\n\n    int rightmost[26];\n    int freq[26];\n    for (int k = 0; k < 26; ++k) {\n        rightmost[k] = -1;\n        freq[k] = 0;\n    }\n\n    bool duplicate_exists = false;\n    for (int idx = 0; idx < len; ++idx) {\n        int ch = code[idx] - 'A';\n        rightmost[ch] = idx;\n        ++freq[ch];\n        if (freq[ch] >= 2) {\n            duplicate_exists = true;\n        }\n    }\n\n    bool done = false;\n    for (int pos = 0; pos < len && !done; ++pos) {\n        int cur = code[pos] - 'A';\n        for (int cand = 0; cand < cur; ++cand) {\n            if (rightmost[cand] > pos) {\n                char tmp = code[pos];\n                code[pos] = code[rightmost[cand]];\n                code[rightmost[cand]] = tmp;\n                done = true;\n                break;\n            }\n        }\n    }\n\n    if (!done && !duplicate_exists) {\n        char tmp = code[len - 2];\n        code[len - 2] = code[len - 1];\n        code[len - 1] = tmp;\n    }\n\n    cout << code << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "字符集仅有 26 个大写英文字母，我们可以反过来从字符值域出发，而不是按长度开辟辅助数组，快速回答“位置 `pos` 右侧是否存在比 `code[pos]` 更小的字母，以及它最靠右在哪”。",
+          "brute_force_bottleneck": "直接在内层循环向后扫描 `pos+1` 到 `len-1` 找更小字符需要 $O(N^2)$ 时间，无法在 $N = 10^5$ 时通过；同时开辟长度为 $N$ 的额外数组虽可通过，但其实可以借助字符集大小为常数 26 将额外空间压到 $O(1)$。",
+          "core_insight_walkthrough": "先遍历一遍字符串，用长度为 26 的静态数组 `rightmost[c]` 记录字母 `c` 在整串中最后一次出现的下标，同时用 `freq[c]` 统计各字母频次顺手判断是否存在重复字母。随后从左向右枚举待改进位置 `pos`，从小到大试探目标字母 `cand = 0 .. cur - 1`：只要发现 `rightmost[cand] > pos`，说明字母 `cand` 确实出现在 `pos` 右侧，且 `cand` 是最小可能值、`rightmost[cand]` 天然就是其最右下标！立即交换并退出。若全程未找到，则依据 `duplicate_exists` 决定不变或交换末两位。",
+          "pitfalls": [
+            "`rightmost` 数组必须初始化为 `-1`，否则未出现过的字母默认为 `0` 会在 `pos = 0` 处误判或造成逻辑混乱（虽 `0 > 0` 为假，但显式设 `-1` 更安全）。",
+            "内层试探循环 `cand` 必须从 `0`（即 `'A'`）递增到 `cur - 1`，确保最先命中者一定是右侧最小的字母。",
+            "找到首个可换位 `pos` 后务必同时跳出内外两层循环，避免执行超过一次交换。"
+          ],
+          "annotated_code_notes": "用 `code[idx] - 'A'` 将大写字母映射为 `0..25` 的桶下标，全程仅用两个定长 26 的整型数组，无需任何额外 $O(N)$ 容器；内层循环最多执行 25 次，常数极小。",
+          "pattern_mantra": "字符集小记末位，由小到大桶里查；首中即最右，零额外空间稳过关。"
+        }
+      },
+      {
+        "approach_name": "计数排序目标串对照与首位失配锁定",
+        "time_complexity": "O(N + 26)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_09_bigint_basic_sort",
+          "p0_08_ascii_cast",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic string bucket_sort_upper(const string& src) {\n    int bucket[26] = {};\n    for (char c : src) {\n        ++bucket[c - 'A'];\n    }\n    string sorted;\n    sorted.reserve(src.size());\n    for (int k = 0; k < 26; ++k) {\n        sorted.append(static_cast<size_t>(bucket[k]), static_cast<char>('A' + k));\n    }\n    return sorted;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int total = 0;\n    string cargo;\n    if (!(cin >> total >> cargo)) {\n        return 0;\n    }\n\n    string ideal = bucket_sort_upper(cargo);\n    int diff_at = -1;\n    for (int i = 0; i < total; ++i) {\n        if (cargo[i] != ideal[i]) {\n            diff_at = i;\n            break;\n        }\n    }\n\n    if (diff_at != -1) {\n        size_t right_hit = cargo.rfind(ideal[diff_at]);\n        char hold = cargo[diff_at];\n        cargo[diff_at] = cargo[right_hit];\n        cargo[right_hit] = hold;\n    } else {\n        unsigned int seen_mask = 0u;\n        bool repeated = false;\n        for (char c : cargo) {\n            unsigned int bit = 1u << (c - 'A');\n            if ((seen_mask & bit) != 0u) {\n                repeated = true;\n                break;\n            }\n            seen_mask |= bit;\n        }\n        if (!repeated) {\n            char hold = cargo[total - 2];\n            cargo[total - 2] = cargo[total - 1];\n            cargo[total - 1] = hold;\n        }\n    }\n\n    cout << cargo << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "如果允许任意次重排，字典序最小的“理想结果”就是把原串全部字符按升序排好得到 `ideal`。本题限制只能交换一次，本质上是让原串 `cargo` 在尽可能靠前的位置上向 `ideal` 对齐。",
+          "brute_force_bottleneck": "暴力枚举交换对达到 $O(N^3)$；若使用冒泡或选择排序来求 `ideal` 也会耗时 $O(N^2)$。利用大写字母仅 26 种的特点，通过桶计数排序可在 $O(N + 26)$ 线性时间直接构造 `ideal`。",
+          "core_insight_walkthrough": "构造升序串 `ideal` 后，从左向右寻找第一个满足 `cargo[i] != ideal[i]` 的下标 `diff_at`。由于 `cargo[0..diff_at-1]` 与 `ideal[0..diff_at-1]` 完全一致，剩余子串 `cargo[diff_at..N-1]` 与 `ideal[diff_at..N-1]` 包含完全相同的字符多重集！因此 `ideal[diff_at]` 必然是右侧剩余字符中的严格最小值，且必然出现在 `diff_at` 之后。直接调用 `std::string::rfind(ideal[diff_at])` 就能找到该字符在整串中的最右下标并完成交换。若 `cargo == ideal`（全串无失配），再用 26 位位掩码 `seen_mask` 线性判重，无重复则交换末两位。",
+          "pitfalls": [
+            "必须使用 `rfind`（从右向左查）而不是 `find`（从左向右查），否则既可能找错左侧已对齐的位置，又会违背同值取最右的最优策略。",
+            "使用 `1u << (c - 'A')` 时注意无符号字面量 `1u`，养成规避有符号左移未定义行为的好习惯。",
+            "切勿对 $N = 10^5$ 的字符串直接套用 $O(N^2)$ 基础排序，应利用值域有限采用线性计数排序。"
+          ],
+          "annotated_code_notes": "`bucket_sort_upper` 统计 26 桶频次并调用 `string::append(count, ch)` 线性拼出目标串；主函数定位首个失配位 `diff_at` 后用 `rfind` 一步锁定交换目标；全匹配分支借助位掩码判重。",
+          "pattern_mantra": "先排理想目标串，首个失配即起点；倒找最右换到位，全同判重护边界。"
+        }
+      },
+      {
+        "approach_name": "暴力枚举交换对与整串字典序比较（部分分）",
+        "time_complexity": "O(N^3)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p0_09_nested_control"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [1],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic bool is_lex_smaller(const string& a, const string& b, int n) {\n    for (int k = 0; k < n; ++k) {\n        if (a[k] != b[k]) {\n            return a[k] < b[k];\n        }\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    string s;\n    if (!(cin >> n >> s)) {\n        return 0;\n    }\n\n    string best;\n    bool initialized = false;\n    for (int i = 0; i < n; ++i) {\n        for (int j = i + 1; j < n; ++j) {\n            string cand = s;\n            char ch = cand[i];\n            cand[i] = cand[j];\n            cand[j] = ch;\n            if (!initialized || is_lex_smaller(cand, best, n)) {\n                best = cand;\n                initialized = true;\n            }\n        }\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "最直接的考场保底思路是严格按题意模拟：枚举所有合法下标对 $0 \\le i < j < N$，生成交换后的候选串 `cand`，维护所有候选串中字典序最小的一个。",
+          "brute_force_bottleneck": "一共有 $\\frac{N(N-1)}{2}$ 组下标对，每次复制一份长度为 $N$ 的字符串并逐位比较字典序耗费 $O(N)$，总时间复杂度 $O(N^3)$。当 $N \\le 120$ 时操作数仅百万级可稳过 Subtask 1（30 分），但 $N \\ge 5000$ 时必然超时。",
+          "core_insight_walkthrough": "用两层循环遍历所有 $i < j$，通过标志位 `initialized` 避免为 `best` 编造难以维护的无穷大哨兵串；每次拷贝 `cand = s` 并交换 `cand[i]` 与 `cand[j]`，调用 `is_lex_smaller` 按字典序定义更新 `best`。由于枚举了全部恰好一次交换的结果，无需额外分类讨论非降序或重复字符边界，是极佳的考场骗分与对拍暴力程序。",
+          "pitfalls": [
+            "切勿将 `best` 初始化为原串 `s`！当原串严格递增（如 `ABDE`）时，任何一次交换都比原串更大，初始设为 `s` 会导致无法更新而违背“必须恰好交换一次”的要求。",
+            "内层循环 `j` 必须从 `i + 1` 开始，不能包含 `j == i`（题目要求两个不同位置）。",
+            "该解法仅能拿到 Subtask 1 的 30 分，在 Subtask 2 和 Subtask 3 会因反复复制长字符串而 TLE。"
+          ],
+          "annotated_code_notes": "`is_lex_smaller` 手写逐位字典序比较函数；主循环以 `initialized` 控制首组候选串无条件写入 `best`，保证任何合法输入（含严格递增串）均输出严格执行一次交换后的最优串。",
+          "pattern_mantra": "暴力枚举不漏解，首组赋值别设原；稳拿部分分，对拍验正解。"
+        }
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {"args": ["min_inv"]},
+          {"args": ["min_strict"]},
+          {"args": ["strict_26"]},
+          {"args": ["small_rand", "101", "120"]}
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {"args": ["sorted_dup", "5000"]},
+          {"args": ["prefix_a_hack", "202", "5500"]},
+          {"args": ["late_inv", "203", "5800"]},
+          {"args": ["med_rand", "204", "6000"]}
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {"args": ["max_sorted_dup", "100000"]},
+          {"args": ["max_block_tie", "301", "100000"]},
+          {"args": ["large_4alpha", "302", "45000"]},
+          {"args": ["large_full", "303", "28000"]}
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef main() -> None:\n    mode = sys.argv[1]\n    if mode == 'min_inv':\n        s = 'BA'\n    elif mode == 'min_strict':\n        s = 'AB'\n    elif mode == 'strict_26':\n        s = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'\n    elif mode == 'small_rand':\n        rng = random.Random(int(sys.argv[2]))\n        n = int(sys.argv[3])\n        alpha = 'ABCDEFGH'\n        s = ''.join(rng.choice(alpha) for _ in range(n))\n    elif mode == 'sorted_dup':\n        n = int(sys.argv[2])\n        base, rem = divmod(n, 26)\n        parts = [chr(ord('A') + i) * (base + (1 if i < rem else 0)) for i in range(26)]\n        s = ''.join(parts)\n    elif mode == 'prefix_a_hack':\n        rng = random.Random(int(sys.argv[2]))\n        n = int(sys.argv[3])\n        half = n // 2\n        tail = [rng.choice('BCDEFGHIJKLMNOPQRSTUVWXYZ') for _ in range(n - half)]\n        tail[0] = 'Z'\n        tail[len(tail) // 2] = 'B'\n        tail[-1] = 'B'\n        s = 'A' * half + ''.join(tail)\n    elif mode == 'late_inv':\n        rng = random.Random(int(sys.argv[2]))\n        n = int(sys.argv[3])\n        pref_len = n - 10\n        alpha = 'ABCDEFGHIJKLMNOPQRSTUVWX'\n        base, rem = divmod(pref_len, len(alpha))\n        pref = ''.join(alpha[i] * (base + (1 if i < rem else 0)) for i in range(len(alpha)))\n        tail = 'ZZYYZZYZZX'\n        s = pref + tail\n    elif mode == 'med_rand':\n        rng = random.Random(int(sys.argv[2]))\n        n = int(sys.argv[3])\n        alpha = 'ABCDEF'\n        s = ''.join(rng.choice(alpha) for _ in range(n))\n    elif mode == 'max_sorted_dup':\n        n = int(sys.argv[2])\n        base, rem = divmod(n, 26)\n        s = ''.join(chr(ord('A') + i) * (base + (1 if i < rem else 0)) for i in range(26))\n    elif mode == 'max_block_tie':\n        n = int(sys.argv[3])\n        block = 'C' * 100 + 'B' + 'E' * 99\n        s = 'A' * 30000 + 'D' * 20000 + block * 250\n        s = s[:n]\n    elif mode == 'large_4alpha':\n        rng = random.Random(int(sys.argv[2]))\n        n = int(sys.argv[3])\n        s = ''.join(rng.choice('ABCD') for _ in range(n))\n    elif mode == 'large_full':\n        rng = random.Random(int(sys.argv[2]))\n        n = int(sys.argv[3])\n        alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'\n        s = ''.join(rng.choice(alpha) for _ in range(n))\n    else:\n        raise ValueError(f'Unknown mode: {mode}')\n    sys.stdout.write(f'{len(s)}\\n{s}\\n')\n\nif __name__ == '__main__':\n    main()\n"
+  },
+  {
+    "queue_id": "EXAM-0210",
+    "batch_id": "exam_011",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_uid": "atcoder:abc066_b",
+    "code": "AT_ABC066_B",
+    "pid": "AT_ABC066_B",
+    "slug": "at_abc066_b",
+    "title": "删尾求最长偶字符串",
+    "target_phase": 1,
+    "node_code": "p1_03_array_string",
+    "secondary_node_codes": [
+      "p1_04_enum_optimize",
+      "p1_08_pointer_ref"
+    ],
+    "difficulty_rating": 1069,
+    "difficulty_calibration_basis": "AtCoder ABC Kenkoooo IRT d=384 -> OI 1069",
+    "tags": [
+      "ABC",
+      "AtCoder Beginner Contest 066",
+      "字符串",
+      "枚举优化"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n如果一个非空字符串可以由某个相同的字符串重复拼接两次得到（即形如 $T + T$），我们就称它为**偶字符串**。例如，`xyzxyz` 和 `aaaaaa` 都是偶字符串，而 `ababab`（由 `ab` 重复三次得到，无法拆成两个相同串）和 `xyzxy`（长度为奇数）都不是偶字符串。\n\n现在给定一个仅由小写英文字母组成的偶字符串 $S$。请你从 $S$ 的**末尾**删除**至少一个**字符，求出能够得到的**最长偶字符串**的长度。\n\n题目保证对于所有合法输入，一定存在至少一个满足条件的非空偶字符串。\n\n## 输入格式\n\n输入仅一行，包含一个仅由小写英文字母组成的偶字符串 $S$。\n\n## 输出格式\n\n输出一行一个整数，表示从末尾删除至少一个字符后能够得到的最长偶字符串的长度。\n\n## 样例说明\n\n- 样例 1 中，原串 `abaababaab` 长度为 $10$，由于必须至少删除一个字符不能直接保留；依次删尾得到 `abaababaa`、`abaababa`、`abaabab` 均非偶字符串，删到 `abaaba` 时可拆分为 `aba` + `aba`，因此最长长度为 $6$。\n- 样例 2 中，删去一个字符得 `xxx`（非偶串），删去两个字符得 `xx`（偶串），故输出 $2$。\n- 样例 3 中，最长合法偶串为 `abcabc`，长度为 $6$。\n- 样例 4 中，最长合法偶串为 `akasakaakasaka`，长度为 $14$。\n\n## 数据范围\n\n对于所有测试数据，保证：\n\n- $2 \\le |S| \\le 200$；\n- $S$ 是仅由小写英文字母组成的偶字符串；\n- 一定存在从 $S$ 末尾删除至少一个字符后得到的非空偶字符串。\n\n子任务划分：\n\n- Subtask 1（30 分）：$|S| \\le 20$。\n- Subtask 2（30 分）：$|S| \\le 80$。\n- Subtask 3（40 分）：$|S| \\le 200$。\n",
+    "samples": [
+      {
+        "input": "abaababaab\n",
+        "output": "6\n"
+      },
+      {
+        "input": "xxxx\n",
+        "output": "2\n"
+      },
+      {
+        "input": "abcabcabcabc\n",
+        "output": "6\n"
+      },
+      {
+        "input": "akasakaakasakasakaakas\n",
+        "output": "14\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "倒序步进删尾与子串切片直判",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) {\n        return 0;\n    }\n\n    while (s.size() >= 4) {\n        s.pop_back();\n        s.pop_back();\n        size_t half = s.size() / 2;\n        if (s.substr(0, half) == s.substr(half)) {\n            cout << s.size() << '\\n';\n            return 0;\n        }\n    }\n\n    cout << 0 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从末尾删除字符本质上是在考察原串 $S$ 的真前缀（长度严格小于 $|S|$）。我们需要在所有真前缀中找出最长的、能一分为二且前后半段完全一致的前缀并输出其长度。",
+          "brute_force_bottleneck": "逐个删字符检查所有长度 $|S|-1, |S|-2, \\dots, 1$ 虽然在 $|S| \\le 200$ 时也能过，但奇数长度的前缀绝不可能是偶字符串，逐一检查做了大量无用功，且正序枚举必须扫完全部长度才能确定最大值。",
+          "core_insight_walkthrough": "因为输入 $S$ 本身就是偶字符串，所以 $|S|$ 必为偶数；又因为答案也必须是严格更短的偶字符串，合法候选长度必然是 $|S|-2, |S|-4, \\dots, 2$。因此每轮直接调用两次 `pop_back()` 删去末尾 2 个字符，令 `half = s.size() / 2`，直接利用 `std::string::substr` 比较前半段 `s.substr(0, half)` 与后半段 `s.substr(half)` 是否相等。由于长度严格递减，第一次匹配成功时的 `s.size()` 就是全局最优解。",
+          "pitfalls": [
+            "容易忘记“至少删除一个字符”的条件，直接把输入原串本身当成答案输出 $|S|$。",
+            "误以为像 `ababab` 这类周期串就是偶字符串：必须严格均分为两半比较，`aba != bab` 故不是偶串。",
+            "循环条件写成 `s.size() >= 2` 会在删两次后变成空串 `\"\"` 误判匹配，应保证删完后长度至少为 2（即删前 `s.size() >= 4`）。"
+          ],
+          "annotated_code_notes": "每轮循环先连续执行两次 `s.pop_back()`，既满足至少删 1 字符又自动跳过所有奇数长度；`s.substr(half)` 省略第二参数默认截取至串尾，与 `s.substr(0, half)` 等长直判。",
+          "pattern_mantra": "偶串必偶长，每次去尾双；倒序首命中，切片判两半。"
+        }
+      },
+      {
+        "approach_name": "字符数组双指针零拷贝偏移比对",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_08_pointer_ref",
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 2,
+        "std_code": "#include <cstdio>\n#include <cstring>\n\nstatic bool equal_halves(const char* left_ptr, const char* right_ptr, int half_len) {\n    while (half_len > 0) {\n        if (*left_ptr != *right_ptr) {\n            return false;\n        }\n        ++left_ptr;\n        ++right_ptr;\n        --half_len;\n    }\n    return true;\n}\n\nint main() {\n    char buf[256] = {};\n    if (std::scanf(\"%255s\", buf) != 1) {\n        return 0;\n    }\n\n    int total_len = static_cast<int>(std::strlen(buf));\n    int best_len = 0;\n    for (int half = 1; half * 2 < total_len; ++half) {\n        if (equal_halves(buf, buf + half, half)) {\n            best_len = half * 2;\n        }\n    }\n\n    std::printf(\"%d\\n\", best_len);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "判断前缀 $S[0 \\dots 2h-1]$ 是否为偶字符串，实质是检查起始地址为 `buf` 的连续 $h$ 个字符与起始地址为 `buf + h` 的连续 $h$ 个字符是否逐字节相同。",
+          "brute_force_bottleneck": "如果每轮枚举都用 `substr` 构造两个临时 `std::string` 对象，会产生频繁的内存拷贝；在底层内存模型视角下，完全可以直接通过指针偏移原地比对。",
+          "core_insight_walkthrough": "使用固定大小的 C 风格字符数组 `buf[256]` 读入字符串，封装辅助函数 `equal_halves(const char* left_ptr, const char* right_ptr, int half_len)`：两个只读字符指针同步右移 `half_len` 步，一旦出现 `*left_ptr != *right_ptr` 立刻短路返回 `false`。主函数按半长 `half` 从 $1$ 递增枚举至满足 `half * 2 < total_len`（确保严格短于原串），每次匹配成功即更新 `best_len = half * 2`，全程零额外堆内存分配。",
+          "pitfalls": [
+            "字符数组长度必须预留至少 `201` 字节以容纳长度 200 的字符串及末尾结束符 `'\\0'`，写成 `char buf[200]` 会导致越界写。",
+            "枚举上界必须写成 `half * 2 < total_len`（严格小于），写成 `<=` 会把完整原串计入答案。",
+            "切勿假设最长偶前缀长度一定不超过 $|S| / 2$：例如样例 4 长度为 22 但答案是 14，必须枚举到 `total_len - 2`。"
+          ],
+          "annotated_code_notes": "`scanf(\"%255s\", buf)` 安全读入；`buf + half` 利用指针偏移直接指向后半段首地址，`equal_halves` 通过 `++left_ptr` 与 `++right_ptr` 原地同步扫描并提前短路返回。",
+          "pattern_mantra": "半长枚举指针移，零拷贝短路比；切记串尾留空位，上界严格小于全。"
+        }
+      },
+      {
+        "approach_name": "位掩码奇偶与前缀和双重剪枝递归",
+        "time_complexity": "O(N^2) 最坏，剪枝后接近 O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic bool verify_exact(const string& text, int half) {\n    for (int offset = 0; offset < half; ++offset) {\n        if (text[offset] != text[offset + half]) {\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic int shrink_and_check(\n    const string& text,\n    const vector<unsigned int>& xor_pref,\n    const vector<int>& sum_pref,\n    int cur_len\n) {\n    if (cur_len < 2) {\n        return 0;\n    }\n    int half = cur_len / 2;\n    bool parity_ok = (xor_pref[cur_len] == 0u);\n    bool sum_ok = (sum_pref[half] * 2 == sum_pref[cur_len]);\n    if (parity_ok && sum_ok && verify_exact(text, half)) {\n        return cur_len;\n    }\n    return shrink_and_check(text, xor_pref, sum_pref, cur_len - 2);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string text;\n    if (!(cin >> text)) {\n        return 0;\n    }\n\n    int n = static_cast<int>(text.size());\n    vector<unsigned int> xor_pref(n + 1, 0u);\n    vector<int> sum_pref(n + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        unsigned int bit = 1u << (text[i] - 'a');\n        xor_pref[i + 1] = xor_pref[i] ^ bit;\n        sum_pref[i + 1] = sum_pref[i] + static_cast<int>(text[i]);\n    }\n\n    int ans = shrink_and_check(text, xor_pref, sum_pref, n - 2);\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "任意偶字符串 $T + T$ 的两个半段包含完全相同的字符序列，因此必然同时满足两项必要不变量：全段内每种字母出现次数都是偶数，且前半段与后半段的字符 ASCII 码之和相等。",
+          "brute_force_bottleneck": "不加剪枝时，每个偶数长度都需要进入逐字符比对循环；借助前缀异或位掩码和前缀和预处理，绝大部分非法前缀都能在 $O(1)$ 时间内被瞬间过滤。",
+          "core_insight_walkthrough": "先线性预处理两个前缀数组：`xor_pref[i]` 用 26 位无符号整数记录前 $i$ 个字符中每个小写字母出现次数的奇偶性（异或翻转对应位）；`sum_pref[i]` 记录前 $i$ 个字符的 ASCII 码前缀和。随后编写递归函数 `shrink_and_check(cur_len)` 从 `n - 2` 起每次缩尾 2 个字符：先以 $O(1)$ 检验 `xor_pref[cur_len] == 0u`（各字母频次全为偶）与 `sum_pref[half] * 2 == sum_pref[cur_len]`（前后两半和相等），两项均通过后再调用 `verify_exact` 做精确逐位核验，否则递归检查 `cur_len - 2`。",
+          "pitfalls": [
+            "奇偶位掩码为 0 且前后半段 ASCII 和相等只是必要条件而非充分条件（例如 `xxab` 与 `baxx` 字符多重集完全相同但顺序不同），绝不能省去 `verify_exact` 精确核验！",
+            "位运算左移时应使用无符号常量 `1u << (text[i] - 'a')`，并保证数组长度为 `n + 1` 以便下标 `cur_len` 合法访问。",
+            "递归边界 `cur_len < 2` 返回 `0` 必须位于最前面，防止异常调用下无限递归。"
+          ],
+          "annotated_code_notes": "`xor_pref` 与 `sum_pref` 均采用 1-based 前缀长度约定（`pref[k]` 对应前 `k` 个字符）；`shrink_and_check` 递归深度至多 100 层，结合 `&&` 短路求值仅在必要条件全过时才精确逐位比对。",
+          "pattern_mantra": "偶串频次必成双，异或前缀和来挡；必要剪枝快过滤，精确逐位防撞车。"
+        }
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {"args": ["same", "4", "a"]},
+          {"args": ["alt_odd", "12"]},
+          {"args": ["anagram_hack"]},
+          {"args": ["over_half", "101", "4", "2"]}
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {"args": ["half_exact", "201", "15"]},
+          {"args": ["over_half", "202", "14", "8"]},
+          {"args": ["min_ans_tail", "203", "32"]},
+          {"args": ["anagram_large", "204", "36"]}
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {"args": ["same", "200", "z"]},
+          {"args": ["alt_odd", "200"]},
+          {"args": ["over_half", "301", "40", "20"]},
+          {"args": ["min_ans_tail", "302", "100"]},
+          {"args": ["binary_rand", "303", "90"]}
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef main() -> None:\n    mode = sys.argv[1]\n    if mode == 'same':\n        n = int(sys.argv[2])\n        ch = sys.argv[3]\n        s = ch * n\n    elif mode == 'alt_odd':\n        n = int(sys.argv[2])\n        half_pairs = n // 4\n        u = 'ab' * half_pairs\n        s = u + u\n    elif mode == 'anagram_hack':\n        u = 'xxabba'\n        s = u + u\n    elif mode == 'over_half':\n        rng = random.Random(int(sys.argv[2]))\n        p_len = int(sys.argv[3])\n        q_len = int(sys.argv[4])\n        alpha = 'abcdefghij'\n        p = ''.join(rng.choice(alpha) for _ in range(p_len))\n        q = p[:q_len]\n        u = p + q + p\n        s = u + u\n    elif mode == 'half_exact':\n        rng = random.Random(int(sys.argv[2]))\n        a_len = int(sys.argv[3])\n        alpha = 'abcdefghijklmnopqrstuvwxyz'\n        a = ''.join(rng.choice(alpha) for _ in range(a_len))\n        u = a + a\n        s = u + u\n    elif mode == 'min_ans_tail':\n        rng = random.Random(int(sys.argv[2]))\n        u_len = int(sys.argv[3])\n        alpha = 'abcdefghijklmnopqrstuvwxy'\n        u = 'zz' + ''.join(rng.choice(alpha) for _ in range(u_len - 2))\n        s = u + u\n    elif mode == 'anagram_large':\n        rng = random.Random(int(sys.argv[2]))\n        u_len = int(sys.argv[3])\n        body_len = (u_len - 2) // 2\n        half_blk = ''.join(rng.choice('abcdefgh') for _ in range(body_len))\n        u = 'aa' + half_blk + half_blk[::-1]\n        if len(u) < u_len:\n            u += 'z'\n        s = u + u\n    elif mode == 'binary_rand':\n        rng = random.Random(int(sys.argv[2]))\n        u_len = int(sys.argv[3])\n        u = 'abab' + ''.join(rng.choice('ab') for _ in range(u_len - 4))\n        s = u + u\n    else:\n        raise ValueError(f'Unknown mode: {mode}')\n    assert 2 <= len(s) <= 200 and len(s) % 2 == 0\n    assert s[:len(s)//2] == s[len(s)//2:]\n    sys.stdout.write(s + '\\n')\n\nif __name__ == '__main__':\n    main()\n"
+  }
+]

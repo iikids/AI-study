@@ -1,0 +1,512 @@
+[
+  {
+    "code": "CF1552D",
+    "pid": "CF1552D",
+    "slug": "cf1552d",
+    "source_uid": "cf:CF1552D",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_13_bitmask_dp",
+    "difficulty_rating": 1800,
+    "title": "差分序列存在性判定",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "图论建模",
+      "状压枚举",
+      "折半搜索",
+      "构造判定",
+      "DFS回溯"
+    ],
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的整数序列 $a_1, a_2, \\dots, a_n$。\n\n请你判断：是否存在一个长度为 $n$ 的整数序列 $b_1, b_2, \\dots, b_n$，使得对于每一个 $1 \\le i \\le n$，都能找到一对下标 $j, k$（$1 \\le j, k \\le n$，允许 $j = k$），满足：\n\n$$a_i = b_j - b_k$$\n\n本题包含多组测试数据。\n\n## 输入格式\n\n第一行包含一个整数 $t$（$1 \\le t \\le 20$），表示测试数据的组数。\n\n对于每组测试数据：\n- 第一行包含一个整数 $n$（$1 \\le n \\le 10$），表示序列长度。\n- 第二行包含 $n$ 个整数 $a_1, a_2, \\dots, a_n$（$-10^5 \\le a_i \\le 10^5$）。\n\n## 输出格式\n\n对于每组测试数据，输出一行字符串：若存在满足条件的整数序列 $b$，输出 `YES`；否则输出 `NO`。\n\n## 数据范围\n\n对于所有测试数据，保证 $1 \\le t \\le 20$，$1 \\le n \\le 10$，$-10^5 \\le a_i \\le 10^5$。\n\n本题采用捆绑测试（Subtask）：\n- **Subtask 1（20 分）**：$1 \\le t \\le 5$，$1 \\le n \\le 3$。\n- **Subtask 2（30 分）**：$1 \\le n \\le 6$。\n- **Subtask 3（50 分）**：无特殊限制。\n\n### 样例解释\n\n- 样例 1 第 1 组：取 $b = [-9, 2, 1, 3, -2]$，则 $a_1 = 4 = b_2 - b_5$，$a_2 = -7 = b_1 - b_5$，$a_3 = -1 = b_3 - b_2$，$a_4 = 5 = b_4 - b_5$，$a_5 = 10 = b_3 - b_1$，满足条件。\n- 样例 1 第 2 组：取 $b = [0]$，有 $a_1 = 0 = b_1 - b_1$。\n- 样例 1 第 3 组：可以证明不存在长度为 $3$ 的序列 $b$ 同时生成 $1, 10, 100$。\n",
+    "samples": [
+      {
+        "input": "5\n5\n4 -7 -1 5 10\n1\n0\n3\n1 10 100\n4\n-3 2 10 2\n9\n25 -171 250 174 152 242 100 -205 -258\n",
+        "output": "YES\nYES\nNO\nYES\nYES\n",
+        "explanation": "Codeforces 原题官方样例，覆盖多元素有解、单元素 0、线性无关无解、重复元素与较大规模构造。"
+      },
+      {
+        "input": "5\n1\n5\n2\n7 -7\n3\n3 5 8\n4\n1 3 9 27\n4\n100000 -100000 1 2\n",
+        "output": "NO\nYES\nYES\nNO\nYES\n",
+        "explanation": "依次验证单非零元素无解、相反数两元素有解、3+5-8=0 有解、3 的幂次线性无关无解以及极值相反数有解。"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(cases):\n    out = [str(len(cases))]\n    for arr in cases:\n        out.append(str(len(arr)))\n        out.append(\" \".join(map(str, arr)))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main():\n    mode = sys.argv[1]\n    rng = random.Random(20261552 + int(sys.argv[2]) if len(sys.argv) > 2 else 20261552)\n\n    if mode == \"s1_min\":\n        emit([\n            [0],\n            [100000],\n            [-100000],\n            [7, 7],\n            [7, -7],\n        ])\n    elif mode == \"s1_mix3\":\n        emit([\n            [1, 3, 9],\n            [3, 5, 8],\n            [-4, 10, 6],\n            [1, 2, 4],\n            [0, 100000, -99999],\n        ])\n    elif mode == \"s1_neg\":\n        emit([\n            [-1, -3, -9],\n            [-15, 25, 40],\n            [100000, 100000, -50000],\n            [2, 5, 8],\n            [-7, -7, 13],\n        ])\n    elif mode == \"s1_rand\":\n        cases = []\n        for _ in range(5):\n            n = rng.choice([2, 3])\n            cases.append([rng.randint(-50, 50) for _ in range(n)])\n        emit(cases)\n    elif mode == \"s2_no_hard\":\n        # Powers of 3 & super-increasing NO cases to kill O(n^(2n)) brute force\n        emit([\n            [1, 3, 9, 27, 81, 243],\n            [-1, 3, -9, 27, -81, 243],\n            [2, 6, 18, 54, 162, 486],\n            [1, 4, 13, 41, 125, 380],\n            [5, 16, 49, 148, 445, 1336],\n            [10, 31, 95, 290, 880, 2650],\n        ])\n    elif mode == \"s2_full_cycle\":\n        cases = []\n        for _ in range(10):\n            base = [1, 3, 9, 27, 81]\n            signs = [rng.choice([-1, 1]) for _ in range(5)]\n            last = sum(s * x for s, x in zip(signs, base))\n            arr = [x * rng.choice([-1, 1]) for x in base] + [last]\n            rng.shuffle(arr)\n            cases.append(arr)\n        emit(cases)\n    elif mode == \"s2_mix\":\n        cases = [\n            [1, 3, 9, 27, 81],\n            [0, 1, 3, 9, 27, 81],\n            [100000, -100000, 1, 3, 9, 27],\n            [50, 151, 454, 1363, 4090, 12271],\n        ]\n        for _ in range(8):\n            n = rng.choice([4, 5, 6])\n            cases.append([rng.randint(-300, 300) for _ in range(n)])\n        emit(cases)\n    elif mode == \"s2_extreme\":\n        cases = [\n            [100000, 99999, 99997, 99991, 99973, 99919],\n            [-100000, 50000, 25000, 12500, 6250, 6250],\n            [1, 3, 9, 27, 81, 100000],\n            [100000, -99999, -99998, 99997, 1, 1],\n            [99999, 33333, 11111, 3703, 1234, 411],\n        ]\n        for _ in range(7):\n            cases.append([rng.randint(-100000, 100000) for _ in range(6)])\n        emit(cases)\n    elif mode == \"s3_no_max\":\n        cases = []\n        p3 = [3 ** i for i in range(10)]  # max 19683 <= 100000\n        cases.append(p3)\n        cases.append([(-1 if i % 2 else 1) * x for i, x in enumerate(p3)])\n        cases.append([5 * x for x in p3])  # max 98415 <= 100000\n        for mult in (2, 3, 4):\n            arr = [mult * x * rng.choice([-1, 1]) for x in p3]\n            rng.shuffle(arr)\n            cases.append(arr)\n        for _ in range(14):\n            arr = []\n            acc = 0\n            for i in range(10):\n                step = acc + rng.randint(1, 3)\n                if step > 100000:\n                    step = 100000\n                arr.append(step * rng.choice([-1, 1]))\n                acc += abs(arr[-1])\n            rng.shuffle(arr)\n            cases.append(arr)\n        emit(cases)\n    elif mode == \"s3_full10_yes\":\n        # Crafted cases where ONLY a 10-element combination cancels to 0\n        cases = []\n        p3_9 = [3 ** i for i in range(9)]  # sum = (3^9 - 1)/2 = 9841\n        for k in range(20):\n            scale = (k % 5) + 1\n            signs = [rng.choice([-1, 1]) for _ in range(9)]\n            base = [scale * x for x in p3_9]\n            tenth = sum(s * x for s, x in zip(signs, base))\n            arr = [x * rng.choice([-1, 1]) for x in base] + [tenth]\n            rng.shuffle(arr)\n            cases.append(arr)\n        emit(cases)\n    elif mode == \"s3_extreme_vals\":\n        cases = [\n            [100000] * 10,\n            [-100000] * 10,\n            [0] * 10,\n            [100000, -100000, 99999, -99999, 1, 3, 9, 27, 81, 243],\n            [100000, 99999, 99997, 99991, 99973, 99919, 99757, 99271, 97813, 93439],\n        ]\n        for _ in range(15):\n            cases.append([rng.randint(-100000, 100000) for _ in range(10)])\n        emit(cases)\n    elif mode == \"s3_mixed_stress\":\n        cases = []\n        for idx in range(20):\n            if idx % 3 == 0:\n                cases.append([rng.randint(-500, 500) for _ in range(10)])\n            elif idx % 3 == 1:\n                cases.append([rng.randint(-100000, 100000) for _ in range(10)])\n            else:\n                n = rng.randint(7, 10)\n                arr = [rng.randint(-2000, 2000) for _ in range(n - 1)]\n                arr.append(sum(x * rng.choice([-1, 0, 1]) for x in arr))\n                arr[-1] = max(-100000, min(100000, arr[-1]))\n                rng.shuffle(arr)\n                cases.append(arr)\n        emit(cases)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "s1_mix3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "s1_neg",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_no_hard",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "s2_full_cycle",
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "s2_mix",
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "s2_extreme",
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_no_max",
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "s3_full10_yes",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "s3_extreme_vals",
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "s3_mixed_stress",
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力枚举配对有向图 + BFS 势能一致性校验",
+        "time_complexity": "O(t * n^(2n+1))",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct EdgeAssign {\n    int u, v;\n    long long w;\n};\n\nint n_global;\nvector<long long> a_global;\nvector<EdgeAssign> chosen;\n\nbool check_potential_consistent() {\n    vector<vector<pair<int, long long>>> adj(n_global);\n    for (int i = 0; i < n_global; ++i) {\n        int u = chosen[i].u;\n        int v = chosen[i].v;\n        long long w = chosen[i].w;\n        adj[u].push_back({v, w});\n        adj[v].push_back({u, -w});\n    }\n    vector<char> vis(n_global, 0);\n    vector<long long> val(n_global, 0);\n    queue<int> q;\n    for (int s = 0; s < n_global; ++s) {\n        if (vis[s]) continue;\n        vis[s] = 1;\n        val[s] = 0;\n        q.push(s);\n        while (!q.empty()) {\n            int cur = q.front();\n            q.pop();\n            for (const auto& e : adj[cur]) {\n                int nxt = e.first;\n                long long w = e.second;\n                if (!vis[nxt]) {\n                    vis[nxt] = 1;\n                    val[nxt] = val[cur] + w;\n                    q.push(nxt);\n                } else if (val[nxt] != val[cur] + w) {\n                    return false;\n                }\n            }\n        }\n    }\n    return true;\n}\n\nbool brute_assign(int idx) {\n    if (idx == n_global) {\n        return check_potential_consistent();\n    }\n    long long w = a_global[idx];\n    for (int k = 0; k < n_global; ++k) {\n        for (int j = 0; j < n_global; ++j) {\n            if (j == k && w != 0) continue;\n            chosen[idx] = {k, j, w};\n            if (brute_assign(idx + 1)) return true;\n        }\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        cin >> n_global;\n        a_global.assign(n_global, 0);\n        for (int i = 0; i < n_global; ++i) cin >> a_global[i];\n        chosen.resize(n_global);\n        cout << (brute_assign(0) ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求判断是否存在长度同为 $n$ 的数组 $b$，使每个 $a_i$ 都能写成某对元素之差 $b_{j_i} - b_{k_i}$。若把 $b_1, \\dots, b_n$ 看成 $n$ 个顶点的势能（点权），每个约束 $b_{j_i} - b_{k_i} = a_i$ 就等价于一条从 $k_i$ 指向 $j_i$、边权为 $a_i$ 的有向边。",
+          "brute_force_bottleneck": "最直接的想法是不做数学化简，直接暴力枚举每条边 $a_i$ 连接哪一对顶点 $(k_i, j_i)$，共 $n^{2n}$ 种连边方案，再用 BFS 逐连通块赋值检验势能是否矛盾。当 $n \\le 3$ 时状态数至多 $9^3 = 729$ 可以秒过；但 $n = 6$ 时 $36^6 > 2 \\times 10^9$ 必然超时，这也逼迫我们从“$n$ 点 $n$ 边必含环”的图论结构寻找充要条件。",
+          "core_insight_walkthrough": "1. 对每个 $i \\in [0, n)$，枚举 $(k, j) \\in [0, n)^2$；若 $j = k$ 且 $a_i \\ne 0$ 则自环不可能成立直接跳过。\n2. 枚举完 $n$ 条边后建立无向带权邻接表（正向权 $+a_i$、反向权 $-a_i$）。\n3. 对每个未访问连通块令起点势能 `val[s] = 0`，BFS 递推 `val[nxt] = val[cur] + w`；若遇到已访问顶点且势能冲突则该连边方案非法。\n4. 只要存在任意一种连边方案通过势能一致性校验即输出 `YES`，否则 `NO`。",
+          "pitfalls": [
+            "同一对顶点之间可能被分配多条平行边，不能用邻接矩阵覆盖边权，必须使用邻接表保留全部边。",
+            "允许 $j = k$（自环），当 $a_i = 0$ 时自环是合法的，千万不要无条件跳过 `j == k`。",
+            "连通块内势能累加可能达到 $n \\cdot \\max|a_i| = 10^6$，应使用 `long long` 存储点权与边权防止边界风险。"
+          ],
+          "annotated_code_notes": "`brute_assign` 枚举 $n$ 条有向边的端点对 $(k, j)$；叶节点调用 `check_potential_consistent`，通过双向带权边 `u -> v (+w)` 与 `v -> u (-w)` 做多连通块 BFS 检验差分方程组是否存在整数解。",
+          "pattern_mantra": "差值变有向边，点权即势能值；暴力连边判一致，引出必有环定理。"
+        }
+      },
+      {
+        "approach_name": "图论环路充要转化 + 三进制回溯搜索（对称剪枝）",
+        "time_complexity": "O(t * 3^n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nbool dfs_ternary(int idx, long long cur_sum, bool picked, const vector<long long>& a) {\n    if (idx == (int)a.size()) {\n        return picked && cur_sum == 0;\n    }\n    // 选项 1：系数取 0（不选入环）\n    if (dfs_ternary(idx + 1, cur_sum, picked, a)) return true;\n    // 选项 2：系数取 +1\n    if (dfs_ternary(idx + 1, cur_sum + a[idx], true, a)) return true;\n    // 对称剪枝：第一个非零系数强制取 +1，只有已选过元素时才尝试 -1\n    if (picked) {\n        if (dfs_ternary(idx + 1, cur_sum - a[idx], true, a)) return true;\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n;\n        cin >> n;\n        vector<long long> a(n);\n        for (int i = 0; i < n; ++i) cin >> a[i];\n        cout << (dfs_ternary(0, 0, false, a) ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 $b_1, \\dots, b_n$ 视为 $n$ 个顶点，$n$ 个方程 $b_{j_i} - b_{k_i} = a_i$ 视为 $n$ 条有向边。我们要找到存在合法连边与点权赋值的简单代数充要条件。",
+          "brute_force_bottleneck": "直接枚举连边方案高达 $O(n^{2n})$。但我们根本不需要枚举具体哪两个点相连：只要抓住 $n$ 个点、$n$ 条边的图必含至少一个简单环（含自环与重边二元环），就能把图结构消去，化归为纯系数判定问题。",
+          "core_insight_walkthrough": "【必要性】在合法图中，$n$ 点 $n$ 边必存在至少一条简单回路（边集 $S \\neq \\emptyset$）。沿回路绕行一周，相邻点势能差正负抵消必为 $0$，因此存在不全为 $0$ 的系数 $c_1, \\dots, c_n \\in \\{-1, 0, +1\\}$ 使得 $\\sum_{i=1}^n c_i a_i = 0$。\n【充分性】若存在非全零系数 $c_i \\in \\{-1, 0, +1\\}$ 使 $\\sum c_i a_i = 0$，记非零下标集 $S$ 大小为 $m \\ge 1$。用 $b_1, \\dots, b_m$ 顺次做前缀和构造一个长为 $m$ 的有向环（$b_1 = 0$，其余 $b_{r+1} = b_r + c_{i_r} a_{i_r}$，最后一条边自动满足 $b_1 - b_m = c_{i_m} a_{i_m}$）；其余 $n - m$ 个不在 $S$ 中的 $a_r$ 全部挂在 $b_1$ 上，令 $b_p = a_r$ 即可满足 $a_r = b_p - b_1$！\n【搜索优化】问题彻底化简为枚举 $c_i \\in \\{-1, 0, +1\\}$ 判断能否凑出非空零和。又因整体取反不改变零和，首个非零系数只需尝试 $+1$，状态数减半至 $\\frac{3^n + 1}{2} \\le 29525$。",
+          "pitfalls": [
+            "必须用布尔参数 `picked` 区分“一个都没选（全零向量）”和“选了至少一个且和为 0”，否则空选会被误判成 `YES`。",
+            "不能提前对 `cur_sum == 0 && picked` 以外做错误的单调剪枝，因为 $a_i$ 有正有负且系数可正可负。",
+            "不要遗漏 $a_i = 0$ 的情形：此时取 $c_i = +1$、其余为 $0$，`picked = true` 且 `cur_sum = 0`，自然返回 `YES`。"
+          ],
+          "annotated_code_notes": "`dfs_ternary` 按下标递归决策系数 $0, +1, -1$；当 `picked == false` 时利用正负对称性跳过 `-1` 分支，将最大递归节点数压半，每组数据耗时不足 1 毫秒。",
+          "pattern_mantra": "n 点 n 边必有环，环上差分和为零；系数正负零回溯，首项取正剪一半。"
+        }
+      },
+      {
+        "approach_name": "子集和碰撞等价转化 + 状压递推与排序判重",
+        "time_complexity": "O(t * n * 2^n)",
+        "space_complexity": "O(2^n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_13_bitmask_dp",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n;\n        cin >> n;\n        vector<long long> a(n);\n        for (int i = 0; i < n; ++i) cin >> a[i];\n\n        int total_masks = 1 << n;\n        vector<long long> subset_sums(total_masks, 0);\n        for (int mask = 1; mask < total_masks; ++mask) {\n            int lowbit = mask & -mask;\n            int bit_idx = __builtin_ctz(lowbit);\n            subset_sums[mask] = subset_sums[mask ^ lowbit] + a[bit_idx];\n        }\n\n        sort(subset_sums.begin(), subset_sums.end());\n        bool has_collision = false;\n        for (int i = 1; i < total_masks; ++i) {\n            if (subset_sums[i] == subset_sums[i - 1]) {\n                has_collision = true;\n                break;\n            }\n        }\n        cout << (has_collision ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由环路充要定理，原题等价于判断是否存在不全为 $0$ 的 $c_i \\in \\{-1, 0, +1\\}$ 满足 $\\sum_{i=1}^n c_i a_i = 0$。本题进一步挖掘该线性方程与“子集和碰撞”的等价性，将复杂度从 $O(3^n)$ 降至 $O(n \\cdot 2^n)$。",
+          "brute_force_bottleneck": "三进制搜索的状态空间是 $3^n$。当 $n$ 稍大（例如 $n = 20$）时，$3^{20}$ 远远不可承受，而 $2^{20}$ 仍然轻松可做。如果我们能把三进制系数移项重组为两个普通子集的比较，复杂度就能指数级下降。",
+          "core_insight_walkthrough": "把 $\\sum c_i a_i = 0$ 中正系数下标归入集合 $P$、负系数下标归入集合 $Q$，得到：存在不相交且不全为空的子集 $P, Q$ 使得 $\\sum_{i \\in P} a_i = \\sum_{i \\in Q} a_i$。\n更妙的是，**“不相交”条件可以完全去掉**！\n- 若存在两个**不同**子集 $X \\neq Y \\subseteq \\{0, \\dots, n-1\\}$ 满足 $\\sum_{i \\in X} a_i = \\sum_{i \\in Y} a_i$，两边同时减去公共交集 $X \\cap Y$，令 $P = X \\setminus Y, Q = Y \\setminus X$，立刻得到不相交且不全为空的合法解；\n- 反之合法解本身就是两个不同子集。\n因此答案是 `YES` **当且仅当全部 $2^n$ 个子集和中存在重复值**！利用 `lowbit = mask & -mask` 递推 $O(2^n)$ 求出全部子集和，再排序扫一遍相邻元素即可。",
+          "pitfalls": [
+            "空集 `mask = 0`（和为 0）必须保留在 `subset_sums` 中参与判重，否则若某个非空子集和为 0（如单元素 `a = [0]` 或 `a = [5, -5]`）将漏判！",
+            "使用 `__builtin_ctz(lowbit)` 时要确保循环从 `mask = 1` 开始，因为 `__builtin_ctz(0)` 是未定义行为。",
+            "数组大小是 `1 << n`（$n \\le 10$ 时为 $1024$），不需要把 $a_i$ 取绝对值也能严格等价成立（负元素照常累加即可）。"
+          ],
+          "annotated_code_notes": "主循环用位运算 `lowbit = mask & -mask` 与 `__builtin_ctz` 在 $O(1)$ 内完成单状态转移 `subset_sums[mask] = subset_sums[mask ^ lowbit] + a[bit_idx]`，随后 `sort` 加线性相邻判重，代码极其精炼。",
+          "pattern_mantra": "正负移项消交集，零和化作子集撞；低位状压推全集，排序相邻判重光。"
+        }
+      },
+      {
+        "approach_name": "折半搜索（Meet-in-the-Middle）+ 排序双指针匹配",
+        "time_complexity": "O(t * 3^(n/2) * n)",
+        "space_complexity": "O(3^(n/2))",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nvector<long long> build_ternary_sums(const vector<long long>& arr, int l, int r) {\n    vector<long long> sums = {0};\n    for (int i = l; i < r; ++i) {\n        long long val = arr[i];\n        vector<long long> nxt;\n        nxt.reserve(sums.size() * 3);\n        for (long long s : sums) {\n            nxt.push_back(s);\n            nxt.push_back(s + val);\n            nxt.push_back(s - val);\n        }\n        sums.swap(nxt);\n    }\n    sort(sums.begin(), sums.end());\n    return sums;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n;\n        cin >> n;\n        vector<long long> a(n);\n        for (int i = 0; i < n; ++i) cin >> a[i];\n\n        int mid = n / 2;\n        vector<long long> left_sums = build_ternary_sums(a, 0, mid);\n        vector<long long> right_sums = build_ternary_sums(a, mid, n);\n\n        // 统计满足 left_sums[p] + right_sums[q] == 0 的配对总数\n        // 全零系数向量恰好贡献 1 对，因此总数 >= 2 等价于存在非零解\n        long long zero_pairs = 0;\n        int p = 0;\n        int q = (int)right_sums.size() - 1;\n        while (p < (int)left_sums.size() && q >= 0) {\n            long long s = left_sums[p] + right_sums[q];\n            if (s < 0) {\n                ++p;\n            } else if (s > 0) {\n                --q;\n            } else {\n                long long lv = left_sums[p];\n                long long rv = right_sums[q];\n                long long cnt_l = 0;\n                long long cnt_r = 0;\n                while (p < (int)left_sums.size() && left_sums[p] == lv) {\n                    ++cnt_l;\n                    ++p;\n                }\n                while (q >= 0 && right_sums[q] == rv) {\n                    ++cnt_r;\n                    --q;\n                }\n                zero_pairs += cnt_l * cnt_r;\n                if (zero_pairs >= 2) break;\n            }\n        }\n        cout << (zero_pairs >= 2 ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "我们需要判定是否存在非全零的三进制系数向量 $c \\in \\{-1, 0, +1\\}^n$ 满足 $\\sum_{i=1}^n c_i a_i = 0$。当需要从指数级搜索进一步降维（甚至应对 $n \\le 24$ 的加强版）时，折半搜索是标志性的 Phase 3 利器。",
+          "brute_force_bottleneck": "整段三进制枚举需要 $3^n$ 步；即使子集碰撞优化到了 $2^n$，在加强版 $n \\le 24$ 时 $2^{24}$ 也会逼近内存与时间极限。若将序列一分为二，两边各自只有 $3^{\\lceil n/2 \\rceil}$ 种组合（$n = 10$ 时每边仅 $3^5 = 243$ 个数！），效率呈平方根级跃升。",
+          "core_insight_walkthrough": "1. 将数组 $a$ 拆分为左半 $[0, \\text{mid})$ 和右半 $[\\text{mid}, n)$，分别迭代扩展生成各自全部 $3^{\\text{mid}}$ 与 $3^{n - \\text{mid}}$ 个三进制线性组合和，并升序排序。\n2. 关键的“去全零”计数技巧：任意一个全局系数向量 $c$ 唯一对应左半向量与右半向量的一组配对 $(c_L, c_R)$。其中**全零向量** $c = \\mathbf{0}$ 恰好贡献 $1$ 对满足 $S_L + S_R = 0$ 的组合。\n3. 因此，存在非零解 **当且仅当** 满足 `left_sums[p] + right_sums[q] == 0` 的有序配对总数 $\\ge 2$！\n4. 利用双指针 `p` 从左表头、`q` 从右表尾相向扫描，遇到和为 $0$ 时一次性统计两段相同值的频次 `cnt_l * cnt_r`，累计达到 $2$ 即可提前终止。",
+          "pitfalls": [
+            "不能只在找到 `left_sums[p] + right_sums[q] == 0` 时就判定 `YES`，必须准确统计配对重数 $\\ge 2$，以剔除唯一的“两边都全选 0”平凡配对。",
+            "统计重数时内层 `while` 必须同时处理左右两边的重复值并相乘 `cnt_l * cnt_r`，否则像 `a = [0, 0]` 这种含重复 0 的场景容易漏计或死循环。",
+            "边界 $n = 1$ 时 `mid = 0`，左半表为 `{0}`（大小 $1$），右半表为 `{-a[0], 0, a[0]}`（大小 $3$）；`a[0] = 0` 时配对数为 $3 \\ge 2$，`a[0] != 0` 时为 $1$，天然兼容无需特判。"
+          ],
+          "annotated_code_notes": "`build_ternary_sums` 以迭代倍增方式避免递归开销，构造出有序的三进制和列表；主函数用经典双指针合并统计零和配对数，一旦 `zero_pairs >= 2` 立刻 `break`。",
+          "pattern_mantra": "三进制和拆两半，左右排序双指针；平凡全零占一对，零和满二必有解。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "AT_TOKIOMARINE2020_C",
+    "pid": "AT_TOKIOMARINE2020_C",
+    "slug": "at_tokiomarine2020_c",
+    "source_uid": "atcoder:tokiomarine2020_c",
+    "source": "atcoder",
+    "sub_source": "atcoder_atcoder_corp",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p1_10_complexity_prefix_two_ptr",
+    "difficulty_rating": 1788,
+    "title": "数轴灯泡光照迭代",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 1024,
+    "tags": [
+      "差分数组",
+      "复杂度势能分析",
+      "树状数组",
+      "线段树",
+      "模拟优化"
+    ],
+    "content_md": "## 题目描述\n\n数轴上从左到右排列着 $N$ 盏灯泡，依次编号为 $1, 2, \\dots, N$，其中第 $i$ 盏灯泡位于整数坐标 $i$ 处。\n\n每盏灯泡都有一个非负整数属性，称为**光照强度**。当位于坐标 $x$ 的灯泡光照强度为 $d$ 时，它能够照亮数轴上的闭区间 $[x - d - 0.5,\\; x + d + 0.5]$。也就是说，该灯泡能够照亮所有满足 $|j - x| \\le d$ 的整数坐标 $j$（在 $1 \\sim N$ 范围内即区间 $[\\max(1, x - d),\\; \\min(N, x + d)]$）。\n\n初始时，第 $i$ 盏灯泡的光照强度为 $A_i$。现在连续执行 $K$ 次如下操作：\n\n- 对于每个整数坐标 $i$（$1 \\le i \\le N$），统计当前能够照亮坐标 $i$ 的灯泡数量，记为 $B_i$；\n- 将所有灯泡 $i$ 的光照强度**同时**更新为 $B_i$。\n\n请你求出经过 $K$ 次操作后，每盏灯泡最终的光照强度。\n\n## 输入格式\n\n第一行包含两个整数 $N, K$，分别表示灯泡数量与操作次数。\n\n第二行包含 $N$ 个整数 $A_1, A_2, \\dots, A_N$，表示每盏灯泡的初始光照强度。\n\n## 输出格式\n\n输出一行 $N$ 个整数 $A'_1, A'_2, \\dots, A'_N$，相邻两数之间用一个空格隔开，表示经过 $K$ 次操作后每盏灯泡的光照强度。\n\n## 数据范围\n\n对于所有测试数据，保证 $1 \\le N \\le 2 \\times 10^5$，$1 \\le K \\le 2 \\times 10^5$，$0 \\le A_i \\le N$。\n\n本题采用捆绑测试（Subtask）：\n- **Subtask 1（20 分）**：$1 \\le N \\le 300$，$1 \\le K \\le 300$。\n- **Subtask 2（30 分）**：$1 \\le N \\le 10^4$，$1 \\le K \\le 10^4$。\n- **Subtask 3（50 分）**：无特殊限制。\n\n### 样例解释\n\n- 样例 1：初始光照强度为 `[1, 0, 0, 1, 0]`。各灯泡照亮的整数坐标区间分别为：$[1,2]$、$[2,2]$、$[3,3]$、$[3,5]$、$[5,5]$。统计各坐标被覆盖次数得到 `[1, 2, 2, 1, 2]`。\n- 样例 2：在样例 1 执行一次后的 `[1, 2, 2, 1, 2]` 基础上再执行一次，各区间为 $[1,2]$、$[1,4]$、$[1,5]$、$[3,5]$、$[3,5]$，覆盖次数为 `[3, 3, 4, 4, 3]`。\n",
+    "samples": [
+      {
+        "input": "5 1\n1 0 0 1 0\n",
+        "output": "1 2 2 1 2\n",
+        "explanation": "AtCoder 官方样例 1，执行 1 次同步区间覆盖统计。"
+      },
+      {
+        "input": "5 2\n1 0 0 1 0\n",
+        "output": "3 3 4 4 3\n",
+        "explanation": "AtCoder 官方样例 2，连续执行 2 次操作后的各灯泡光照强度。"
+      },
+      {
+        "input": "4 10\n0 0 0 0\n",
+        "output": "4 4 4 4\n",
+        "explanation": "全 0 初始状态经 4 轮即饱和为全 4，后续操作保持不变。"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(n, k, arr):\n    sys.stdout.write(f\"{n} {k}\\n\")\n    sys.stdout.write(\" \".join(map(str, arr)) + \"\\n\")\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(20200613 + seed)\n\n    if mode == \"s1_min\":\n        emit(1, 1, [0])\n    elif mode == \"s1_small_edge\":\n        emit(2, 300, [0, 0])\n    elif mode == \"s1_rand_full\":\n        n, k = 300, 300\n        emit(n, k, [rng.randint(0, 5) for _ in range(n)])\n    elif mode == \"s1_rand_mid\":\n        n, k = 300, 4\n        emit(n, k, [rng.randint(0, n) for _ in range(n)])\n    elif mode == \"s2_zeros\":\n        n, k = 10000, 10000\n        emit(n, k, [0] * n)\n    elif mode == \"s2_mid_step\":\n        n, k = 10000, 18\n        emit(n, k, [0 if i % 7 else 1 for i in range(n)])\n    elif mode == \"s2_rand_k2\":\n        n, k = 10000, 2\n        emit(n, k, [rng.randint(0, 50) for _ in range(n)])\n    elif mode == \"s3_max_zeros\":\n        # Worst-case convergence: takes 41 rounds to reach all N\n        n, k = 200000, 200000\n        emit(n, k, [0] * n)\n    elif mode == \"s3_k40_almost\":\n        # Stops right before full saturation at N=200000\n        n, k = 200000, 40\n        emit(n, k, [0] * n)\n    elif mode == \"s3_k1_clamp\":\n        # Strictly periodic + endpoint max-N spikes to stress clamping while staying super compact\n        n, k = 200000, 1\n        pat = [0, 1, 2, 0, 5, 1, 3, 0, 10, 2, 0, 4, 1, 0, 7, 2]\n        arr = [pat[i & 15] for i in range(n)]\n        arr[0] = n\n        arr[1] = n // 2\n        arr[n // 2] = n\n        arr[-2] = n // 3\n        arr[-1] = n\n        emit(n, k, arr)\n    elif mode == \"s3_edge_trap\":\n        # Hacks wrong early-stop that only checks a[1]==N or a[N/2]==N\n        n, k = 200000, 200000\n        arr = [n] * n\n        arr[0] = 0\n        arr[1] = 0\n        arr[-1] = 0\n        for i in range(0, n, 1000):\n            arr[i] = 0\n        emit(n, k, arr)\n    elif mode == \"s3_asym_k32\":\n        # Asymmetric two-half pattern at full N=200000, stops mid-convergence before saturation\n        n, k = 200000, 32\n        arr = [0 if (i % 4 != 0) else 1 for i in range(n // 2)] + [0] * (n - n // 2)\n        arr[50000] = 500\n        arr[150000] = 100\n        emit(n, k, arr)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "s1_small_edge",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand_full",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand_mid",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_zeros",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "s2_mid_step",
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "s2_rand_k2",
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_max_zeros",
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "s3_k40_almost",
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "s3_k1_clamp",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "s3_edge_trap",
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "s3_asym_k32",
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "朴素双重循环暴力距离统计模拟",
+        "time_complexity": "O(K * N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p0_09_nested_control"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdlib>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nvector<int> simulate_one_round(const vector<int>& state) {\n    int n = (int)state.size();\n    vector<int> next_state(n, 0);\n    for (int target = 0; target < n; ++target) {\n        int covered = 0;\n        for (int src = 0; src < n; ++src) {\n            if (abs(target - src) <= state[src]) {\n                ++covered;\n            }\n        }\n        next_state[target] = covered;\n    }\n    return next_state;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n    vector<int> bulbs(n);\n    for (int i = 0; i < n; ++i) cin >> bulbs[i];\n\n    for (int round = 0; round < k; ++round) {\n        bulbs = simulate_one_round(bulbs);\n    }\n\n    for (int i = 0; i < n; ++i) {\n        cout << bulbs[i] << (i + 1 == n ? '\\n' : ' ');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每轮操作中，坐标 `src`、强度为 `state[src]` 的灯泡会照亮所有满足 `|target - src| <= state[src]` 的整数坐标 `target`；每个坐标被照亮的灯泡总数即为下一轮的新强度。",
+          "brute_force_bottleneck": "按定义直接做双重循环：每轮枚举每个目标坐标 `target`，再枚举所有灯泡 `src` 检查距离条件，单轮严格耗时 $O(N^2)$，总时间 $O(K N^2)$。在 Subtask 1（$N, K \\le 300$）时至多 $2.7 \\times 10^7$ 次比较可稳拿 20 分；但 $N, K = 10^4$ 时运算量高达 $10^{12}$，立刻暴露出“单轮更新太慢”和“迭代轮数 $K$ 太大”两大瓶颈。",
+          "core_insight_walkthrough": "1. 利用等价关系 $|j - x| \\le d \\iff j \\in [x - d - 0.5, x + d + 0.5]$，将连续浮点区间判断转化为纯整数绝对值比较。\n2. 封装 `simulate_one_round` 函数，计算并返回整轮的新状态数组 `next_state`，避免在原地覆盖导致同一轮后续判断读到脏数据。\n3. 外层重复调用 $K$ 次，最终输出全部灯泡强度。",
+          "pitfalls": [
+            "必须先将整轮结果写入新数组 `next_state`，结束本轮后再整体替换原数组，绝不能边算边修改原状态。",
+            "光照区间两端各有 `0.5` 余量，意味着满足 $|j - x| = d$ 的整数端点同样会被照亮，比较条件必须是 `<=` 而非 `<`。",
+            "虽然整数差值不会溢出 `int`，但当 $N, K$ 增大到 $10^4$ 以上时 $O(KN^2)$ 必然超时，只能用于 Subtask 1 拿部分分与对拍基准。"
+          ],
+          "annotated_code_notes": "`simulate_one_round` 直接按定义枚举目标坐标与源灯泡判断是否满足 `abs(target - src) <= state[src]`，逻辑零边界特判，是绝佳的对拍暴力基准。",
+          "pattern_mantra": "半格余量闭区间，距离不超强度值；新建数组同步刷，暴力拿分当对拍。"
+        }
+      },
+      {
+        "approach_name": "一维差分数组 + 前缀和还原 + 指数收敛早停",
+        "time_complexity": "O(N * min(K, log N))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    vector<int> diff(n + 2, 0);\n    for (int step = 0; step < k; ++step) {\n        fill(diff.begin(), diff.end(), 0);\n        for (int i = 1; i <= n; ++i) {\n            int l = max(1, i - a[i]);\n            int r = min(n, i + a[i]);\n            ++diff[l];\n            --diff[r + 1];\n        }\n        int active = 0;\n        bool saturated = true;\n        for (int i = 1; i <= n; ++i) {\n            active += diff[i];\n            a[i] = active;\n            if (active < n) saturated = false;\n        }\n        if (saturated) break;\n    }\n\n    for (int i = 1; i <= n; ++i) {\n        cout << a[i] << (i == n ? '\\n' : ' ');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将朴素模拟的两个瓶颈逐一击破：一是把每轮 $N$ 次“区间整体加 1”优化到 $O(N)$；二是分析迭代轮数 $K \\le 2 \\times 10^5$ 的真实收敛速度，避免达到不动点后无效空转。",
+          "brute_force_bottleneck": "即便用差分数组把单轮耗时压到 $O(N)$，若机械跑满 $K = 2 \\times 10^5$ 轮，总操作量仍是 $O(NK) = 4 \\times 10^{10}$，依然会超时！破局关键在于证明所有 $A_i$ 会以指数级速度全员收敛到不动点 $N$。",
+          "core_insight_walkthrough": "1. **单轮线性化**：每盏灯泡照亮的整数坐标是闭区间 $[l, r] = [\\max(1, i - A_i), \\min(N, i + A_i)]$。对差分数组执行 `diff[l]++, diff[r+1]--`，整轮只需做一次前缀和即可在 $O(N)$ 内还原全部 $B_i$。\n2. **指数级收敛证明（关键思维）**：若当前最小值 $\\min_i A_i = d$：\n   - 经过 1 轮后，任意位置 $j$ 至少被 $[\\max(1, j-d), \\min(N, j+d)]$ 照亮，故 $A_j^{(1)} \\ge \\min(N, j+d) - \\max(1, j-d) + 1$；\n   - 再经过 1 轮后，对最劣边界点 $1$（对称地 $N$），凡满足 $A_j^{(1)} \\ge j - 1$ 的灯泡 $j$ 都能照亮 $1$，解不等式可知所有 $j \\le \\min(2d + 2, \\lfloor \\frac{N + d + 2}{2} \\rfloor)$ 都会照亮位置 $1$！\n   - 因此每 **2 轮**：当 $d \\le N/3$ 时最小值至少**翻倍**（$d \\to 2d + 2$）；当 $d > N/3$ 时距离饱和的剩余缺口 $N - d$ 至少**减半**！\n3. 即使从全 $0$ 最劣初始态出发，对 $N = 2 \\times 10^5$ 也只需 **41 轮**就会使全部 $A_i = N$！一旦检测到全员等于 $N$，状态进入不动点，直接 `break` 即可。",
+          "pitfalls": [
+            "差分数组长度必须开到 `n + 2`，因为当 `r == n` 时会访问 `diff[n + 1]`。",
+            "早停条件必须是**所有**下标都满足 `a[i] == n`，切忌只检查两端点或中间点（如构造两端 0、中间全 $N$ 的数据会直接击穿错误剪枝）。",
+            "每轮开始前务必将 `diff` 清零，避免上一轮残留差分污染下一轮。"
+          ],
+          "annotated_code_notes": "每轮用 `diff[l]++` 与 `diff[r + 1]--` 维护区间加 1，前缀和 `active` 同步写入 `a[i]` 并维护全员饱和标记 `saturated`，一旦为真立即跳出循环，总耗时约 15 毫秒。",
+          "pattern_mantra": "区间加一靠差分，两轮倍增缺口半；全员满 N 不动点，四十余轮稳早停。"
+        }
+      },
+      {
+        "approach_name": "树状数组（BIT）区间加单点查 + 饱和早停",
+        "time_complexity": "O(N * log N * min(K, log N))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_04_fenwick_bit",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct FenwickDiff {\n    int limit;\n    vector<int> tree;\n\n    explicit FenwickDiff(int n) : limit(n), tree(n + 2, 0) {}\n\n    void clear_all() {\n        fill(tree.begin(), tree.end(), 0);\n    }\n\n    void add_at(int pos, int delta) {\n        for (int idx = pos; idx <= limit; idx += idx & -idx) {\n            tree[idx] += delta;\n        }\n    }\n\n    void add_segment(int left_pos, int right_pos) {\n        add_at(left_pos, 1);\n        if (right_pos + 1 <= limit) {\n            add_at(right_pos + 1, -1);\n        }\n    }\n\n    int prefix_sum(int pos) const {\n        int total = 0;\n        for (int idx = pos; idx > 0; idx -= idx & -idx) {\n            total += tree[idx];\n        }\n        return total;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n    vector<int> power(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> power[i];\n\n    FenwickDiff bit(n);\n    for (int round = 0; round < k; ++round) {\n        bit.clear_all();\n        for (int i = 1; i <= n; ++i) {\n            int l = max(1, i - power[i]);\n            int r = min(n, i + power[i]);\n            bit.add_segment(l, r);\n        }\n        int lowest = n;\n        for (int i = 1; i <= n; ++i) {\n            int nxt = bit.prefix_sum(i);\n            power[i] = nxt;\n            if (nxt < lowest) lowest = nxt;\n        }\n        if (lowest == n) break;\n    }\n\n    for (int i = 1; i <= n; ++i) {\n        cout << power[i] << (i == n ? '\\n' : ' ');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从数据结构视角审视每一轮：本质上是对长度为 $N$ 的全 0 序列执行 $N$ 次在线区间加 1，随后查询每个位置的单点最终值，并在全员达到 $N$ 时早停。",
+          "brute_force_bottleneck": "暴力区间加是 $O(N^2)$。利用树状数组维护差分序列（经典“区间修改、单点查询”模型），可将每次区间加与单点查都降至 $O(\\log N)$；再结合收敛轮数 $\\le 41$ 的势能性质，总复杂度 $O(N \\log^2 N)$ 在 2 秒时限下依然游刃有余（且若题目扩展为动态穿插单点询问也能直接胜任）。",
+          "core_insight_walkthrough": "1. 封装 `FenwickDiff` 树状数组结构，内部维护差分数组的前缀和：`add_segment(l, r)` 对 `l` 执行 `+1`，若 `r + 1 <= n` 则对 `r + 1` 执行 `-1`。\n2. 本轮所有 $N$ 盏灯泡区间添加完成后，逐点调用 `prefix_sum(i)` 求出坐标 $i$ 的被照亮次数并写回 `power[i]`。\n3. 同步记录本轮最小值 `lowest = min(power[i])`，一旦 `lowest == n` 说明所有灯泡都已覆盖全数轴，提前结束外层迭代。",
+          "pitfalls": [
+            "树状数组下标严格从 `1` 开始，若 `pos == 0` 会导致 `idx += idx & -idx` 死循环；务必先把左端点钳制到 `max(1, i - power[i])`。",
+            "`add_segment` 中当 `right_pos == n` 时不需要再对 `n + 1` 做 `-1`，加判断 `if (right_pos + 1 <= limit)` 可避免越界。",
+            "每轮复用树状数组前必须调用 `clear_all()` 清零，且不能遗漏 `lowest == n` 早停，否则 $K = 2 \\times 10^5$ 仍会超时。"
+          ],
+          "annotated_code_notes": "`FenwickDiff` 完整示范了树状数组“区间加、单点查”的模板写法；主循环借助 `lowest == n` 判定不动点收敛，41 轮内总操作数约 $2 \\times 10^8$ 次轻量位运算，2000ms 时限内轻松 AC。",
+          "pattern_mantra": "区间修改单点查，树状数组模板化；记录最小判满 N，势能收敛防超时。"
+        }
+      },
+      {
+        "approach_name": "非递归标记永久化线段树（ZKW Segment Tree）+ 饱和早停",
+        "time_complexity": "O(N * log N * min(K, log N))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct ZkwRangeAddTree {\n    int n;\n    int base;\n    vector<int> tag;\n\n    explicit ZkwRangeAddTree(int len) : n(len), base(1) {\n        while (base <= n + 1) base <<= 1;\n        tag.assign(base * 2, 0);\n    }\n\n    void reset() {\n        fill(tag.begin(), tag.end(), 0);\n    }\n\n    // 标记永久化：在开区间 (l-1, r+1) 对应的线段树分解节点上累加 +1\n    void range_inc(int l, int r) {\n        int left_node = base + l - 1;\n        int right_node = base + r + 1;\n        while ((left_node ^ right_node) != 1) {\n            if ((left_node & 1) == 0) ++tag[left_node ^ 1];\n            if ((right_node & 1) == 1) ++tag[right_node ^ 1];\n            left_node >>= 1;\n            right_node >>= 1;\n        }\n    }\n\n    // 自顶向下一次性把全部永久标记汇总到叶子，返回是否全员饱和为 n\n    bool flush_to_leaves(vector<int>& out) {\n        for (int u = 1; u < base; ++u) {\n            int carry = tag[u];\n            if (carry != 0) {\n                tag[u << 1] += carry;\n                tag[u << 1 | 1] += carry;\n            }\n        }\n        bool all_max = true;\n        for (int i = 1; i <= n; ++i) {\n            out[i] = tag[base + i];\n            if (out[i] != n) all_max = false;\n        }\n        return all_max;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n    vector<int> lamp(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> lamp[i];\n\n    ZkwRangeAddTree seg(n);\n    for (int iter = 0; iter < k; ++iter) {\n        seg.reset();\n        for (int i = 1; i <= n; ++i) {\n            int ql = i - lamp[i];\n            if (ql < 1) ql = 1;\n            int qr = i + lamp[i];\n            if (qr > n) qr = n;\n            seg.range_inc(ql, qr);\n        }\n        if (seg.flush_to_leaves(lamp)) break;\n    }\n\n    for (int i = 1; i <= n; ++i) {\n        cout << lamp[i] << (i == n ? '\\n' : ' ');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "本解法从线段树区间覆盖的角度出发：每轮把 $N$ 个区间 $[l_i, r_i]$ 依次“覆盖打标”到线段树节点上，轮末统一把所有父节点标记自顶向下汇总到叶子得到新强度数组，并在全员饱和后早停。",
+          "brute_force_bottleneck": "常规递归线段树在 41 轮 $\\times 2 \\times 10^5$ 次区间加下会产生较大的递归栈常数开销；由于本题的区间加操作满足交换律且**轮内没有中途查询**，非常适合采用“标记永久化 + ZKW 非递归自底向上线段树”，大幅压缩常数！",
+          "core_insight_walkthrough": "1. **ZKW 线段树布局**：取满足 `base > n + 1` 的最小 2 的幂（$N = 2 \\times 10^5$ 时 `base = 262144`），使 $1 \\dots N$ 对应叶子 `base + 1 .. base + n`，同时保留左右哨兵 `base + 0` 与 `base + n + 1`。\n2. **自底向上区间打标**：对闭区间 $[l, r]$ 转换为开区间 $(l - 1, r + 1)$，令 `left_node = base + l - 1, right_node = base + r + 1`，当二者不是兄弟节点（`(left_node ^ right_node) != 1`）时同步上跳：若 `left_node` 是左孩子则给其右兄弟 `left_node ^ 1` 打 `+1`；若 `right_node` 是右孩子则给其左兄弟 `right_node ^ 1` 打 `+1`。\n3. **一次性线性下推汇总**：整轮修改结束后，只需一个 $O(\\text{base})$ 的顺序循环 `for (u = 1; u < base; ++u)` 把 `tag[u]` 累加到左右儿子 `2u` 和 `2u+1`，叶子 `tag[base + i]` 即为精确的覆盖次数！顺带判断是否全部等于 $N$ 实现早停。",
+          "pitfalls": [
+            "构造 `base` 时必须满足 `base > n + 1`（而非 `base >= n`），因为开区间查询会访问 `base + 0` 和 `base + n + 1` 两个哨兵叶子。",
+            "`while ((left_node ^ right_node) != 1)` 的位运算优先级低于 `!=`，括号绝不能省略！",
+            "汇总函数 `flush_to_leaves` 必须严格按编号 `u = 1` 到 `base - 1` 从上到下遍历，才能保证父节点标记先于子节点被传递下去。"
+          ],
+          "annotated_code_notes": "`ZkwRangeAddTree` 用不到 40 行非递归代码完成了线段树区间加与全局汇总：`range_inc` 无递归无 `pushdown`，`flush_to_leaves` 线性下传标记并同步判定全员饱和，速度极快。",
+          "pattern_mantra": "开区间哨兵底向上，标记永久免下传；轮末自顶线性推，非递线树跑飞快。"
+        }
+      }
+    ]
+  }
+]

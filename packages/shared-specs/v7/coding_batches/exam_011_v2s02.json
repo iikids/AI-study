@@ -1,0 +1,457 @@
+[
+  {
+    "code": "V7EXM_P1_101",
+    "pid": "V7EXM_P1_101",
+    "slug": "v7exm-p1-101",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_101",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_01_radix_twos_comp",
+    "primary_kp": "p1_01_radix_twos_comp",
+    "secondary_kps": [
+      "p1_02_bitwise_ops",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1118,
+    "tags": [
+      "GESP3-4仿真",
+      "初赛理论",
+      "p1_01_radix_twos_comp"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "智慧电网补码调度",
+    "content_md": "## 题目描述\n\n某市智慧电网由 $N$ 座变电站组成，编号为 $1$ 到 $N$，构成一棵以总控站 $1$ 为根的有根树。对于每座非总控变电站 $i$（$2 \\le i \\le N$），其直接上级变电站编号为 $p_i$，且保证 $1 \\le p_i < i$。\n\n在一次巡检中，每座变电站 $i$ 都会上报一条 $W$ 位有符号整数遥测数据包，包含三个字段 $(b_i, m_i, s_i)$：\n\n1. $s_i$ 是一个不含前导负号的 $b_i$ 进制无符号整数字符串（$2 \\le b_i \\le 16$，数字 $10 \\sim 15$ 依次用大写字母 `A`–`F` 表示），将其转换为无符号整数 $u_i$，保证 $0 \\le u_i \\le 2^W - 1$，对应一个 $W$ 位二进制寄存器（不足 $W$ 位在高位补 `0`）。\n2. $m_i \\in \\{0, 1, 2\\}$ 表示该 $W$ 位寄存器的机器码编码格式，其对应的真实有符号负荷增量 $v_i$ 定义如下：\n   - **$m_i = 0$（原码）**：最高位（第 $W-1$ 位）为符号位（`0` 表示非负，`1` 表示负），低 $W-1$ 位表示绝对值大小。特别地，`00...0`（$+0$）与 `10...0`（$-0$）均表示 $0$。\n   - **$m_i = 1$（反码）**：若最高位为 `0`，则 $v_i = u_i$；若最高位为 `1`，则将低 $W-1$ 位按位取反后作为绝对值并取负。特别地，全 `1` 串 `11...1`（$-0$）表示 $0$。\n   - **$m_i = 2$（补码）**：若最高位为 `0`，则 $v_i = u_i$；若最高位为 `1`，则 $v_i = u_i - 2^W$（可表示范围 $[-2^{W-1}, 2^{W-1}-1]$）。\n\n定义每座变电站 $x$ 的两项核心调度指标：\n- **子网总负荷 $S_x$**：以 $x$ 为根的子树内所有变电站（包含 $x$ 自身及所有经由 $x$ 汇入总控站 $1$ 的下游变电站）的真实负荷 $v_j$ 之和；\n- **主干累计负荷 $P_x$**：从总控站 $1$ 沿树上路径向下到达 $x$（包含 $1$ 与 $x$）沿途所有变电站的真实负荷 $v_j$ 之和。\n\n接下来总控中心会发起 $Q$ 次核查查询，每次查询给定 $(op, x, R)$：\n- 若 $op = 1$，目标负荷值记为 $V = S_x$；\n- 若 $op = 2$，目标负荷值记为 $V = P_x$。\n\n请你计算目标负荷值 $V$ 的十进制真值，并将 $V$ 编码为 **$M$ 位二进制补码**对应的无符号整数，再转换为 **$R$ 进制**字符串输出（$2 \\le R \\le 16$，大写字母 `A`–`F`，不输出多余前导 `0`；若该无符号整数为 $0$，则输出 `0`）。保证所有查询中的 $V$ 均满足 $-2^{M-1} \\le V \\le 2^{M-1} - 1$。\n\n## 输入格式\n\n第一行包含四个整数 $N, W, M, Q$，分别表示变电站数量、上报寄存器位宽、汇总输出补码位宽与查询次数。\n\n第二行包含 $N - 1$ 个整数 $p_2, p_3, \\dots, p_N$，表示各站点的直接上级编号（当 $N = 1$ 时本行为空）。\n\n接下来 $N$ 行，第 $i$ 行包含两个整数 $b_i, m_i$ 和一个字符串 $s_i$，描述变电站 $i$ 的遥测数据包。\n\n接下来 $Q$ 行，每行包含三个整数 $op, x, R$，描述一次核查查询。\n\n## 输出格式\n\n共输出 $Q$ 行。对于每次查询，在一行内输出一个十进制整数和一个 $R$ 进制字符串，以单个空格隔开，分别表示目标负荷的真值 $V$ 及其 $M$ 位补码无符号值对应的 $R$ 进制表示。\n\n## 样例解释\n\n在样例 1 中，$W = 8, M = 16$：\n- 站点 $1$：`0A`（16 进制）$= 10$，补码真值 $v_1 = 10$；\n- 站点 $2$：`10000101`（2 进制），原码符号位为 $1$、尾数为 $5$，真值 $v_2 = -5$；\n- 站点 $3$：`250`（10 进制）$= (11111010)_2$，反码低 $7$ 位取反为 $(0000101)_2 = 5$，真值 $v_3 = -5$；\n- 站点 $4$：`F8`（16 进制）$= 248$，8 位补码真值 $v_4 = 248 - 256 = -8$。\n\n由此可得 $S_2 = v_2 + v_4 = -13$，其 16 位补码无符号值为 $2^{16} - 13 = 65523 = (\\text{FFF3})_{16}$；$P_2 = v_1 + v_2 = 5$，其 16 位补码无符号值为 $5 = (101)_2$。\n\n## 数据范围\n\n本题采用捆绑测试（Subtask 计分）：\n\n| Subtask | 分值 | 数据范围与特殊性质 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $1 \\le N \\le 100$，$1 \\le Q \\le 60$ |\n| Subtask 2 | 30 | $1 \\le N \\le 3200$，$1 \\le Q \\le 1100$ |\n| Subtask 3 | 40 | $1 \\le N \\le 4000$，$1 \\le Q \\le 1200$，无特殊限制 |\n\n对于所有测试数据，保证：\n- $1 \\le N \\le 4000$，$1 \\le Q \\le 1200$；\n- $8 \\le W \\le 30$，$16 \\le M \\le 60$；\n- $1 \\le p_i < i$（$2 \\le i \\le N$）；\n- $2 \\le b_i \\le 16$，$m_i \\in \\{0, 1, 2\\}$，字符串 $s_i$ 仅含合法数字字符且长度不超过 $W + 2$，转换后的无符号值 $0 \\le u_i \\le 2^W - 1$；\n- $op \\in \\{1, 2\\}$，$1 \\le x \\le N$，$2 \\le R \\le 16$；\n- 所有节点对应的 $S_i, P_i$ 均严格满足 $-2^{M-1} \\le S_i, P_i \\le 2^{M-1} - 1$。\n",
+    "samples": [
+      {
+        "input": "4 8 16 4\n1 1 2\n16 2 0A\n2 0 10000101\n10 1 250\n16 2 F8\n1 2 16\n1 1 2\n2 2 2\n2 4 8\n",
+        "output": "-13 FFF3\n-8 1111111111111000\n5 101\n-3 177775\n"
+      },
+      {
+        "input": "3 8 16 3\n1 2\n16 0 80\n16 1 FF\n8 2 200\n2 2 10\n1 1 16\n2 3 12\n",
+        "output": "0 0\n-128 FF80\n-128 31A28\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nDIGITS = \"0123456789ABCDEF\"\n\n\ndef to_base(val: int, base: int) -> str:\n    if val == 0:\n        return \"0\"\n    out = []\n    while val > 0:\n        out.append(DIGITS[val % base])\n        val //= base\n    return \"\".join(reversed(out))\n\n\ndef encode_signed(val: int, w: int, mode: int, rng: random.Random) -> int:\n    half = 1 << (w - 1)\n    full = 1 << w\n    if val == 0:\n        if mode == 0 and rng.random() < 0.45:\n            return half  # -0 in sign-magnitude\n        if mode == 1 and rng.random() < 0.45:\n            return full - 1  # -0 in ones' complement\n        return 0\n    if val > 0:\n        return val\n    if mode == 0:\n        return half + (-val)\n    if mode == 1:\n        return (full - 1) - (-val)\n    return full + val\n\n\ndef gen_case(kind: str, seed: int) -> None:\n    rng = random.Random(seed)\n    bases = [2, 3, 5, 7, 8, 10, 12, 15, 16]\n\n    if kind == \"min_single\":\n        n, w, m, q = 1, 8, 16, 10\n        parents = []\n        nodes = [(16, 0, \"80\")]  # -0 -> 0\n        queries = [(rng.choice([1, 2]), 1, bases[i % len(bases)]) for i in range(q)]\n    elif kind == \"small_edge\":\n        n, w, m, q = 15, 8, 16, 40\n        parents = [1, 1, 2, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11]\n        specials = [\n            (0, 0), (0, 1), (0, 2),\n            (-128, 2), (-127, 0), (-127, 1), (-127, 2),\n            (127, 0), (127, 1), (127, 2),\n            (-1, 0), (-1, 1), (-1, 2), (1, 2), (-64, 2),\n        ]\n        nodes = []\n        for idx, (v, mode) in enumerate(specials):\n            b = bases[idx % len(bases)]\n            raw = encode_signed(v, w, mode, rng)\n            if v == 0 and mode == 0:\n                raw = 1 << (w - 1)\n            elif v == 0 and mode == 1:\n                raw = (1 << w) - 1\n            s = to_base(raw, b)\n            if b in (2, 16) and idx % 3 == 0:\n                s = \"0\" + s\n            nodes.append((b, mode, s))\n        queries = []\n        for i in range(q):\n            op = 1 if i % 2 == 0 else 2\n            x = (i % n) + 1\n            r = bases[i % len(bases)]\n            queries.append((op, x, r))\n    elif kind == \"small_chain\":\n        n, w, m, q = 80, 16, 32, 60\n        parents = [i - 1 for i in range(2, n + 1)]\n        nodes = []\n        half = 1 << (w - 1)\n        for _ in range(n):\n            mode = rng.randint(0, 2)\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.randint(lo, half - 1)\n            b = rng.choice(bases)\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = [(rng.choice([1, 2]), rng.randint(1, n), rng.choice(bases)) for _ in range(q)]\n    elif kind == \"small_rand\":\n        n, w, m, q = 100, 20, 36, 60\n        parents = [rng.randint(1, i - 1) for i in range(2, n + 1)]\n        nodes = []\n        half = 1 << (w - 1)\n        for _ in range(n):\n            mode = rng.randint(0, 2)\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.choice([0, -1, 1, lo, half - 1, rng.randint(lo, half - 1)])\n            b = rng.choice(bases)\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = [(rng.choice([1, 2]), rng.randint(1, n), rng.choice(bases)) for _ in range(q)]\n    elif kind == \"med_chain_hack\":\n        n, w, m, q = 3200, 16, 40, 1100\n        parents = [i - 1 for i in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for _ in range(n):\n            mode = rng.randint(0, 2)\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.randint(lo, half - 1)\n            b = rng.choice([8, 10, 16])\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = []\n        for i in range(q):\n            if i < 980:\n                queries.append((1, rng.randint(n - 20, n), rng.choice([2, 8, 10, 16])))\n            else:\n                queries.append((2, rng.randint(1, n), rng.choice(bases)))\n    elif kind == \"med_star\":\n        n, w, m, q = 1200, 24, 44, 400\n        parents = [1 for _ in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for i in range(n):\n            mode = i % 3\n            lo = -half if mode == 2 else -(half - 1)\n            v = lo if i % 4 == 0 else (half - 1 if i % 4 == 1 else rng.randint(lo, half - 1))\n            b = rng.choice([8, 10, 16])\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = [(1 if i % 3 else 2, 1 if i % 7 == 0 else rng.randint(1, n), rng.choice([8, 10, 16])) for i in range(q)]\n    elif kind == \"med_binary\":\n        n, w, m, q = 1200, 12, 32, 400\n        parents = [i // 2 for i in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for _ in range(n):\n            mode = rng.randint(0, 2)\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.randint(lo, half - 1)\n            b = rng.choice([2, 8, 10, 16])\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = [(rng.choice([1, 2]), rng.randint(1, n), rng.choice(bases)) for _ in range(q)]\n    elif kind == \"med_rand\":\n        n, w, m, q = 1200, 20, 40, 400\n        parents = [rng.randint(max(1, i - 40), i - 1) for i in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for _ in range(n):\n            mode = rng.randint(0, 2)\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.randint(lo, half - 1)\n            b = rng.choice([8, 10, 16])\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = [(rng.choice([1, 2]), rng.randint(1, n), rng.choice([8, 10, 16])) for _ in range(q)]\n    elif kind == \"max_chain_hack\":\n        n, w, m, q = 4000, 30, 56, 1200\n        parents = [i - 1 for i in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for i in range(n):\n            mode = i % 3\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.choice([lo, half - 1, -1, 0, 1, rng.randint(-5000, 5000)])\n            b = 16\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = []\n        for i in range(q):\n            if i < 1080:\n                queries.append((1, rng.randint(n - 20, n), 16 if i % 2 == 0 else 8))\n            else:\n                queries.append((2, rng.randint(1, n), rng.choice([10, 12, 16])))\n    elif kind == \"max_broom_extremes\":\n        n, w, m, q = 3600, 30, 60, 900\n        parents = [i - 1 if i <= 2400 else 2400 for i in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for i in range(n):\n            mode = 2 if i % 2 == 0 else (i % 2)\n            v = -half if mode == 2 else -(half - 1)\n            if i % 5 == 0:\n                v = half - 1\n            b = 16\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = []\n        for i in range(q):\n            op = 1 if i < 700 else 2\n            x = rng.randint(2390, n) if op == 1 else rng.randint(1, n)\n            queries.append((op, x, 16 if i % 3 else 10))\n    elif kind == \"max_deep_rand\":\n        n, w, m, q = 1800, 28, 52, 500\n        parents = [rng.randint(max(1, i - 4), i - 1) for i in range(2, n + 1)]\n        half = 1 << (w - 1)\n        nodes = []\n        for _ in range(n):\n            mode = rng.randint(0, 2)\n            lo = -half if mode == 2 else -(half - 1)\n            v = rng.randint(lo, half - 1)\n            b = rng.choice([10, 16])\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = [(1 if i % 4 else 2, rng.randint(1, n), rng.choice([8, 10, 16])) for i in range(q)]\n    elif kind == \"max_zero_cancel\":\n        n, w, m, q = 1800, 24, 48, 500\n        parents = [i - 1 for i in range(2, n + 1)]\n        vals = [0] * n\n        for i in range(0, n - 1, 2):\n            x = rng.randint(1, (1 << (w - 1)) - 1)\n            vals[i] = x\n            vals[i + 1] = -x\n        nodes = []\n        for i, v in enumerate(vals):\n            mode = i % 3\n            b = 16\n            nodes.append((b, mode, to_base(encode_signed(v, w, mode, rng), b)))\n        queries = []\n        for i in range(q):\n            op = 1 if i < 400 else 2\n            x = rng.randint(n - 50, n) if op == 1 else rng.randint(1, n)\n            queries.append((op, x, rng.choice([2, 8, 10, 16])))\n    else:\n        raise ValueError(f\"Unknown case kind: {kind}\")\n\n    out = [f\"{n} {w} {m} {q}\"]\n    out.append(\" \".join(map(str, parents)))\n    for b, mode, s in nodes:\n        out.append(f\"{b} {mode} {s}\")\n    for op, x, r in queries:\n        out.append(f\"{op} {x} {r}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    gen_case(sys.argv[1], int(sys.argv[2]))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_single",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small_edge",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small_chain",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "small_rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "med_chain_hack",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "med_star",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "med_binary",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "med_rand",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "max_chain_hack",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "max_broom_extremes",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "max_deep_rand",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "max_zero_cancel",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "位运算原反补解码与正逆序线性树汇总",
+        "time_complexity": "O(N * W + Q * M)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 进阶最优",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_02_bitwise_ops",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic inline int digit_val(char ch) {\n    if (ch >= '0' && ch <= '9') return ch - '0';\n    return ch - 'A' + 10;\n}\n\nstatic inline uint64_t parse_radix(const string& s, int base) {\n    uint64_t acc = 0;\n    for (char ch : s) {\n        acc = acc * static_cast<uint64_t>(base) + static_cast<uint64_t>(digit_val(ch));\n    }\n    return acc;\n}\n\nstatic inline long long decode_bitwise(uint64_t raw, int w, int mode) {\n    uint64_t sign_bit = 1ULL << (w - 1);\n    uint64_t mag_mask = sign_bit - 1ULL;\n    if ((raw & sign_bit) == 0ULL) {\n        return static_cast<long long>(raw);\n    }\n    if (mode == 0) {\n        uint64_t mag = raw & mag_mask;\n        return -static_cast<long long>(mag);\n    }\n    if (mode == 1) {\n        uint64_t mag = (~raw) & mag_mask;\n        return -static_cast<long long>(mag);\n    }\n    return static_cast<long long>(raw & mag_mask) - static_cast<long long>(sign_bit);\n}\n\nstatic inline string encode_twos_radix(long long val, int m, int base) {\n    uint64_t mask = (1ULL << m) - 1ULL;\n    uint64_t u = static_cast<uint64_t>(val) & mask;\n    if (u == 0ULL) return \"0\";\n    static const char HEX[] = \"0123456789ABCDEF\";\n    string out;\n    while (u > 0ULL) {\n        out.push_back(HEX[u % static_cast<uint64_t>(base)]);\n        u /= static_cast<uint64_t>(base);\n    }\n    reverse(out.begin(), out.end());\n    return out;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, w, m, q;\n    if (!(cin >> n >> w >> m >> q)) return 0;\n\n    vector<int> parent(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> parent[i];\n    }\n\n    vector<long long> val(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        int base, mode;\n        string code;\n        cin >> base >> mode >> code;\n        uint64_t raw = parse_radix(code, base);\n        val[i] = decode_bitwise(raw, w, mode);\n    }\n\n    vector<long long> path_sum(n + 1, 0);\n    path_sum[1] = val[1];\n    for (int i = 2; i <= n; ++i) {\n        path_sum[i] = path_sum[parent[i]] + val[i];\n    }\n\n    vector<long long> sub_sum = val;\n    for (int i = n; i >= 2; --i) {\n        sub_sum[parent[i]] += sub_sum[i];\n    }\n\n    for (int i = 0; i < q; ++i) {\n        int op, x, base;\n        cin >> op >> x >> base;\n        long long ans = (op == 1) ? sub_sum[x] : path_sum[x];\n        cout << ans << ' ' << encode_twos_radix(ans, m, base) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "本题将进制转换、W 位原码/反码/补码解码与有根树（满足 p_i < i）上的子树和/根路径和查询结合：首先把各站点的 b_i 进制无符号串还原为 W 位寄存器值并按 m_i 译为有符号负荷 v_i，接着预处理每个节点的子树总负荷 S_x 与根到 x 的路径总负荷 P_x，最后对每次查询将目标负荷真值编为 M 位补码无符号值并以 R 进制输出。",
+          "brute_force_bottleneck": "若不预处理树上汇总，每次查询 S_x 时枚举全部 N 个节点并沿父指针向上判断是否经过 x，单次查询在链状树上会退化为 O(N^2)，总复杂度达 O(Q * N^2)，在 N = 3200、Q = 1100 时操作数突破 4e9 必然超时。",
+          "core_insight_walkthrough": "1. 利用霍纳法则 O(|s_i|) 将 b_i 进制串转为无符号 64 位整数 raw；构造符号位掩码 sign_bit = 1ULL << (W-1) 与尾数掩码 mag_mask = sign_bit - 1：原码负数取 -(raw & mag_mask)，反码负数取 -((~raw) & mag_mask)，补码负数取 (raw & mag_mask) - sign_bit，天然统一处理 -0 与 -2^{W-1}。\n2. 因题目保证 p_i < i，节点编号 1..N 本身就是合法拓扑序：正向循环 path_sum[i] = path_sum[parent[i]] + val[i] 可 O(N) 求出全部主干路径和；逆向循环 sub_sum[parent[i]] += sub_sum[i] 可 O(N) 求出全部子树和，无需建邻接表或 DFS。\n3. 输出 M 位补码无符号值时，C++ 负有符号数转 uint64_t 严格按模 2^64 补码语义执行，与 (1ULL << M) - 1 按位与即可 O(1) 得到 M 位补码无符号值，再除 R 取余倒序输出。",
+          "pitfalls": [
+            "计算 2^M 掩码时必须使用 1ULL << M 而非 1 << M，因为 1 << M 在 M >= 31（如 M = 60）时会触发 32 位有符号整型移位溢出（UB）；同时建议将符号位掩码写作 1ULL << (W - 1) 以与 uint64_t 运算保持类型一致，并避免未来扩展至 W >= 32 时的移位溢出风险。",
+            "原码 10...0 与反码 11...1 均表示 -0，真值应为 0；补码 10...0 表示 -2^{W-1}，不可用 -(2^{W-1}-1) 混淆。",
+            "当 N = 1 时输入第二行为空，读取父节点循环应从 i = 2 开始，不可多读入。",
+            "当目标负荷真值为 0 时，R 进制输出必须为单个字符 0，不能输出空串。"
+          ],
+          "annotated_code_notes": "parse_radix 用霍纳法则转十进制；decode_bitwise 用掩码 O(1) 完成三类机器码译码；两个独立 for 循环分别正序递推 path_sum 与逆序累加 sub_sum；encode_twos_radix 用位掩码截断 M 位后迭代除基取余并翻转。",
+          "pattern_mantra": "霍纳转无符号，掩码解原反补；父小于子天然序，正求路径逆求树，截断低 M 位再除基。"
+        }
+      },
+      {
+        "approach_name": "二进制位数组模拟原反补与入度剥叶汇总",
+        "time_complexity": "O(N * W + Q * M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 1 标准教学解",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_03_array_string",
+          "p1_07_func_recursion",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic const char DIGITS[] = \"0123456789ABCDEF\";\n\nuint64_t str_to_uint(const string& text, int radix) {\n    uint64_t res = 0;\n    uint64_t weight = 1;\n    for (int i = static_cast<int>(text.size()) - 1; i >= 0; --i) {\n        int d = (text[i] <= '9') ? (text[i] - '0') : (text[i] - 'A' + 10);\n        res += static_cast<uint64_t>(d) * weight;\n        if (i > 0) weight *= static_cast<uint64_t>(radix);\n    }\n    return res;\n}\n\nlong long decode_by_bit_array(uint64_t raw, int width, int mode) {\n    vector<int> bits(width, 0);\n    for (int idx = width - 1; idx >= 0; --idx) {\n        bits[idx] = static_cast<int>(raw % 2ULL);\n        raw /= 2ULL;\n    }\n\n    if (bits[0] == 0) {\n        long long pos = 0;\n        for (int idx = 1; idx < width; ++idx) {\n            pos = pos * 2LL + bits[idx];\n        }\n        return pos;\n    }\n\n    if (mode == 0) {\n        long long mag = 0;\n        for (int idx = 1; idx < width; ++idx) {\n            mag = mag * 2LL + bits[idx];\n        }\n        return -mag;\n    }\n\n    if (mode == 1) {\n        long long mag = 0;\n        for (int idx = 1; idx < width; ++idx) {\n            mag = mag * 2LL + (1 - bits[idx]);\n        }\n        return -mag;\n    }\n\n    // Two's complement negative: invert all bits and add 1 with carry\n    for (int idx = 0; idx < width; ++idx) {\n        bits[idx] = 1 - bits[idx];\n    }\n    int carry = 1;\n    for (int idx = width - 1; idx >= 0; --idx) {\n        int s = bits[idx] + carry;\n        bits[idx] = s % 2;\n        carry = s / 2;\n    }\n    long long mag = 0;\n    for (int idx = 0; idx < width; ++idx) {\n        mag = mag * 2LL + bits[idx];\n    }\n    return -mag;\n}\n\nuint64_t build_twos_pattern(long long val, int width) {\n    vector<int> bits(width, 0);\n    bool neg = (val < 0);\n    uint64_t mag = neg ? (static_cast<uint64_t>(-(val + 1LL)) + 1ULL)\n                       : static_cast<uint64_t>(val);\n    uint64_t tmp = mag;\n    for (int idx = width - 1; idx >= 0; --idx) {\n        bits[idx] = static_cast<int>(tmp % 2ULL);\n        tmp /= 2ULL;\n    }\n    if (neg) {\n        for (int idx = 0; idx < width; ++idx) {\n            bits[idx] = 1 - bits[idx];\n        }\n        int carry = 1;\n        for (int idx = width - 1; idx >= 0; --idx) {\n            int s = bits[idx] + carry;\n            bits[idx] = s % 2;\n            carry = s / 2;\n        }\n    }\n    uint64_t pattern = 0;\n    for (int idx = 0; idx < width; ++idx) {\n        pattern = pattern * 2ULL + static_cast<uint64_t>(bits[idx]);\n    }\n    return pattern;\n}\n\nvoid emit_radix_rec(uint64_t x, uint64_t base, string& buf) {\n    if (x >= base) {\n        emit_radix_rec(x / base, base, buf);\n    }\n    buf.push_back(DIGITS[x % base]);\n}\n\nlong long calc_prefix_memo(\n    int u,\n    const vector<int>& fa,\n    const vector<long long>& node_v,\n    vector<int>& ready,\n    vector<long long>& memo\n) {\n    if (ready[u]) return memo[u];\n    if (u == 1) {\n        ready[u] = 1;\n        memo[u] = node_v[1];\n        return memo[u];\n    }\n    memo[u] = node_v[u] + calc_prefix_memo(fa[u], fa, node_v, ready, memo);\n    ready[u] = 1;\n    return memo[u];\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, w, m, q;\n    if (!(cin >> n >> w >> m >> q)) return 0;\n\n    vector<int> fa(n + 1, 0);\n    vector<int> child_cnt(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> fa[i];\n        ++child_cnt[fa[i]];\n    }\n\n    vector<long long> node_v(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        int b, mode;\n        string s;\n        cin >> b >> mode >> s;\n        uint64_t raw = str_to_uint(s, b);\n        node_v[i] = decode_by_bit_array(raw, w, mode);\n    }\n\n    // Bottom-up leaf peeling via two-pointer array queue (no adjacency list needed)\n    vector<long long> sub_total = node_v;\n    vector<int> peel(n + 1, 0);\n    int head = 0, tail = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (child_cnt[i] == 0) {\n            peel[tail++] = i;\n        }\n    }\n    while (head < tail) {\n        int cur = peel[head++];\n        int p = fa[cur];\n        if (p > 0) {\n            sub_total[p] += sub_total[cur];\n            --child_cnt[p];\n            if (child_cnt[p] == 0) {\n                peel[tail++] = p;\n            }\n        }\n    }\n\n    vector<int> ready(n + 1, 0);\n    vector<long long> trunk_memo(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        calc_prefix_memo(i, fa, node_v, ready, trunk_memo);\n    }\n\n    for (int qi = 0; qi < q; ++qi) {\n        int op, x, out_base;\n        cin >> op >> x >> out_base;\n        long long target = (op == 1) ? sub_total[x] : trunk_memo[x];\n        uint64_t pat = build_twos_pattern(target, m);\n        string repr;\n        emit_radix_rec(pat, static_cast<uint64_t>(out_base), repr);\n        cout << target << ' ' << repr << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与位运算公式不同，本解法完全贴合教材中“二进制位串”的直观定义来完成 W 位原码/反码/补码解码与 M 位补码编码，并用“子结点计数剥叶队列 + 记忆化父链递推”完成树上负荷汇总。",
+          "brute_force_bottleneck": "直接暴力枚举子树节点会触发 O(Q * N^2) 超时；若不统计每个站点的下游子站数量，容易在父节点尚未收齐全部子站负荷时就错误汇总。",
+          "core_insight_walkthrough": "1. 将无符号整数展开为长度为 W 的显式 0/1 位数组 bits[0..W-1]：符号位为 1 时，原码直接累加低位取负，反码对低 W-1 位逐位取反再累加，补码则完整模拟“全位取反、末位加一并向前进位”的标准逆过程（对 10...0 取反加一仍得 10...0 即 2^{W-1}，精准还原最小值 -2^{W-1}）。\n2. 统计每个站点的直接子站数 child_cnt[i]，将所有叶子（child_cnt[i] == 0）放入普通数组双指针队列 peel[head..tail]，每次弹出叶子将其 sub_total 累加到父节点并令父节点 child_cnt 减一，减至 0 时入队，实现无依赖编号顺序的通用 O(N) 自底向上汇总。\n3. 对根路径和 trunk_memo 采用记忆化沿父指针递归计算，每点只算一次；输出时构造 M 位二进制补码位数组（负数先求绝对值位串，再全位取反加一），并用递归函数 emit_radix_rec 自然输出 R 进制高位到低位。",
+          "pitfalls": [
+            "求负数绝对值时若直接写 -val，当未来遇到极值容易养成隐患，写成 static_cast<uint64_t>(-(val + 1)) + 1ULL 更稳健。",
+            "剥叶队列仅使用定长数组与 head/tail 双指针即可实现，不要超纲引入 STL priority_queue 或图邻接表。",
+            "递归输出 R 进制时若 x == 0，由于条件为 if (x >= base)，会直接输出 '0'，无需特判空串。"
+          ],
+          "annotated_code_notes": "str_to_uint 按位权从低到高求和；decode_by_bit_array 与 build_twos_pattern 完整演示教材级位串取反加一流程；peel 数组配合 child_cnt 实现 O(N) 剥叶累加；calc_prefix_memo 与 emit_radix_rec 展示函数递归封装。",
+          "pattern_mantra": "位串展开照书做，取反加一不漏进；叶子入队层层剥，记忆父链递归出。"
+        }
+      },
+      {
+        "approach_name": "算术译码与暴力向上追溯祖先模拟（Subtask 1 部分分）",
+        "time_complexity": "O(N * W + Q * N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 基础暴力",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic uint64_t pow2_u64(int exp) {\n    uint64_t ans = 1;\n    for (int i = 0; i < exp; ++i) ans *= 2ULL;\n    return ans;\n}\n\nstatic long long decode_arithmetic(uint64_t raw, int w, int mode) {\n    uint64_t half = pow2_u64(w - 1);\n    uint64_t full = half * 2ULL;\n    if (raw < half) {\n        return static_cast<long long>(raw);\n    }\n    if (mode == 0) {\n        return -static_cast<long long>(raw - half);\n    }\n    if (mode == 1) {\n        return -static_cast<long long>((full - 1ULL) - raw);\n    }\n    return static_cast<long long>(raw) - static_cast<long long>(full);\n}\n\nstatic string format_base(long long val, int m, int base) {\n    uint64_t mod = pow2_u64(m);\n    uint64_t u = (val >= 0)\n        ? static_cast<uint64_t>(val)\n        : (mod - static_cast<uint64_t>(-val));\n    if (u == 0ULL) return \"0\";\n    string rev;\n    while (u > 0ULL) {\n        int rem = static_cast<int>(u % static_cast<uint64_t>(base));\n        rev.push_back(rem < 10 ? static_cast<char>('0' + rem) : static_cast<char>('A' + rem - 10));\n        u /= static_cast<uint64_t>(base);\n    }\n    string out(rev.rbegin(), rev.rend());\n    return out;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, w, m, q;\n    if (!(cin >> n >> w >> m >> q)) return 0;\n\n    vector<int> p(n + 1, 0);\n    for (int i = 2; i <= n; ++i) cin >> p[i];\n\n    vector<long long> v(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        int base, mode;\n        string s;\n        cin >> base >> mode >> s;\n        uint64_t u = 0;\n        for (char c : s) {\n            int d = (c >= '0' && c <= '9') ? (c - '0') : (c - 'A' + 10);\n            u = u * static_cast<uint64_t>(base) + static_cast<uint64_t>(d);\n        }\n        v[i] = decode_arithmetic(u, w, mode);\n    }\n\n    for (int qi = 0; qi < q; ++qi) {\n        int op, x, out_base;\n        cin >> op >> x >> out_base;\n        long long total = 0;\n        if (op == 2) {\n            int cur = x;\n            while (cur != 0) {\n                total += v[cur];\n                cur = p[cur];\n            }\n        } else {\n            // Brute-force check every node j to see whether x is an ancestor of j\n            for (int j = 1; j <= n; ++j) {\n                int cur = j;\n                while (cur != 0 && cur != x) {\n                    cur = p[cur];\n                }\n                if (cur == x) {\n                    total += v[j];\n                }\n            }\n        }\n        cout << total << ' ' << format_base(total, m, out_base) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在考场闭卷限时下，当尚未意识到可以利用 p_i < i 做 O(N) 离线汇总时，可以直接按题意定义在线模拟每次查询，优先稳拿 Subtask 1 的 30 分部分分。",
+          "brute_force_bottleneck": "对 op = 2 只需沿父指针最多走 O(N) 步；但对 op = 1，算法枚举树中全部节点 j = 1..N 并从 j 不断跳父指针判断是否到达 x，在链状树上单次查询耗时 O(N^2)，总体 O(Q * N^2) 在 N >= 3200 的 Subtask 2/3 上必然 TLE。",
+          "core_insight_walkthrough": "1. 使用循环乘法构造 2^{W-1} 与 2^W，仅用加减法算术公式完成原码（-(raw - 2^{W-1})）、反码（-((2^W - 1) - raw)）与补码（raw - 2^W）解码，不依赖位运算符。\n2. 回答 op = 2 时从 x 顺着 p[cur] 一路累加到根；回答 op = 1 时枚举每个 j，沿 p[cur] 向上追溯直至遇到 x 或到达 0，若命中 x 则累加 v[j]。\n3. 输出时直接用 (2^M - |val|) 计算负数 M 位补码无符号值并除基取余。",
+          "pitfalls": [
+            "在 Subtask 1（N <= 100, Q <= 60）下运算量仅约 3e5，可在 10ms 内稳过；但不要抱侥幸心理去赌 Subtask 2/3 的链状数据。",
+            "计算 2^M 时务必使用 64 位无符号整数 uint64_t，否则 32 位有符号 int 在 M >= 31（无符号 unsigned int 在 M >= 32）时会发生溢出。",
+            "检查 x 是否为 j 的祖先时，必须包含 j == x 的情况，循环条件应为 while (cur != 0 && cur != x)。"
+          ],
+          "annotated_code_notes": "pow2_u64 与 decode_arithmetic 纯算术实现机器码解析；主循环内在线响应两类查询，op == 1 通过双层循环暴力追溯祖先关系。",
+          "pattern_mantra": "小点暴力先保底，算术补码防溢出；看清链状平方坑，再升线性逆序聚。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7CCF_P1_035",
+    "pid": "V7CCF_P1_035",
+    "slug": "v7ccf-p1-035",
+    "source_uid": "ccf_adapt:exam_ccf_adapt:V7CCF_P1_035",
+    "source": "ccf_icpc",
+    "sub_source": "ccf_gesp_adapted",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1045,
+    "tags": [
+      "CCF-GESP3-4同源",
+      "思维建模",
+      "p1_05_simulation"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "校园社团动态招新",
+    "content_md": "## 题目描述\n\n秋季学期伊始，学校共有 $N$ 个学生社团（编号 $1 \\sim N$）与 $M$ 名大一新生（编号 $1 \\sim M$）参与社团招新活动。\n\n每个社团 $c$（$1 \\le c \\le N$）归属于 $K$ 个社团大类之一，记其大类编号为 $g_c$（$1 \\le g_c \\le K$），初始招生上限为 $cap_c$（$1 \\le cap_c \\le M$），当前在社人数记为 $cnt_c$（初始均为 $0$）。根据 $cnt_c$ 与 $cap_c$ 的大小关系，社团 $c$ 处于以下四种状态之一：\n\n- **冷清状态**：$cnt_c = 0$；\n- **正常招新**：$0 < cnt_c < cap_c$；\n- **已满额**：$cnt_c = cap_c$；\n- **超员预警**：$cnt_c > cap_c$（当招生上限被动态下调且未清退已有成员时可能出现）。\n\n每名学生 $s$（$1 \\le s \\le M$）初始均未加入任何社团，且拥有初始活跃度积分 $w_s$。任一时刻，每名学生**至多属于一个社团**。\n\n招新期间按时间顺序依次发生 $Q$ 次动态事件，分为以下五种类型：\n\n1. `1 s c`（**报名/转社**）：学生 $s$ 申请加入社团 $c$。\n   - 若学生 $s$ 当前已在社团 $c$ 中，则忽略本次操作；\n   - 否则，若社团 $c$ 当前人数已达到或超过上限（即 $cnt_c \\ge cap_c$），则本次申请被拒绝，学生 $s$ 保持原归属不变（不会退出原社团）；\n   - 否则（$cnt_c < cap_c$），若学生 $s$ 原本属于另一社团，则先退出原社团，再正式加入社团 $c$。\n2. `2 s`（**退社**）：若学生 $s$ 当前属于某个社团，则退出该社团变为未入社状态；若本来就未入社，则忽略本次操作。\n3. `3 c new_cap`（**动态调整名额**）：将社团 $c$ 的招生上限修改为 `new_cap`（$1 \\le \\text{new\\_cap} \\le M$）。该操作**不会**清退已在社团内的学生，但可能立即改变该社团的状态（如从正常招新变为已满额或超员预警）。\n4. `4 s delta`（**活跃度变动**）：学生 $s$ 的活跃度积分变化 `delta`，即 $w_s \\leftarrow w_s + \\text{delta}$。若学生 $s$ 当前在某个社团中，则该社团及所属大类的总活跃度同步变化；若未入社，则仅更新 $w_s$ 本身（待其后续入社时携带最新积分计入）。\n5. `5 g`（**状态看板查询**）：查询当前全校社团状态统计与大类 $g$（$1 \\le g \\le K$）的招新汇总，依次输出 $5$ 个整数：\n   - 全校处于**正常招新**状态的社团数量；\n   - 全校处于**已满额**状态的社团数量；\n   - 全校处于**超员预警**状态的社团数量；\n   - 大类 $g$ 下所有社团当前的**总在社人数**；\n   - 大类 $g$ 下所有社团当前所有在社成员的**活跃度总和**。\n\n## 输入格式\n\n第一行包含四个整数 $N, M, K, Q$，分别表示社团数、学生数、社团大类数与事件总数。\n\n接下来 $N$ 行，第 $c$ 行包含两个整数 $cap_c, g_c$，表示社团 $c$ 的初始招生上限与所属大类编号。\n\n下一行包含 $M$ 个整数 $w_1, w_2, \\dots, w_M$，表示各学生的初始活跃度积分。\n\n接下来 $Q$ 行，每行描述一次事件，格式为上述五种类型之一。\n\n## 输出格式\n\n对于每次类型为 `5` 的查询事件，输出一行包含 $5$ 个由单个空格分隔的整数，依次对应正常招新社团数、已满额社团数、超员预警社团数、大类 $g$ 总人数和大类 $g$ 总活跃度。\n\n## 样例解释\n\n在样例 1 中：\n- 前两次事件后，学生 1、2 加入社团 1（上限 2），社团 1 进入“已满额”状态；第 3 次事件学生 3 报名社团 1 因满额被拒；第 4 次查询大类 1 得 `0 1 0 2 30`。\n- 第 5 次事件将社团 1 上限降为 1，社团 1 变为“超员预警”（人数 2 > 上限 1）；第 6 次事件学生 2 积分变为 35，大类 1 总积分升至 45，故第 7 次查询输出 `0 0 1 2 45`。\n- 第 8 次事件学生 1 转入大类 2 的社团 3，社团 1 人数降为 1 回到“已满额”，社团 3 人数为 1 进入“正常招新”，故第 9 次查询大类 2 输出 `1 1 0 1 10`。\n\n## 数据范围\n\n本题采用捆绑测试（Subtask 计分）：\n\n| Subtask | 分值 | 数据范围与特殊性质 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $1 \\le N, M, Q \\le 80$ |\n| Subtask 2 | 30 | $1 \\le N, M, Q \\le 3000$ |\n| Subtask 3 | 40 | $1 \\le N, M, Q \\le 4000$，无特殊限制 |\n\n对于所有测试数据，保证：\n- $1 \\le N, M, Q \\le 4000$，$1 \\le K \\le 50$；\n- $1 \\le cap_c, \\text{new\\_cap} \\le M$，$1 \\le g_c, g \\le K$，$1 \\le s \\le M$，$1 \\le c \\le N$；\n- 初始及任意一次类型 `4` 事件后均保证 $0 \\le w_s \\le 10^9$，且 $-10^9 \\le \\text{delta} \\le 10^9$；\n- 至少存在 $1$ 次类型为 `5` 的查询事件。\n",
+    "samples": [
+      {
+        "input": "3 3 2 9\n2 1\n1 1\n2 2\n10 20 30\n1 1 1\n1 2 1\n1 3 1\n5 1\n3 1 1\n4 2 15\n5 1\n1 1 3\n5 2\n",
+        "output": "0 1 0 2 30\n0 0 1 2 45\n1 1 0 1 10\n"
+      },
+      {
+        "input": "2 2 3 8\n1 1\n2 2\n5 8\n2 1\n4 1 10\n1 1 1\n1 1 1\n5 3\n1 2 1\n2 1\n5 1\n",
+        "output": "0 1 0 0 0\n0 0 0 0 0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen_case(kind: str, seed: int) -> None:\n    rng = random.Random(seed)\n    MAX_W = 1_000_000_000\n\n    if kind == \"min_edge\":\n        n, m, k, q = 1, 1, 2, 14\n        caps = [1]\n        grps = [1]\n        w = [50]\n        events = [\n            \"2 1\",\n            \"4 1 -20\",\n            \"5 1\",\n            \"1 1 1\",\n            \"1 1 1\",\n            \"5 1\",\n            \"5 2\",\n            \"4 1 100\",\n            \"5 1\",\n            \"2 1\",\n            \"4 1 7\",\n            \"1 1 1\",\n            \"3 1 1\",\n            \"5 1\",\n        ]\n    else:\n        cfg = {\n            \"small_overcap\":     (15,   30,   5,   60, 0.28, 1000),\n            \"small_transfer\":    (60,   80,   8,   80, 0.25, 10000),\n            \"small_rand\":        (80,   80,  10,   80, 0.30, 100000),\n            \"med_query_hack\":    (3000, 3000, 20, 3000, 0.90, 99),\n            \"med_churn\":         (900,  1000, 15, 1200, 0.35, 5000),\n            \"med_score_overflow\":(700,   900,  5,  900, 0.35, MAX_W),\n            \"med_overcap_wave\":  (900,   900, 12, 1100, 0.35, 1000),\n            \"max_query_hack\":    (4000, 4000, 30, 4000, 0.90, 99),\n            \"max_hot_club\":      (1500, 1600, 20, 1800, 0.35, 10000),\n            \"max_empty_cats\":    (1200, 1400, 50, 1400, 0.35, MAX_W),\n            \"max_mixed\":         (1600, 1800, 40, 1800, 0.35, MAX_W),\n        }\n        n, m, k, q, q5_prob, w_lim = cfg[kind]\n\n        if kind == \"max_empty_cats\":\n            used_cats = list(range(1, max(2, k // 2)))\n            grps = [rng.choice(used_cats) for _ in range(n)]\n        else:\n            grps = [rng.randint(1, k) for _ in range(n)]\n\n        if kind in (\"small_overcap\", \"med_overcap_wave\", \"max_hot_club\"):\n            caps = [rng.randint(1, min(m, 6)) for _ in range(n)]\n        else:\n            caps = [rng.randint(1, min(m, 9)) for _ in range(n)]\n\n        if w_lim == MAX_W:\n            w = [rng.randint(MAX_W // 2, MAX_W) for _ in range(m)]\n        else:\n            w = [rng.randint(0, w_lim) for _ in range(m)]\n\n        cur_w = list(w)\n        events = []\n        has_q5 = False\n        warmup = 250 if kind in (\"med_query_hack\", \"max_query_hack\") else min(q // 4, 400)\n        for step in range(q):\n            is_last = (step == q - 1)\n            if is_last and not has_q5:\n                op = 5\n            elif step < warmup:\n                # Populate clubs first so queries inspect rich non-trivial states\n                r = rng.random()\n                if r < 0.65:\n                    op = 1\n                elif r < 0.75:\n                    op = 2\n                elif r < 0.88:\n                    op = 3\n                else:\n                    op = 4\n            else:\n                if rng.random() < q5_prob:\n                    op = 5\n                else:\n                    op = rng.choices([1, 2, 3, 4], weights=[42, 16, 22, 20])[0]\n\n            if op == 1:\n                s = rng.randint(1, m)\n                if kind == \"max_hot_club\" and rng.random() < 0.7:\n                    c = rng.randint(1, min(n, 25))\n                else:\n                    c = rng.randint(1, n)\n                events.append(f\"1 {s} {c}\")\n            elif op == 2:\n                s = rng.randint(1, m)\n                events.append(f\"2 {s}\")\n            elif op == 3:\n                if kind == \"max_hot_club\" and rng.random() < 0.7:\n                    c = rng.randint(1, min(n, 25))\n                else:\n                    c = rng.randint(1, n)\n                nc = rng.randint(1, min(m, 8))\n                events.append(f\"3 {c} {nc}\")\n            elif op == 4:\n                s = rng.randint(1, m)\n                lo = -cur_w[s - 1]\n                hi = MAX_W - cur_w[s - 1]\n                span = min(w_lim // 4 + 10, MAX_W)\n                d_lo = max(lo, -span)\n                d_hi = min(hi, span)\n                delta = rng.randint(d_lo, d_hi) if d_lo <= d_hi else 0\n                cur_w[s - 1] += delta\n                events.append(f\"4 {s} {delta}\")\n            else:\n                has_q5 = True\n                g = rng.randint(1, k)\n                events.append(f\"5 {g}\")\n\n    out = [f\"{n} {m} {k} {q}\"]\n    for c in range(n):\n        out.append(f\"{caps[c]} {grps[c]}\")\n    out.append(\" \".join(map(str, w)))\n    out.extend(events)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    gen_case(sys.argv[1], int(sys.argv[2]))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_edge",
+              "501"
+            ]
+          },
+          {
+            "args": [
+              "small_overcap",
+              "502"
+            ]
+          },
+          {
+            "args": [
+              "small_transfer",
+              "503"
+            ]
+          },
+          {
+            "args": [
+              "small_rand",
+              "504"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "med_query_hack",
+              "601"
+            ]
+          },
+          {
+            "args": [
+              "med_churn",
+              "602"
+            ]
+          },
+          {
+            "args": [
+              "med_score_overflow",
+              "603"
+            ]
+          },
+          {
+            "args": [
+              "med_overcap_wave",
+              "604"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "max_query_hack",
+              "701"
+            ]
+          },
+          {
+            "args": [
+              "max_hot_club",
+              "702"
+            ]
+          },
+          {
+            "args": [
+              "max_empty_cats",
+              "703"
+            ]
+          },
+          {
+            "args": [
+              "max_mixed",
+              "704"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "事件驱动增量状态机 O(1) 实时维护",
+        "time_complexity": "O(N + M + Q)",
+        "space_complexity": "O(N + M + K)",
+        "target_stage": "Phase 1 进阶最优",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic inline int classify_club(int cnt, int cap) {\n    if (cnt == 0) return 0;\n    if (cnt < cap) return 1;\n    if (cnt == cap) return 2;\n    return 3;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k, q;\n    if (!(cin >> n >> m >> k >> q)) return 0;\n\n    vector<int> cap(n + 1, 0), grp(n + 1, 0), cnt(n + 1, 0);\n    for (int c = 1; c <= n; ++c) {\n        cin >> cap[c] >> grp[c];\n    }\n\n    vector<long long> w(m + 1, 0);\n    for (int s = 1; s <= m; ++s) {\n        cin >> w[s];\n    }\n\n    vector<int> belong(m + 1, 0);\n    int state_cnt[4] = {n, 0, 0, 0};\n    vector<int> cat_mem(k + 1, 0);\n    vector<long long> cat_score(k + 1, 0);\n\n    auto apply_club_change = [&](int c, int d_cnt, long long d_score, int new_cap) {\n        int old_st = classify_club(cnt[c], cap[c]);\n        --state_cnt[old_st];\n        cnt[c] += d_cnt;\n        if (new_cap > 0) cap[c] = new_cap;\n        int new_st = classify_club(cnt[c], cap[c]);\n        ++state_cnt[new_st];\n        int g = grp[c];\n        cat_mem[g] += d_cnt;\n        cat_score[g] += d_score;\n    };\n\n    for (int qi = 0; qi < q; ++qi) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int s, c;\n            cin >> s >> c;\n            if (belong[s] == c) continue;\n            if (cnt[c] >= cap[c]) continue;\n            int old_c = belong[s];\n            if (old_c != 0) {\n                apply_club_change(old_c, -1, -w[s], 0);\n            }\n            belong[s] = c;\n            apply_club_change(c, 1, w[s], 0);\n        } else if (op == 2) {\n            int s;\n            cin >> s;\n            int old_c = belong[s];\n            if (old_c != 0) {\n                apply_club_change(old_c, -1, -w[s], 0);\n                belong[s] = 0;\n            }\n        } else if (op == 3) {\n            int c, nc;\n            cin >> c >> nc;\n            apply_club_change(c, 0, 0LL, nc);\n        } else if (op == 4) {\n            int s;\n            long long delta;\n            cin >> s >> delta;\n            w[s] += delta;\n            int c = belong[s];\n            if (c != 0) {\n                cat_score[grp[c]] += delta;\n            }\n        } else if (op == 5) {\n            int g;\n            cin >> g;\n            cout << state_cnt[1] << ' '\n                 << state_cnt[2] << ' '\n                 << state_cnt[3] << ' '\n                 << cat_mem[g] << ' '\n                 << cat_score[g] << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "本题是一道典型的动态状态维护模拟题：涉及学生归属、社团人数与名额上限、四种社团状态计数（冷清/正常/满额/超员）以及按大类汇总的人数与活跃度积分。每次修改事件最多只影响 1~2 个社团，适合做增量维护。",
+          "brute_force_bottleneck": "若只维护每个学生的归属数组 belong[s]，每次遇到查询 5 时遍历全部 N 个社团并内层扫描 M 名学生统计人数与积分，单次查询耗费 O(N * M)，在 N, M, Q = 3000~4000 时总操作数超过 2e10 必然超时。",
+          "core_insight_walkthrough": "1. 为每个社团维护当前人数 cnt[c]、上限 cap[c] 与大类 grp[c]；同时维护全局四态计数数组 state_cnt[0..3] 与各大类统计数组 cat_mem[g]、cat_score[g]。\n2. 封装统一的状态迁移函数 apply_club_change(c, d_cnt, d_score, new_cap)：先根据旧的 (cnt[c], cap[c]) 对 state_cnt[old_st] 减 1，再更新 cnt[c] 与 cap[c]，随后根据新状态对 state_cnt[new_st] 加 1，并把人数与积分增量同步到大类数组。\n3. 如此一来，报名/转社（先退旧社再进新社）、退社、调上限、改积分与状态看板查询全部在严格 O(1) 时间内完成，总复杂度降至线性 O(N + M + Q)。",
+          "pitfalls": [
+            "事件 1 必须先判断 belong[s] == c（已在目标社团则直接忽略），再判断 cnt[c] >= cap[c]（满额或超员时拒绝且不可把学生从原社团踢出）。",
+            "事件 4 修改活跃度时，无论学生当前是否在社团内都必须更新 w[s]；仅当 belong[s] != 0 时才同步更新对应大类的 cat_score。",
+            "单名学生活跃度可达 10^9，4000 名学生累计活跃度可达 4e12，cat_score 与 w 必须使用 64 位 long long 防止溢出。",
+            "事件 3 下调名额后可能出现 cnt[c] > cap[c]（超员预警），事件 1 拒绝条件必须是 cnt[c] >= cap[c] 而不能写成 cnt[c] == cap[c]。"
+          ],
+          "annotated_code_notes": "classify_club 将 (cnt, cap) 映射为 0~3 四种离散状态；apply_club_change 用“先撤销旧贡献、再施加新贡献”的铁律保证全局计数绝不漂移；5 种事件分支清晰解耦。",
+          "pattern_mantra": "改前先扣旧状态，改后再加新贡献；转社先判同与满，积分大类用长整。"
+        }
+      },
+      {
+        "approach_name": "脏标记列表与快照差分延迟结算",
+        "time_complexity": "O(N + M + Q)",
+        "space_complexity": "O(N + M + K)",
+        "target_stage": "Phase 1 工程建模解",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct ClubState {\n    int cap = 0;\n    int grp = 0;\n    int cur_cnt = 0;\n    long long cur_score = 0;\n    int snap_state = 0;\n    int snap_cnt = 0;\n    long long snap_score = 0;\n};\n\nstatic int eval_status(const ClubState& st) {\n    if (st.cur_cnt == 0) return 0;\n    if (st.cur_cnt < st.cap) return 1;\n    if (st.cur_cnt == st.cap) return 2;\n    return 3;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k, q;\n    if (!(cin >> n >> m >> k >> q)) return 0;\n\n    vector<ClubState> clubs(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> clubs[i].cap >> clubs[i].grp;\n    }\n\n    vector<long long> score(m + 1, 0);\n    for (int i = 1; i <= m; ++i) {\n        cin >> score[i];\n    }\n\n    vector<int> owner(m + 1, 0);\n    vector<int> dirty_list(n + 1, 0);\n    vector<char> in_dirty(n + 1, 0);\n    int dirty_len = 0;\n\n    int global_status[4] = {n, 0, 0, 0};\n    vector<int> grp_people(k + 1, 0);\n    vector<long long> grp_points(k + 1, 0);\n\n    auto mark_dirty = [&](int cid) {\n        if (!in_dirty[cid]) {\n            in_dirty[cid] = 1;\n            dirty_list[dirty_len++] = cid;\n        }\n    };\n\n    auto flush_all_dirty = [&]() {\n        for (int idx = 0; idx < dirty_len; ++idx) {\n            int cid = dirty_list[idx];\n            ClubState& st = clubs[cid];\n            int ns = eval_status(st);\n            if (ns != st.snap_state) {\n                --global_status[st.snap_state];\n                ++global_status[ns];\n                st.snap_state = ns;\n            }\n            int g = st.grp;\n            if (st.cur_cnt != st.snap_cnt) {\n                grp_people[g] += (st.cur_cnt - st.snap_cnt);\n                st.snap_cnt = st.cur_cnt;\n            }\n            if (st.cur_score != st.snap_score) {\n                grp_points[g] += (st.cur_score - st.snap_score);\n                st.snap_score = st.cur_score;\n            }\n            in_dirty[cid] = 0;\n        }\n        dirty_len = 0;\n    };\n\n    while (q--) {\n        int kind;\n        cin >> kind;\n        if (kind == 1) {\n            int stu, cid;\n            cin >> stu >> cid;\n            if (owner[stu] == cid) continue;\n            if (clubs[cid].cur_cnt >= clubs[cid].cap) continue;\n            int prev = owner[stu];\n            if (prev != 0) {\n                --clubs[prev].cur_cnt;\n                clubs[prev].cur_score -= score[stu];\n                mark_dirty(prev);\n            }\n            owner[stu] = cid;\n            ++clubs[cid].cur_cnt;\n            clubs[cid].cur_score += score[stu];\n            mark_dirty(cid);\n        } else if (kind == 2) {\n            int stu;\n            cin >> stu;\n            int prev = owner[stu];\n            if (prev != 0) {\n                --clubs[prev].cur_cnt;\n                clubs[prev].cur_score -= score[stu];\n                owner[stu] = 0;\n                mark_dirty(prev);\n            }\n        } else if (kind == 3) {\n            int cid, new_cap;\n            cin >> cid >> new_cap;\n            clubs[cid].cap = new_cap;\n            mark_dirty(cid);\n        } else if (kind == 4) {\n            int stu;\n            long long d;\n            cin >> stu >> d;\n            score[stu] += d;\n            int cid = owner[stu];\n            if (cid != 0) {\n                clubs[cid].cur_score += d;\n                mark_dirty(cid);\n            }\n        } else if (kind == 5) {\n            int g;\n            cin >> g;\n            flush_all_dirty();\n            cout << global_status[1] << ' '\n                 << global_status[2] << ' '\n                 << global_status[3] << ' '\n                 << grp_people[g] << ' '\n                 << grp_points[g] << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "当业务规则较多（转社同时改两个社团、调名额改状态、改积分改总分）时，在每条修改分支里手工维护所有全局计数器很容易遗漏细节。可以改为将“单社团原始修改”与“全局看板统计同步”彻底解耦。",
+          "brute_force_bottleneck": "如果在查询时扫描全部 N 个社团做同步，时间复杂度会达到 O(Q * N)；而实际上两次查询之间只有少数被修改过的社团发生了变化。",
+          "core_insight_walkthrough": "1. 为每个社团建立结构体 ClubState，同时记录当前值 (cur_cnt, cur_score, cap) 与上次结算时的快照值 (snap_state, snap_cnt, snap_score)。\n2. 增设普通数组脏队列 dirty_list[] 与去重标记 in_dirty[]：事件 1~4 只需修改受影响社团的 cur_cnt / cur_score / cap 并调用 mark_dirty(cid)，完全无需操心全局统计量。\n3. 当事件 5 查询到来时，调用 flush_all_dirty() 仅遍历脏队列中的社团，用当前值减去快照值一次性把净增量同步到 global_status、grp_people 与 grp_points，随后刷新快照并清空脏队列。每次修改至多产生 2 个脏元素，均摊严格 O(1)，总时间仍为 O(N + M + Q)。",
+          "pitfalls": [
+            "in_dirty 去重标记非常关键：同一个社团在连续多次修改后只需入脏队列一次，防止 dirty_list 越界或重复遍历。",
+            "事件 1 检查满额时读取的是实时的 clubs[cid].cur_cnt 与 clubs[cid].cap，而非旧快照 snap_cnt。",
+            "初始化时所有 N 个社团均为空社团（snap_state = 0），因此 global_status[0] 初值应设为 N，其余为 0。"
+          ],
+          "annotated_code_notes": "ClubState 封装单社团当前值与快照值；mark_dirty 负责 O(1) 去重入队；flush_all_dirty 在查询前统一执行差量对账，彻底消除多分支维护全局计数器的心智负担。",
+          "pattern_mantra": "修改只记脏名单，查询统一对快照；当前减去旧账本，均摊线性零漏算。"
+        }
+      },
+      {
+        "approach_name": "原始归属数组全量重算模拟（Subtask 1 部分分）",
+        "time_complexity": "O(Q * N * M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 1 基础暴力",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k, q;\n    if (!(cin >> n >> m >> k >> q)) return 0;\n\n    vector<int> cap(n + 1, 0), grp(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> cap[i] >> grp[i];\n    }\n\n    vector<long long> w(m + 1, 0);\n    for (int i = 1; i <= m; ++i) {\n        cin >> w[i];\n    }\n\n    vector<int> belong(m + 1, 0);\n    for (int step = 0; step < q; ++step) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int s, c;\n            cin >> s >> c;\n            if (belong[s] == c) continue;\n            int cur_members = 0;\n            for (int u = 1; u <= m; ++u) {\n                if (belong[u] == c) ++cur_members;\n            }\n            if (cur_members < cap[c]) {\n                belong[s] = c;\n            }\n        } else if (op == 2) {\n            int s;\n            cin >> s;\n            belong[s] = 0;\n        } else if (op == 3) {\n            int c, nc;\n            cin >> c >> nc;\n            cap[c] = nc;\n        } else if (op == 4) {\n            int s;\n            long long delta;\n            cin >> s >> delta;\n            w[s] += delta;\n        } else if (op == 5) {\n            int g;\n            cin >> g;\n            int open_cnt = 0, full_cnt = 0, over_cnt = 0;\n            int cat_mem = 0;\n            long long cat_sum = 0;\n            for (int c = 1; c <= n; ++c) {\n                int c_mem = 0;\n                long long c_sum = 0;\n                for (int s = 1; s <= m; ++s) {\n                    if (belong[s] == c) {\n                        ++c_mem;\n                        c_sum += w[s];\n                    }\n                }\n                if (c_mem > 0) {\n                    if (c_mem < cap[c]) ++open_cnt;\n                    else if (c_mem == cap[c]) ++full_cnt;\n                    else ++over_cnt;\n                }\n                if (grp[c] == g) {\n                    cat_mem += c_mem;\n                    cat_sum += c_sum;\n                }\n            }\n            cout << open_cnt << ' ' << full_cnt << ' ' << over_cnt << ' '\n                 << cat_mem << ' ' << cat_sum << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "最直观的建模方式是只保存题目最原始的四张表：社团上限 cap、社团大类 grp、学生积分 w 以及学生当前归属社团 belong，需要统计时直接按定义从头扫描。",
+          "brute_force_bottleneck": "事件 1 需扫描 O(M) 名学生清点目标社团人数；事件 5 需外层枚举 N 个社团、内层扫描 M 名学生分别汇总每个社团的人数与积分，单次查询 O(N * M)，在 N, M, Q = 3000~4000 的 Subtask 2/3 上必然超时。",
+          "core_insight_walkthrough": "1. 事件 1 先检查 belong[s] == c，若不等则统计 belong[u] == c 的学生数 cur_members，只要严格小于 cap[c] 就直接把 belong[s] 改为 c（天然自动完成“退出旧社、加入新社”）。\n2. 事件 2 直接置 belong[s] = 0；事件 3 更新 cap[c]；事件 4 更新 w[s]。\n3. 事件 5 逐一枚举社团 c = 1..N，扫描全部学生统计该社团人数 c_mem 与积分 c_sum，按定义累加三类非空状态数及目标大类 g 的统计值。",
+          "pitfalls": [
+            "虽然总复杂度高达 O(Q * N * M)，但在 Subtask 1（N, M, Q <= 80）下总循环次数不超过 5.12e5，可稳拿 30 分并且非常适合作为对拍基准程序验证正解。",
+            "切勿忘记 c_mem == 0 属于冷清状态，既不计入正常招新，也不计入已满额或超员预警。",
+            "即便在暴力解中，w 与 c_sum / cat_sum 也必须开 long long，避免大积分测试点溢出。"
+          ],
+          "annotated_code_notes": "完全不维护任何派生缓存，直接依据 belong 数组即时清点与双重循环汇总，逻辑极简、零状态不一致风险，是考场骗分与对拍验证的首选暴力实现。",
+          "pattern_mantra": "只存原表零缓存，查询双层扫一遍；小点稳拿基础分，对拍护航保满分。"
+        }
+      }
+    ]
+  }
+]

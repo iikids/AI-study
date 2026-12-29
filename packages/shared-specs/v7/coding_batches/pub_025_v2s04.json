@@ -1,0 +1,425 @@
+[
+  {
+    "queue_id": "PUB-0487",
+    "batch_id": "pub_025",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "source_uid": "elite_mock:public:V7PUB_P3_048",
+    "code": "V7PUB_P3_048",
+    "pid": "V7PUB_P3_048",
+    "slug": "v7pub-p3-048",
+    "title": "地铁高峰换乘",
+    "target_phase": 3,
+    "node_code": "p3_16_hash_trie_csps_subtask",
+    "difficulty_rating": 1634,
+    "tags": [
+      "CSP-S联考",
+      "字符串",
+      "字典树Trie",
+      "双哈希",
+      "贡献拆解"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n早高峰期间，城市地铁网络共有 $n$ 条在运营换乘干线，编号为 $1 \\sim n$。每条干线 $i$ 从核心枢纽出发，其经过的连续换乘通道序列可以用一个仅由小写英文字母组成的非空字符串 $S_i$ 表示，同时该干线当前承载的高峰客流权重为正整数 $w_i$。\n\n为了缓解枢纽拥堵，调度中心会在高峰时段动态调整干线运营方案，并实时评估若干条备选接驳专线的协同效果。具体而言，接下来将依次发生 $q$ 次事件，事件分为以下两种：\n\n- `1 x T w`：将第 $x$ 条干线的通道编码修改为非空字符串 $T$，并将其高峰客流权重修改为 $w$；\n- `2 P`：评估一条通道编码为非空字符串 $P$ 的备选接驳专线。定义其与全部 $n$ 条现行干线的**高峰共线换乘指数**为：\n  $$\\left(\\sum_{i=1}^{n} w_i \\cdot \\operatorname{LCP}(S_i, P)^2\\right) \\bmod (10^9 + 7)$$\n  其中 $\\operatorname{LCP}(A, B)$ 表示字符串 $A$ 与 $B$ 的最长公共前缀长度（若首字符不同则 $\\operatorname{LCP}(A, B) = 0$）。\n\n请你对每次事件 `2`，输出对应的**高峰共线换乘指数**。\n\n## 输入格式\n\n第一行包含两个正整数 $n, q$，分别表示现行干线数量与事件总数。\n\n接下来 $n$ 行，第 $i$ 行包含一个仅由小写英文字母组成的非空字符串 $S_i$ 和一个正整数 $w_i$，表示第 $i$ 条干线的初始通道编码与初始客流权重。\n\n接下来 $q$ 行，每行描述一次事件，格式为 `1 x T w` 或 `2 P`，含义如题目描述所示。\n\n## 输出格式\n\n对于每次类型 `2` 的询问事件，输出一行一个非负整数，表示该备选接驳专线的高峰共线换乘指数对 $10^9 + 7$ 取模的结果。\n\n## 数据范围\n\n对于全部测试数据，保证：\n- $1 \\le n, q \\le 5 \\times 10^4$；\n- $1 \\le x \\le n$，$1 \\le w_i, w \\le 10^9$；\n- 所有字符串 $S_i, T, P$ 均非空且仅包含小写英文字母 `a` 到 `z`；\n- 全部初始字符串、修改字符串与询问字符串的总长度满足：\n  $$\\sum_{i=1}^{n} |S_i| + \\sum_{\\text{op}=1} |T| + \\sum_{\\text{op}=2} |P| \\le 2 \\times 10^5$$\n- 至少包含一次类型 `2` 的询问事件。\n\n### 子任务约定（CSP-S Subtask）\n\n| Subtask | 分值 | 约束条件 | 特殊性质 |\n| :---: | :---: | :--- | :--- |\n| 1 | 20 | $n, q \\le 200$，总串长 $\\le 3000$ | 无 |\n| 2 | 30 | $n, q \\le 4 \\times 10^4$，总串长 $\\le 1.5 \\times 10^5$ | 无类型 `1` 修改事件（纯静态查询） |\n| 3 | 50 | $n, q \\le 5 \\times 10^4$，总串长 $\\le 2 \\times 10^5$ | 无（完整动态修改与查询） |\n",
+    "samples": [
+      {
+        "input": "3 4\nab 2\nabc 3\nb 5\n2 ab\n1 2 a 4\n2 ab\n2 c\n",
+        "output": "20\n12\n0\n"
+      },
+      {
+        "input": "2 3\naaa 1000000000\naa 1000000000\n2 aaa\n1 1 aab 1000000000\n2 aaa\n",
+        "output": "999999916\n999999951\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力逐串扫描计算 LCP（Subtask 1 部分分解）",
+        "time_complexity": "O(q * n * avg_LCP)",
+        "space_complexity": "O(L_sum)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_05_simulation",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<string> routes(n + 1);\n    vector<long long> weights(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> routes[i] >> weights[i];\n    }\n\n    for (int step = 0; step < q; ++step) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int x;\n            string t;\n            long long nw;\n            cin >> x >> t >> nw;\n            routes[x] = std::move(t);\n            weights[x] = nw;\n        } else {\n            string p;\n            cin >> p;\n            long long ans = 0;\n            for (int i = 1; i <= n; ++i) {\n                size_t lim = std::min(routes[i].size(), p.size());\n                size_t k = 0;\n                while (k < lim && routes[i][k] == p[k]) {\n                    ++k;\n                }\n                if (k > 0) {\n                    long long kl = static_cast<long long>(k) % MOD;\n                    long long sq = (kl * kl) % MOD;\n                    ans = (ans + (weights[i] % MOD) * sq) % MOD;\n                }\n            }\n            cout << ans << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "维护 n 条干线的字符串 S_i 与客流权重 w_i，支持单点修改 (S_x, w_x) 以及查询给定字符串 P 与所有 S_i 的带权 LCP 平方和模 10^9+7。",
+          "brute_force_bottleneck": "最直接的做法是按题意维护数组 routes[1..n] 和 weights[1..n]：修改直接 O(|T|) 替换，每次查询遍历全部 n 条线路逐字符求最长公共前缀 k 并累加 w_i * k^2。当 n, q 达到 4e4 且所有串共享前缀时，单次查询需扫描 n 个串，总操作次数超过 10^9，必然在 Subtask 2 和 Subtask 3 超时，但可以稳拿 Subtask 1 的 20 分，并在考场上作为绝佳的对拍基准程序。",
+          "core_insight_walkthrough": "CSP-S 考场策略中，先用 15 分钟写一个绝对正确的暴力解有两大核心价值：一是锁定 Subtask 1 保底分数，二是为后续贡献拆解 + Trie/双哈希正解提供零风险对拍器。计算平方贡献时需先对 k 和 w_i 取模再相乘，防止 k^2 * w_i 溢出 64 位有符号整数。",
+          "pitfalls": [
+            "由于至少包含 1 个初始串与 1 个询问串且总串长 <= 2e5，故 k = LCP(S_i, P) <= min(|S_i|, |P|) <= 1e5，k^2 可达 1e10，乘以 w_i <= 1e9 后可达 1e19，仍会溢出 64 位有符号 long long（上限约 9.22e18），必须先对 k^2 和 w_i 取模。",
+            "修改事件不仅替换字符串 S_x，还会同时替换客流权重 w_x，遗漏任一字段都会导致后续全部 WA。",
+            "暴力解用于对拍时必须保证没有任何越界或未初始化问题，注意数组按 1-based 下标开到 n + 1。"
+          ],
+          "annotated_code_notes": "routes[x] 使用 std::move(t) 零拷贝替换字符串；每次查询循环枚举 1..n，用 while 计算最长公共前缀长度 k，取模计算 (w_i % MOD) * ((k % MOD)^2 % MOD) 并累加。",
+          "pattern_mantra": "考场先写暴力保底兼对拍，平方乘权先取模防爆 long long。"
+        }
+      },
+      {
+        "approach_name": "贡献差分拆解 + 动态字典树（Trie 满分正解）",
+        "time_complexity": "O(L_sum)",
+        "space_complexity": "O(26 * L_sum)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <array>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nstruct DynamicPrefixTrie {\n    vector<array<int, 26>> nxt;\n    vector<long long> sub_weight;\n\n    explicit DynamicPrefixTrie(size_t reserve_nodes) {\n        nxt.reserve(reserve_nodes);\n        sub_weight.reserve(reserve_nodes);\n        nxt.push_back(array<int, 26>{});\n        sub_weight.push_back(0);\n    }\n\n    void update_path(const string& s, long long delta) {\n        int u = 0;\n        for (char ch : s) {\n            int c = ch - 'a';\n            if (nxt[u][c] == 0) {\n                nxt[u][c] = static_cast<int>(nxt.size());\n                nxt.push_back(array<int, 26>{});\n                sub_weight.push_back(0);\n            }\n            u = nxt[u][c];\n            sub_weight[u] += delta;\n        }\n    }\n\n    long long query_squared_lcp(const string& p) const {\n        int u = 0;\n        long long total = 0;\n        long long depth = 0;\n        for (char ch : p) {\n            int c = ch - 'a';\n            int v = nxt[u][c];\n            if (v == 0 || sub_weight[v] == 0) {\n                break;\n            }\n            u = v;\n            ++depth;\n            long long diff_coeff = (2LL * depth - 1) % MOD;\n            long long w_mod = sub_weight[u] % MOD;\n            total = (total + diff_coeff * w_mod) % MOD;\n        }\n        return total;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    DynamicPrefixTrie trie(200005);\n    vector<string> cur_code(n + 1);\n    vector<long long> cur_w(n + 1, 0);\n\n    for (int i = 1; i <= n; ++i) {\n        cin >> cur_code[i] >> cur_w[i];\n        trie.update_path(cur_code[i], cur_w[i]);\n    }\n\n    for (int step = 0; step < q; ++step) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int x;\n            string t;\n            long long nw;\n            cin >> x >> t >> nw;\n            trie.update_path(cur_code[x], -cur_w[x]);\n            cur_code[x] = std::move(t);\n            cur_w[x] = nw;\n            trie.update_path(cur_code[x], cur_w[x]);\n        } else {\n            string p;\n            cin >> p;\n            cout << trie.query_squared_lcp(p) << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "需要在线支持单点替换字符串与权重，并高效求出 sum_{i=1}^n w_i * LCP(S_i, P)^2 mod (10^9+7)，难点在于把非线性项 LCP^2 转化为可按前缀独立叠加的线性贡献。",
+          "brute_force_bottleneck": "暴力做法对每个 S_i 单独求 LCP 后再平方，无法批量合并大量共享同一前缀的干线；一旦将视角从“按线路 i 求和”翻转为“按前缀深度 d 拆贡献”，就能在一条链上一次汇总全部线路的贡献。",
+          "core_insight_walkthrough": "核心恒等式：对任意非负整数 k，有 k^2 = sum_{d=1}^k (2d - 1)（奇数前缀和公式）。因此每个满足 S_i[1..d] == P[1..d] 的长度为 d 的公共前缀，都会为总答案独立贡献 (2d - 1) * w_i！交换求和次序得：sum_i w_i * LCP(S_i, P)^2 = sum_{d=1}^{|P|} (2d - 1) * W(P[1..d])，其中 W(u) 是当前所有以 u 为前缀的干线权重之和。建立一棵动态 Trie，每个节点维护精确的 64 位整数权重和 sub_weight[u]（因 n <= 5e4 且 w_i <= 1e9，任意节点总权重不超过 5e13，绝不溢出 long long）。修改第 x 条干线时，只需沿旧串路径减去旧权重 cur_w[x]，再沿新串路径加上新权重 nw。查询 P 时，从根沿 P 向下走到第 d 步，累加 (2d - 1) * (sub_weight[u] % MOD)；若边不存在或 sub_weight[u] == 0（因为所有有效权重严格为正，为 0 说明该子树已无有效串）即可立刻剪枝退出。",
+          "pitfalls": [
+            "严禁在 Trie 节点上直接对 sub_weight[u] 取模后再拿 sub_weight[u] == 0 剪枝：若多个正权重之和恰好是 MOD 的倍数，取模后会误判为空子树导致提前 break！保存不取模的精确 long long（上限仅 5e13）既避免负数减法取模出错，又能安全剪枝。",
+            "动态更新必须同时保存每个干线当前的 cur_code[x] 和 cur_w[x]，先删旧贡献再加新贡献，且新插入路径可能扩展新节点，Trie 总节点数上限为所有初始串与修改串总长之和 + 1（约 2e5）。",
+            "使用 vector<array<int, 26>> 动态增长并 reserve(200005)，既避免静态数组开小导致 RE，又保持约 22 MB 的紧凑内存。"
+          ],
+          "annotated_code_notes": "DynamicPrefixTrie 封装 nxt[u][26] 与精确权重和 sub_weight[u]；update_path(s, delta) 统一处理初始插入(+w)、修改删除(-old_w)与新串插入(+new_w)；query_squared_lcp(p) 沿深度 d=1..|P| 累加 (2d-1)*sub_weight[u] mod MOD。",
+          "pattern_mantra": "LCP 平方拆奇数差分，按深度汇总 Trie 权和，精确存长整、归零即剪枝。"
+        }
+      },
+      {
+        "approach_name": "贡献差分拆解 + 双模滚动哈希与开放寻址哈希表（哈希满分正解）",
+        "time_complexity": "O(L_sum)",
+        "space_complexity": "O(L_sum)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\nstatic constexpr uint64_t HMOD1 = 1000000007ULL;\nstatic constexpr uint64_t HMOD2 = 1000000009ULL;\nstatic constexpr uint64_t BASE1 = 131ULL;\nstatic constexpr uint64_t BASE2 = 13331ULL;\n\nstatic inline uint64_t mix64(uint64_t x) {\n    x += 0x9e3779b97f4a7c15ULL;\n    x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;\n    x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;\n    return x ^ (x >> 31);\n}\n\nclass OpenHashTable {\npublic:\n    explicit OpenHashTable(size_t init_pow2 = 1ULL << 16) {\n        init(init_pow2);\n    }\n\n    void add_weight(uint64_t sig, int len, long long delta) {\n        if ((used_cnt_ + 1) * 2 >= cap_) {\n            rehash(cap_ << 1);\n        }\n        size_t mask = cap_ - 1;\n        size_t pos = static_cast<size_t>(mix64(sig ^ (static_cast<uint64_t>(len) * 0x517cc1b727220a95ULL))) & mask;\n        while (occupied_[pos]) {\n            if (keys_[pos] == sig && lens_[pos] == len) {\n                vals_[pos] += delta;\n                return;\n            }\n            pos = (pos + 1) & mask;\n        }\n        occupied_[pos] = 1;\n        keys_[pos] = sig;\n        lens_[pos] = len;\n        vals_[pos] = delta;\n        ++used_cnt_;\n    }\n\n    long long get_weight(uint64_t sig, int len) const {\n        size_t mask = cap_ - 1;\n        size_t pos = static_cast<size_t>(mix64(sig ^ (static_cast<uint64_t>(len) * 0x517cc1b727220a95ULL))) & mask;\n        while (occupied_[pos]) {\n            if (keys_[pos] == sig && lens_[pos] == len) {\n                return vals_[pos];\n            }\n            pos = (pos + 1) & mask;\n        }\n        return 0;\n    }\n\nprivate:\n    size_t cap_ = 0;\n    size_t used_cnt_ = 0;\n    vector<uint8_t> occupied_;\n    vector<uint64_t> keys_;\n    vector<int> lens_;\n    vector<long long> vals_;\n\n    void init(size_t new_cap) {\n        cap_ = new_cap;\n        used_cnt_ = 0;\n        occupied_.assign(cap_, 0);\n        keys_.assign(cap_, 0);\n        lens_.assign(cap_, 0);\n        vals_.assign(cap_, 0);\n    }\n\n    void rehash(size_t new_cap) {\n        vector<uint8_t> old_occ = std::move(occupied_);\n        vector<uint64_t> old_keys = std::move(keys_);\n        vector<int> old_lens = std::move(lens_);\n        vector<long long> old_vals = std::move(vals_);\n        size_t old_cap = cap_;\n        init(new_cap);\n        for (size_t i = 0; i < old_cap; ++i) {\n            if (old_occ[i] && old_vals[i] != 0) {\n                add_weight(old_keys[i], old_lens[i], old_vals[i]);\n            }\n        }\n    }\n};\n\nstatic void apply_string_hash(OpenHashTable& ht, const string& s, long long delta) {\n    uint64_t h1 = 0;\n    uint64_t h2 = 0;\n    int len = 0;\n    for (char ch : s) {\n        uint64_t val = static_cast<uint64_t>(ch - 'a' + 1);\n        h1 = (h1 * BASE1 + val) % HMOD1;\n        h2 = (h2 * BASE2 + val) % HMOD2;\n        ++len;\n        uint64_t sig = (h1 << 32) | h2;\n        ht.add_weight(sig, len, delta);\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    OpenHashTable ht(1ULL << 16);\n    vector<string> active_s(n + 1);\n    vector<long long> active_w(n + 1, 0);\n\n    for (int i = 1; i <= n; ++i) {\n        cin >> active_s[i] >> active_w[i];\n        apply_string_hash(ht, active_s[i], active_w[i]);\n    }\n\n    for (int step = 0; step < q; ++step) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int x;\n            string t;\n            long long nw;\n            cin >> x >> t >> nw;\n            apply_string_hash(ht, active_s[x], -active_w[x]);\n            active_s[x] = std::move(t);\n            active_w[x] = nw;\n            apply_string_hash(ht, active_s[x], active_w[x]);\n        } else {\n            string p;\n            cin >> p;\n            uint64_t h1 = 0;\n            uint64_t h2 = 0;\n            int len = 0;\n            long long ans = 0;\n            for (char ch : p) {\n                uint64_t val = static_cast<uint64_t>(ch - 'a' + 1);\n                h1 = (h1 * BASE1 + val) % HMOD1;\n                h2 = (h2 * BASE2 + val) % HMOD2;\n                ++len;\n                uint64_t sig = (h1 << 32) | h2;\n                long long sw = ht.get_weight(sig, len);\n                if (sw == 0) {\n                    break;\n                }\n                long long coeff = (2LL * static_cast<long long>(len) - 1) % MOD;\n                ans = (ans + coeff * (sw % MOD)) % MOD;\n            }\n            cout << ans << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在完全不依赖字符集大小（即使字符集从 26 扩大到 10^6 同样适用）的前提下，在线维护所有干线前缀的权重和，并按深度 d 累加 (2d - 1) 倍的前缀权重。",
+          "brute_force_bottleneck": "当字符集很大时，Trie 的 26 叉静态数组空间会急剧膨胀；而使用 std::unordered_map 存储字符串会反复构造子串且易被卡哈希退化为 O(L^2)。通过“双模多项式滚动哈希 + 手写开放寻址哈希表”，可以在严格 O(L_sum) 空间与期望 O(1) 均摊查询内完成全部操作。",
+          "core_insight_walkthrough": "同样基于恒等式 k^2 = sum_{d=1}^k (2d - 1)，我们将问题规约为动态维护映射表：前缀字符串 -> 该前缀对应的活跃权重总和。对任意字符串按位滚动计算双模多项式哈希 (H1 mod 10^9+7, H2 mod 10^9+9)，选互质大底数 BASE1=131、BASE2=13331，将字符映射为 1..26 避免前导零歧义，再将 (H1 << 32) | H2 与前缀长度 len 共同作为哈希键。为彻底杜绝 STL unordered_map 的常数与卡哈希风险，手写基于 splitmix64 扰动与线性探测的动态扩容开放寻址表 OpenHashTable：当负载因子接近 0.5 时倍增扩容，并在 rehash 过程中自动清理权重已归零的废弃前缀槽位！修改操作分别对旧串与新串滚动更新哈希表；查询 P 时逐字符滚动查表，遇到权重为 0 立刻中止，将 (2d - 1) * (sw % MOD) 累加入答案。",
+          "pitfalls": [
+            "单哈希（模数 ~10^9）在 2e5 个前缀下按生日悖论几乎必然碰撞，必须使用双模哈希（模数乘积 M ≈ 10^18）并连同前缀长度 len 一起判等，将两两碰撞概率压至约 10^-8（按长度分组后约 10^-9）量级。",
+            "字符编码必须用 (ch - 'a' + 1) 而非 (ch - 'a')，否则 \"a\" 与 \"aa\" 等前导零前缀哈希值相同。",
+            "C++ 64 位 Linux (LP64) 环境下所有无符号移位与哈希常量需显式统一为 uint64_t，避免与 size_t 或 unsigned long 混用产生隐式截断或模板推导失败。"
+          ],
+          "annotated_code_notes": "OpenHashTable 采用 2 的幂容量与 mix64 混合散列，支持负载因子 0.5 自动 rehash 并丢弃值为 0 的死键；apply_string_hash 统一承担初始写入、旧串扣权与新串加权；查询阶段沿 P 滚动查表并乘以奇数差分系数 (2d-1)。",
+          "pattern_mantra": "平方拆奇数、前缀映双哈，字符加一防前零，手写开寻稳如山。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef rand_str(rng, lo, hi, alpha):\n    ln = rng.randint(lo, hi)\n    return \"\".join(rng.choice(alpha) for _ in range(ln))\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260480 + cid * 997)\n    out = []\n\n    if cid == 1:\n        # Subtask 1: Minimal edge case + deterministic mod-zero pruning Hack (1e9 + 7 == MOD)\n        n, q = 3, 7\n        out.append(f\"{n} {q}\")\n        out.append(\"aaa 1000000000\")\n        out.append(\"aab 7\")\n        out.append(\"z 1\")\n        out.append(\"2 aaa\")\n        out.append(\"2 aab\")\n        out.append(\"2 z\")\n        out.append(\"2 x\")\n        out.append(\"1 1 abcde 999999999\")\n        out.append(\"2 abcx\")\n        out.append(\"2 abcdef\")\n    elif cid == 2:\n        # Subtask 1: All-same prefix & repeated overwrites on same stations\n        n, q = 40, 60\n        out.append(f\"{n} {q}\")\n        for i in range(n):\n            s = \"a\" * rng.randint(1, 12) + rng.choice([\"\", \"b\", \"c\"])\n            out.append(f\"{s} {rng.randint(1, 1000000000)}\")\n        for step in range(q):\n            if step % 3 == 0:\n                x = rng.randint(1, 5)\n                s = \"a\" * rng.randint(1, 12) + rng.choice([\"\", \"b\", \"d\"])\n                out.append(f\"1 {x} {s} {rng.randint(1, 1000000000)}\")\n            else:\n                p = \"a\" * rng.randint(1, 15) if step % 7 != 0 else \"zzz\"\n                out.append(f\"2 {p}\")\n    elif cid == 3:\n        # Subtask 1: Max small random (n=180, q=180, total len <= 2520 <= 3000)\n        n, q = 180, 180\n        alpha = \"abc\"\n        out.append(f\"{n} {q}\")\n        for _ in range(n):\n            out.append(f\"{rand_str(rng, 2, 7, alpha)} {rng.randint(1, 1000000000)}\")\n        for _ in range(q):\n            if rng.random() < 0.4:\n                out.append(f\"1 {rng.randint(1, n)} {rand_str(rng, 2, 7, alpha)} {rng.randint(1, 1000000000)}\")\n            else:\n                out.append(f\"2 {rand_str(rng, 2, 7, alpha)}\")\n    elif cid == 4:\n        # Subtask 2: Static medium mixed-length prefixes (no op 1)\n        n, q = 1000, 1000\n        alpha = \"abcd\"\n        wpool = [1, 7, 1000, 123456, 500000003, 999999999, 1000000000]\n        out.append(f\"{n} {q}\")\n        pool = [rand_str(rng, 3, 10, alpha) for _ in range(40)]\n        for _ in range(n):\n            pref = rng.choice(pool)\n            s = pref + rand_str(rng, 1, 10, alpha)\n            out.append(f\"{s} {rng.choice(wpool)}\")\n        for _ in range(q):\n            pref = rng.choice(pool)\n            p = pref + rand_str(rng, 1, 12, alpha)\n            out.append(f\"2 {p}\")\n    elif cid == 5:\n        # Subtask 2: Static max-length (~150000) long LCP + mod-zero pruning Hack (no op 1)\n        n, q = 3, 3\n        out.append(f\"{n} {q}\")\n        long_a = \"a\" * 74900\n        out.append(f\"{long_a} 1000000000\")\n        out.append(\"aaab 7\")\n        out.append(\"aabb 1000000000\")\n        out.append(f\"2 {long_a}\")\n        out.append(\"2 aaab\")\n        out.append(\"2 aabb\")\n    elif cid == 6:\n        # Subtask 2: Static O(n*q) brute-force killer (n=35000, q=35000, len=2, no op 1)\n        n, q = 35000, 35000\n        out.append(f\"{n} {q}\")\n        strs = [\"aa\", \"ab\", \"ac\", \"ba\"]\n        wpool = [1000000000, 999999999, 500000003, 123456789]\n        for i in range(n):\n            out.append(f\"{strs[i % 3]} {wpool[i & 3]}\")\n        for i in range(q):\n            out.append(f\"2 {strs[i % 4]}\")\n    elif cid == 7:\n        # Subtask 3: Dynamic random small alphabet (n=1200, q=1600)\n        n, q = 1200, 1600\n        alpha = \"abcd\"\n        wpool = [1, 13, 99991, 500000000, 777777777, 999999999, 1000000000]\n        out.append(f\"{n} {q}\")\n        for _ in range(n):\n            out.append(f\"{rand_str(rng, 2, 10, alpha)} {rng.choice(wpool)}\")\n        for _ in range(q):\n            if rng.random() < 0.45:\n                out.append(f\"1 {rng.randint(1, n)} {rand_str(rng, 2, 10, alpha)} {rng.choice(wpool)}\")\n            else:\n                out.append(f\"2 {rand_str(rng, 2, 12, alpha)}\")\n    elif cid == 8:\n        # Subtask 3: Extreme ~100000 LCP overflow Hack (k^2*w = 9.99e18 > LLONG_MAX)\n        # + deterministic mod-zero pruning Hack (sub_weight == 1000000007 == MOD)\n        # Total string length = 99950 + 4 + 10 + 5 + 99950 + 4 + 10 + 3 + 5 + 6 = 199947 <= 200000\n        n, q = 4, 6\n        out.append(f\"{n} {q}\")\n        huge_a = \"a\" * 99950\n        out.append(f\"{huge_a} 1000000000\")\n        out.append(\"aaab 7\")\n        out.append(f\"{'b' * 10} 500000003\")\n        out.append(\"bbbbc 500000004\")\n        out.append(f\"2 {huge_a}\")\n        out.append(\"2 aaab\")\n        out.append(f\"2 {'b' * 10}\")\n        out.append(\"1 2 aaa 1000000000\")\n        out.append(\"1 3 bbbbc 500000003\")\n        out.append(\"2 bbbbcd\")\n    elif cid == 9:\n        # Subtask 3: Heavy churn on few stations (verifies exact old-weight removal)\n        n, q = 100, 12000\n        out.append(f\"{n} {q}\")\n        pats = [\"metro\", \"metra\", \"metrx\", \"busline\", \"tramway\", \"m\"]\n        wpool = [1, 1000000000, 999999999, 500000000, 777777777]\n        for i in range(n):\n            out.append(f\"{pats[i % len(pats)]} {wpool[i % len(wpool)]}\")\n        for step in range(q):\n            if step % 2 == 0:\n                x = (step % 7) + 1\n                s = pats[(step // 2) % len(pats)]\n                out.append(f\"1 {x} {s} {wpool[(step // 3) % len(wpool)]}\")\n            else:\n                out.append(f\"2 {pats[(step // 2) % len(pats)]}\")\n    elif cid == 10:\n        # Subtask 3: Thue-Morse & near-identical prefixes (anti-weak-hash)\n        tm = \"a\"\n        while len(tm) < 64:\n            tm = tm + \"\".join(\"b\" if c == \"a\" else \"a\" for c in tm)\n        n, q = 1200, 1200\n        out.append(f\"{n} {q}\")\n        for i in range(n):\n            ln = 16 + (i % 24)\n            s = tm[:ln] + (\"a\" if (i & 1) else \"b\")\n            out.append(f\"{s} {1000000000 - (i % 10)}\")\n        for i in range(q):\n            ln = 16 + (i % 24)\n            if i % 3 == 0:\n                x = (i % n) + 1\n                s = tm[:ln] + (\"b\" if (i & 1) else \"a\")\n                out.append(f\"1 {x} {s} {500000000 + (i % 10)}\")\n            else:\n                p = tm[:ln + 1]\n                out.append(f\"2 {p}\")\n    elif cid == 11:\n        # Subtask 3: Full 26-letter branching stress (Trie memory & HashTable rehash)\n        n, q = 2200, 2200\n        alpha = \"abcdefghijklmnopqrstuvwxyz\"\n        wpool = [1, 42, 100000, 500000000, 999999999, 1000000000]\n        out.append(f\"{n} {q}\")\n        stems = [rand_str(rng, 2, 4, alpha) for _ in range(80)]\n        for _ in range(n):\n            s = rng.choice(stems) + rand_str(rng, 1, 5, alpha)\n            out.append(f\"{s} {rng.choice(wpool)}\")\n        for _ in range(q):\n            if rng.random() < 0.5:\n                s = rng.choice(stems) + rand_str(rng, 1, 5, alpha)\n                out.append(f\"1 {rng.randint(1, n)} {s} {rng.choice(wpool)}\")\n            else:\n                p = rng.choice(stems) + rand_str(rng, 1, 6, alpha)\n                out.append(f\"2 {p}\")\n    else:\n        # Subtask 3 (cid == 12): Exact max n=50000, q=50000, L_sum=200000 dynamic brute-force killer\n        n, q = 50000, 50000\n        out.append(f\"{n} {q}\")\n        strs = [\"aa\", \"ab\", \"ac\", \"ba\", \"bb\"]\n        wpool = [1000000000, 999999999, 750000001, 250000007]\n        for i in range(n):\n            out.append(f\"{strs[i % 4]} {wpool[i & 3]}\")\n        # 8 phases: each phase does 500 updates then 5750 queries (total 4000 updates + 46000 queries = 50000)\n        for ph in range(8):\n            for u in range(500):\n                x = ph * 500 + u + 1\n                out.append(f\"1 {x} {strs[(ph + u) % 5]} {wpool[(ph + u) & 3]}\")\n            for j in range(5750):\n                out.append(f\"2 {strs[j % 5]}\")\n\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0488",
+    "batch_id": "pub_025",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "source_uid": "cf:CF1693B",
+    "code": "CF1693B",
+    "pid": "CF1693B",
+    "slug": "cf1693b",
+    "title": "仿生塑料树",
+    "target_phase": 3,
+    "node_code": "p3_12_tree_reroot_dp",
+    "difficulty_rating": 1700,
+    "tags": [
+      "Codeforces",
+      "树形DP",
+      "贪心",
+      "拓扑排序",
+      "树"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一棵包含 $n$ 个节点的有根树，节点编号为 $1 \\sim n$，其中 $1$ 号节点为根节点，节点 $v$（$2 \\le v \\le n$）的父节点为 $p_v$。\n\n每个节点 $v$ 上都写有一个整数 $a_v$，初始时所有节点上的数均为 $0$。对于每个节点 $v$，我们希望最终满足目标区间约束：\n$$l_v \\le a_v \\le r_v$$\n\n在一次操作中，你可以执行如下步骤：\n1. 任选一个节点 $v$，设从根节点 $1$ 到节点 $v$ 的简单路径上的节点依次为 $b_1, b_2, \\dots, b_k$（满足 $b_1 = 1$，$b_k = v$，且 $b_i = p_{b_{i+1}}$）；\n2. 选择一个长度为 $k$ 的**非负单调不降**整数序列 $c$，即满足 $0 \\le c_1 \\le c_2 \\le \\dots \\le c_k$；\n3. 对每个 $1 \\le i \\le k$，将 $a_{b_i}$ 增加 $c_i$。\n\n请问最少需要多少次操作，才能使所有节点都同时满足 $l_v \\le a_v \\le r_v$？\n\n## 输入格式\n\n本题包含多组测试数据。\n\n第一行包含一个正整数 $t$（$1 \\le t \\le 1000$），表示测试数据组数。\n\n对于每组测试数据：\n- 第一行包含一个整数 $n$（$2 \\le n \\le 2 \\times 10^5$），表示树的节点数；\n- 第二行包含 $n - 1$ 个整数 $p_2, p_3, \\dots, p_n$（$1 \\le p_i < i$），表示节点 $i$ 的父节点编号；\n- 接下来 $n$ 行，第 $i$ 行包含两个整数 $l_i, r_i$（$1 \\le l_i \\le r_i \\le 10^9$），表示节点 $i$ 的目标范围。\n\n保证单组测试点中所有测试数据的 $n$ 之和 $\\sum n \\le 2 \\times 10^5$。\n\n## 输出格式\n\n对于每组测试数据，输出一行一个整数，表示达成目标所需的最少操作次数。\n\n## 数据范围\n\n对于全部测试数据，保证：\n- $1 \\le t \\le 1000$；\n- $2 \\le n \\le 2 \\times 10^5$，$\\sum n \\le 2 \\times 10^5$；\n- $1 \\le p_i < i$；\n- $1 \\le l_i \\le r_i \\le 10^9$。\n\n### 子任务约定\n\n| Subtask | 分值 | 约束条件 | 说明 |\n| :---: | :---: | :--- | :--- |\n| 1 | 20 | $t \\le 10$，$n \\le 12$ | 极小规模，可供子集回溯验证 |\n| 2 | 30 | $n \\le 2000$，$\\sum n \\le 5000$ | 中等规模，淘汰指数级暴力 |\n| 3 | 50 | $t \\le 1000$，$\\sum n \\le 2 \\times 10^5$ | 完整数据，需线性 $O(n)$ 且防爆栈 |\n",
+    "samples": [
+      {
+        "input": "4\n2\n1\n1 5\n2 9\n3\n1 1\n4 5\n2 4\n6 10\n4\n1 2 1\n6 9\n5 6\n4 5\n2 4\n5\n1 2 3 4\n5 5\n4 4\n3 3\n2 2\n1 1\n",
+        "output": "1\n2\n2\n5\n"
+      },
+      {
+        "input": "3\n4\n1 1 1\n1000000000 1000000000\n1000000000 1000000000\n1000000000 1000000000\n1000000000 1000000000\n5\n1 1 2 2\n8 10\n3 5\n4 6\n2 3\n2 3\n3\n1 2\n10 10\n4 4\n5 5\n",
+        "output": "3\n3\n2\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "操作合并引理 + 迭代回溯枚举终点子集（Subtask 1 部分分解）",
+        "time_complexity": "O(2^n * n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p2_10_tree_binary_tree",
+          "p3_12_tree_reroot_dp"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic void solve_case() {\n    int n;\n    cin >> n;\n    vector<int> par(n + 1, 0);\n    vector<int> has_child(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> par[i];\n        has_child[par[i]] = 1;\n    }\n\n    vector<long long> L(n + 1), R(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> L[i] >> R[i];\n    }\n\n    vector<uint8_t> picked(n + 1, 0);\n    vector<int> internal_nodes;\n    int base_leaves = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (!has_child[i]) {\n            picked[i] = 1;\n            ++base_leaves;\n        } else {\n            internal_nodes.push_back(i);\n        }\n    }\n\n    vector<long long> cap(n + 1, 0);\n    auto check_feasible = [&]() -> bool {\n        fill(cap.begin(), cap.end(), 0);\n        for (int u = n; u >= 1; --u) {\n            if (picked[u]) {\n                cap[u] = R[u];\n            } else {\n                if (cap[u] < L[u]) return false;\n                if (cap[u] > R[u]) cap[u] = R[u];\n            }\n            if (u > 1) {\n                cap[par[u]] += cap[u];\n            }\n        }\n        return true;\n    };\n\n    int m = static_cast<int>(internal_nodes.size());\n    int best = n;\n    if (m == 0) {\n        cout << base_leaves << '\\n';\n        return;\n    }\n\n    // Iterative backtracking over internal nodes (stack-safe for any n)\n    vector<uint8_t> branch_state(m, 0);\n    int depth = 0;\n    int cur_chosen = base_leaves;\n\n    while (depth >= 0) {\n        if (depth == m) {\n            if (cur_chosen < best && check_feasible()) {\n                best = cur_chosen;\n            }\n            --depth;\n            continue;\n        }\n        int u = internal_nodes[depth];\n        if (branch_state[depth] == 0) {\n            if (cur_chosen >= best) {\n                --depth;\n                continue;\n            }\n            branch_state[depth] = 1;\n            picked[u] = 0;\n            ++depth;\n            if (depth < m) branch_state[depth] = 0;\n        } else if (branch_state[depth] == 1) {\n            if (cur_chosen + 1 >= best) {\n                branch_state[depth] = 0;\n                --depth;\n                continue;\n            }\n            branch_state[depth] = 2;\n            picked[u] = 1;\n            ++cur_chosen;\n            ++depth;\n            if (depth < m) branch_state[depth] = 0;\n        } else {\n            picked[u] = 0;\n            --cur_chosen;\n            branch_state[depth] = 0;\n            --depth;\n        }\n    }\n\n    cout << best << '\\n';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        solve_case();\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在有根树上反复选择根到某节点 v 的路径，沿路径加上一条非负单调不降序列 c，求使所有节点落入 [l_v, r_v] 的最少操作次数。",
+          "brute_force_bottleneck": "直接枚举每次操作的具体增量序列 c 的搜索空间几乎无限；但只要发现“终点相同的两次操作可以合并”，就能把搜索空间降维到“枚举操作终点的子集 M”，并在 O(n) 内判定一个终点集合是否可行。即便如此，非叶子节点数可达 O(n)，最坏时间复杂度仍为 O(2^n * n)，只能通过 Subtask 1，在 Subtask 2/3 上必然超时。",
+          "core_insight_walkthrough": "关键数学引理（操作合并引理）：若两次操作均以同一节点 v 为终点，增量序列分别为非负不降的 c^(1) 与 c^(2)，则逐项相加得到的 c^(1) + c^(2) 依然是非负不降序列！因此最优方案中，每个节点最多只需要被选为一次操作的终点，且所有叶子节点因没有子节点供给且 l_u >= 1，必然在终点集合 M 中。固定一个终点子集 M 后，从底向上检验可行性：节点 u 能从子树免费继承的最大供给量为所有子节点供给上限之和 S_u；若 u 在 M 中，可借由终点在 u 的这次操作直接把 a_u 推到最大合法值 r_u；若 u 不在 M 中，则必须满足 S_u >= l_u，且 u 能继续向上传递的最大值被截断为 min(r_u, S_u)。利用迭代回溯枚举所有非叶节点是否加入 M 并结合最优性剪枝，即可在 Subtask 1 稳拿部分分。",
+          "pitfalls": [
+            "子节点容量之和 cap[u] 可能超过 32 位 int 上限（如菊花图所有子节点均为 10^9），必须使用 long long。",
+            "若用递归回溯枚举非叶节点，在长链测试点上递归深度可能爆栈导致 RE；改用显式状态数组 branch_state 的迭代回溯可以避免任意规模下的栈溢出。",
+            "忘记强制把叶子节点纳入终点集合会浪费大量无效分支，且判定可行性时要注意从 n 倒序到 1 依赖 p_i < i 这一输入性质。"
+          ],
+          "annotated_code_notes": "先标记所有叶子节点为必选终点 picked[i]=1，收集非叶节点 internal_nodes；使用显式状态数组 branch_state 实现迭代回溯，在分支下探前按 cur_chosen >= best 与 cur_chosen + 1 >= best 剪枝，确保 branch_state[depth] == 2 的状态回滚逻辑永不被跳过；到达叶子状态时调用 check_feasible() 自底向上验证该终点集合是否合法并更新最小操作数 best。",
+          "pattern_mantra": "同终点操作可叠加，叶子必选终点头；子集可行底向上，枚举打底推正解。"
+        }
+      },
+      {
+        "approach_name": "链式前向星建图 + 显式栈后序树形 DP（满分正解）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p3_12_tree_reroot_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic void solve_tree_dp() {\n    int n;\n    cin >> n;\n\n    // Forward-star adjacency list for directed parent -> child edges\n    vector<int> head(n + 1, -1);\n    vector<int> to(n);\n    vector<int> nxt(n);\n    int edge_cnt = 0;\n\n    for (int v = 2; v <= n; ++v) {\n        int p;\n        cin >> p;\n        to[edge_cnt] = v;\n        nxt[edge_cnt] = head[p];\n        head[p] = edge_cnt++;\n    }\n\n    vector<long long> low(n + 1), high(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> low[i] >> high[i];\n    }\n\n    // Explicit-stack DFS to obtain reverse pre-order (valid bottom-up post-order)\n    vector<int> stk;\n    stk.reserve(n);\n    vector<int> order;\n    order.reserve(n);\n\n    stk.push_back(1);\n    while (!stk.empty()) {\n        int u = stk.back();\n        stk.pop_back();\n        order.push_back(u);\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            stk.push_back(to[e]);\n        }\n    }\n\n    vector<int> dp_ops(n + 1, 0);\n    vector<long long> dp_cap(n + 1, 0);\n\n    for (int idx = n - 1; idx >= 0; --idx) {\n        int u = order[idx];\n        int sub_ops = 0;\n        long long child_cap_sum = 0;\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            sub_ops += dp_ops[v];\n            child_cap_sum += dp_cap[v];\n        }\n        if (child_cap_sum < low[u]) {\n            dp_ops[u] = sub_ops + 1;\n            dp_cap[u] = high[u];\n        } else {\n            dp_ops[u] = sub_ops;\n            dp_cap[u] = std::min(high[u], child_cap_sum);\n        }\n    }\n\n    cout << dp_ops[1] << '\\n';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        solve_tree_dp();\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将有根树上的路径单调增量覆盖问题转化为子树独立子问题，设计线性时间的状态定义与自底向上转移，并保证在 2e5 长链树下绝不爆栈。",
+          "brute_force_bottleneck": "子集回溯反复重复计算相同子树的供给上限。注意到各棵子树之间互不干扰，节点 u 唯一关心的只是每棵子树 v 在使用最少操作数的前提下，节点 v 自身能达到的最大合法值 dp_cap[v]。",
+          "core_insight_walkthrough": "树形 DP 状态定义：设 dp_ops[u] 表示使 u 的整棵子树满足条件所需的最少操作数；dp_cap[u] 表示在操作数恰好为 dp_ops[u] 的前提下，节点 u 的值 a_u 所能达到的最大上界（越大的 a_u 越能让父节点拥有更宽松的可选区间 [0, a_u]）。设 u 的所有子节点供给之和为 S = sum_{v in child(u)} dp_cap[v]。分两种情况转移：（1）若 S >= l_u，则无需在 u 处新开操作，直接令 dp_ops[u] = sum dp_ops[v]，dp_cap[u] = min(r_u, S)；（2）若 S < l_u，则即使子树全部拉满也无法满足 l_u，必须在 u 处额外开启 1 次以 u 为终点的操作，令 dp_ops[u] = sum dp_ops[v] + 1，且该次操作可直接将 a_u 拉满到 dp_cap[u] = r_u。交换论证可证局部最优即全局最优：在 S >= l_u 时若强行多开 1 次以 u 为终点的操作来把 a_u 提高到 r_u，至多只能帮某位祖先省去 1 次操作，绝不可能净赚操作数——直接把那 1 次操作留到真正缺值的祖先上，还能把该祖先拉满到它自身的 r 值，严格更优！实现上用链式前向星存树并以显式栈求出逆前序（合法后序）序列 order，彻底规避递归爆栈风险，且不依赖 p_i < i 的特殊编号。",
+          "pitfalls": [
+            "链状树深度最高达 2e5，递归 DFS 在默认栈空间较小的评测环境极易爆栈 RE，务必使用显式栈生成后序遍历序列。",
+            "child_cap_sum 累加多个子节点上限，上限可达 2e5 * 10^9 = 2e14，必须使用 long long 存储。",
+            "当 S >= l_u 时别忘了用 min(high[u], child_cap_sum) 对 dp_cap[u] 截断，因为节点 u 自身的值绝不能超过 r_u，故它能向上传递的单调不降上限也不能超过 r_u。"
+          ],
+          "annotated_code_notes": "用 head/to/nxt 构建有向父到子链式前向星；显式栈 stk 从根 1 出发得到遍历序列 order，倒序扫描 order 即保证先算完所有子节点再算父节点；汇总子节点 dp_ops 与 dp_cap 后按 child_cap_sum < low[u] 分支完成状态转移。",
+          "pattern_mantra": "子树供和比下界，够用截顶省操作，不够新开拉到顶；显式栈序防爆栈。"
+        }
+      },
+      {
+        "approach_name": "Kahn 拓扑剥叶 + 自底向上流量贪心（无需邻接表满分正解）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p3_06_topo_dag",
+          "p3_12_tree_reroot_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <vector>\n\nusing namespace std;\n\nstatic void solve_kahn_greedy() {\n    int n;\n    cin >> n;\n\n    vector<int> parent(n + 1, 0);\n    vector<int> rem_children(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> parent[i];\n        ++rem_children[parent[i]];\n    }\n\n    vector<long long> l_bound(n + 1), r_bound(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> l_bound[i] >> r_bound[i];\n    }\n\n    queue<int> q;\n    for (int i = 1; i <= n; ++i) {\n        if (rem_children[i] == 0) {\n            q.push(i);\n        }\n    }\n\n    vector<long long> supply(n + 1, 0);\n    long long total_ops = 0;\n\n    while (!q.empty()) {\n        int u = q.front();\n        q.pop();\n\n        long long deliverable = supply[u];\n        if (deliverable < l_bound[u]) {\n            ++total_ops;\n            deliverable = r_bound[u];\n        } else if (deliverable > r_bound[u]) {\n            deliverable = r_bound[u];\n        }\n\n        int fa = parent[u];\n        if (fa != 0) {\n            supply[fa] += deliverable;\n            if (--rem_children[fa] == 0) {\n                q.push(fa);\n            }\n        }\n    }\n\n    cout << total_ops << '\\n';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        solve_kahn_greedy();\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从有向无环图（DAG）流量传递的视角重新建模：把每条树边看作从子节点流向父节点的“免费增幅容量”，自底向上逐层剥离叶子统计最少需要新建多少个“源点”。",
+          "brute_force_bottleneck": "常规树形 DP 需要额外建立邻接表并做一次 DFS 求遍历序，带来额外的边数组存储与访存开销；事实上只要把父指针 parent[u] 看作由子指向父的唯一出边，树的自底向上归约本质就是标准 Kahn 拓扑排序！",
+          "core_insight_walkthrough": "将每条树边定向为 child -> parent，则整棵树构成一棵内向有根树（DAG），每个节点的入度等于其未处理的子节点个数 rem_children[u]。维护队列 q，初始将所有叶子节点（rem_children[u] == 0）入队，并维护每个节点收到的免费流量总和 supply[u]。每次从队头弹出节点 u：此时 u 的所有子节点都已处理完毕，supply[u] 即为子树能向 u 输送的最大增量总和。若 supply[u] < l_u，说明现有免费流量不足以覆盖节点 u 的下界，必须以 u 为新源点额外发起 1 次操作（total_ops++），并将 u 对外可继续上传的容量拉满为 deliverable = r_u；否则无需新操作，且因 u 自身受 r_u 封顶，上传容量截断为 deliverable = min(supply[u], r_u)。随后将 deliverable 累加进 supply[parent[u]]，并将 rem_children[parent[u]] 减 1，若减至 0 则把 parent[u] 入队。顺带一提，若题目额外保证 p_i < i，则 n 到 1 的倒序本身就是一个合法的剥叶拓扑序；而采用 Kahn 队列写法则对任意乱序编号的有根树都完全通用！",
+          "pitfalls": [
+            "多组测试数据（t <= 1000）必须按当前组的 n 局部创建或精准清空数组，严禁每次 memset 固定 2e5 数组，否则会退化为 O(t * 2e5) 导致 TLE。",
+            "根节点 1 的 parent[1] == 0，弹出根节点后不要向 0 号虚拟节点推入队列。",
+            "supply[fa] 累加过程可能超过 32 位整数上限，全程使用 long long。"
+          ],
+          "annotated_code_notes": "仅记录 parent[i] 与子节点计数器 rem_children[i]，不建任何邻接表；叶子入队后通过标准 Kahn 循环逐层向父节点推送截断后的容量 deliverable，同步累加全局最少操作数 total_ops。",
+          "pattern_mantra": "树边朝父成内向，入度清零逐层剥；流量不足开新源，满额封顶向上送。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit_case(out, parents, lr):\n    n = len(lr)\n    out.append(str(n))\n    out.append(\" \".join(str(x) for x in parents))\n    for l, r in lr:\n        out.append(f\"{l} {r}\")\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(169300 + cid * 1009)\n    out = []\n\n    if cid == 1:\n        # Subtask 1: Minimal edge cases + anti-bad-pruning / anti-fake-greedy counterexample\n        cases = [\n            ([1], [(1, 1), (1, 1)]),\n            ([1], [(2, 2), (1, 1)]),\n            ([1], [(1000000000, 1000000000), (1000000000, 1000000000)]),\n            ([1], [(1000000000, 1000000000), (999999999, 999999999)]),\n            ([1, 1], [(10, 10), (5, 5), (5, 5)]),\n            ([1, 1], [(11, 11), (5, 5), (5, 5)]),\n            ([1, 1, 2, 3], [(10, 10), (1, 5), (1, 5), (1, 1), (1, 1)]),\n        ]\n        out.append(str(len(cases)))\n        for p, lr in cases:\n            emit_case(out, p, lr)\n    elif cid == 2:\n        # Subtask 1: Small tricky trees (n <= 12, t = 8)\n        out.append(\"8\")\n        # 1) chain decreasing\n        emit_case(out, list(range(1, 12)), [(12 - i, 12 - i) for i in range(12)])\n        # 2) chain increasing\n        emit_case(out, list(range(1, 12)), [(i + 1, i + 1) for i in range(12)])\n        # 3) star with exact sum\n        emit_case(out, [1] * 11, [(110, 120)] + [(10, 10)] * 11)\n        # 4) star missing by 1\n        emit_case(out, [1] * 11, [(111, 120)] + [(10, 10)] * 11)\n        # 5) binary tree n=12\n        parents = [i // 2 for i in range(2, 13)]\n        lr = [(rng.randint(1, 20), 0) for _ in range(12)]\n        lr = [(l, l + rng.randint(0, 15)) for l, _ in lr]\n        emit_case(out, parents, lr)\n        # 6-8) small random trees n=11..12\n        for n in (11, 12, 12):\n            p = [rng.randint(1, i - 1) for i in range(2, n + 1)]\n            lr = []\n            for _ in range(n):\n                a = rng.randint(1, 30)\n                b = a + rng.randint(0, 20)\n                lr.append((a, b))\n            emit_case(out, p, lr)\n    elif cid == 3:\n        # Subtask 1: Small random trees with huge 10^9 values (t=10, n=12)\n        out.append(\"10\")\n        for _ in range(10):\n            n = 12\n            p = [rng.randint(1, i - 1) for i in range(2, n + 1)]\n            lr = []\n            for _ in range(n):\n                a = rng.randint(1, 1000000000)\n                b = rng.randint(a, 1000000000)\n                lr.append((a, b))\n            emit_case(out, p, lr)\n    elif cid == 4:\n        # Subtask 2: Medium chain + decreasing tight bounds (kills 2^n backtracking)\n        out.append(\"3\")\n        n1 = 1000\n        emit_case(out, list(range(1, n1)), [(n1 - i + 1, n1 - i + 1) for i in range(1, n1 + 1)])\n        n2 = 1000\n        emit_case(out, list(range(1, n2)), [(1000, 2000) if i % 3 == 0 else (2500, 3000) for i in range(n2)])\n        n3 = 1000\n        p3 = [1 if i <= 500 else i - 1 for i in range(2, n3 + 1)]\n        emit_case(out, p3, [(500000000, 1000000000) if i == 0 else (1000000, 2000000) for i in range(n3)])\n    elif cid == 5:\n        # Subtask 2: Medium random trees (t=4, n=500)\n        out.append(\"4\")\n        vpool = [1, 50, 200, 1000, 50000, 250000, 1000000, 500000000, 1000000000]\n        for _ in range(4):\n            n = 500\n            p = [rng.randint(1, i - 1) for i in range(2, n + 1)]\n            lr = []\n            for _ in range(n):\n                a = rng.choice(vpool)\n                b = min(1000000000, a + rng.choice([0, 10, 500, 100000, 250000000]))\n                lr.append((a, b))\n            emit_case(out, p, lr)\n    elif cid == 6:\n        # Subtask 2: Binary & caterpillar trees (t=4, n=1200)\n        out.append(\"4\")\n        for mode in range(4):\n            n = 1200\n            if mode % 2 == 0:\n                p = [i // 2 for i in range(2, n + 1)]\n            else:\n                p = [i - 1 if i % 3 != 0 else i - 2 for i in range(2, n + 1)]\n            lr = []\n            for i in range(1, n + 1):\n                if mode < 2:\n                    a = ((i * 37) % 50) + 1\n                    b = a + ((i * 19) % 30)\n                else:\n                    a = 1000000000 - (i % 10) * 100000000\n                    b = min(1000000000, a + 50000000)\n                lr.append((a, b))\n            emit_case(out, p, lr)\n    elif cid == 7:\n        # Subtask 3: Max Star Tree n=200000 (tests 64-bit sum 2e14 & max n, super compact ZIP!)\n        n = 200000\n        out.append(\"1\")\n        out.append(str(n))\n        out.append(\" \".join([\"1\"] * (n - 1)))\n        out.append(\"1000000000 1000000000\")\n        for i in range(2, n + 1):\n            if i % 2 == 0:\n                out.append(\"999999999 1000000000\")\n            else:\n                out.append(\"1000000000 1000000000\")\n    elif cid == 8:\n        # Subtask 3: Deep Chain n=35000 (tests stack safety & long-chain clamping)\n        n = 35000\n        out.append(\"1\")\n        out.append(str(n))\n        out.append(\" \".join(str(i) for i in range(1, n)))\n        vals = [\n            \"500000000 600000000\",\n            \"700000000 800000000\",\n            \"300000000 400000000\",\n            \"400000000 400000000\",\n            \"900000000 1000000000\",\n        ]\n        for i in range(n):\n            out.append(vals[i % 5])\n    elif cid == 9:\n        # Subtask 3: Max t=1000 multi-test cases, each n=200 (sum n = 200000)\n        t = 1000\n        n = 200\n        out.append(str(t))\n        p_bin = \" \".join(str(i // 2) for i in range(2, n + 1))\n        p_chn = \" \".join(str(i) for i in range(1, n))\n        p_str = \" \".join([\"1\"] * (n - 1))\n        for tc in range(t):\n            out.append(str(n))\n            if tc % 3 == 0:\n                out.append(p_bin)\n            elif tc % 3 == 1:\n                out.append(p_chn)\n            else:\n                out.append(p_str)\n            base = (tc % 5) + 1\n            for i in range(n):\n                a = base * 10 + (i % 4)\n                b = a + (tc % 3) * 3\n                out.append(f\"{a} {b}\")\n    elif cid == 10:\n        # Subtask 3: Complete Binary Tree n=16383 (balanced cap-aggregation stress)\n        n = 16383\n        out.append(\"1\")\n        out.append(str(n))\n        out.append(\" \".join(str(i // 2) for i in range(2, n + 1)))\n        for i in range(1, n + 1):\n            depth = i.bit_length()\n            if depth <= 5:\n                out.append(\"800000000 900000000\")\n            elif depth % 2 == 0:\n                out.append(\"100000 200000\")\n            else:\n                out.append(\"350000 500000\")\n    elif cid == 11:\n        # Subtask 3: Wide 4-level Block-Fan Tree n=150000 (grouped parent runs -> tiny ZIP!)\n        n = 150000\n        out.append(\"1\")\n        out.append(str(n))\n        parents = []\n        # Level 1: nodes 2..11 (10 children of 1)\n        parents.extend([1] * 10)\n        # Level 2: nodes 12..111 (10 children each of 2..11)\n        for p in range(2, 12):\n            parents.extend([p] * 10)\n        # Level 3: nodes 112..1111 (10 children each of 12..111)\n        for p in range(12, 112):\n            parents.extend([p] * 10)\n        # Level 4: nodes 1112..150000 (~149 children each of 112..1111)\n        rem = n - 1111\n        base_c, extra = divmod(rem, 1000)\n        for idx, p in enumerate(range(112, 1112)):\n            parents.extend([p] * (base_c + (1 if idx < extra else 0)))\n        out.append(\" \".join(str(x) for x in parents))\n        out.append(\"900000000 1000000000\")\n        out.extend([\"80000000 95000000\"] * 10)\n        out.extend([\"7500000 9000000\"] * 100)\n        out.extend([\"700000 850000\"] * 1000)\n        out.extend([\"4000 5500\"] * rem)\n    else:\n        # Subtask 3 (cid == 12): High-entropy Random Tree n=2500 (unstructured stress)\n        n = 2500\n        out.append(\"1\")\n        p = [rng.randint(1, i - 1) for i in range(2, n + 1)]\n        lr = []\n        for _ in range(n):\n            a = rng.randint(1, 1000000000)\n            b = rng.randint(a, 1000000000)\n            lr.append((a, b))\n        emit_case(out, p, lr)\n\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
