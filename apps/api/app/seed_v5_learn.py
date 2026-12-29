@@ -795,6 +795,7 @@ async def seed_v5_learn(
                 quality_tier=str(item.get("quality_tier") or "A"),
                 usage_pools=list(item.get("usage_pools") or ["practice_pool"]),
                 copyright_status=str(item.get("copyright_status") or "clean"),
+                audit_status=str(item.get("audit_status") or "verified"),
                 cognitive_level=str(item.get("cognitive_level") or "T2"),
                 difficulty_rating=int(item.get("difficulty_rating") or 1000),
                 dimension_weights=normalize_dimension_weights(item.get("dimension_weights")),

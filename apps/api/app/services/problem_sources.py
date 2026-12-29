@@ -4,6 +4,10 @@ import re
 from typing import Any
 from urllib.parse import urlparse
 
+# V7.1 canonical student quality-gate audit status sets
+VERIFIED_AUDIT_STATUSES: tuple[str, ...] = ("verified", "approved")
+BLOCKED_AUDIT_STATUSES: tuple[str, ...] = ("needs_fix", "needs_revision", "rejected")
+
 SOURCE_CATALOG: tuple[tuple[str, str], ...] = (
     ("ccf_gesp", "CCF / GESP 真题"),
     ("codeforces", "Codeforces 精选"),

@@ -361,6 +361,7 @@ async def test_v7_exam_reserved_sql_priority_and_wooden_barrel_cap(client: httpx
             source_series="original",
             usage_pools=["exam_reserved"],
             copyright_status="clean",
+            audit_status="verified",
             content_md="测试题面",
             eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
         )
@@ -1650,3 +1651,448 @@ async def test_v7_teacher_problem_sources_filter_breakdown_and_redaction(
 
     r_stu_forbid = await client.get(f"/api/v1/teacher/problems/{created_ids['AT_ABC133_E']}", headers=hdr_stu)
     assert r_stu_forbid.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_v71_student_quality_gate_end_to_end(client: httpx.AsyncClient) -> None:
+    """V7.1 Student Quality Gate: strict verified gate across adaptive, practice topics, smart exam & bootcamp; teacher bank unaffected."""
+    from app.models.entities import Bootcamp, BootcampMember
+    from app.services.adaptive_engine import recommend_next_problem
+    from app.services.bootcamp_service import generate_member_schedule
+
+    uid_stu = await _create_user("v71_qgate_stu", oi_rating=1200, assigned_track_code="oi_csp_j")
+    hdr_stu = await login_as(client, "v71_qgate_stu", "Pass1234!")
+    hdr_coach = await login_as(client, "coach", "Coach123!")
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        student = (await db.execute(select(User).where(User.id == uid_stu))).scalar_one()
+        nodes = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .order_by(KnowledgeNode.phase.desc(), KnowledgeNode.sort_order.desc())
+                .limit(2)
+            )
+        ).scalars().all()
+        assert len(nodes) == 2
+        main_node = KnowledgeNode(
+            tenant_id=tenant.id,
+            track_id=nodes[0].track_id,
+            code="v71_qgate_node_main",
+            title="V7.1 质量门禁主测节点",
+            category="算法",
+            phase=2,
+            difficulty=2,
+            is_canonical=True,
+        )
+        cold_node = KnowledgeNode(
+            tenant_id=tenant.id,
+            track_id=nodes[0].track_id,
+            code="v71_qgate_node_cold",
+            title="V7.1 质量门禁冷门兜底节点",
+            category="算法",
+            phase=2,
+            difficulty=2,
+            is_canonical=True,
+        )
+        db.add_all([main_node, cold_node])
+        await db.flush()
+
+        # --- Main node fixtures (same rating 1240, same cognitive T2) ---
+        p_nf = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-qg-needs-fix",
+            pid="V71NF01",
+            title="需修复问题（绝不推送）",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="needs_fix",
+            content_md="needs fix",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        p_unrev_nosol = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-qg-unrev-nosol",
+            pid="V71UN01",
+            title="未核验无标程老题（绝不推送）",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="unreviewed",
+            content_md="unreviewed no sol",
+        )
+        p_exam_res = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-qg-exam-res",
+            pid="V71EX01",
+            title="模考隔离题（日常绝不推送）",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["exam_reserved"],
+            copyright_status="clean",
+            audit_status="verified",
+            content_md="exam reserved",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        p_ver_1sol = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-qg-ver-1sol",
+            pid="V71V101",
+            title="已核验单解S题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="verified",
+            content_md="verified 1 sol",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        p_ver_3sol = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-qg-ver-3sol",
+            pid="V71V301",
+            title="已核验三解精题A级",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="A",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="verified",
+            content_md="verified 3 sols",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        # --- Cold-node fixtures (ZERO verified problems) ---
+        p_cold_nf = Problem(
+            tenant_id=tenant.id,
+            track_id=cold_node.track_id,
+            node_id=cold_node.id,
+            slug="v71-qg-cold-nf",
+            pid="V71CNF1",
+            title="冷门节点需修复题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="needs_fix",
+            content_md="cold needs_fix",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        p_cold_nosol = Problem(
+            tenant_id=tenant.id,
+            track_id=cold_node.track_id,
+            node_id=cold_node.id,
+            slug="v71-qg-cold-nosol",
+            pid="V71CN01",
+            title="冷门节点无标程老题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="unreviewed",
+            content_md="cold no sol",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        p_cold_weak = Problem(
+            tenant_id=tenant.id,
+            track_id=cold_node.track_id,
+            node_id=cold_node.id,
+            slug="v71-qg-cold-weak",
+            pid="V71CW01",
+            title="冷门节点1点弱数据题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="unreviewed",
+            content_md="cold 1-case weak",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
+        )
+        p_cold_ok = Problem(
+            tenant_id=tenant.id,
+            track_id=cold_node.track_id,
+            node_id=cold_node.id,
+            slug="v71-qg-cold-ok",
+            pid="V71COK1",
+            title="冷门节点有标程兜底题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1240,
+            cognitive_level="T2",
+            quality_tier="A",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="unreviewed",
+            content_md="cold fallback with sol + 2 cases",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}, {"input": "2\n", "expected_output": "2\n"}]},
+        )
+        # --- Smart exam dedicated band 2710..2740 fixtures ---
+        p_se_nf = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-se-nf",
+            pid="V71SENF",
+            title="模考需修复题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=5,
+            difficulty_rating=2725,
+            cognitive_level="T4",
+            quality_tier="S",
+            usage_pools=["exam_reserved"],
+            copyright_status="clean",
+            audit_status="needs_fix",
+            content_md="se nf",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
+        )
+        p_se_unrev = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-se-unrev",
+            pid="V71SEUN",
+            title="模考未核验题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=5,
+            difficulty_rating=2725,
+            cognitive_level="T4",
+            quality_tier="S",
+            usage_pools=["exam_reserved"],
+            copyright_status="clean",
+            audit_status="unreviewed",
+            content_md="se unrev",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
+        )
+        p_se_pub_ver = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-se-pub-ver",
+            pid="V71SEPV",
+            title="模考公开已核验题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=5,
+            difficulty_rating=2725,
+            cognitive_level="T4",
+            quality_tier="S",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            audit_status="verified",
+            content_md="se pub ver",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
+        )
+        p_se_ex_ver = Problem(
+            tenant_id=tenant.id,
+            track_id=main_node.track_id,
+            node_id=main_node.id,
+            slug="v71-se-ex-ver",
+            pid="V71SEEV",
+            title="模考独占已核验题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=5,
+            difficulty_rating=2725,
+            cognitive_level="T4",
+            quality_tier="A",
+            usage_pools=["exam_reserved"],
+            copyright_status="clean",
+            audit_status="verified",
+            content_md="se ex ver",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
+        )
+
+        db.add_all(
+            [
+                p_nf, p_unrev_nosol, p_exam_res, p_ver_1sol, p_ver_3sol,
+                p_cold_nf, p_cold_nosol, p_cold_weak, p_cold_ok,
+                p_se_nf, p_se_unrev, p_se_pub_ver, p_se_ex_ver,
+            ]
+        )
+        await db.flush()
+
+        # Solutions: 3 verified on p_ver_3sol, 1 verified on p_ver_1sol, 3 on p_nf, 1 on cold_nf/cold_weak/cold_ok
+        sols = [
+            ProblemSolution(tenant_id=tenant.id, problem_id=p_ver_3sol.id, approach_name=f"解法{i}", std_code="int main(){}", is_verified=True, sort_order=i)
+            for i in range(3)
+        ] + [
+            ProblemSolution(tenant_id=tenant.id, problem_id=p_nf.id, approach_name=f"坏题解法{i}", std_code="int main(){}", is_verified=True, sort_order=i)
+            for i in range(3)
+        ] + [
+            ProblemSolution(tenant_id=tenant.id, problem_id=p_ver_1sol.id, approach_name="单解", std_code="int main(){}", is_verified=True, sort_order=0),
+            ProblemSolution(tenant_id=tenant.id, problem_id=p_cold_nf.id, approach_name="冷门坏解", std_code="int main(){}", is_verified=False, sort_order=0),
+            ProblemSolution(tenant_id=tenant.id, problem_id=p_cold_weak.id, approach_name="弱数据解", std_code="int main(){}", is_verified=False, sort_order=0),
+            ProblemSolution(tenant_id=tenant.id, problem_id=p_cold_ok.id, approach_name="冷门兜底解", std_code="int main(){}", is_verified=False, sort_order=0),
+        ]
+        db.add_all(sols)
+        await db.commit()
+
+        # 1a. Adaptive recommend on main_node: >=3 verified multi-solution A-tier beats 1-sol S-tier; excludes needs_fix/unreviewed/exam_reserved
+        rec1, _, alts1 = await recommend_next_problem(db, user=student, node_id=main_node.id)
+        assert rec1 is not None
+        assert rec1.id == p_ver_3sol.id, f"Expected 3-solution verified problem first, got {rec1.pid}"
+        alt_ids = {a.id for a in alts1}
+        assert p_nf.id not in alt_ids and p_unrev_nosol.id not in alt_ids and p_exam_res.id not in alt_ids
+        assert p_ver_1sol.id in alt_ids
+
+        # 1b. Adaptive cold-node fallback: ONLY picks unreviewed problem with std_code + >=2 cases; never needs_fix/nosol/1-case weak!
+        rec_cold, _, alts_cold = await recommend_next_problem(db, user=student, node_id=cold_node.id)
+        assert rec_cold is not None and rec_cold.id == p_cold_ok.id
+        assert not alts_cold
+        rec_cold_empty, _, _ = await recommend_next_problem(
+            db, user=student, node_id=cold_node.id, exclude_ids={p_cold_ok.id}
+        )
+        assert rec_cold_empty is None
+
+        # 2. Smart exam slot selection: exam_reserved & verified > public & verified; never unreviewed when verified exists; never needs_fix
+        pick1 = await select_problem_for_slot(
+            db,
+            tenant_id=tenant.id,
+            slot_kind="oi_code",
+            target_rating_min=2710,
+            target_rating_max=2740,
+            exclude_ids=set(),
+            preferred_node_ids={main_node.id},
+            core_node_ids={main_node.id},
+            randomize_top_k=1,
+        )
+        assert pick1 is not None and pick1.id == p_se_ex_ver.id
+
+        pick2 = await select_problem_for_slot(
+            db,
+            tenant_id=tenant.id,
+            slot_kind="oi_code",
+            target_rating_min=2710,
+            target_rating_max=2740,
+            exclude_ids={p_se_ex_ver.id},
+            preferred_node_ids={main_node.id},
+            core_node_ids={main_node.id},
+            randomize_top_k=1,
+        )
+        assert pick2 is not None and pick2.id == p_se_pub_ver.id
+
+        # 3. Bootcamp schedule generation: verified only on main_node (3-sol first), safe fallback on cold_node; zero needs_fix/nosol/exam_reserved
+        coach = (await db.execute(select(User).where(User.username == "coach"))).scalar_one()
+        camp = Bootcamp(
+            tenant_id=tenant.id,
+            coach_id=coach.id,
+            name="V7.1 质量门禁测试营",
+            target_award="csp_j_1",
+            province_tier="normal",
+            days=3,
+            daily_hours=4.0,
+        )
+        db.add(camp)
+        await db.flush()
+        member = BootcampMember(
+            tenant_id=tenant.id,
+            bootcamp_id=camp.id,
+            user_id=student.id,
+            tier="B",
+        )
+        db.add(member)
+        await db.flush()
+        plans = await generate_member_schedule(
+            db,
+            bootcamp=camp,
+            member=member,
+            target_nodes=[main_node, cold_node],
+            mastery_map={main_node.id: 30.0, cold_node.id: 30.0},
+        )
+        scheduled_pids: list[str] = []
+        for pl in plans:
+            for blk in pl.blocks or []:
+                for t in blk.get("tasks") or []:
+                    if t.get("type") == "problem" and t.get("pid"):
+                        scheduled_pids.append(t["pid"])
+        assert "V71V301" in scheduled_pids
+        assert scheduled_pids.index("V71V301") < scheduled_pids.index("V71V101")
+        assert "V71NF01" not in scheduled_pids
+        assert "V71UN01" not in scheduled_pids
+        assert "V71EX01" not in scheduled_pids
+        assert "V71CNF1" not in scheduled_pids
+        assert "V71CN01" not in scheduled_pids
+
+        main_node_id = main_node.id
+
+    # 4. Student practice topics API: strictly verified & non-exam_reserved (zero bypass via query params)
+    r_stu_list = await client.get(
+        "/api/v1/student/practice/topics",
+        headers=hdr_stu,
+        params={"node_id": main_node_id, "limit": 50},
+    )
+    assert r_stu_list.status_code == 200
+    stu_pids = {it["pid"] for it in r_stu_list.json()["items"]}
+    assert {"V71V301", "V71V101"}.issubset(stu_pids)
+    assert "V71NF01" not in stu_pids
+    assert "V71UN01" not in stu_pids
+    assert "V71EX01" not in stu_pids
+
+    r_stu_bypass = await client.get(
+        "/api/v1/student/practice/topics",
+        headers=hdr_stu,
+        params={"node_id": main_node_id, "audit_status": "unreviewed"},
+    )
+    assert r_stu_bypass.status_code == 200
+    assert r_stu_bypass.json()["total"] == 0
+
+    # 5. Teacher problem bank remains 100% unfiltered (sees verified + unreviewed + needs_fix + exam_reserved)
+    r_tch_list = await client.get(
+        "/api/v1/teacher/problems",
+        headers=hdr_coach,
+        params={"node_id": main_node_id, "page_size": 50},
+    )
+    assert r_tch_list.status_code == 200
+    tch_body = r_tch_list.json()
+    tch_pids = {it["pid"] for it in tch_body["items"]}
+    assert {"V71NF01", "V71UN01", "V71EX01", "V71V101", "V71V301"}.issubset(tch_pids)
+    assert tch_body["summary"]["needs_fix"] >= 1
+    assert tch_body["summary"]["unreviewed"] >= 1
+    assert sum(b["count"] for b in tch_body["summary"]["source_breakdown"]) == tch_body["summary"]["total"]

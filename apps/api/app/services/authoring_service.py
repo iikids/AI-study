@@ -597,6 +597,7 @@ async def publish_authored_problem(
             quality_tier=payload.quality_tier,
             usage_pools=pools,
             copyright_status=payload.copyright_status,
+            audit_status="verified" if payload.copyright_status == "clean" else "unreviewed",
             dimension_weights=norm_weights,
             content_md=payload.content_md,
             tags=payload.tags,
@@ -623,6 +624,8 @@ async def publish_authored_problem(
         prob.quality_tier = payload.quality_tier
         prob.usage_pools = pools
         prob.copyright_status = payload.copyright_status
+        if payload.copyright_status == "clean" and (prob.audit_status or "unreviewed") == "unreviewed":
+            prob.audit_status = "verified"
         prob.dimension_weights = norm_weights
         prob.content_md = payload.content_md
         prob.tags = payload.tags

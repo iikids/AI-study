@@ -16,12 +16,14 @@ from app.models.entities import (
     ExamAttempt,
     KnowledgeNode,
     Problem,
+    ProblemSolution,
     Submission,
     Track,
     User,
     UserMastery,
 )
 from app.services.hydro_parser import needs_legacy_html_cleanup, normalize_legacy_html_md
+from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
 from app.services.v3_helpers import quality_tier_sort_expr, source_series_sort_expr
 
 # Official 14 exam presets covering GESP 1-8, CSP-J/S prelim & final, NOIP, Provincial
@@ -440,33 +442,64 @@ async def select_problem_for_slot(
         Problem.kind == slot_kind,
         Problem.is_archived.is_(False),
         Problem.copyright_status == "clean",
+        ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
     ]
     if exclude_ids:
         base_filters.append(~Problem.id.in_(list(exclude_ids)))
 
     mid = (target_rating_min + target_rating_max) // 2
-    # V7: SQL-level exam_reserved priority so isolated exam-pool problems always enter the candidate window first
+    # V7.1: SQL-level strict verified gate + exam_reserved priority (exam_reserved & verified > public & verified)
     exam_reserved_first = case(
         (cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'), 0),
         else_=1,
     )
+    order_clause = (
+        exam_reserved_first,
+        (Problem.testdata_path.isnot(None)).desc(),
+        func.abs(func.coalesce(Problem.difficulty_rating, 1000) - mid),
+        quality_tier_sort_expr(),
+        source_series_sort_expr(),
+        Problem.difficulty_rating.asc(),
+    )
 
+    # Stage 1: strictly verified problems only
     candidates = (
         await db.execute(
             select(Problem)
             .options(joinedload(Problem.node), selectinload(Problem.node_links))
-            .where(*base_filters)
-            .order_by(
-                exam_reserved_first,
-                (Problem.testdata_path.isnot(None)).desc(),
-                func.abs(func.coalesce(Problem.difficulty_rating, 1000) - mid),
-                quality_tier_sort_expr(),
-                source_series_sort_expr(),
-                Problem.difficulty_rating.asc(),
-            )
+            .where(*base_filters, Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES))
+            .order_by(*order_clause)
             .limit(400)
         )
     ).scalars().unique().all()
+
+    # Stage 2: cold-stage fallback ONLY when zero verified problems exist for this kind/tenant
+    if not candidates:
+        if slot_kind == "oi_code":
+            sol_subq = select(ProblemSolution.problem_id).where(ProblemSolution.tenant_id == tenant_id)
+            candidates = (
+                await db.execute(
+                    select(Problem)
+                    .options(joinedload(Problem.node), selectinload(Problem.node_links))
+                    .where(*base_filters, Problem.id.in_(sol_subq))
+                    .order_by(*order_clause)
+                    .limit(400)
+                )
+            ).scalars().unique().all()
+        if not candidates:
+            # Final fallback still strictly excludes needs_fix/rejected & requires usable testdata for coding
+            fallback_filters = list(base_filters)
+            if slot_kind == "oi_code":
+                fallback_filters.append(Problem.testdata_path.isnot(None))
+            candidates = (
+                await db.execute(
+                    select(Problem)
+                    .options(joinedload(Problem.node), selectinload(Problem.node_links))
+                    .where(*fallback_filters)
+                    .order_by(*order_clause)
+                    .limit(400)
+                )
+            ).scalars().unique().all()
 
     if not candidates:
         return None
@@ -491,9 +524,9 @@ async def select_problem_for_slot(
             has_data,
             dup_node,
             0 if in_band else 1,
+            is_exam_pool,
             hits_weak if preferred_node_ids else hits_core,
             band_dist // 60,
-            is_exam_pool,
             tier_rank,
             abs(r - mid),
         )

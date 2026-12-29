@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -30,6 +30,7 @@ from app.models.entities import (
     MistakeReflection,
     Problem,
     ProblemKnowledgeNode,
+    ProblemSolution,
     Submission,
     Track,
     User,
@@ -37,6 +38,7 @@ from app.models.entities import (
     UserNodeOverride,
 )
 from app.services.normalizers import DIM_LABELS, normalize_dimension_weights
+from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
 
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 
@@ -1231,7 +1233,26 @@ async def recommend_next_problem(
         else_=3,
     )
 
-    async def _fetch_candidates_for_nodes(scope_nids: set[str] | None) -> list[Problem]:
+    def _has_fallback_solution(p: Problem) -> bool:
+        if p.kind == "oi_objective":
+            return True
+        if any((s.std_code or "").strip() for s in (p.solutions or [])):
+            return True
+        return bool(str((p.eval_spec or {}).get("std_code") or "").strip())
+
+    def _has_usable_fallback_testdata(p: Problem) -> bool:
+        if p.kind != "oi_code":
+            return True
+        if p.testdata_path:
+            return True
+        inline_tcs = (p.eval_spec or {}).get("testcases")
+        return isinstance(inline_tcs, list) and len(inline_tcs) >= 2
+
+    async def _fetch_candidates_for_nodes(
+        scope_nids: set[str] | None,
+        *,
+        verified_only: bool = True,
+    ) -> list[Problem]:
         cand_stmt = (
             select(Problem)
             .options(
@@ -1245,8 +1266,23 @@ async def recommend_next_problem(
                 Problem.competition == "oi",
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
+                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
+                ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
             )
         )
+        if verified_only:
+            cand_stmt = cand_stmt.where(Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES))
+        else:
+            # Cold-node fallback ONLY: never pull zero-solution unreviewed coding problems
+            has_sol_subq = select(ProblemSolution.problem_id).where(
+                ProblemSolution.tenant_id == user.tenant_id
+            )
+            cand_stmt = cand_stmt.where(
+                or_(
+                    Problem.kind == "oi_objective",
+                    Problem.id.in_(has_sol_subq),
+                )
+            )
         if scope_nids:
             scope_list = list(scope_nids)
             pkn_pids = (
@@ -1284,6 +1320,7 @@ async def recommend_next_problem(
         *,
         active_target_nid: str | None,
         allowed_scope: set[str] | None,
+        allow_unverified_fallback: bool = False,
     ) -> tuple[list[tuple[float, Problem, str | None]], list[str]]:
         focus_mastery = mastery_map.get(active_target_nid, 50.0) if active_target_nid else 50.0
         if eff_mode == "sprint":
@@ -1308,12 +1345,21 @@ async def recommend_next_problem(
             if not is_review and p.id in solved_ids:
                 continue
 
-            # HARD EXCLUSION: NEVER push exam_reserved or review_required!
+            # HARD EXCLUSION: NEVER push exam_reserved, review_required, needs_fix, or weak/zero-sol unreviewed!
             pools = [str(x).lower() for x in (p.usage_pools or [])]
             if "exam_reserved" in pools:
                 continue
             if p.copyright_status != "clean":
                 continue
+            a_status = (p.audit_status or "unreviewed").strip().lower()
+            if a_status in BLOCKED_AUDIT_STATUSES:
+                continue
+            is_verified = a_status in VERIFIED_AUDIT_STATUSES
+            if not is_verified:
+                if not allow_unverified_fallback:
+                    continue
+                if not _has_fallback_solution(p) or not _has_usable_fallback_testdata(p):
+                    continue
 
             # Strictly prevent locked-node bleed in global mode
             if allowed_scope is not None:
@@ -1356,8 +1402,15 @@ async def recommend_next_problem(
             rating_diff = abs(p_rating - target_rating)
             zpd_score = max(0.0, 40.0 - rating_diff / 15.0)
 
-            # Quality & Phase 0-1 Chinese title boost
+            # V7.1 Quality Gate & Multi-Solution Boost + Phase 0-1 Chinese title boost
             tier_bonus = 12.0 if p.quality_tier == "S" else (8.0 if p.quality_tier == "A" else 0.0)
+            if is_verified:
+                tier_bonus += 10.0
+            verified_sol_count = sum(1 for s in (p.solutions or []) if bool(s.is_verified))
+            if verified_sol_count >= 3:
+                tier_bonus += 15.0
+            elif verified_sol_count == 2:
+                tier_bonus += 8.0
             if track_allowed_nids and p.node_id in track_allowed_nids:
                 tier_bonus += 4.0
             eff_phase = node_phase_map.get(cur_target, int(p.node.phase or 2) if p.node else 2)
@@ -1386,11 +1439,35 @@ async def recommend_next_problem(
             return non_ex_scored, des_cogs
         return [*non_ex_scored, *ex_scored], des_cogs
 
+    async def _select_scored_in_scope(
+        scope_nids: set[str] | None,
+        *,
+        active_target_nid: str | None,
+        allowed_scope: set[str] | None,
+    ) -> tuple[list[tuple[float, Problem, str | None]], list[str]]:
+        # Stage 1: strictly verified problems only
+        raw_verified = await _fetch_candidates_for_nodes(scope_nids, verified_only=True)
+        sc, cogs = _score_candidates(
+            raw_verified,
+            active_target_nid=active_target_nid,
+            allowed_scope=allowed_scope,
+            allow_unverified_fallback=False,
+        )
+        if sc:
+            return sc, cogs
+        # Stage 2: cold-node fallback ONLY when verified pool is empty (still requires solution + non-weak testdata, never needs_fix)
+        raw_fallback = await _fetch_candidates_for_nodes(scope_nids, verified_only=False)
+        return _score_candidates(
+            raw_fallback,
+            active_target_nid=active_target_nid,
+            allowed_scope=allowed_scope,
+            allow_unverified_fallback=True,
+        )
+
     # Primary search scope
     if target_node_id:
-        raw_candidates = await _fetch_candidates_for_nodes({target_node_id})
-        scored, desired_cogs = _score_candidates(
-            raw_candidates,
+        scored, desired_cogs = await _select_scored_in_scope(
+            {target_node_id},
             active_target_nid=target_node_id,
             allowed_scope=None,
         )
@@ -1401,9 +1478,8 @@ async def recommend_next_problem(
                 if (track_allowed_nids and (unlocked_node_ids & track_allowed_nids))
                 else unlocked_node_ids
             )
-            raw_candidates = await _fetch_candidates_for_nodes(broader_scope)
-            scored, desired_cogs = _score_candidates(
-                raw_candidates,
+            scored, desired_cogs = await _select_scored_in_scope(
+                broader_scope,
                 active_target_nid=None,
                 allowed_scope=broader_scope,
             )
@@ -1413,9 +1489,8 @@ async def recommend_next_problem(
             if (unlocked_node_ids and track_allowed_nids and (unlocked_node_ids & track_allowed_nids))
             else (unlocked_node_ids or track_allowed_nids)
         )
-        raw_candidates = await _fetch_candidates_for_nodes(scope)
-        scored, desired_cogs = _score_candidates(
-            raw_candidates,
+        scored, desired_cogs = await _select_scored_in_scope(
+            scope,
             active_target_nid=None,
             allowed_scope=scope,
         )
@@ -1504,10 +1579,12 @@ async def build_adaptive_dashboard(db: AsyncSession, user: User, track: Track) -
         await db.execute(
             select(Problem)
             .where(
-            Problem.node_id.in_(node_ids),
-            Problem.is_archived.is_(False),
-            Problem.copyright_status == "clean",
-        )
+                Problem.node_id.in_(node_ids),
+                Problem.is_archived.is_(False),
+                Problem.copyright_status == "clean",
+                Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES),
+                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
+            )
             .order_by(Problem.difficulty, Problem.pid)
             .limit(120)
         )

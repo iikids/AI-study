@@ -39,6 +39,7 @@ from app.services.adaptive_engine import (
 )
 from app.services.bootcamp_service import get_benchmark
 from app.services.exam_score_estimator import estimate_student_exam_readiness
+from app.services.problem_sources import VERIFIED_AUDIT_STATUSES
 from app.services.v3_helpers import (
     TZ_SHANGHAI,
     build_curriculum_68,
@@ -505,6 +506,7 @@ async def list_student_practice_topics(
         Problem.competition == "oi",
         Problem.is_archived.is_(False),
         Problem.copyright_status == "clean",
+        Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES),
         ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
     ]
 

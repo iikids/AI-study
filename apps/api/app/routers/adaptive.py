@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import or_, select
+from sqlalchemy import String, case, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -43,6 +43,7 @@ from app.services.adaptive_engine import (
     recommend_next_problem,
 )
 from app.services.hydro_parser import grade_objective, public_objective_schema
+from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
 from app.services.v3_helpers import quality_tier_sort_expr
 
 router = APIRouter(tags=["adaptive"])
@@ -231,13 +232,14 @@ async def node_jump_test(
     if node is None:
         raise AppError(404, "未找到该知识点", "NOT_FOUND")
 
-    # Select 2-3 clean representative problems on this node (prefer objective + S/A coding)
+    # Select 2-3 clean verified representative problems on this node (prefer verified + S/A coding)
     pkn_pids = (
         await db.execute(
             select(ProblemKnowledgeNode.problem_id).where(ProblemKnowledgeNode.node_id == node.id)
         )
     ).scalars().all()
     p_cond = (Problem.node_id == node.id) | (Problem.id.in_(pkn_pids)) if pkn_pids else (Problem.node_id == node.id)
+    verified_first = case((Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES), 0), else_=1)
     candidates = (
         await db.execute(
             select(Problem)
@@ -247,15 +249,17 @@ async def node_jump_test(
                 p_cond,
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
+                ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
+                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
             )
-            .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc())
+            .order_by(verified_first, quality_tier_sort_expr(), Problem.difficulty_rating.asc())
             .limit(10)
         )
     ).scalars().all()
     candidates = [p for p in candidates if "exam_reserved" not in (p.usage_pools or [])][:3]
 
     if not candidates:
-        # Fallback to same-phase clean objective problem
+        # Fallback to same-phase clean verified objective problem
         candidates = (
             await db.execute(
                 select(Problem)
@@ -265,7 +269,10 @@ async def node_jump_test(
                     Problem.kind.in_(["oi_objective", "llm_objective"]),
                     Problem.is_archived.is_(False),
                     Problem.copyright_status == "clean",
+                    ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
+                    ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
                 )
+                .order_by(verified_first)
                 .limit(2)
             )
         ).scalars().all()

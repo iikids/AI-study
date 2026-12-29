@@ -115,6 +115,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             quality_tier="S",
             usage_pools=["example"],
             copyright_status="clean",
+            audit_status="verified",
             content_md="输出 Hello",
         )
         p_prac_en = Problem(
@@ -132,6 +133,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             quality_tier="S",
             usage_pools=["practice_pool"],
             copyright_status="clean",
+            audit_status="verified",
             content_md="Print Hello World",
         )
         p_prac_zh1 = Problem(
@@ -149,6 +151,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             quality_tier="A",
             usage_pools=["practice_pool"],
             copyright_status="clean",
+            audit_status="verified",
             content_md="输出数字台阶",
         )
         p_prac_zh2 = Problem(
@@ -166,6 +169,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             quality_tier="A",
             usage_pools=["practice_pool"],
             copyright_status="clean",
+            audit_status="verified",
             content_md="输出小星星",
         )
         # Also a locked future problem on p2_12 with matching rating 800
@@ -184,6 +188,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             quality_tier="S",
             usage_pools=["practice_pool"],
             copyright_status="clean",
+            audit_status="verified",
             content_md="locked",
         )
         db.add_all([p_ex, p_prac_en, p_prac_zh1, p_prac_zh2, p_locked])

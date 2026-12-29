@@ -4,8 +4,9 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import case, func, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.entities import (
     Bootcamp,
@@ -15,11 +16,13 @@ from app.models.entities import (
     KnowledgeNode,
     Lesson,
     Problem,
+    ProblemSolution,
     Submission,
     Track,
     User,
 )
 from app.services.normalizers import normalize_target_award
+from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
 
 # Award Benchmark Matrix aligned with v2_oi_closed_loop_plan.md & node_catalog.json
 AWARD_BENCHMARKS: dict[str, dict[str, Any]] = {
@@ -219,12 +222,18 @@ async def generate_member_schedule(
     for ls in lessons:
         lesson_by_node.setdefault(ls.node_id, ls)
 
-    problems = (
+    # V7.1 Student Quality Gate: strictly prefer verified problems; boost >= 3 verified multi-solutions
+    tier_rank_map = {"S": 0, "A": 1, "B": 2}
+    verified_problems = (
         await db.execute(
             select(Problem)
+            .options(selectinload(Problem.solutions))
             .where(
                 Problem.node_id.in_(node_ids),
+                Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
+                Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES),
+                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
             )
             .order_by(
                 case(
@@ -235,13 +244,63 @@ async def generate_member_schedule(
                 ),
                 Problem.difficulty_rating.asc(),
             )
-            .limit(200)
+            .limit(300)
         )
-    ).scalars().all() if node_ids else []
+    ).scalars().unique().all() if node_ids else []
     probs_by_node: dict[str, list[Problem]] = defaultdict(list)
-    for p in problems:
+    for p in verified_problems:
         if "exam_reserved" not in (p.usage_pools or []):
             probs_by_node[p.node_id].append(p)
+    for nid, plist in probs_by_node.items():
+        plist.sort(
+            key=lambda pr: (
+                0 if sum(1 for s in (pr.solutions or []) if bool(s.is_verified)) >= 3 else 1,
+                tier_rank_map.get(pr.quality_tier or "B", 2),
+                int(pr.difficulty_rating or 1000),
+            )
+        )
+
+    # Fallback ONLY for target nodes with ZERO verified problems: never needs_fix or zero-solution unreviewed
+    missing_nids = [nid for nid in node_ids if not probs_by_node.get(nid)]
+    if missing_nids:
+        has_sol_subq = select(ProblemSolution.problem_id).where(
+            ProblemSolution.tenant_id == bootcamp.tenant_id
+        )
+        fallback_problems = (
+            await db.execute(
+                select(Problem)
+                .options(selectinload(Problem.solutions))
+                .where(
+                    Problem.node_id.in_(missing_nids),
+                    Problem.is_archived.is_(False),
+                    Problem.copyright_status == "clean",
+                    ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
+                    ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
+                    or_(
+                        Problem.kind == "oi_objective",
+                        Problem.id.in_(has_sol_subq),
+                    ),
+                )
+                .order_by(
+                    case(
+                        (Problem.quality_tier == "S", 0),
+                        (Problem.quality_tier == "A", 1),
+                        (Problem.quality_tier == "B", 2),
+                        else_=3,
+                    ),
+                    Problem.difficulty_rating.asc(),
+                )
+                .limit(120)
+            )
+        ).scalars().unique().all()
+        for p in fallback_problems:
+            if "exam_reserved" in (p.usage_pools or []):
+                continue
+            has_code_sol = p.kind == "oi_objective" or any(
+                (s.std_code or "").strip() for s in (p.solutions or [])
+            )
+            if has_code_sol:
+                probs_by_node[p.node_id].append(p)
 
     # Tier-adapted node ordering:
     # A: focus on higher-phase / high-weight gaps; B: unmastered in phase order; C: start from earliest foundational unmastered
