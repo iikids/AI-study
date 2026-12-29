@@ -1694,11 +1694,53 @@
         }
       },
       {
+        "approach_name": "正解三：算术基本定理质因数分解 + 质因子最高幂次合成法",
+        "time_complexity": "O(N sqrt(N))",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N sqrt(N))",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int limit = 0;\n    if (!(cin >> limit)) {\n        return 0;\n    }\n\n    // Factorize every integer v in [2, limit] and record the max exponent of each prime factor\n    vector<int> max_exp(limit + 1, 0);\n    for (int v = 2; v <= limit; ++v) {\n        int cur = v;\n        for (int factor = 2; factor * factor <= cur; ++factor) {\n            int cnt = 0;\n            while (cur % factor == 0) {\n                cur /= factor;\n                ++cnt;\n            }\n            if (cnt > max_exp[factor]) {\n                max_exp[factor] = cnt;\n            }\n        }\n        if (cur > 1 && max_exp[cur] < 1) {\n            max_exp[cur] = 1;\n        }\n    }\n\n    long long total_lcm = 1;\n    for (int base = 2; base <= limit; ++base) {\n        for (int e = 0; e < max_exp[base]; ++e) {\n            total_lcm *= static_cast<long long>(base);\n        }\n    }\n\n    cout << total_lcm + 1LL << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "由 $x \\bmod y = 1$（$2 \\le y \\le N$）可知 $x - 1$ 是 $2, 3, \\dots, N$ 的正公倍数，因此最小合法解为 $\\text{lcm}(2, 3, \\dots, N) + 1$。本题可从算术基本定理（唯一质因数分解）的角度直接合成最小公倍数。",
+          "brute_force_bottleneck": "暴力逐数试探在 $N \\ge 19$ 时即达 $2.33 \\times 10^8$ 以上超时；若直接利用唯一分解定理，多个正整数的最小公倍数等于每个质因子在所有数中出现**最高次幂**的乘积，无需逐数枚举，也无需调用欧几里得 `gcd`。",
+          "core_insight_walkthrough": "维护数组 `max_exp[p]` 表示质数 $p$ 在 $2..N$ 所有整数质因数分解中的最大指数。枚举每个 $v \\in [2, N]$ 做试除分解，对每个质因子 `factor` 统计整除次数 `cnt` 并更新 `max_exp[factor] = max(max_exp[factor], cnt)`；最后将所有 $p^{\\text{max\\_exp}[p]}$ 连乘再加 $1$ 即得全局精确解，时间复杂度仅 $O(N\\sqrt{N})$，在 $N \\le 30$ 下不到 100 次运算即可完成！",
+          "pitfalls": [
+            "试除结束若剩余 `cur > 1`，说明 `cur` 本身是一个大于 $\\sqrt{v}$ 的质因子，务必补更新 `max_exp[cur] = max(max_exp[cur], 1)`，否则会漏乘所有大于 $\\sqrt{N}$ 的大质数！",
+            "$N = 30$ 时最小公倍数为 $2{,}329{,}089{,}562{,}800 \\approx 2.33 \\times 10^{12}$，远超 32 位 `int` 上限，累乘变量 `total_lcm` 必须使用 64 位 `long long`。",
+            "连乘结束后切记加 $1$ 输出 `total_lcm + 1LL`，且对于 $N \\ge 2$ 自动满足 $N \\le \\text{lcm}(2..N) + 1 \\le 10^{13}$。"
+          ],
+          "annotated_code_notes": "使用 `vector<int> max_exp(limit + 1, 0)` 记录每个质因子的最大幂次；第一段双重循环完成 $2..N$ 的标准质因数分解与取最大值，第二段按 `max_exp[base]` 累乘到 64 位 `total_lcm` 并输出 `total_lcm + 1LL`。",
+          "pattern_mantra": "唯一分解看质因，各取最高幂次拼；六十四位防溢出，公倍加一即为真。"
+        },
+        "analysis": {
+          "problem_breakdown": "由 $x \\bmod y = 1$（$2 \\le y \\le N$）可知 $x - 1$ 是 $2, 3, \\dots, N$ 的正公倍数，因此最小合法解为 $\\text{lcm}(2, 3, \\dots, N) + 1$。本题可从算术基本定理（唯一质因数分解）的角度直接合成最小公倍数。",
+          "naive_idea": "暴力逐数试探在 $N \\ge 19$ 时即达 $2.33 \\times 10^8$ 以上超时；若直接利用唯一分解定理，多个正整数的最小公倍数等于每个质因子在所有数中出现**最高次幂**的乘积，无需逐数枚举，也无需调用欧几里得 `gcd`。",
+          "core_insight": "维护数组 `max_exp[p]` 表示质数 $p$ 在 $2..N$ 所有整数质因数分解中的最大指数。枚举每个 $v \\in [2, N]$ 做试除分解，对每个质因子 `factor` 统计整除次数 `cnt` 并更新 `max_exp[factor] = max(max_exp[factor], cnt)`；最后将所有 $p^{\\text{max\\_exp}[p]}$ 连乘再加 $1$ 即得全局精确解，时间复杂度仅 $O(N\\sqrt{N})$，在 $N \\le 30$ 下不到 100 次运算即可完成！",
+          "pitfalls": [
+            "试除结束若剩余 `cur > 1`，说明 `cur` 本身是一个大于 $\\sqrt{v}$ 的质因子，务必补更新 `max_exp[cur] = max(max_exp[cur], 1)`，否则会漏乘所有大于 $\\sqrt{N}$ 的大质数！",
+            "$N = 30$ 时最小公倍数为 $2{,}329{,}089{,}562{,}800 \\approx 2.33 \\times 10^{12}$，远超 32 位 `int` 上限，累乘变量 `total_lcm` 必须使用 64 位 `long long`。",
+            "连乘结束后切记加 $1$ 输出 `total_lcm + 1LL`，且对于 $N \\ge 2$ 自动满足 $N \\le \\text{lcm}(2..N) + 1 \\le 10^{13}$。"
+          ],
+          "code_walkthrough": "使用 `vector<int> max_exp(limit + 1, 0)` 记录每个质因子的最大幂次；第一段双重循环完成 $2..N$ 的标准质因数分解与取最大值，第二段按 `max_exp[base]` 累乘到 64 位 `total_lcm` 并输出 `total_lcm + 1LL`。",
+          "takeaway": "唯一分解看质因，各取最高幂次拼；六十四位防溢出，公倍加一即为真。"
+        }
+      },
+      {
         "approach_name": "部分分：逐数自增枚举 + 逐除数取模核验暴力法",
         "expected_verdict": "partial",
         "expected_subtasks": [
-          1,
-          2
+          1
         ],
         "time_complexity": "O(lcm(2..N))",
         "space_complexity": "O(1)",
@@ -1711,31 +1753,31 @@
           "p0_06_single_loop",
           "p0_09_nested_control"
         ],
-        "sort_order": 2,
+        "sort_order": 3,
         "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) {\n        return 0;\n    }\n\n    for (long long x = n; ; ++x) {\n        bool ok = true;\n        for (int y = 2; y <= n; ++y) {\n            if (x % y != 1) {\n                ok = false;\n                break;\n            }\n        }\n        if (ok) {\n            cout << x << '\\n';\n            break;\n        }\n    }\n    return 0;\n}\n",
         "six_part_analysis": {
-          "problem_breakdown": "最直接的暴力翻译思路：题目要求找大于等于 $N$ 的最小整数 $x$ 使得对所有 $2 \\le y \\le N$ 满足 $x \\bmod y = 1$，那就直接从 $x = N$ 起逐一加 $1$ 试探，一旦遇到全部通过检验的 $x$ 立即输出。",
-          "brute_force_bottleneck": "由于大多数非解候选在 $y = 2$ 或 $y = 3$ 处便会立刻 `break`，每个失败候选平均只做不到 $2$ 次取模！因此在 Subtask 1（$N \\le 12$，答案 $\\le 27721$，耗时 $< 1$ 毫秒）与 Subtask 2（$N \\le 22$，最大答案 $232{,}792{,}561$，在 `-O2` 下约 $0.35$ 秒）中，该暴力法均可稳定通过并拿到 **60 分**高档部分分！然而最小公倍数随 $N$ 近似指数级暴涨：进入 Subtask 3 后，$N = 23$ 时答案瞬间放大 $23$ 倍至 $5.35 \\times 10^9$，$N = 30$ 时高达 $2.33 \\times 10^{12}$，逐一自增试探必然在 Subtask 3 全部超时（TLE），因此必须借助最小公倍数数学性质完成指数级加速！",
+          "problem_breakdown": "最直接的暴力翻译思路：题目要求找大于等于 $N$ 的最小整数 $x$ 使得对所有 $2 \\le y \\le N$ 满足 $x \\bmod y = 1$，因此直接从 $x = N$ 起逐一加 $1$ 试探，一旦遇到全部通过检验的 $x$ 立即输出。",
+          "brute_force_bottleneck": "由于大多数非解候选在 $y = 2$ 或 $y = 3$ 处便会立刻 `break`，在 **Subtask 1（$N \\le 12$，最大答案仅 $27{,}721$，耗时 $< 1$ 毫秒）** 中可极速通过并稳拿 **30 分**基础部分分；但最小公倍数随 $N$ 近似指数级暴涨，进入 Subtask 2 后 $N = 19, 22$ 答案已飙升至 $2.33 \\times 10^8$（在严格 1 秒时限下极易超时），进入 Subtask 3 后 $N = 23..30$ 更高达 $5.35 \\times 10^9 \\sim 2.33 \\times 10^{12}$，逐一自增必然全部 TLE，必须利用最小公倍数性质完成指数级优化。",
           "core_insight_walkthrough": "外层 `for (long long x = n; ; ++x)` 按从小到大顺序枚举候选答案 `x`，内层 `for (int y = 2; y <= n; ++y)` 逐个检验 `x % y != 1`，若任意除数不满足则标记 `ok = false` 并提前 `break` 剪枝；当且仅当全部通过检验时输出 `x` 并终止程序。",
           "pitfalls": [
             "候选枚举起点必须是 `x = n`（至少为 `2`），若误从 `x = 1` 起步，会因为 `1 % y == 1` 对所有 $y \\ge 2$ 恒成立而错输出非法答案 `1`！",
-            "内层检验遇到第一个不满足的 `y` 就及时 `break`，能把每个失败候选的平均检验步数压至常数级（$< 2$ 次取模），从而在 1 秒时限内一举拿下 Subtask 1 和 Subtask 2 共 60 分。",
-            "在考场上若一时想不起最小公倍数递推公式，这类暴力程序不仅能稳拿前两档 60 分，还可以在本地打表输出 $N = 2..15$ 的答案从而反推出 $\\text{lcm}(2..N) + 1$ 满分正解！"
+            "内层检验遇到第一个不满足的 `y` 就及时 `break`，在 Subtask 1（$N \\le 12$）下耗时不到 1 毫秒，稳拿 30 分；但 $N \\ge 19$ 时答案超过 $2.3 \\times 10^8$，不能指望逐一枚举过 Subtask 2/3。",
+            "考场上用该暴力对拍或打表输出 $N = 2..12$ 的答案（`3, 7, 13, 61, 61, 421, 841, 2521, 2521, 27721, 27721`），减 $1$ 即可一眼看出 $\\text{lcm}(2..N) + 1$ 的满分通项！"
           ],
-          "annotated_code_notes": "从 x = n 起逐一自增，内层循环核验 2..n 取模是否全为 1 并失配即 break；在 Subtask 1~2（N <= 22）可稳拿 60 分，而在 Subtask 3（N >= 23，答案达 5.35e9~2.33e12）必然 TLE。",
-          "pattern_mantra": "暴力从 N 逐一试，失配早退省时间，稳拿六十看规律。"
+          "annotated_code_notes": "从 x = n 起逐一自增，内层循环核验 2..n 取模是否全为 1 并失配即 break；在 Subtask 1（N <= 12）稳拿 30 分，在 Subtask 2（N >= 19）与 Subtask 3（N >= 23）会因答案指数级膨胀而 TLE。",
+          "pattern_mantra": "暴力从 N 逐一试，失配早退拿三十分，打表减一悟公倍。"
         },
         "analysis": {
-          "题意拆解": "最直接的暴力翻译思路：题目要求找大于等于 $N$ 的最小整数 $x$ 使得对所有 $2 \\le y \\le N$ 满足 $x \\bmod y = 1$，那就直接从 $x = N$ 起逐一加 $1$ 试探，一旦遇到全部通过检验的 $x$ 立即输出。",
-          "直观想法": "由于大多数非解候选在 $y = 2$ 或 $y = 3$ 处便会立刻 `break`，每个失败候选平均只做不到 $2$ 次取模！因此在 Subtask 1（$N \\le 12$，答案 $\\le 27721$，耗时 $< 1$ 毫秒）与 Subtask 2（$N \\le 22$，最大答案 $232{,}792{,}561$，在 `-O2` 下约 $0.35$ 秒）中，该暴力法均可稳定通过并拿到 **60 分**高档部分分！然而最小公倍数随 $N$ 近似指数级暴涨：进入 Subtask 3 后，$N = 23$ 时答案瞬间放大 $23$ 倍至 $5.35 \\times 10^9$，$N = 30$ 时高达 $2.33 \\times 10^{12}$，逐一自增试探必然在 Subtask 3 全部超时（TLE），因此必须借助最小公倍数数学性质完成指数级加速！",
-          "解题思路": "外层 `for (long long x = n; ; ++x)` 按从小到大顺序枚举候选答案 `x`，内层 `for (int y = 2; y <= n; ++y)` 逐个检验 `x % y != 1`，若任意除数不满足则标记 `ok = false` 并提前 `break` 剪枝；当且仅当全部通过检验时输出 `x` 并终止程序。",
-          "避坑提醒": [
+          "problem_breakdown": "最直接的暴力翻译思路：题目要求找大于等于 $N$ 的最小整数 $x$ 使得对所有 $2 \\le y \\le N$ 满足 $x \\bmod y = 1$，因此直接从 $x = N$ 起逐一加 $1$ 试探，一旦遇到全部通过检验的 $x$ 立即输出。",
+          "naive_idea": "由于大多数非解候选在 $y = 2$ 或 $y = 3$ 处便会立刻 `break`，在 **Subtask 1（$N \\le 12$，最大答案仅 $27{,}721$，耗时 $< 1$ 毫秒）** 中可极速通过并稳拿 **30 分**基础部分分；但最小公倍数随 $N$ 近似指数级暴涨，进入 Subtask 2 后 $N = 19, 22$ 答案已飙升至 $2.33 \\times 10^8$（在严格 1 秒时限下极易超时），进入 Subtask 3 后 $N = 23..30$ 更高达 $5.35 \\times 10^9 \\sim 2.33 \\times 10^{12}$，逐一自增必然全部 TLE，必须利用最小公倍数性质完成指数级优化。",
+          "core_insight": "外层 `for (long long x = n; ; ++x)` 按从小到大顺序枚举候选答案 `x`，内层 `for (int y = 2; y <= n; ++y)` 逐个检验 `x % y != 1`，若任意除数不满足则标记 `ok = false` 并提前 `break` 剪枝；当且仅当全部通过检验时输出 `x` 并终止程序。",
+          "pitfalls": [
             "候选枚举起点必须是 `x = n`（至少为 `2`），若误从 `x = 1` 起步，会因为 `1 % y == 1` 对所有 $y \\ge 2$ 恒成立而错输出非法答案 `1`！",
-            "内层检验遇到第一个不满足的 `y` 就及时 `break`，能把每个失败候选的平均检验步数压至常数级（$< 2$ 次取模），从而在 1 秒时限内一举拿下 Subtask 1 和 Subtask 2 共 60 分。",
-            "在考场上若一时想不起最小公倍数递推公式，这类暴力程序不仅能稳拿前两档 60 分，还可以在本地打表输出 $N = 2..15$ 的答案从而反推出 $\\text{lcm}(2..N) + 1$ 满分正解！"
+            "内层检验遇到第一个不满足的 `y` 就及时 `break`，在 Subtask 1（$N \\le 12$）下耗时不到 1 毫秒，稳拿 30 分；但 $N \\ge 19$ 时答案超过 $2.3 \\times 10^8$，不能指望逐一枚举过 Subtask 2/3。",
+            "考场上用该暴力对拍或打表输出 $N = 2..12$ 的答案（`3, 7, 13, 61, 61, 421, 841, 2521, 2521, 27721, 27721`），减 $1$ 即可一眼看出 $\\text{lcm}(2..N) + 1$ 的满分通项！"
           ],
-          "代码注释": "从 x = n 起逐一自增，内层循环核验 2..n 取模是否全为 1 并失配即 break；在 Subtask 1~2（N <= 22）可稳拿 60 分，而在 Subtask 3（N >= 23，答案达 5.35e9~2.33e12）必然 TLE。",
-          "做题口诀": "暴力从 N 逐一试，失配早退省时间，稳拿六十看规律。"
+          "code_walkthrough": "从 x = n 起逐一自增，内层循环核验 2..n 取模是否全为 1 并失配即 break；在 Subtask 1（N <= 12）稳拿 30 分，在 Subtask 2（N >= 19）与 Subtask 3（N >= 23）会因答案指数级膨胀而 TLE。",
+          "takeaway": "暴力从 N 逐一试，失配早退拿三十分，打表减一悟公倍。"
         }
       }
     ]
