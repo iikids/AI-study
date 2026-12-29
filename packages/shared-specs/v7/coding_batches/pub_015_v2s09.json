@@ -1,0 +1,385 @@
+[
+  {
+    "code": "LOJ10249",
+    "pid": "LOJ10249",
+    "slug": "loj10249",
+    "source_uid": "loj:10249",
+    "source": "cses_classic",
+    "sub_source": "loj_ybt_classic",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_14_advanced_search",
+    "secondary_node_codes": [
+      "p2_08_dfs_backtrack",
+      "p2_12_linear_dp"
+    ],
+    "difficulty_rating": 1656,
+    "title": "前后缀和还原数列",
+    "content_md": "## 题目描述\n\n已知存在一个长度为 $n$ 的正整数数列 $a_1, a_2, \\dots, a_n$，其中每个元素都属于给定的正整数集合 $S$。\n\n现在给出该数列的全部 $n$ 个前缀和（前 $1$ 项、前 $2$ 项、$\\dots$、前 $n$ 项之和）以及全部 $n$ 个后缀和（后 $1$ 项、后 $2$ 项、$\\dots$、后 $n$ 项之和），共计 $2n$ 个整数，但它们的顺序已被完全打乱。\n\n请你根据这 $2n$ 个被打乱的前后缀和以及集合 $S$，还原出原数列 $a_1, a_2, \\dots, a_n$。如果存在多组满足条件的数列，请输出**字典序最小**的一组。数据保证至少存在一组可行解。\n\n## 输入格式\n\n第 $1$ 行包含一个整数 $n$，表示原数列的长度。\n\n第 $2$ 行包含 $2n$ 个整数，表示被打乱顺序后的所有前缀和与后缀和。\n\n第 $3$ 行包含一个整数 $m$，表示集合 $S$ 的大小。\n\n第 $4$ 行包含 $m$ 个整数，表示集合 $S$ 中的元素。\n\n## 输出格式\n\n输出一行 $n$ 个整数，两两之间以单个空格分隔，表示满足条件且字典序最小的数列 $a_1, a_2, \\dots, a_n$。\n\n## 数据范围\n\n- Subtask 1（30 分）：$1 \\le n \\le 18$；\n- Subtask 2（30 分）：$1 \\le n \\le 100$；\n- Subtask 3（40 分）：$1 \\le n \\le 1000$。\n\n对于 $100\\%$ 的数据，满足 $1 \\le n \\le 1000$，$1 \\le m \\le 500$，且集合 $S \\subseteq \\{1, 2, \\dots, 500\\}$，输入保证有解。\n\n## 样例解释\n\n对于样例 $1$，数列 `1 1 5 2 5` 的前缀和依次为 $1, 2, 7, 9, 14$，后缀和依次为 $5, 7, 12, 13, 14$，合并排序后恰好为输入给定的 $10$ 个数，且所有元素均在集合 $\\{1, 2, 4, 5\\}$ 中，在所有可行解中字典序最小。\n\n对于样例 $2$，总和为 $10$。尽管 `[1, 1, 2, 6]` 也符合给定的前后缀和，但 $6 \\notin S$；在满足全部元素属于 $\\{1, 2, 3, 4, 5\\}$ 的合法数列（如 `[1, 1, 4, 4]`、`[1, 3, 4, 2]`、`[1, 5, 2, 2]` 等）中，`1 1 4 4` 的字典序最小。",
+    "samples": [
+      {
+        "input": "5\n1 2 5 7 7 9 12 13 14 14\n4\n1 2 4 5\n",
+        "output": "1 1 5 2 5\n"
+      },
+      {
+        "input": "4\n1 2 4 6 8 9 10 10\n5\n1 2 3 4 5\n",
+        "output": "1 1 4 4\n"
+      }
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "搜索",
+      "剪枝优化",
+      "记忆化搜索",
+      "动态规划",
+      "bitset"
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit_case(arr, s_set, seed):\n    rng = random.Random(seed * 10007 + 31)\n    n = len(arr)\n    sums = []\n    cur = 0\n    for x in arr:\n        cur += x\n        sums.append(cur)\n    cur = 0\n    for x in reversed(arr):\n        cur += x\n        sums.append(cur)\n    rng.shuffle(sums)\n    s_list = sorted(s_set)\n    rng.shuffle(s_list)\n    print(n)\n    print(\" \".join(map(str, sums)))\n    print(len(s_list))\n    print(\" \".join(map(str, s_list)))\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(202601500 + cid)\n\n    if cid == 1:\n        # Subtask 1: n=1 minimal boundary\n        emit_case([7], {7}, cid)\n    elif cid == 2:\n        # Subtask 1: n=2 exact half-sum duplicate\n        emit_case([5, 5], {1, 5, 10}, cid)\n    elif cid == 3:\n        # Subtask 1: n=10 palindromic + multi-solution lex-min tie-break\n        arr = [2, 1, 4, 3, 5, 5, 3, 4, 1, 2]\n        arr[4] = 2\n        arr[5] = 8\n        emit_case(arr, {1, 2, 3, 4, 5, 6, 7, 8}, cid)\n    elif cid == 4:\n        # Subtask 1: n=16 general random (fast for unmemoized DFS)\n        pool = [1, 2, 3, 5, 8, 13, 21, 34]\n        arr = [rng.choice(pool) for _ in range(16)]\n        emit_case(arr, set(pool) | {4, 7, 11}, cid)\n    elif cid == 5:\n        # Subtask 2: n=55 exponential backtracking hack for unmemoized DFS\n        # True sequence has prefix [1, 100] and suffix [2, 1, 1, ..., 1], middle 200.\n        # Unmemoized DFS tries putting v[2]=2 on Left -> >2^40 dead branches before failing at 101!\n        arr = [1, 100, 200] + [1] * 51 + [2]\n        emit_case(arr, {1, 2, 3, 100, 200}, cid)\n    elif cid == 6:\n        # Subtask 2: n=80 exact half-sum (Tot/2) & duplicate half-sums\n        left = [rng.choice([1, 2, 3, 4, 5]) for _ in range(40)]\n        right = list(reversed(left))\n        right[17] += 1\n        right[22] -= 1 if right[22] > 1 else -1\n        arr = left + right\n        emit_case(arr, set(range(1, 12)), cid)\n    elif cid == 7:\n        # Subtask 2: n=100 dense small S with heavy ambiguity\n        arr = [rng.randint(1, 15) for _ in range(100)]\n        emit_case(arr, set(range(1, 21)), cid)\n    elif cid == 8:\n        # Subtask 2: n=100 max element values near 500, full m=500\n        arr = [rng.randint(480, 500) for _ in range(100)]\n        emit_case(arr, set(range(1, 501)), cid)\n    elif cid == 9:\n        # Subtask 3: n=400 large exponential backtracking hack\n        # Prefix [1, 450], suffix [2] + [1]*200, remaining 197 elements around 10..20\n        arr = [1, 450, 500] + [rng.choice([10, 15, 20]) for _ in range(196)] + [1] * 200 + [2]\n        emit_case(arr, {1, 2, 3, 10, 15, 20, 450, 500}, cid)\n    elif cid == 10:\n        # Subtask 3: n=1000 full max scale, m=500, wide random values\n        arr = [rng.randint(1, 500) for _ in range(1000)]\n        emit_case(arr, set(range(1, 501)), cid)\n    elif cid == 11:\n        # Subtask 3: n=1000 near-palindromic with dense duplicate sums\n        half = [rng.randint(1, 6) for _ in range(500)]\n        arr = half + list(reversed(half))\n        arr[498] = 3\n        arr[501] = 4\n        emit_case(arr, set(range(1, 15)), cid)\n    else:\n        # Subtask 3: n=1000 max scale exponential hack + large total sum\n        arr = [1, 500, 499] + [rng.choice([300, 400, 500]) for _ in range(596)] + [1] * 400 + [2]\n        emit_case(arr, {1, 2, 3, 300, 400, 499, 500}, cid)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 1
+          },
+          {
+            "seed": 2
+          },
+          {
+            "seed": 3
+          },
+          {
+            "seed": 4
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 5
+          },
+          {
+            "seed": 6
+          },
+          {
+            "seed": 7
+          },
+          {
+            "seed": 8
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 9
+          },
+          {
+            "seed": 10
+          },
+          {
+            "seed": 11
+          },
+          {
+            "seed": 12
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "朴素双向回溯暴力搜索（频次桶剪枝）",
+        "time_complexity": "O(2^n)",
+        "space_complexity": "O(n + V)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <array>\n#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> sums(2 * n);\n    int tot = 0;\n    for (int i = 0; i < 2 * n; ++i) {\n        cin >> sums[i];\n        if (sums[i] > tot) tot = sums[i];\n    }\n\n    int m;\n    cin >> m;\n    array<bool, 505> in_set{};\n    for (int i = 0; i < m; ++i) {\n        int x;\n        cin >> x;\n        if (x >= 1 && x <= 500) in_set[x] = true;\n    }\n\n    sort(sums.begin(), sums.end());\n    vector<int> freq(tot + 1, 0);\n    for (int v : sums) ++freq[v];\n    freq[tot] -= 2;\n\n    vector<int> seq(n + 1, 0);\n    int limit = 2 * n;\n\n    auto backtrack = [&](auto&& self, int ptr, int lp, int rp, int lsum, int rsum) -> bool {\n        if (lp == rp) {\n            int mid_val = tot - lsum - rsum;\n            if (mid_val >= 1 && mid_val <= 500 && in_set[mid_val]) {\n                seq[lp] = mid_val;\n                return true;\n            }\n            return false;\n        }\n        while (ptr < limit && freq[sums[ptr]] == 0) ++ptr;\n        if (ptr >= limit) return false;\n\n        int low_s = sums[ptr];\n        int high_s = tot - low_s;\n        if (low_s == high_s) {\n            if (freq[low_s] < 2) return false;\n        } else {\n            if (high_s < 0 || high_s > tot || freq[low_s] < 1 || freq[high_s] < 1) return false;\n        }\n\n        --freq[low_s];\n        --freq[high_s];\n\n        int dl = low_s - lsum;\n        if (dl >= 1 && dl <= 500 && in_set[dl]) {\n            seq[lp] = dl;\n            if (self(self, ptr + 1, lp + 1, rp, low_s, rsum)) return true;\n        }\n\n        int dr = low_s - rsum;\n        if (dr >= 1 && dr <= 500 && in_set[dr]) {\n            seq[rp] = dr;\n            if (self(self, ptr + 1, lp, rp - 1, lsum, low_s)) return true;\n        }\n\n        ++freq[low_s];\n        ++freq[high_s];\n        return false;\n    };\n\n    backtrack(backtrack, 0, 1, n, 0, 0);\n    for (int i = 1; i <= n; ++i) {\n        if (i > 1) cout << ' ';\n        cout << seq[i];\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定打乱的全部 $n$ 个前缀和与 $n$ 个后缀和，以及元素允许取值集合 $S \\subseteq \\{1,\\dots,500\\}$，求字典序最小的合法正整数数列 $a_1,\\dots,a_n$。由于每个元素均严格为正，数列总和 $\\text{Tot}$ 必为所有 $2n$ 个数的最大值，且恰好对应前缀和 $P_n$ 与后缀和 $Q_n$ 出现两次；同时每一对互补的前后缀和满足 $P_k + Q_{n-k} = \\text{Tot}$。",
+          "brute_force_bottleneck": "最直接的思路是将所有 $2n$ 个数排序并用频次桶 `freq` 维护剩余数字，每次取出当前尚未使用的最小和 `low_s` 及其互补值 `high_s = Tot - low_s`，尝试将 `low_s` 作为下一个前缀和（填在左端）或下一个后缀和（填在右端），回溯搜索直到填满 $n$ 个数。但在缺乏状态去重的情况下，若前几步出现连续小步长使左右两端同时满足转移条件，而真正的非法冲突直到序列末尾才暴露，搜索树会产生大量重复到达相同左右和状态的分支，最坏退化为 $O(2^n)$，只能稳过 $n \\le 18$ 的 Subtask 1。",
+          "core_insight_walkthrough": "先排序找出最大值 $\\text{Tot}$ 并从频次桶扣除两次。递归维护当前扫描指针 `ptr`、待填左右下标 `lp, rp` 以及已确定的左前缀和 `lsum` 与右后缀和 `rsum`：每次找到最小的未使用值 `low_s`，验证 `low_s` 与 `Tot - low_s` 均在桶中（若两者相等则需频次 $\\ge 2$），扣除后优先尝试填入左端（令 $a_{lp} = \\text{low\\_s} - \\text{lsum}$），再尝试填入右端（令 $a_{rp} = \\text{low\\_s} - \\text{rsum}$）。因为每一步优先把更小的可用前缀和分给左端，首次搜到的合法解即字典序最小；当 `lp == rp` 时，最后一项唯一确定为 $\\text{Tot} - \\text{lsum} - \\text{rsum}$，检查其是否在 $S$ 中即可。",
+          "pitfalls": [
+            "当 `low_s == Tot - low_s`（即恰好等于总和一半）时，必须判断 `freq[low_s] >= 2` 而不是 `>= 1`，否则会多扣一次导致负数频次。",
+            "差值 `dl = low_s - lsum` 可能小于 $1$ 或大于 $500$，查表 `in_set[dl]` 前务必先判边界 `1 <= dl <= 500`。",
+            "回溯失败离开当前层时，务必把扣除的 `freq[low_s]` 与 `freq[high_s]` 完整恢复。"
+          ],
+          "annotated_code_notes": "用 `freq[0..tot]` 统计 $2n$ 个和的出现次数并预先扣除两个 `tot`。`backtrack` 递归维护 `(ptr, lp, rp, lsum, rsum)`，利用有序数组 `sums` 跳过已耗尽元素快速定位当前最小和，先左后右保证首次命中即字典序最小解。",
+          "pattern_mantra": "最大两项定总和，最小配对分两头；先左后右字典序，无记深搜指数爆。"
+        }
+      },
+      {
+        "approach_name": "互补半和转化 + 记忆化双向深搜",
+        "time_complexity": "O(n^2)",
+        "space_complexity": "O(n^2)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p2_08_dfs_backtrack"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic int N, TOT;\nstatic vector<int> half_sum;\nstatic vector<int> ans;\nstatic vector<uint8_t> failed;\nstatic uint8_t allowed[505];\n\nstatic bool solve_dfs(int idx, int l_idx, int r_idx, int pos_l, int pos_r) {\n    if (idx == N) {\n        int mid = TOT - half_sum[l_idx] - half_sum[r_idx];\n        if (mid >= 1 && mid <= 500 && allowed[mid]) {\n            ans[pos_l] = mid;\n            return true;\n        }\n        return false;\n    }\n\n    int other = (l_idx == idx - 1) ? r_idx : l_idx;\n    size_t state_id = static_cast<size_t>(idx) * static_cast<size_t>(N) + static_cast<size_t>(other);\n    if (failed[state_id]) return false;\n\n    int cur = half_sum[idx];\n\n    int need_l = cur - half_sum[l_idx];\n    if (need_l >= 1 && need_l <= 500 && allowed[need_l]) {\n        ans[pos_l] = need_l;\n        if (solve_dfs(idx + 1, idx, r_idx, pos_l + 1, pos_r)) return true;\n    }\n\n    int need_r = cur - half_sum[r_idx];\n    if (need_r >= 1 && need_r <= 500 && allowed[need_r]) {\n        ans[pos_r] = need_r;\n        if (solve_dfs(idx + 1, l_idx, idx, pos_l, pos_r - 1)) return true;\n    }\n\n    failed[state_id] = 1;\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> N)) return 0;\n    vector<int> raw(2 * N);\n    for (int i = 0; i < 2 * N; ++i) cin >> raw[i];\n\n    int m;\n    cin >> m;\n    for (int i = 0; i < m; ++i) {\n        int x;\n        cin >> x;\n        if (x >= 1 && x <= 500) allowed[x] = 1;\n    }\n\n    sort(raw.begin(), raw.end());\n    TOT = raw[2 * N - 1];\n\n    half_sum.assign(N, 0);\n    for (int i = 1; i < N; ++i) {\n        half_sum[i] = raw[i - 1];\n    }\n\n    ans.assign(N + 1, 0);\n    failed.assign(static_cast<size_t>(N) * static_cast<size_t>(N), 0);\n\n    solve_dfs(1, 0, 0, 1, N);\n\n    for (int i = 1; i <= N; ++i) {\n        if (i > 1) cout << ' ';\n        cout << ans[i];\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "因为所有元素 $a_i \\ge 1$，前缀和 $P_1 < \\dots < P_{n-1}$ 与后缀和 $Q_1 < \\dots < Q_{n-1}$ 均严格递增，且对任意 $1 \\le k \\le n-1$ 都有 $P_k + Q_{n-k} = \\text{Tot}$。由此可见每对 $(P_k, Q_{n-k})$ 恰有一个元素 $\\le \\text{Tot}/2$、另一个 $\\ge \\text{Tot}/2$。将输入的 $2n$ 个数排序后，前 $n-1$ 个数 $h_1 \\le h_2 \\le \\dots \\le h_{n-1}$ 正好就是所有 $n-1$ 对中较小的那一半！",
+          "brute_force_bottleneck": "朴素双向回溯每次虽然只扩展左右两个分支，但到达第 `idx` 步时，可能经过不同路径得到完全相同的左右端点和 `(lsum, rsum)`。若后续根本无解，无记忆化深搜会在同一 `(lsum, rsum)` 上反复展开指数级子树，造成超时。",
+          "core_insight_walkthrough": "核心状态压缩观察：依次为 $h_1, h_2, \\dots, h_{n-1}$ 决定归属左端（前缀和）还是右端（后缀和）时，处理完前 `idx - 1` 个数后，左右两端当前的和之中**必有一个恰好等于 $h_{\\text{idx}-1}$**，另一个等于某个 $h_{\\text{other}}$（$0 \\le \\text{other} < \\text{idx}-1$，约定 $h_0 = 0$）。进一步由数列的左右翻转对称性可知：剩余子问题是否存在合法补全只与无序二元组 $\\{h_{\\text{idx}-1}, h_{\\text{other}}\\}$ 有关！因此所有失败状态至多只有 $n^2$ 个，用二维标记数组 `failed[idx][other]` 记忆化剪枝后，每个状态至多展开一次，最坏复杂度严格降为 $O(n^2)$。同时，由于对每个严格递增的 $h_i$ 优先放左端必定严格最小化下一个待定前缀项 $a_{\\text{pos\\_l}}$（相等的相邻值 $(h_i, h_{i+1})$ 必是一左一右且结果唯一），首次成功返回的解严格保证字典序最小。",
+          "pitfalls": [
+            "$n = 1$ 时不存在前 $n-1$ 个半和，应直接在 `idx == N` 边界输出 `TOT`，切忌越界访问 `failed[1][0]`。",
+            "访问扁平数组 `failed[idx * N + other]` 时使用 `size_t` 或 `long long` 计算下标，避免大下标运算隐患。",
+            "遇到相同元素 $h_i = h_{i+1}$ 时，同一端差值为 $0 \\notin S$，必须保证 `allowed[0] == 0` 且检查 `need >= 1`，自动阻止将两个相等和分到同一端。"
+          ],
+          "annotated_code_notes": "将排序后的前 $n-1$ 个数存入 `half_sum[1..n-1]` 并令 `half_sum[0] = 0`。`solve_dfs(idx, l_idx, r_idx, pos_l, pos_r)` 只需从 `l_idx, r_idx` 推出另一端下标 `other`，查表 `failed` 剪枝；先试左端再试右端，一旦返回 `true` 即层层回退输出 `ans[1..N]`。",
+          "pattern_mantra": "前后互补取前半，两端必含刚落点；翻转对称缩二维，失败记表稳平方。"
+        }
+      },
+      {
+        "approach_name": "bitset 压位倒推可达性 DP + 字典序贪心构造",
+        "time_complexity": "O(n^2 / w + n * min(n, max S))",
+        "space_complexity": "O(n^2 / w)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <bitset>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> raw(2 * n);\n    for (int i = 0; i < 2 * n; ++i) cin >> raw[i];\n\n    int m;\n    cin >> m;\n    bool valid_val[505] = {};\n    for (int i = 0; i < m; ++i) {\n        int x;\n        cin >> x;\n        if (x >= 1 && x <= 500) valid_val[x] = true;\n    }\n\n    sort(raw.begin(), raw.end());\n    int total = raw[2 * n - 1];\n\n    if (n == 1) {\n        cout << total << '\\n';\n        return 0;\n    }\n\n    vector<int> h(n, 0);\n    for (int i = 1; i <= n - 1; ++i) h[i] = raw[i - 1];\n\n    // dp[i][j] = 1 iff after assigning h[1..i] so the two ends are {h[i], h[j]},\n    // the remaining steps i+1..n-1 and the middle element can be completed validly.\n    vector<bitset<1005>> dp(n);\n\n    for (int j = n - 2; j >= 0; --j) {\n        int gap = total - h[n - 1] - h[j];\n        if (gap > 500) break;\n        if (gap >= 1 && valid_val[gap]) dp[n - 1].set(j);\n    }\n\n    for (int i = n - 2; i >= 1; --i) {\n        int step_same = h[i + 1] - h[i];\n        if (step_same >= 1 && step_same <= 500 && valid_val[step_same]) {\n            dp[i] = dp[i + 1];\n            dp[i].reset(i);\n        }\n        if (dp[i + 1].test(i)) {\n            for (int j = i - 1; j >= 0; --j) {\n                int step_other = h[i + 1] - h[j];\n                if (step_other > 500) break;\n                if (step_other >= 1 && valid_val[step_other]) dp[i].set(j);\n            }\n        }\n    }\n\n    vector<int> out(n + 1, 0);\n    int left_i = 0, right_i = 0;\n    int lp = 1, rp = n;\n\n    for (int i = 1; i <= n - 1; ++i) {\n        int diff_l = h[i] - h[left_i];\n        if (diff_l >= 1 && diff_l <= 500 && valid_val[diff_l] && dp[i].test(right_i)) {\n            out[lp++] = diff_l;\n            left_i = i;\n        } else {\n            out[rp--] = h[i] - h[right_i];\n            right_i = i;\n        }\n    }\n    out[lp] = total - h[left_i] - h[right_i];\n\n    for (int i = 1; i <= n; ++i) {\n        if (i > 1) cout << ' ';\n        cout << out[i];\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "利用 $P_k + Q_{n-k} = \\text{Tot}$ 将问题化归为：对排序后的前 $n-1$ 个半和 $h_1 \\le \\dots \\le h_{n-1}$（辅以 $h_0 = 0$），将每个 $h_i$ 分配给左端或右端，使得每次增量以及最后的中间元素 $\\text{Tot} - L - R$ 均属于 $S$，并使构造出的序列字典序最小。",
+          "brute_force_bottleneck": "若采用自顶向下递归搜索，不仅需要维护递归栈和回溯现场，而且在最坏情况下仍需 $O(n^2)$ 次常规布尔判断。能否彻底消除递归，用迭代动态规划先判定每个状态的可达性，再用单遍 $O(n)$ 贪心直接还原字典序最小解？",
+          "core_insight_walkthrough": "定义倒推布尔状态 `dp[i][j]`（$1 \\le i \\le n-1, 0 \\le j < i$）：表示分配完 $h_1,\\dots,h_i$ 且当前左右两端点（无序）恰好为 $\\{h_i, h_j\\}$ 时，后续 $h_{i+1},\\dots,h_{n-1}$ 及中间元素是否存在合法方案。\n1. **边界**（$i = n - 1$）：`dp[n-1][j] = valid(total - h[n-1] - h[j])`。\n2. **倒推转移**（$i$ 从 $n-2$ 到 $1$）：要把 $h_{i+1}$ 接到当前两端 $\\{h_i, h_j\\}$ 之一：\n   - 若接到 $h_i$ 这一端，需 $h_{i+1} - h_i \\in S$ 且 `dp[i+1][j]` 为真——用 `bitset<1005>` 整行复制 `dp[i] = dp[i+1]`（清除第 $i$ 位）一次位运算即可完成全部 $j$ 的转移！\n   - 若接到 $h_j$ 这一端，新状态无序对变为 $\\{h_{i+1}, h_i\\}$，只需在 `dp[i+1].test(i)` 为真时，从 $j = i - 1$ 倒序枚举满足 $h_{i+1} - h_j \\le 500$ 的 $j$（因 $h$ 单调不降，超过 $500$ 立即 `break`），若差值在 $S$ 中则置位 `dp[i].set(j)`。\n3. **正向贪心构造**（$O(n)$）：从 `left_i = right_i = 0` 出发依次扫描 $i = 1 \\dots n-1$，只要把 $h_i$ 放左端合法且 `dp[i].test(right_i)` 为真，就必放左端（严格最优字典序），否则放右端；最后填入中间项 `total - h[left_i] - h[right_i]`。",
+          "pitfalls": [
+            "整行赋值 `dp[i] = dp[i+1]` 后必须执行 `dp[i].reset(i)`，防止将无效位 $j = i$ 残留进当前行。",
+            "倒序枚举 $j$ 利用 $h_{i+1} - h_j > 500$ 剪枝退出前，必须确保 $h_0 = 0$ 且 $h_{1..n-1}$ 已按升序排列。",
+            "$n = 1$ 时没有半和数组 $h[1..n-1]$，需在进入 DP 前直接特判输出 `total`。"
+          ],
+          "annotated_code_notes": "使用 `vector<bitset<1005>> dp(n)` 仅占用约 130 KB 内存。外层倒推每次只需一次 `bitset` 拷贝和至多 $O(\\min(n, 500))$ 次内层扫描；正向贪心阶段仅用 10 行循环即可 $O(n)$ 构造出字典序最小数列。",
+          "pattern_mantra": "倒推可行先打表，同端转移整行拷；异端截断五百内，正扫优先左端挑。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "LOJ10094",
+    "pid": "LOJ10094",
+    "slug": "loj10094",
+    "source_uid": "loj:10094",
+    "source": "cses_classic",
+    "sub_source": "loj_ybt_classic",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_10_tarjan_scc_bcc",
+    "secondary_node_codes": [
+      "p3_06_topo_dag",
+      "p3_01_dsu",
+      "p3_07_shortest_path"
+    ],
+    "difficulty_rating": 1634,
+    "title": "消息的传递",
+    "content_md": "## 题目描述\n\n建邺城内潜伏着 $N$ 名奸细，编号为 $1$ 到 $N$。他们之间存在单向情报传递网络：给定一个 $N \\times N$ 的 $0/1$ 矩阵 $C$，若 $C_{i,j} = 1$，则表示奸细 $i$ 可以将消息直接传递给奸细 $j$；若 $C_{i,j} = 0$，则不能直接传递。消息可以在奸细之间连续转发。\n\n现在需要向城内散布一条假消息，使得**所有 $N$ 名奸细**最终都得知这条消息。为了降低暴露风险，请问最初**至少**需要直接把消息传递给多少名奸细？\n\n## 输入格式\n\n第 $1$ 行包含一个正整数 $N$，表示奸细人数。\n\n第 $2$ 行至第 $N + 1$ 行，每行包含 $N$ 个以空格分隔的整数（均为 $0$ 或 $1$），构成 $N \\times N$ 的邻接矩阵 $C$，其中第 $i$ 行第 $j$ 列的数表示 $C_{i,j}$。\n\n## 输出格式\n\n输出一行一个整数，表示最初至少需要传递消息的奸细个数。\n\n## 数据范围\n\n- Subtask 1（30 分）：$1 \\le N \\le 50$；\n- Subtask 2（30 分）：$1 \\le N \\le 200$；\n- Subtask 3（40 分）：$1 \\le N \\le 1000$。\n\n对于 $100\\%$ 的数据，满足 $1 \\le N \\le 1000$，$C_{i,j} \\in \\{0, 1\\}$（可能存在 $C_{i,i} = 1$ 的自环）。\n\n## 样例解释\n\n对于样例 $1$，图中共有 $4$ 个强连通分量：$\\{1, 2, 3\\}$、$\\{5\\}$、$\\{4, 6\\}$、$\\{7, 8\\}$。缩点后仅有 $\\{1, 2, 3\\}$ 与 $\\{7, 8\\}$ 两个分量的入度为 $0$，因此只需分别通知其中一个代表（例如 $1$ 号和 $7$ 号）即可覆盖全部 $8$ 人，答案为 $2$。\n\n对于样例 $2$，强连通分量为 $\\{1, 2\\}$、$\\{3\\}$、$\\{4\\}$、$\\{5\\}$、$\\{6\\}$。其中 $4$ 号虽然有自环，但没有来自其他分量的入边，故入度为 $0$ 的强连通分量有 $\\{1, 2\\}$、$\\{4\\}$、$\\{5\\}$ 共 $3$ 个，答案为 $3$。",
+    "samples": [
+      {
+        "input": "8\n0 0 1 0 0 0 0 0\n1 0 0 1 0 0 0 0\n0 1 0 1 1 0 0 0\n0 0 0 0 0 1 0 0\n0 0 0 1 0 0 0 0\n0 0 0 1 0 0 0 0\n0 0 0 1 0 0 0 1\n0 0 0 0 0 0 1 0\n",
+        "output": "2\n"
+      },
+      {
+        "input": "6\n0 1 0 0 0 0\n1 0 1 0 0 0\n0 0 0 0 0 0\n0 0 1 1 0 0\n0 0 0 0 0 1\n0 0 0 0 0 0\n",
+        "output": "3\n"
+      }
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "tags": [
+      "图论",
+      "强连通分量",
+      "Tarjan",
+      "Kosaraju",
+      "传递闭包",
+      "bitset"
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef print_matrix(n, adj_rows):\n    out = [str(n)]\n    for row in adj_rows:\n        out.append(\" \".join(\"1\" if x else \"0\" for x in row))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef make_empty(n):\n    return [bytearray(n) for _ in range(n)]\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(202609400 + cid)\n\n    if cid == 1:\n        # Subtask 1: N=1 no self-loop -> ans=1\n        print_matrix(1, [bytearray([0])])\n    elif cid == 2:\n        # Subtask 1: N=1 with self-loop -> ans=1\n        print_matrix(1, [bytearray([1])])\n    elif cid == 3:\n        # Subtask 1: N=20 cycles + chains + self-loops + isolated nodes\n        n = 20\n        mat = make_empty(n)\n        for u, v in [(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 3), (5, 6), (6, 7),\n                     (7, 5), (5, 3), (8, 9), (9, 10), (11, 12), (12, 11), (13, 14),\n                     (14, 15), (15, 13), (15, 8), (16, 16), (17, 18), (18, 17), (18, 19)]:\n            mat[u][v] = 1\n        mat[0][0] = 1\n        mat[19][19] = 1\n        print_matrix(n, mat)\n    elif cid == 4:\n        # Subtask 1: N=50 random sparse directed graph\n        n = 50\n        mat = make_empty(n)\n        for i in range(n):\n            for j in range(n):\n                if rng.random() < 0.065:\n                    mat[i][j] = 1\n        print_matrix(n, mat)\n    elif cid == 5:\n        # Subtask 2: N=120 permuted multi-source DAG\n        n = 120\n        perm = list(range(n))\n        rng.shuffle(perm)\n        mat = make_empty(n)\n        for i in range(n):\n            for _ in range(rng.randint(0, 3)):\n                j = rng.randint(i + 1, n - 1) if i + 1 < n else i\n                if j > i:\n                    mat[perm[i]][perm[j]] = 1\n        # Keep 4 distinct root chains\n        for i in range(4, n):\n            if rng.random() < 0.85:\n                p = rng.randint(0, i - 1)\n                mat[perm[p]][perm[i]] = 1\n        print_matrix(n, mat)\n    elif cid == 6:\n        # Subtask 2: N=150 10 SCCs forming a layered DAG with self-loops\n        n = 150\n        perm = list(range(n))\n        rng.shuffle(perm)\n        mat = make_empty(n)\n        groups = [perm[i * 15:(i + 1) * 15] for i in range(10)]\n        for gi, grp in enumerate(groups):\n            for k in range(len(grp)):\n                mat[grp[k]][grp[(k + 1) % len(grp)]] = 1\n            for _ in range(12):\n                u = rng.choice(grp)\n                v = rng.choice(grp)\n                mat[u][v] = 1\n            if gi % 2 == 0:\n                mat[grp[0]][grp[0]] = 1\n        # Directed edges between SCC layers (groups 0, 1, 2 have indeg 0)\n        for a, b in [(0, 3), (0, 4), (1, 4), (1, 5), (2, 6), (3, 7), (4, 7), (5, 8), (6, 8), (7, 9), (8, 9)]:\n            for _ in range(3):\n                mat[rng.choice(groups[a])][rng.choice(groups[b])] = 1\n        print_matrix(n, mat)\n    elif cid == 7:\n        # Subtask 2: N=200 single giant cycle + chords -> ans=1\n        n = 200\n        perm = list(range(n))\n        rng.shuffle(perm)\n        mat = make_empty(n)\n        for i in range(n):\n            mat[perm[i]][perm[(i + 1) % n]] = 1\n            if i % 7 == 0:\n                mat[perm[i]][perm[(i + 13) % n]] = 1\n        print_matrix(n, mat)\n    elif cid == 8:\n        # Subtask 2: N=200 dense complete graph minus diagonal -> ans=1\n        n = 200\n        mat = [bytearray([1] * n) for _ in range(n)]\n        for i in range(n):\n            mat[i][i] = 0\n        print_matrix(n, mat)\n    elif cid == 9:\n        # Subtask 3: N=1000 all zeros (maximum possible answer = 1000)\n        n = 1000\n        mat = make_empty(n)\n        print_matrix(n, mat)\n    elif cid == 10:\n        # Subtask 3: N=1000 dense upper-triangular tournament DAG (~500,000 edges, tiny zip!)\n        n = 1000\n        mat = make_empty(n)\n        for i in range(n):\n            row = mat[i]\n            for j in range(i + 1, n):\n                row[j] = 1\n        print_matrix(n, mat)\n    elif cid == 11:\n        # Subtask 3: N=1000 deep chains/cycles forming 20 SCCs with 5 sources (tests recursion depth 1000)\n        n = 1000\n        mat = make_empty(n)\n        # 5 sources of sizes 200 each; split each into chains + SCC rings\n        block = 50\n        for b in range(20):\n            s = b * block\n            e = s + block\n            for u in range(s, e - 1):\n                mat[u][u + 1] = 1\n            if b % 3 != 1:\n                mat[e - 1][s] = 1\n            else:\n                # Two nested cycles inside this block\n                mat[s + 24][s] = 1\n                mat[e - 1][s + 25] = 1\n        # Connect DAG edges between blocks leaving blocks 0, 4, 8, 12, 16 as sources\n        for b in range(20):\n            if b % 4 != 0:\n                src_b = b - 1\n                mat[src_b * block + 10][b * block + 3] = 1\n                if src_b >= 4:\n                    mat[(src_b - 4) * block + 20][b * block + 17] = 1\n        # Add sparse intra-layer chords & self-loops\n        for _ in range(600):\n            b = rng.randint(0, 19)\n            u = b * block + rng.randint(0, block - 1)\n            v = b * block + rng.randint(0, block - 1)\n            if u < v or (b % 3 != 1):\n                mat[u][v] = 1\n        print_matrix(n, mat)\n    else:\n        # Subtask 3: N=1000 8 dense block-cliques (~125 each, >120k edges) + DAG links + self-loops\n        # Row patterns repeat per clique so DEFLATE compresses to <15 KB!\n        n = 1000\n        mat = make_empty(n)\n        sizes = [120, 130, 125, 125, 120, 130, 125, 125]\n        starts = []\n        cur = 0\n        for sz in sizes:\n            starts.append((cur, cur + sz))\n            cur += sz\n        # Make each block a complete clique (except block 6 has 2 sub-cliques)\n        for bi, (l, r) in enumerate(starts):\n            if bi == 6:\n                mid = (l + r) // 2\n                for i in range(l, mid):\n                    for j in range(l, mid):\n                        mat[i][j] = 1\n                for i in range(mid, r):\n                    for j in range(mid, r):\n                        mat[i][j] = 1\n                # No edge between the two sub-cliques -> both depend on incoming edges\n            else:\n                for i in range(l, r):\n                    for j in range(l, r):\n                        if i != j or bi % 2 == 0:\n                            mat[i][j] = 1\n        # DAG links between blocks: 0, 1, 2 are sources (plus second half of block 6!)\n        links = [(0, 3), (1, 3), (1, 4), (2, 4), (3, 5), (4, 5), (5, 6), (4, 7)]\n        for a, b in links:\n            la, ra = starts[a]\n            lb, rb = starts[b]\n            mat[la][lb] = 1\n            mat[ra - 1][lb + 1] = 1\n        print_matrix(n, mat)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 1
+          },
+          {
+            "seed": 2
+          },
+          {
+            "seed": 3
+          },
+          {
+            "seed": 4
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 5
+          },
+          {
+            "seed": 6
+          },
+          {
+            "seed": 7
+          },
+          {
+            "seed": 8
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 9
+          },
+          {
+            "seed": 10
+          },
+          {
+            "seed": 11
+          },
+          {
+            "seed": 12
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "bitset 压位 Floyd 传递闭包 + 并查集缩点",
+        "time_complexity": "O(N^3 / w)",
+        "space_complexity": "O(N^2 / w)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p3_01_dsu",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bitset>\n#include <iostream>\n#include <numeric>\n#include <vector>\n\nusing namespace std;\n\nstruct DisjointSet {\n    vector<int> parent;\n    explicit DisjointSet(int n) : parent(n) {\n        iota(parent.begin(), parent.end(), 0);\n    }\n    int find(int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n    void unite(int a, int b) {\n        a = find(a);\n        b = find(b);\n        if (a != b) parent[b] = a;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<bitset<1005>> reach(n);\n    for (int i = 0; i < n; ++i) {\n        reach[i].set(i);\n        for (int j = 0; j < n; ++j) {\n            int val;\n            cin >> val;\n            if (val) reach[i].set(j);\n        }\n    }\n\n    // Bitset-accelerated Floyd-Warshall transitive closure: O(N^3 / w)\n    for (int k = 0; k < n; ++k) {\n        for (int i = 0; i < n; ++i) {\n            if (reach[i].test(k)) {\n                reach[i] |= reach[k];\n            }\n        }\n    }\n\n    DisjointSet dsu(n);\n    for (int u = 0; u < n; ++u) {\n        for (int v = u + 1; v < n; ++v) {\n            if (reach[u].test(v) && reach[v].test(u)) {\n                dsu.unite(u, v);\n            }\n        }\n    }\n\n    vector<int> reps;\n    reps.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        if (dsu.find(i) == i) reps.push_back(i);\n    }\n\n    int sources = 0;\n    for (int r : reps) {\n        bool has_parent = false;\n        for (int other : reps) {\n            if (other != r && reach[other].test(r)) {\n                has_parent = true;\n                break;\n            }\n        }\n        if (!has_parent) ++sources;\n    }\n\n    cout << sources << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每个奸细视作有向图的顶点，若 $C_{i,j} = 1$ 则连有向边 $i \\to j$。题目要求选出最少的起点集合 $T$，使得从 $T$ 出发沿有向边能够到达图中所有 $N$ 个顶点。",
+          "brute_force_bottleneck": "最直观的可达性算法是直接跑朴素 Floyd 传递闭包求出任意两点间是否可达，时间复杂度为 $O(N^3)$；在 $N = 1000$ 时 $N^3 = 10^9$ 次常规循环容易逼近时限。利用 `std::bitset` 将布尔邻接行按机器字长 $w = 64$ 压缩后，内层整行或运算只需 $N / 64 \\approx 16$ 条指令，可在 $O(N^3 / w)$ 内极速求完传递闭包。",
+          "core_insight_walkthrough": "先令 `reach[i][i] = 1`，利用 `if (reach[i].test(k)) reach[i] |= reach[k]` 求出全图传递闭包。根据强连通分量（SCC）的定义，两点 $u, v$ 属于同一 SCC 当且仅当它们**互相可达**，即 `reach[u][v] && reach[v][u]`。用并查集将所有互相可达的点合并为等价类（每个等价类对应一个 SCC），取出所有代表元集合 `reps`。对于某个代表元 $r$，它所在 SCC 在缩点 DAG 中入度为 $0$，当且仅当不存在其他代表元 $x \\ne r$ 能够到达 $r$（即 `reach[x][r] == 1`）。统计没有任何外部前驱的代表元个数即为最少初始通知人数。",
+          "pitfalls": [
+            "Floyd 传递闭包的中间点 `k` 必须放在最外层循环，且进入循环前应先置 `reach[i].set(i)`。",
+            "合并强连通分量时必须同时检验双向可达 `reach[u][v] && reach[v][u]`，仅单向可达不能合并。",
+            "判断代表元 $r$ 是否有入边时，只需遍历 `other != r`，自动排除同一分量内部边与自环的干扰。"
+          ],
+          "annotated_code_notes": "`reach` 采用 `vector<bitset<1005>>` 存储，空间仅约 130 KB。路径压缩并查集将等价点归类后，在代表元集合 `reps` 上检查是否存在其他代表元可达自己，逻辑简洁直观。",
+          "pattern_mantra": "压位弗洛伊德算可达，双向连通并查集；代表无父即源点，个数正是最小集。"
+        }
+      },
+      {
+        "approach_name": "Kosaraju 双向位图深搜求强连通分量",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N^2 / w)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p1_02_bitwise_ops",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic const int MAXW = 16;\n\nstatic int n_nodes, n_words;\nstatic unsigned long long adj_bits[1005][MAXW];\nstatic unsigned long long radj_bits[1005][MAXW];\nstatic unsigned long long unvisited[MAXW];\nstatic vector<int> post_order;\n\nstatic void dfs_forward(int u) {\n    unvisited[u >> 6] &= ~(1ULL << (u & 63));\n    for (int w = 0; w < n_words; ++w) {\n        while (true) {\n            unsigned long long mask = adj_bits[u][w] & unvisited[w];\n            if (mask == 0ULL) break;\n            int v = (w << 6) + __builtin_ctzll(mask);\n            dfs_forward(v);\n        }\n    }\n    post_order.push_back(u);\n}\n\nstatic void dfs_reverse(int u, vector<int>& comp_nodes, unsigned long long comp_mask[MAXW]) {\n    unvisited[u >> 6] &= ~(1ULL << (u & 63));\n    comp_nodes.push_back(u);\n    comp_mask[u >> 6] |= (1ULL << (u & 63));\n    for (int w = 0; w < n_words; ++w) {\n        while (true) {\n            unsigned long long mask = radj_bits[u][w] & unvisited[w];\n            if (mask == 0ULL) break;\n            int v = (w << 6) + __builtin_ctzll(mask);\n            dfs_reverse(v, comp_nodes, comp_mask);\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_nodes)) return 0;\n    n_words = (n_nodes + 63) >> 6;\n\n    for (int i = 0; i < n_nodes; ++i) {\n        for (int j = 0; j < n_nodes; ++j) {\n            int x;\n            cin >> x;\n            if (x) {\n                adj_bits[i][j >> 6] |= (1ULL << (j & 63));\n                radj_bits[j][i >> 6] |= (1ULL << (i & 63));\n            }\n        }\n    }\n\n    auto reset_unvisited = [&]() {\n        for (int w = 0; w < n_words; ++w) unvisited[w] = 0ULL;\n        for (int i = 0; i < n_nodes; ++i) unvisited[i >> 6] |= (1ULL << (i & 63));\n    };\n\n    post_order.reserve(n_nodes);\n    reset_unvisited();\n    for (int i = 0; i < n_nodes; ++i) {\n        if (unvisited[i >> 6] & (1ULL << (i & 63))) {\n            dfs_forward(i);\n        }\n    }\n\n    reset_unvisited();\n    int zero_in_sccs = 0;\n    vector<int> members;\n    members.reserve(n_nodes);\n\n    for (int idx = n_nodes - 1; idx >= 0; --idx) {\n        int u = post_order[idx];\n        if (!(unvisited[u >> 6] & (1ULL << (u & 63)))) continue;\n\n        members.clear();\n        unsigned long long scc_mask[MAXW] = {};\n        dfs_reverse(u, members, scc_mask);\n\n        bool has_external_in = false;\n        for (int node : members) {\n            for (int w = 0; w < n_words; ++w) {\n                if ((radj_bits[node][w] & ~scc_mask[w]) != 0ULL) {\n                    has_external_in = true;\n                    break;\n                }\n            }\n            if (has_external_in) break;\n        }\n        if (!has_external_in) ++zero_in_sccs;\n    }\n\n    cout << zero_in_sccs << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在任意有向图中，将强连通分量缩点后形成有向无环图（DAG）。DAG 中任何节点都可由至少一个入度为 $0$ 的源点到达，且入度为 $0$ 的分量无法被任何外部节点通知到，因此答案严格等于缩点 DAG 中入度为 $0$ 的强连通分量总数。",
+          "brute_force_bottleneck": "题目输入本身是 $N \\times N$ 稠密邻接矩阵，读入就需要 $O(N^2)$。若用普通邻接矩阵做两遍 Kosaraju 深搜，虽然复杂度也是 $O(N^2)$，但在稠密图上仍需做 $2N^2$ 次逐元素扫描；借助手写 64 位位图配合 `__builtin_ctzll`，可以在读入矩阵的同时压缩存储原图与反图，使两遍 DFS 和入度判定全部降为 $O(N^2 / 64)$。",
+          "core_insight_walkthrough": "用 `adj_bits[u][w]` 和 `radj_bits[u][w]`（每行 16 个 `unsigned long long`）分别压缩存储原图出边与反图入边，并用 `unvisited[w]` 维护全局尚未访问的点集：\n1. **第一遍正向 DFS**：每进入 `u` 立即清除 `unvisited` 中 `u` 对应位，循环用 `adj_bits[u][w] & unvisited[w]` 与 `__builtin_ctzll` 直接跳转到下一个未访问邻居，递归返回时将 `u` 压入后序数组 `post_order`。\n2. **第二遍反向 DFS**：重置 `unvisited`，按 `post_order` 逆序枚举未访问顶点，在反图 `radj_bits` 上展开同一强连通分量，同时用位掩码 `scc_mask` 记录该分量包含的所有点。\n3. **位运算判零入度**：分量内点 `node` 存在外部入边，当且仅当存在某个字 `w` 满足 `(radj_bits[node][w] & ~scc_mask[w]) != 0ULL`（同时自动屏蔽了自环与分量内边）。若所有点均无外部入边，则该分量入度为 $0$。",
+          "pitfalls": [
+            "由于递归调用 `dfs_forward(v)` 会修改全局 `unvisited[w]`，内层 `while` 循环每次必须重新计算 `adj_bits[u][w] & unvisited[w]`，切不可缓存旧掩码遍历，否则会重复访问同一节点。",
+            "全部位图统一使用 `unsigned long long` 与 `1ULL`，防止在 64 位 Linux（LP64）下混用类型或 32 位左移溢出。",
+            "`radj_bits` 中超出 `0..n-1` 的高位始终为 `0`，因此 `radj_bits[node][w] & ~scc_mask[w]` 不会误把未使用的填充位判作入边。"
+          ],
+          "annotated_code_notes": "Kosaraju 算法无需维护 `dfn/low` 时间戳，仅靠“原图后序 + 反图逆序”即可准确切分所有强连通分量；结合位图与低位寻一指令 `__builtin_ctzll`，既优雅又避开了稠密图邻接表的大量内存开销。",
+          "pattern_mantra": "原图后序记出栈，反图逆序拆连通；位图按字找未访，取反相与判零入。"
+        }
+      },
+      {
+        "approach_name": "Tarjan 强连通分量缩点 + 零入度统计",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<vector<int>> graph(n + 1);\n    for (int u = 1; u <= n; ++u) {\n        for (int v = 1; v <= n; ++v) {\n            int edge;\n            cin >> edge;\n            if (edge && u != v) {\n                graph[u].push_back(v);\n            }\n        }\n    }\n\n    vector<int> dfn(n + 1, 0), low(n + 1, 0), scc_id(n + 1, 0), stk;\n    vector<char> in_stk(n + 1, 0);\n    stk.reserve(n);\n    int timer = 0, scc_cnt = 0;\n\n    auto tarjan = [&](auto&& self, int u) -> void {\n        dfn[u] = low[u] = ++timer;\n        stk.push_back(u);\n        in_stk[u] = 1;\n\n        for (int v : graph[u]) {\n            if (!dfn[v]) {\n                self(self, v);\n                low[u] = min(low[u], low[v]);\n            } else if (in_stk[v]) {\n                low[u] = min(low[u], dfn[v]);\n            }\n        }\n\n        if (low[u] == dfn[u]) {\n            ++scc_cnt;\n            while (true) {\n                int x = stk.back();\n                stk.pop_back();\n                in_stk[x] = 0;\n                scc_id[x] = scc_cnt;\n                if (x == u) break;\n            }\n        }\n    };\n\n    for (int i = 1; i <= n; ++i) {\n        if (!dfn[i]) tarjan(tarjan, i);\n    }\n\n    vector<char> has_indeg(scc_cnt + 1, 0);\n    for (int u = 1; u <= n; ++u) {\n        int cu = scc_id[u];\n        for (int v : graph[u]) {\n            int cv = scc_id[v];\n            if (cu != cv) has_indeg[cv] = 1;\n        }\n    }\n\n    int ans = 0;\n    for (int c = 1; c <= scc_cnt; ++c) {\n        if (!has_indeg[c]) ++ans;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题意可等价转化为：给定 $N$ 阶有向图的邻接矩阵，求最少选择多少个起始节点，使得它们沿有向边能够覆盖全图所有顶点。由于强连通分量内部任意两点互通，整个分量只需被覆盖一次即可全部知晓消息。",
+          "brute_force_bottleneck": "相比 $O(N^3 / w)$ 的传递闭包，Tarjan 算法只需对图进行**单遍**深度优先遍历即可线性时间 $O(N + M)$（读入矩阵 $O(N^2)$）求出全部强连通分量，是信息学竞赛中解决有向图缩点问题的标准模板。",
+          "core_insight_walkthrough": "读入邻接矩阵时忽略自环 `u == v`，建立邻接表 `graph`。对每个未访问节点启动 Tarjan DFS：\n- 维护发现时间戳 `dfn[u]` 与子树经由返祖边/横叉边（指向栈内节点）能回溯到的最小时间戳 `low[u]`，并将 `u` 压入栈 `stk` 且标记 `in_stk[u] = 1`。\n- 遍历出边 `u -> v`：若 `v` 未访问则递归并用 `low[v]` 更新 `low[u]`；若 `v` 已在当前搜索栈中，则用 `dfn[v]` 更新 `low[u]`。\n- 回溯时若 `low[u] == dfn[u]`，说明 `u` 是一个强连通分量的根，不断弹栈直至弹出 `u`，将弹出的所有点标记为同一分量编号 `scc_id`。\n缩点完成后遍历所有有向边 `(u, v)`，若 `scc_id[u] != scc_id[v]`，则标记 `has_indeg[scc_id[v]] = 1`。最终统计 `has_indeg[c] == 0` 的分量个数即为答案。",
+          "pitfalls": [
+            "遇到已访问节点 `v` 时，必须检查 `in_stk[v]` 为真才能用 `dfn[v]` 更新 `low[u]`；若 `v` 属于已经弹栈完成的旧 SCC，绝不可用于更新。",
+            "自环 `C[u][u] = 1` 以及同一 SCC 内部的边都不能计入外部入度，统计前务必判断 `scc_id[u] != scc_id[v]`。",
+            "图可能不连通（存在多个独立连通块或孤立点），主函数必须对 `1..n` 每个 `!dfn[i]` 的节点都调用一次 `tarjan`。"
+          ],
+          "annotated_code_notes": "采用标准单遍 Tarjan 缩点实现，用 `vector<char> has_indeg` 替代整型入度数组避免重边累加逻辑；在读入矩阵阶段直接过滤 `u == v` 自环，整体代码紧凑清晰、常数极低。",
+          "pattern_mantra": "单遍深搜记戳低，出栈成团缩作点；异团有边标入度，零入源头即答案。"
+        }
+      }
+    ]
+  }
+]

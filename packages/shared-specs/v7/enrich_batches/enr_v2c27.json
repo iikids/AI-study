@@ -1,0 +1,479 @@
+[
+  {
+    "id": "d08ea8a3-da39-4da5-b892-758e7a35a825",
+    "code": "Z2384",
+    "pid": "Z2384",
+    "slug": "tr-tigaoyijie-118",
+    "solutions": [
+      {
+        "approach_name": "时间轴同步双向分层 BFS",
+        "time_complexity": "O(T * N * M)",
+        "space_complexity": "O(N * M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p3_14_advanced_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <cstdlib>\n#include <iostream>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct NightmareBiBFS {\n    int n, m;\n    vector<string> grid;\n    int gx[2], gy[2];\n\n    bool is_safe(int r, int c, int sec) const {\n        if (r < 0 || r >= n || c < 0 || c >= m || grid[r][c] == 'X') return false;\n        int d0 = abs(r - gx[0]) + abs(c - gy[0]);\n        int d1 = abs(r - gx[1]) + abs(c - gy[1]);\n        return d0 > 2 * sec && d1 > 2 * sec;\n    }\n\n    int solve() {\n        int mr = -1, mc = -1, gr = -1, gc = -1, gcnt = 0;\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < m; ++j) {\n                if (grid[i][j] == 'M') {\n                    mr = i;\n                    mc = j;\n                } else if (grid[i][j] == 'G') {\n                    gr = i;\n                    gc = j;\n                } else if (grid[i][j] == 'Z') {\n                    gx[gcnt] = i;\n                    gy[gcnt] = j;\n                    ++gcnt;\n                }\n            }\n        }\n\n        vector<vector<int>> state(n, vector<int>(m, 0));\n        queue<pair<int, int>> qb, qg;\n        state[mr][mc] = 1;\n        qb.push({mr, mc});\n        state[gr][gc] = 2;\n        qg.push({gr, gc});\n\n        static constexpr int dr[4] = {-1, 1, 0, 0};\n        static constexpr int dc[4] = {0, 0, -1, 1};\n\n        int sec = 0;\n        while (!qb.empty() && !qg.empty()) {\n            ++sec;\n\n            // Boy moves up to 3 steps in second `sec`\n            for (int layer = 0; layer < 3; ++layer) {\n                int sz = static_cast<int>(qb.size());\n                while (sz--) {\n                    auto [r, c] = qb.front();\n                    qb.pop();\n                    if (!is_safe(r, c, sec)) continue;\n                    for (int d = 0; d < 4; ++d) {\n                        int nr = r + dr[d], nc = c + dc[d];\n                        if (!is_safe(nr, nc, sec)) continue;\n                        if (state[nr][nc] == 2) return sec;\n                        if (state[nr][nc] == 0) {\n                            state[nr][nc] = 1;\n                            qb.push({nr, nc});\n                        }\n                    }\n                }\n            }\n\n            // Girl moves up to 1 step in second `sec`\n            int sz = static_cast<int>(qg.size());\n            while (sz--) {\n                auto [r, c] = qg.front();\n                qg.pop();\n                if (!is_safe(r, c, sec)) continue;\n                for (int d = 0; d < 4; ++d) {\n                    int nr = r + dr[d], nc = c + dc[d];\n                    if (!is_safe(nr, nc, sec)) continue;\n                    if (state[nr][nc] == 1) return sec;\n                    if (state[nr][nc] == 0) {\n                        state[nr][nc] = 2;\n                        qg.push({nr, nc});\n                    }\n                }\n            }\n        }\n        return -1;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        NightmareBiBFS solver;\n        cin >> solver.n >> solver.m;\n        solver.grid.resize(solver.n);\n        for (int i = 0; i < solver.n; ++i) cin >> solver.grid[i];\n        cout << solver.solve() << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在 N*M 含障碍网格中，男孩每 1 秒最多走 3 步、女孩每 1 秒最多走 1 步，两个鬼在每秒开始时先向四周无视墙体扩张曼哈顿半径 +2（第 t 秒扩张后凡与任一鬼曼哈顿距离 <= 2t 的格子即被吞噬）。求两人均不被鬼吞噬前提下的最短会合秒数，无法会合输出 -1。",
+          "brute_force_bottleneck": "若把时间作为显式维度做二维布尔网格扩散，每过 1 秒扫描整个 N*M 地图推进 4 遍，总复杂度 O(T * (N+M) * N * M)，在 N, M 接近 800 时高达 2e9 次网格访问必然 TLE。",
+          "core_insight_walkthrough": "鬼的占领区仅随时间单调扩大，因此人越早到达某格严格越优，每个格子对男孩和女孩各自只需入队一次。按时间轴 t=1,2,... 同步推进双向 BFS：每秒内男孩先连续扩展 3 层、女孩再扩展 1 层，队列中弹出旧格子与扩展新格子前都实时用 O(1) 曼哈顿公式检验 dist_ghost > 2t。一旦一方的新安全格落入另一方已访问集合，由于该格在 t 时刻仍安全，先到者必可原地等待至第 t 秒，直接返回 t 即可。",
+          "pitfalls": [
+            "鬼在每秒最先扩张，从队列取出上一秒留下的坐标 (r, c) 时必须先重新判定 is_safe(r, c, sec)，否则已被新扩张鬼域吞噬的起点会错误地继续向外扩展。",
+            "男孩每秒最多走 3 步且允许提前在某格停下等待，因此不能只在第 3 层判相遇，每一层扩展到安全格时都要检查是否命中对方已访问标记。",
+            "多组测试数据必须彻底重置队列、访问标记数组以及两个鬼的坐标，防止上一组数据残留污染下一组。",
+            "任意一方队列为空时即可安全终止：因为鬼域只增不减，已彻底无边界可扩的一方其内部安全点必然已向外扩尽所有当前仍安全的邻格，另一方不可能再从外部踏入。"
+          ],
+          "annotated_code_notes": "封装 NightmareBiBFS，state[r][c] 用 0/1/2 区分未访问、男孩已达与女孩已达，is_safe 在 O(1) 内同时检查边界、墙体与双鬼曼哈顿距离 > 2*sec。主循环按秒递增，先跑 3 轮男孩分层循环，再跑 1 轮女孩分层循环，命中对方状态立即返回 sec。",
+          "pattern_mantra": "鬼先扩张再挪步，出队重检防亡魂；三层男孩一层女，双向交汇即最优。"
+        }
+      },
+      {
+        "approach_name": "双人独立动态禁区最短步数 BFS + 全图枚举会合点",
+        "time_complexity": "O(T * N * M)",
+        "space_complexity": "O(N * M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p1_06_2d_array",
+          "p3_14_advanced_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdlib>\n#include <iostream>\n#include <limits>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr int INF = 1e9;\n\nvector<int> compute_earliest_sec(\n    int n, int m,\n    const vector<string>& grid,\n    const vector<int>& ghost_dist,\n    int start_pos,\n    int speed\n) {\n    int total = n * m;\n    vector<int> steps(total, -1);\n    vector<int> arrive_sec(total, INF);\n    vector<int> q;\n    q.reserve(total);\n\n    steps[start_pos] = 0;\n    arrive_sec[start_pos] = 0;\n    q.push_back(start_pos);\n\n    static constexpr int dr[4] = {-1, 1, 0, 0};\n    static constexpr int dc[4] = {0, 0, -1, 1};\n\n    for (size_t head = 0; head < q.size(); ++head) {\n        int u = q[head];\n        int r = u / m, c = u % m;\n        int cur_step = steps[u];\n        int next_sec = cur_step / speed + 1;\n\n        // Must still be alive at (r, c) after ghosts expand at the start of next_sec\n        if (ghost_dist[u] <= 2 * next_sec) continue;\n\n        for (int d = 0; d < 4; ++d) {\n            int nr = r + dr[d], nc = c + dc[d];\n            if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;\n            if (grid[nr][nc] == 'X') continue;\n            int v = nr * m + nc;\n            if (steps[v] != -1 || ghost_dist[v] <= 2 * next_sec) continue;\n            steps[v] = cur_step + 1;\n            arrive_sec[v] = next_sec;\n            q.push_back(v);\n        }\n    }\n    return arrive_sec;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n, m;\n        cin >> n >> m;\n        vector<string> grid(n);\n        int boy_pos = -1, girl_pos = -1;\n        int gr[2] = {0, 0}, gc[2] = {0, 0}, gcnt = 0;\n\n        for (int i = 0; i < n; ++i) {\n            cin >> grid[i];\n            for (int j = 0; j < m; ++j) {\n                if (grid[i][j] == 'M') boy_pos = i * m + j;\n                else if (grid[i][j] == 'G') girl_pos = i * m + j;\n                else if (grid[i][j] == 'Z') {\n                    gr[gcnt] = i;\n                    gc[gcnt] = j;\n                    ++gcnt;\n                }\n            }\n        }\n\n        int total = n * m;\n        vector<int> ghost_dist(total);\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < m; ++j) {\n                int d0 = abs(i - gr[0]) + abs(j - gc[0]);\n                int d1 = abs(i - gr[1]) + abs(j - gc[1]);\n                ghost_dist[i * m + j] = min(d0, d1);\n            }\n        }\n\n        vector<int> tb = compute_earliest_sec(n, m, grid, ghost_dist, boy_pos, 3);\n        vector<int> tg = compute_earliest_sec(n, m, grid, ghost_dist, girl_pos, 1);\n\n        int ans = INF;\n        for (int u = 0; u < total; ++u) {\n            if (tb[u] == INF || tg[u] == INF) continue;\n            int meet_sec = max(tb[u], tg[u]);\n            if (ghost_dist[u] > 2 * meet_sec) {\n                ans = min(ans, meet_sec);\n            }\n        }\n        cout << (ans == INF ? -1 : ans) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将双人协同会合问题拆解为两个完全独立的子问题：分别求男孩和女孩在不踏入鬼域的前提下，最早能在第几秒到达网格中的每个格子，再在所有格子中寻找合法的最早会合点。",
+          "brute_force_bottleneck": "直接把双人位置组合成四维状态 (r1, c1, r2, c2) 搜索有 O((NM)^2) 个状态完全不可行；而若将时间当成独立维度做三维分层图 BFS，时空开销也会膨胀到 O(NM(N+M))。",
+          "core_insight_walkthrough": "核心单调性定理：因为鬼域半径 2t 随时间单调递增，到达某格 u 的步数 s 越小，不仅到达秒数 ceil(s/speed) 越小，而且从 u 迈出下一步所需承受的鬼域阈值 2*(floor(s/speed)+1) 也严格更宽松（更少步数必然支配更多步数）。因此只需分别对男孩 (speed=3) 和女孩 (speed=1) 各跑一次普通无权单源 BFS，记录每格最小步数 steps 与最早到达秒数 arrive_sec。出发前检验当前格在 next_sec = cur_step/speed + 1 时刻是否仍存活。最后枚举每个格子 u，若两人皆可达且在 meet_sec = max(tb[u], tg[u]) 时刻 ghost_dist[u] > 2*meet_sec，则先到者可安全等待至后到者抵达，取所有合法 meet_sec 的最小值即可。",
+          "pitfalls": [
+            "从步数 s 迈向第 s+1 步发生在第 floor(s/speed)+1 秒；当 s 恰好是 speed 的整数倍（例如男孩走完第 3 步或第 0 步起点）时，下一步进入新一秒，必须重新检查当前格 u 在新时刻是否未被鬼吞噬。",
+            "起点的 arrive_sec 初始化为 0（代表第 0 秒初始在此处），枚举会合点时必须再次核对 ghost_dist[u] > 2 * max(tb[u], tg[u])，避免先到者在原地等待期间被鬼吞噬。",
+            "预处理一维扁平数组 ghost_dist 并复用 vector 模拟队列，避免每步重复计算两次绝对值并大幅降低动态内存碎片。"
+          ],
+          "annotated_code_notes": "compute_earliest_sec 通过参数 speed 统一处理男孩 (speed=3) 与女孩 (speed=1) 的动态禁区单源 BFS，将二维坐标压成 r*m+c 提升缓存局部性；主函数分别求得 tb 与 tg 后单趟扫描全部格子取最优合法会合时间。",
+          "pattern_mantra": "鬼域单调步少优，双人解耦各单搜；最后遍历会合格，迟到时刻尚存留。"
+        }
+      },
+      {
+        "approach_name": "按秒网格布尔扩散模拟（全图状态推进 DP）",
+        "time_complexity": "O(T * (N + M) * N * M)",
+        "space_complexity": "O(N * M)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdlib>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nvoid spread_once(\n    int n, int m,\n    const vector<string>& grid,\n    const vector<vector<int>>& gdist,\n    int limit,\n    vector<vector<char>>& reach,\n    vector<vector<char>>& buf\n) {\n    static constexpr int dr[4] = {-1, 1, 0, 0};\n    static constexpr int dc[4] = {0, 0, -1, 1};\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < m; ++j) {\n            if (grid[i][j] == 'X' || gdist[i][j] <= limit) {\n                buf[i][j] = 0;\n                continue;\n            }\n            char ok = reach[i][j];\n            for (int d = 0; d < 4 && !ok; ++d) {\n                int ni = i + dr[d], nj = j + dc[d];\n                if (ni >= 0 && ni < n && nj >= 0 && nj < m && reach[ni][nj]) {\n                    ok = 1;\n                }\n            }\n            buf[i][j] = ok;\n        }\n    }\n    reach.swap(buf);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n, m;\n        cin >> n >> m;\n        vector<string> grid(n);\n        vector<vector<char>> boy(n, vector<char>(m, 0));\n        vector<vector<char>> girl(n, vector<char>(m, 0));\n        vector<vector<char>> tmp(n, vector<char>(m, 0));\n        int gx[2] = {0, 0}, gy[2] = {0, 0}, gc = 0;\n\n        for (int i = 0; i < n; ++i) {\n            cin >> grid[i];\n            for (int j = 0; j < m; ++j) {\n                if (grid[i][j] == 'M') boy[i][j] = 1;\n                else if (grid[i][j] == 'G') girl[i][j] = 1;\n                else if (grid[i][j] == 'Z') {\n                    gx[gc] = i;\n                    gy[gc] = j;\n                    ++gc;\n                }\n            }\n        }\n\n        vector<vector<int>> gdist(n, vector<int>(m));\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < m; ++j) {\n                gdist[i][j] = min(abs(i - gx[0]) + abs(j - gy[0]),\n                                  abs(i - gx[1]) + abs(j - gy[1]));\n            }\n        }\n\n        int ans = -1;\n        int max_sec = (n + m) / 2 + 1;\n        for (int sec = 1; sec <= max_sec; ++sec) {\n            int limit = 2 * sec;\n            int alive_b = 0, alive_g = 0;\n            for (int i = 0; i < n; ++i) {\n                for (int j = 0; j < m; ++j) {\n                    if (gdist[i][j] <= limit) {\n                        boy[i][j] = 0;\n                        girl[i][j] = 0;\n                    }\n                    alive_b += boy[i][j];\n                    alive_g += girl[i][j];\n                }\n            }\n            if (alive_b == 0 || alive_g == 0) break;\n\n            for (int step = 0; step < 3; ++step) {\n                spread_once(n, m, grid, gdist, limit, boy, tmp);\n            }\n            spread_once(n, m, grid, gdist, limit, girl, tmp);\n\n            bool met = false;\n            for (int i = 0; i < n && !met; ++i) {\n                for (int j = 0; j < m; ++j) {\n                    if (boy[i][j] && girl[i][j]) {\n                        met = true;\n                        break;\n                    }\n                }\n            }\n            if (met) {\n                ans = sec;\n                break;\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "严格按照题面时间推进语义建模：维护两张布尔网格 boy[i][j] 与 girl[i][j]，表示截至当前秒男孩和女孩各自可能占据的所有合法位置集合。",
+          "brute_force_bottleneck": "每一秒都要全图清零被鬼吞噬的格子，并做 4 次整图四邻域扩散扫描；由于鬼每秒半径 +2，最坏会推进 (N+M)/2 秒，总操作量达 O((N+M)NM)。在中小规模地图（如 N, M <= 60）下直观准确，但在 N, M 接近 800 时会因重复扫描大量已达内部区域而超时。",
+          "core_insight_walkthrough": "利用布尔可达矩阵滚动更新（元胞自动机/时间片 DP）：第 sec 秒开始时先清除所有 gdist[i][j] <= 2*sec 的位置；若任一方存活格数为 0 则必无法会合直接退出；否则利用双缓冲数组对 boy 连续做 3 次四邻域扩散、对 girl 做 1 次四邻域扩散（期间均保留原地等待），最后检查两张布尔图是否存在交集。该解法零图论技巧，是对题面定义的无损等价表达，非常适合在考场上写出来给小数据做对拍标尺。",
+          "pitfalls": [
+            "扩散时必须使用临时缓冲数组 buf 再与原数组 swap，切忌原地就地修改，否则同一轮循环内状态会沿遍历顺序多走不止 1 步。",
+            "每一秒必须先执行鬼域清零，再判定是否存活并扩散，顺序颠倒会导致已死节点“诈尸”逃离。",
+            "最大模拟秒数上界为 (N+M)/2 + 1，因为此时鬼域曼哈顿半径已超过网格任意两点最大距离，全图必然被清空。"
+          ],
+          "annotated_code_notes": "spread_once 封装单步安全四邻域扩散并原地 swap 缓冲；主循环按 sec 依次完成鬼域清零、存活检验、男孩 3 步扩散、女孩 1 步扩散及交集判断。",
+          "pattern_mantra": "逐秒清鬼再扩散，双表滚动作对拍；直观保真小点稳，大局提速靠宽搜。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ce43ce17-bba0-4842-9983-cc9f0ad5ec86",
+    "code": "Z2387",
+    "pid": "Z2387",
+    "slug": "tr-tigaoyijie-121",
+    "solutions": [
+      {
+        "approach_name": "模 3 周期归约 + 局部有界区域离线 BFS 预打表",
+        "time_complexity": "O(B^2 + Q)",
+        "space_complexity": "O(B^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p3_14_advanced_search",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <array>\n#include <cstring>\n#include <iostream>\n#include <queue>\n\nusing namespace std;\n\nstatic constexpr int LIM = 32;\nstatic constexpr int SIZE = 2 * LIM + 1;\nstatic int dist_tbl[3][SIZE][SIZE];\n\nstruct State {\n    int type; // 0: U, 1: V (x, x+1), 2: H (y, y+1)\n    int x, y;\n};\n\nvoid precompute_bfs() {\n    memset(dist_tbl, -1, sizeof(dist_tbl));\n    queue<State> q;\n    dist_tbl[0][LIM][LIM] = 0;\n    q.push({0, 0, 0});\n\n    static constexpr int next_type[3][4] = {\n        {1, 1, 2, 2},\n        {0, 0, 1, 1},\n        {2, 2, 0, 0}\n    };\n    static constexpr int dx[3][4] = {\n        {1, -2, 0, 0},\n        {2, -1, 0, 0},\n        {1, -1, 0, 0}\n    };\n    static constexpr int dy[3][4] = {\n        {0, 0, 1, -2},\n        {0, 0, 1, -1},\n        {0, 0, 2, -1}\n    };\n\n    while (!q.empty()) {\n        State cur = q.front();\n        q.pop();\n        int cd = dist_tbl[cur.type][cur.x + LIM][cur.y + LIM];\n        for (int dir = 0; dir < 4; ++dir) {\n            int nt = next_type[cur.type][dir];\n            int nx = cur.x + dx[cur.type][dir];\n            int ny = cur.y + dy[cur.type][dir];\n            if (nx < -LIM || nx > LIM || ny < -LIM || ny > LIM) continue;\n            if (dist_tbl[nt][nx + LIM][ny + LIM] == -1) {\n                dist_tbl[nt][nx + LIM][ny + LIM] = cd + 1;\n                q.push({nt, nx, ny});\n            }\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    precompute_bfs();\n\n    char ch;\n    long long x, y;\n    while (cin >> ch >> x >> y) {\n        int type = (ch == 'U' ? 0 : (ch == 'V' ? 1 : 2));\n        long long extra = 0;\n        if (x >= 12) {\n            long long k = (x - 9) / 3;\n            x -= 3 * k;\n            extra += 2 * k;\n        }\n        if (y >= 12) {\n            long long k = (y - 9) / 3;\n            y -= 3 * k;\n            extra += 2 * k;\n        }\n        cout << extra + dist_tbl[type][x + LIM][y + LIM] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "无限硬地平面上有一个 1*1*2 长方体，给出其初始姿态 C（U 竖立、V 沿 x 轴横躺、H 沿 y 轴横躺）和基准坐标 (x, y)（0 <= x, y <= 1e9），求翻滚到目标状态 U(0, 0) 的最少步数，多组查询直至 EOF。",
+          "brute_force_bottleneck": "坐标高达 1e9，直接 BFS 状态空间高达 3 * 1e18，无论时间还是内存都完全无法承受。",
+          "core_insight_walkthrough": "长方体在远端沿单一坐标轴滚动最快的方式是“立-躺-立”交替翻滚（U -> V -> U 或 U -> H -> U），每 2 步恰好缩短坐标 3 格（重心平均每步移动 1.5 格），而侧滚每步仅移动 1 格。严格证明可得：对所有状态 C，一旦 x >= 6 恒有 d(C, x, y) = d(C, x-3, y) + 2，一旦 y >= 6 恒有 d(C, x, y) = d(C, x, y-3) + 2。因此先在 [-32, 32]^2 的小盒内以 U(0, 0) 为起点做一次离线 BFS 预处理出全部精确最短路（保留负半轴供最优路径绕行），每次查询将大于等于 12 的 x、y 按模 3 归约至 [9, 11] 并累加对应步数 2*k，最后 O(1) 查表即得全局最优解。",
+          "pitfalls": [
+            "平面是无限的，最优路径允许经过负坐标（如样例 H(0,0) 最短路需经 U(0,-1)），因此 BFS 盒子的坐标范围必须对称包含负半轴 [-LIM, LIM] 并加偏移量访问数组。",
+            "归约阈值不能过小（例如误缩到 [0, 2] 会出错，因为 H(3, 0) 最短路是 4 而不是 H(0, 0)+2=6），保留在 [9, 11] 既严格高于理论周期临界点 6，又留足余量杜绝边界偏差。",
+            "输入坐标可达 1e9，计算缩减步数与总答案时必须使用 long long，避免中间运算溢出 32 位 int。",
+            "注意 V 覆盖 (x, y) 与 (x+1, y)（沿 x 轴），H 覆盖 (x, y) 与 (x, y+1)（沿 y 轴），切勿与某些题面习惯的横纵字母定义写反，须用样例 H 0 0 -> 4 与 V 1 0 -> 1 核对。"
+          ],
+          "annotated_code_notes": "precompute_bfs 用三组静态方向转移表统一描述 U/V/H 四向翻滚，在 [-32, 32]^2 内一次 BFS 算完所有近原点状态；主循环读到 EOF，每次将 x, y 模 3 缩圈至 [9, 11] 后 O(1) 查表累加输出。",
+          "pattern_mantra": "远路翻滚二步三，近处绕行含负半；模三缩圈留安全，一次预搜万次查。"
+        }
+      },
+      {
+        "approach_name": "对称化简 + 模 3 周期定理 O(1) 闭式解析解",
+        "time_complexity": "O(Q)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n\nusing namespace std;\n\n// Exact closed-form distance from V(x, y) (covering (x, y) and (x + 1, y)) to U(0, 0) for x, y >= 0.\nlong long dist_from_V(long long x, long long y) {\n    if (x == 0) x = 2; // Mirror symmetry of one-step neighbors: dist(V, 0, y) == dist(V, 2, y)\n    long long rx = x % 3;\n    long long ry = y % 3;\n    long long base = 2 * (x / 3) + 2 * (y / 3) + (rx == 0 ? 1 : rx) + ry;\n    if (rx == 1 || y >= 3) return base;\n    return base + (y == 2 ? 1 : 2);\n}\n\n// Exact closed-form distance from U(x, y) to U(0, 0) for x, y >= 0 via its 4 first rolls.\nlong long dist_from_U(long long x, long long y) {\n    if (x == 0 && y == 0) return 0;\n    long long d_right = dist_from_V(x + 1, y);\n    long long d_left  = dist_from_V(x >= 2 ? x - 2 : 1 - x, y); // Reflection: V(-1,y)->V(0,y), V(-2,y)->V(1,y)\n    long long d_up    = dist_from_V(y + 1, x);\n    long long d_down  = dist_from_V(y >= 2 ? y - 2 : 1 - y, x);\n    return 1 + min(min(d_right, d_left), min(d_up, d_down));\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    char ch;\n    long long x, y;\n    while (cin >> ch >> x >> y) {\n        if (ch == 'U') {\n            cout << dist_from_U(x, y) << '\\n';\n        } else if (ch == 'V') {\n            cout << dist_from_V(x, y) << '\\n';\n        } else {\n            // H(x, y) is symmetric to V(y, x)\n            cout << dist_from_V(y, x) << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不借助任何图搜索与打表数组，完全通过几何对称性与模 3 周期不变量，在 O(1) 时间与 O(1) 空间内直接算出任意大坐标状态 (C, x, y) 到 U(0, 0) 的精确最少翻滚步数。",
+          "brute_force_bottleneck": "常规做法需要维护上万个状态的 BFS 表格或启发式搜索堆；当询问极多或坐标达到 1e18 时，寻路本身成为多余开销，而直接分类讨论 U/V/H 又容易因近原点几十个特例漏判而 WA。",
+          "core_insight_walkthrough": "先利用坐标轴交换对称性将 H(x, y) 直接转化为 V(y, x)。接着聚焦 V(x, y)（覆盖 (x, y) 与 (x+1, y)）：首先，当 x=0 时 V(0, y) 往 -x 翻滚落到 U(-1, y) 与 V(2, y) 往 -x 翻滚落到 U(1, y) 对称同构，恒有 dist(V, 0, y) = dist(V, 2, y)；对所有 x >= 1，令基值 base = 2*(x/3) + 2*(y/3) + (x%3==0 ? 1 : x%3) + (y%3)。当 x%3 == 1 时可直接翻起进入 x 模 3 余 0 的轨道，或当 y >= 3 时必存在至少一次 y 向翻滚可顺带消化 x 的余数，此时答案恒等于 base；仅当 x%3 != 1 且 y < 3 时因缺少 y 向翻滚需额外绕行（y=2 加 1 步，y=0 或 1 加 2 步）。最后对任意非原点竖立态 U(x, y)，其最优路径的第一步必落入 4 个相邻躺卧态之一，利用关于 x=0 的镜像对称 V(-k-1, y) == V(k, y) 将负数坐标反射回非负象限，取 1 + min(四向 dist_from_V) 即可无任何遗漏地涵盖全部 U 状态。",
+          "pitfalls": [
+            "反射对称容易写错偏移：V(-1, y) 覆盖 {-1, 0}，关于 x=0 镜像后覆盖 {0, 1} 即 V(0, y)；V(-2, y) 覆盖 {-2, -1}，镜像后覆盖 {1, 2} 即 V(1, y)，统一写为 x < 2 时映射到 1 - x。",
+            "U(0, 0) 必须特判直接返回 0，不能强制展开第一步四邻域。",
+            "必须用 long long 存 x, y 与返回值，因为 x=1e9, y=1e9 时 x+1 与总步数约 1.33e9，若后续扩展或做加减乘操作易触及 32 位边界。"
+          ],
+          "annotated_code_notes": "dist_from_V 仅用 6 行纯代数公式给出全部非负象限 V 状态精确距离；dist_from_U 特判原点后通过四向一步展开与镜像反射复用 dist_from_V；H(x, y) 交换坐标调用 dist_from_V(y, x)，零数组零搜索。",
+          "pattern_mantra": "横竖对调统归 V，零列等效二列齐；基值补差六行定，立态一步反射毕。"
+        }
+      },
+      {
+        "approach_name": "重心势能估价 A* 启发式搜索（无周期归约直接寻路）",
+        "time_complexity": "O((x + y) log(x + y)) ~ O(x * y log(x * y))",
+        "space_complexity": "O(states)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p2_02_stl_containers",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cmath>\n#include <cstdint>\n#include <cstdlib>\n#include <iostream>\n#include <queue>\n#include <unordered_map>\n#include <vector>\n\nusing namespace std;\n\nstruct Node {\n    long long f, g;\n    int type;\n    long long x, y;\n    bool operator>(const Node& other) const {\n        if (f != other.f) return f > other.f;\n        return g > other.g;\n    }\n};\n\n// Admissible & consistent heuristic from center-of-mass potential:\n// 2*cx = 2*x + (type==1), 2*cy = 2*y + (type==2); each roll reduces |2*cx|+|2*cy| by at most 3.\nlong long heuristic(int type, long long x, long long y) {\n    long long cx2 = 2 * x + (type == 1 ? 1 : 0);\n    long long cy2 = 2 * y + (type == 2 ? 1 : 0);\n    return (llabs(cx2) + llabs(cy2) + 2) / 3;\n}\n\nuint64_t encode_state(int type, long long x, long long y) {\n    uint64_t ux = static_cast<uint64_t>(x + (1LL << 29));\n    uint64_t uy = static_cast<uint64_t>(y + (1LL << 29));\n    return (static_cast<uint64_t>(type) << 60) | (ux << 30) | uy;\n}\n\nlong long solve_astar(int st_type, long long sx, long long sy) {\n    if (st_type == 0 && sx == 0 && sy == 0) return 0;\n\n    priority_queue<Node, vector<Node>, greater<Node>> pq;\n    unordered_map<uint64_t, long long> best_g;\n    best_g.reserve(4096);\n\n    uint64_t start_key = encode_state(st_type, sx, sy);\n    best_g[start_key] = 0;\n    pq.push({heuristic(st_type, sx, sy), 0, st_type, sx, sy});\n\n    static constexpr int nt_tbl[3][4] = {\n        {1, 1, 2, 2},\n        {0, 0, 1, 1},\n        {2, 2, 0, 0}\n    };\n    static constexpr int dx_tbl[3][4] = {\n        {1, -2, 0, 0},\n        {2, -1, 0, 0},\n        {1, -1, 0, 0}\n    };\n    static constexpr int dy_tbl[3][4] = {\n        {0, 0, 1, -2},\n        {0, 0, 1, -1},\n        {0, 0, 2, -1}\n    };\n\n    while (!pq.empty()) {\n        Node cur = pq.top();\n        pq.pop();\n        if (cur.type == 0 && cur.x == 0 && cur.y == 0) return cur.g;\n\n        uint64_t ck = encode_state(cur.type, cur.x, cur.y);\n        auto it = best_g.find(ck);\n        if (it != best_g.end() && cur.g > it->second) continue;\n\n        for (int d = 0; d < 4; ++d) {\n            int nt = nt_tbl[cur.type][d];\n            long long nx = cur.x + dx_tbl[cur.type][d];\n            long long ny = cur.y + dy_tbl[cur.type][d];\n            long long ng = cur.g + 1;\n            uint64_t nk = encode_state(nt, nx, ny);\n            auto nit = best_g.find(nk);\n            if (nit == best_g.end() || ng < nit->second) {\n                best_g[nk] = ng;\n                pq.push({ng + heuristic(nt, nx, ny), ng, nt, nx, ny});\n            }\n        }\n    }\n    return -1;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    char ch;\n    long long x, y;\n    while (cin >> ch >> x >> y) {\n        int type = (ch == 'U' ? 0 : (ch == 'V' ? 1 : 2));\n        cout << solve_astar(type, x, y) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖模 3 周期结论，直接在无限二维状态图上构造合法估价函数 h(C, x, y)，使用 A* 算法从起点状态 (C, x, y) 启发式搜索至终点 U(0, 0)。",
+          "brute_force_bottleneck": "虽然重心势能估价极其紧致（几乎只沿最短路径窄带扩展），但每步最多缩小距离 1.5，面对 x, y = 1e9 时最短路长度本身就超过 1.3e9 步，任何不缩圈的逐格图搜索都必然超时超内存，仅能通过中小坐标测试点。",
+          "core_insight_walkthrough": "定义长方体二倍重心坐标：U(x,y) 为 (2x, 2y)，V(x,y) 为 (2x+1, 2y)，H(x,y) 为 (2x, 2y+1)。检视全部 12 种翻滚转移，任意一步翻滚使 |2*cx| + |2*cy| 最多减少 3（端面翻滚减 3，侧滚减 2）。因此估价函数 h = ceil((|2*cx| + |2*cy|) / 3) = (|2*cx| + |2*cy| + 2) / 3 严格满足可采纳性与一致性（三角不等式），用优先队列配合哈希表记录最小 g 值即可保证首次弹出 U(0, 0) 时所得步数绝对最优。",
+          "pitfalls": [
+            "坐标允许走到负半轴，压缩哈希键 encode_state 时必须对 x, y 加上正偏移（如 1LL << 29）转为无符号整数再移位拼接，防止负号位污染高位。",
+            "估价函数必须用 llabs 而非 int 版 abs，防止大坐标乘 2 后溢出。",
+            "同一状态可能被以更优 g 值重复入堆，出堆时须与 best_g 比较跳过过期状态。"
+          ],
+          "annotated_code_notes": "heuristic 计算二倍重心曼哈顿距离除以 3 上取整；solve_astar 用小根堆按 f=g+h 扩展状态并用 unordered_map 判重，清晰展示了“势能下界 -> A* 估价 -> 周期缩圈”的进阶演化链路。",
+          "pattern_mantra": "二倍重心算势能，一步至多缩三格；估价紧致小图快，亿级仍需模三折。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "02f2f677-2f4a-4757-88a5-1e252d71e0c2",
+    "code": "Z2388",
+    "pid": "Z2388",
+    "slug": "tr-tigaoyijie-122",
+    "solutions": [
+      {
+        "approach_name": "最短路径树 + 可持久化左偏树（Eppstein 算法）",
+        "time_complexity": "O((N + M) log N + N log M + K log K)",
+        "space_complexity": "O(N log M + M + K)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p5_01_bst_persistent",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long INF = numeric_limits<long long>::max() / 4;\n\nstruct Edge {\n    int u, v, w;\n};\n\nstruct LeftistNode {\n    int ls, rs, dist, to;\n    long long val;\n};\n\nstruct PersistentLeftistTree {\n    vector<LeftistNode> pool;\n\n    explicit PersistentLeftistTree(int cap) {\n        pool.reserve(cap);\n        pool.push_back({0, 0, 0, 0, 0}); // 0 represents null node\n    }\n\n    int new_node(long long val, int to) {\n        pool.push_back({0, 0, 1, to, val});\n        return static_cast<int>(pool.size()) - 1;\n    }\n\n    // In-place merge used strictly during O(M) local per-vertex heap construction\n    int merge_inplace(int a, int b) {\n        if (!a || !b) return a | b;\n        if (pool[a].val > pool[b].val) swap(a, b);\n        pool[a].rs = merge_inplace(pool[a].rs, b);\n        if (pool[pool[a].ls].dist < pool[pool[a].rs].dist) {\n            swap(pool[a].ls, pool[a].rs);\n        }\n        pool[a].dist = pool[pool[a].rs].dist + 1;\n        return a;\n    }\n\n    // Persistent merge used strictly when inheriting parent path-heaps along the shortest-path tree\n    int merge_persistent(int a, int b) {\n        if (!a || !b) return a | b;\n        if (pool[a].val > pool[b].val) swap(a, b);\n        int cur = static_cast<int>(pool.size());\n        pool.push_back(pool[a]);\n        int merged_r = merge_persistent(pool[cur].rs, b);\n        pool[cur].rs = merged_r;\n        if (pool[pool[cur].ls].dist < pool[pool[cur].rs].dist) {\n            swap(pool[cur].ls, pool[cur].rs);\n        }\n        pool[cur].dist = pool[pool[cur].rs].dist + 1;\n        return cur;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<Edge> edges(m);\n    vector<vector<pair<int, int>>> radj(n + 1); // (from_u, edge_id)\n    for (int i = 0; i < m; ++i) {\n        cin >> edges[i].u >> edges[i].v >> edges[i].w;\n        radj[edges[i].v].push_back({edges[i].u, i});\n    }\n\n    int s, t, k;\n    cin >> s >> t >> k;\n\n    // 1. Build shortest-path tree rooted at T on the reverse graph\n    vector<long long> dist(n + 1, INF);\n    vector<int> tree_edge(n + 1, -1);\n    priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> dq;\n    dist[t] = 0;\n    dq.push({0, t});\n    while (!dq.empty()) {\n        auto [d, v] = dq.top();\n        dq.pop();\n        if (d > dist[v]) continue;\n        for (auto [u, eid] : radj[v]) {\n            long long nd = d + edges[eid].w;\n            if (nd < dist[u]) {\n                dist[u] = nd;\n                tree_edge[u] = eid;\n                dq.push({nd, u});\n            }\n        }\n    }\n\n    if (dist[s] == INF) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n    if (s == t) ++k; // Path must contain at least one edge\n    if (k == 1) {\n        cout << dist[s] << '\\n';\n        return 0;\n    }\n\n    // 2. Group non-tree edges by source vertex and build each local leftist heap in O(deg) without extra copies\n    PersistentLeftistTree plt(m + 2 * n * 16 + 16);\n    vector<vector<int>> local_nodes(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u = edges[i].u, v = edges[i].v;\n        if (dist[u] == INF || dist[v] == INF || i == tree_edge[u]) continue;\n        long long delta = edges[i].w + dist[v] - dist[u];\n        local_nodes[u].push_back(plt.new_node(delta, v));\n    }\n\n    vector<int> root(n + 1, 0);\n    queue<int> build_q;\n    for (int u = 1; u <= n; ++u) {\n        if (local_nodes[u].empty()) continue;\n        for (int nd : local_nodes[u]) build_q.push(nd);\n        while (build_q.size() > 1) {\n            int a = build_q.front();\n            build_q.pop();\n            int b = build_q.front();\n            build_q.pop();\n            build_q.push(plt.merge_inplace(a, b));\n        }\n        root[u] = build_q.front();\n        build_q.pop();\n    }\n\n    // 3. Propagate path-heaps along the shortest-path tree persistently in ascending order of dist[u]\n    vector<int> order;\n    order.reserve(n);\n    for (int u = 1; u <= n; ++u) {\n        if (dist[u] < INF) order.push_back(u);\n    }\n    sort(order.begin(), order.end(), [&](int a, int b) {\n        return dist[a] < dist[b];\n    });\n    for (int u : order) {\n        if (u != t && tree_edge[u] != -1) {\n            int parent = edges[tree_edge[u]].v;\n            root[u] = plt.merge_persistent(root[u], root[parent]);\n        }\n    }\n\n    // 4. Extract the 2nd..K-th shortest paths via Eppstein heap-graph Dijkstra\n    if (root[s] == 0) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> pq;\n    pq.push({dist[s] + plt.pool[root[s]].val, root[s]});\n\n    for (int step = 2; step <= k; ++step) {\n        if (pq.empty()) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n        auto [cur_len, h] = pq.top();\n        pq.pop();\n        if (step == k) {\n            cout << cur_len << '\\n';\n            return 0;\n        }\n        const LeftistNode& node = plt.pool[h];\n        if (node.ls) {\n            pq.push({cur_len - node.val + plt.pool[node.ls].val, node.ls});\n        }\n        if (node.rs) {\n            pq.push({cur_len - node.val + plt.pool[node.rs].val, node.rs});\n        }\n        int next_root = root[node.to];\n        if (next_root) {\n            pq.push({cur_len + plt.pool[next_root].val, next_root});\n        }\n    }\n\n    cout << -1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 N (<= 1000) 个点、M (<= 10^4) 条正权有向边（1 <= L <= 100），求从 S 到 T 的第 K (<= 1000) 短游走长度（可重复经过点与边），且要求每条路径至少包含 1 条边，无解输出 -1。",
+          "brute_force_bottleneck": "普通反向 Dijkstra + A* 虽然在经典随机图上较快，但在对抗构造（如带大量零增量非树边的 DAG、等权平行边或含大出度高权死支的简单有向图）上每弹出一个点会将其全部出边压入全局优先队列，最坏入堆次数与堆峰值可达 O(K * M) ≈ 1e7，直接触发 TLE 或突破 256MB 内存上限（MLE）。",
+          "core_insight_walkthrough": "先在反图从 T 跑 Dijkstra 建出以 T 为根的最短路径树，记录每个点 u 唯一的树边编号 tree_edge[u]（记录边编号而非父点编号，天然兼容重边与自环）。对任意非树边 e=(u->v, w)，走它相对沿树走到 T 多付出的偏离增量为 delta(e) = w + dist[v] - dist[u] >= 0。任何 S->T 路径的长度恰等于 dist[S] 加上其偏离边序列的 delta 之和。为严格达到线性建堆且不浪费节点，先将每个点 u 自身的全部非树边用非持久化队列两两合并（merge_inplace）在严格 O(deg(u)) 时间与 0 额外副本内建成局部左偏树（全图共 O(M) 时间与 <= M 个节点）；再按 dist[u] 升序沿最短路径树用持久化合并（merge_persistent）并入树父节点的堆 root[parent]，每次合并沿右链仅新建 O(log M) 个节点（全图仅 O(N log M) 时间与空间），从而 root[u] 维护沿 u->T 树路径上全部可选偏离边。最后在新堆图上跑 Dijkstra 提取第 2..K 短路：每个堆节点 h 最多衍生 3 个后继（替换左儿子 ls[h]、替换右儿子 rs[h] 或接续终点堆顶 root[to[h]]），堆操作严格 O(K log K)，彻底免疫所有对抗卡常图。",
+          "pitfalls": [
+            "最短路径树必须记录“边编号 tree_edge[u]”而非仅记录“父点”，否则两点间存在多条等权平行边时会误把全部平行边当树边而漏掉 delta=0 的合法路径。",
+            "局部建堆阶段（Step 2）使用非持久化队列两两合并 merge_inplace，仅在树上继承父堆（Step 3）时使用持久化合并 merge_persistent，否则逐条持久化插入会使节点池膨胀至 O(M log M)。",
+            "当 S == T 时必须先执行 ++k 跳过 0 条边的空路径；且仅在 ++k 之后若 k == 1 才直接输出 dist[s]，防止 S == T 且原 K == 1 时误输出 0。",
+            "当 root[s] == 0 或堆提前清空时说明不存在第 K 短路，必须输出 -1。"
+          ],
+          "annotated_code_notes": "PersistentLeftistTree 同时提供 merge_inplace（用于 Step 2 严格 O(M) 局部队列建堆）与 merge_persistent（用于 Step 3 沿树按 dist 升序持久继承父堆，共 O(N log M) 节点）；Step 4 仅需 K-1 次出堆与最多 3*(K-1) 次入堆即可稳定毫秒级通过一切对抗图。",
+          "pattern_mantra": "反图建树记边号，局部队列原地建；沿树持久并父根，三叉堆图稳防卡。"
+        }
+      },
+      {
+        "approach_name": "Jiménez-Marzal REA 递归枚举算法（正向最短路树 + 按点惰性候选堆）",
+        "time_complexity": "O((N + M) log N + K * N log M)",
+        "space_complexity": "O(M + K * N)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_02_stl_containers",
+          "p4_03_dp_ds_opt"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <functional>\n#include <iostream>\n#include <limits>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long INF = numeric_limits<long long>::max() / 4;\n\nstruct Edge {\n    int u, v, w;\n};\n\nstruct PathRec {\n    long long len;\n    int eid;  // incoming edge id (-1 for empty 0-edge path at S)\n    int rank; // 1-based rank of prefix path at edges[eid].u\n};\n\nstruct Cand {\n    long long len;\n    int eid;\n    int rank;\n    bool operator>(const Cand& other) const {\n        return len > other.len;\n    }\n};\n\nstruct REASolver {\n    int n, m;\n    vector<Edge> edges;\n    vector<vector<int>> out_edges, in_edges;\n    vector<long long> dist;\n    vector<int> tree_edge;\n    vector<vector<PathRec>> pi;\n    vector<priority_queue<Cand, vector<Cand>, greater<Cand>>> cand;\n    vector<char> inited, exhausted;\n\n    long long get_path(int v, int k) {\n        if (k <= static_cast<int>(pi[v].size())) {\n            return pi[v][k - 1].len;\n        }\n        if (exhausted[v]) return INF;\n\n        if (!inited[v]) {\n            inited[v] = 1;\n            vector<Cand> buf;\n            buf.reserve(in_edges[v].size());\n            for (int eid : in_edges[v]) {\n                int u = edges[eid].u;\n                int w = edges[eid].w;\n                if (eid == tree_edge[v]) {\n                    long long l2 = get_path(u, 2);\n                    if (l2 < INF) buf.push_back({l2 + w, eid, 2});\n                } else {\n                    buf.push_back({dist[u] + w, eid, 1});\n                }\n            }\n            cand[v] = priority_queue<Cand, vector<Cand>, greater<Cand>>(greater<Cand>(), move(buf));\n        } else {\n            PathRec prev = pi[v].back();\n            int u = edges[prev.eid].u;\n            int w = edges[prev.eid].w;\n            int next_rank = prev.rank + 1;\n            long long nl = get_path(u, next_rank);\n            if (nl < INF) {\n                cand[v].push({nl + w, prev.eid, next_rank});\n            }\n        }\n\n        if (cand[v].empty()) {\n            exhausted[v] = 1;\n            return INF;\n        }\n        Cand best = cand[v].top();\n        cand[v].pop();\n        pi[v].push_back({best.len, best.eid, best.rank});\n        return best.len;\n    }\n\n    long long solve(int s, int t, int k) {\n        // 1. Forward Dijkstra from S to build the shortest-path tree\n        dist.assign(n + 1, INF);\n        tree_edge.assign(n + 1, -1);\n        priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> dq;\n        dist[s] = 0;\n        dq.push({0, s});\n        while (!dq.empty()) {\n            auto [d, u] = dq.top();\n            dq.pop();\n            if (d > dist[u]) continue;\n            for (int eid : out_edges[u]) {\n                int v = edges[eid].v;\n                long long nd = d + edges[eid].w;\n                if (nd < dist[v]) {\n                    dist[v] = nd;\n                    tree_edge[v] = eid;\n                    dq.push({nd, v});\n                }\n            }\n        }\n\n        if (dist[t] == INF) return -1;\n        if (s == t) ++k; // Path must contain at least one edge\n        if (k == 1) return dist[t];\n\n        // 2. Keep only incoming edges from vertices reachable from S\n        in_edges.assign(n + 1, {});\n        for (int i = 0; i < m; ++i) {\n            if (dist[edges[i].u] < INF && dist[edges[i].v] < INF) {\n                in_edges[edges[i].v].push_back(i);\n            }\n        }\n\n        pi.assign(n + 1, {});\n        cand.resize(n + 1);\n        inited.assign(n + 1, 0);\n        exhausted.assign(n + 1, 0);\n        for (int v = 1; v <= n; ++v) {\n            if (dist[v] < INF) {\n                pi[v].push_back({dist[v], tree_edge[v], v == s ? 0 : 1});\n            }\n        }\n\n        // 3. Iteratively demand P^2(t), P^3(t), ..., P^k(t) via memoized REA recursion\n        long long ans = dist[t];\n        for (int step = 2; step <= k; ++step) {\n            ans = get_path(t, step);\n            if (ans == INF) return -1;\n        }\n        return ans;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    REASolver solver;\n    if (!(cin >> solver.n >> solver.m)) return 0;\n\n    solver.edges.resize(solver.m);\n    solver.out_edges.assign(solver.n + 1, {});\n    for (int i = 0; i < solver.m; ++i) {\n        cin >> solver.edges[i].u >> solver.edges[i].v >> solver.edges[i].w;\n        solver.out_edges[solver.edges[i].u].push_back(i);\n    }\n\n    int s, t, k;\n    cin >> s >> t >> k;\n    cout << solver.solve(s, t, k) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不建反图也不使用持久化数据结构，转而从正向递推视角出发：把到每个顶点 v 的第 k 短路径表示为“某条入边 e=(u->v, w) 接在 u 的第 j 短路径之后”，利用按点惰性小根堆与记忆化递归严格求第 K 短路。",
+          "brute_force_bottleneck": "普通 A* 会把同一条高权无用边在前缀弹出时反复压入全局堆最多 K 次，导致全局堆大小高达 O(K * M) 而 MLE/TLE；需要把每个点的候选入边流局部化，确保每条入边在堆中同时至多只占 1 个槽位。",
+          "core_insight_walkthrough": "先从起点 S 跑正向 Dijkstra 得到最短路 dist[v] 与入树边编号 tree_edge[v]，初始化每个可达点的第 1 短路 pi[v][0] = dist[v]（S 的第 1 短路为长度 0 的空路径）。对任意点 v，其全部非空路径与二元组（入边 e=(u->v, w), 前缀排名 j >= 1）构成严格双射，且同一入边 e 随 j 递增路径长度单调不降。因此为每个点 v 维护一个局部小根堆 cand[v]，每条入边在堆中始终至多保留“下一条未使用的排名”1 个候选：（1）首次求 v 的第 2 短路时惰性初始化 cand[v]：对非树入边压入 (dist[u]+w, e, 1)，对树入边 tree_edge[v] 因 (e, 1) 已用作 P^1(v) 故递归取 u 的第 2 短路压入 (L^2(u)+w, e, 2)，用 O(indeg(v)) 线性建堆；（2）此后每当求 P^k(v)（k >= 3）时，只需将产生 P^{k-1}(v) 的那条入边 e_prev 惰性推进 1 步（递归求 u 的第 rank+1 短路并压回 cand[v]），再从 cand[v] 弹出最小值记入 pi[v] 即可。因所有边权严格为正（L >= 1），每次递归调用必然使对应前驱路径长度严格减少至少 1，从而绝不会陷入环状无限递归且递归深度严格不超过 N；全局堆总元素数恒不超过 M，记忆化表 pi 总规模严格不超过 K * N，全类对抗图均仅占 ~20MB 内存并数十毫秒稳过。",
+          "pitfalls": [
+            "记忆化命中判断 if (k <= pi[v].size()) 必须写在 exhausted[v] 判空之前！否则若顶点 v 在某次查第 3 短路时耗尽标记了 exhausted[v]=1，之后其他邻点再来查询已算出的第 2 短路会误返回 INF。",
+            "当 S == T 时同样须执行 ++k 以跳过 pi[S][0] 的 0 边空路径；且 S 的 tree_edge[S] = -1，初始化 cand[S] 时所有可达入边都会以 rank = 1 入堆（天然兼容自环与短环）。",
+            "递归调用 get_path(u, next_rank) 前应先将 pi[v].back() 拷贝到局部变量，避免持有引用；并仅保留两端均从 S 可达的入边进入 in_edges[v]。",
+            "使用 vector 缓冲加 priority_queue 范围构造实现每个点 cand[v] 的 O(indeg(v)) 线性建堆，并保证任意时刻 cand[v].size() <= indeg(v)。"
+          ],
+          "annotated_code_notes": "REASolver 先正向 Dijkstra 建最短路树，再在主循环按 step=2..k 顺序调用 get_path(t, step) 驱动按需记忆化递归；零持久化、零反图，与 Eppstein 在思路和数据结构上完全不同且同样严格抗卡。",
+          "pattern_mantra": "正向建树记入边，每点一堆惰性推；一进一出堆限 M，记忆递推稳防爆。"
+        }
+      },
+      {
+        "approach_name": "反向 Dijkstra 精确估价 + A* 启发式搜索",
+        "time_complexity": "O((N + M) log N + K * M log(K * M))",
+        "space_complexity": "O(N + M + K * M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p3_14_advanced_search",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <limits>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long INF = numeric_limits<long long>::max() / 4;\n\nstruct AStarNode {\n    long long f, g;\n    int u;\n    bool operator>(const AStarNode& other) const {\n        if (f != other.f) return f > other.f;\n        return g > other.g;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<pair<int, int>>> adj(n + 1), radj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        adj[u].push_back({v, w});\n        radj[v].push_back({u, w});\n    }\n\n    int s, t, k;\n    cin >> s >> t >> k;\n\n    // Reverse Dijkstra from T to obtain exact admissible & consistent heuristic h[u] = dist(u -> T)\n    vector<long long> h(n + 1, INF);\n    priority_queue<pair<long long, int>, vector<pair<long long, int>>, greater<pair<long long, int>>> dq;\n    h[t] = 0;\n    dq.push({0, t});\n    while (!dq.empty()) {\n        auto [d, u] = dq.top();\n        dq.pop();\n        if (d > h[u]) continue;\n        for (auto [v, w] : radj[u]) {\n            if (d + w < h[v]) {\n                h[v] = d + w;\n                dq.push({h[v], v});\n            }\n        }\n    }\n\n    if (h[s] == INF) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n    if (s == t) ++k; // Path must contain at least one edge\n\n    vector<int> pop_cnt(n + 1, 0);\n    priority_queue<AStarNode, vector<AStarNode>, greater<AStarNode>> pq;\n    pq.push({h[s], 0, s});\n\n    while (!pq.empty()) {\n        AStarNode cur = pq.top();\n        pq.pop();\n\n        int u = cur.u;\n        ++pop_cnt[u];\n        if (u == t && pop_cnt[t] == k) {\n            cout << cur.g << '\\n';\n            return 0;\n        }\n        if (pop_cnt[u] > k) continue;\n\n        for (auto [v, w] : adj[u]) {\n            if (h[v] == INF || pop_cnt[v] >= k) continue;\n            long long ng = cur.g + w;\n            pq.push({ng + h[v], ng, v});\n        }\n    }\n\n    cout << -1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "利用反图从 T 跑 Dijkstra 求出精确剩余距离估价 h[u]，再以 f = g + h[u] 作为小根堆优先级从 S 执行 A* 启发式搜索，第 K 次弹出 T 即得第 K 短路。",
+          "brute_force_bottleneck": "尽管精确估价 h[u] 能剪掉不可达终点的死胡同，在常规随机图上表现优秀，但每次弹出顶点 u 都会将其所有可达出边全部压入全局优先队列，最坏入堆次数与内存峰值仍达 O(K * M) ≈ 10^7。在对抗构造（如 1->1 权 1 自环加近万条 1->2 权 100 平行边、或 1..10 权 1 完全图连向 11..890 权 100 的简单有向图、或零增量 DAG）上，全局堆峰值可达 6.8e6 ~ 9.9e6 个节点导致 vector 扩容瞬时占用 288~576MB > 256MB（MLE），或在零增量 DAG 上耗时逼近/超过 1000ms（TLE），因此严格属于非防卡的 partial 解法。",
+          "core_insight_walkthrough": "先在反图 radj 上以 T 为源点运行标准 Dijkstra 求得 h[u] = dist(u -> T)。由于 h[u] 严格满足可采纳性与一致性，在原图按 f = g + h[u] 弹出状态时，终点 T 第 K 次出堆时的 g 值必为第 K 短路长度（S == T 时令 ++k 跳过 0 边空路径）。配合 pop_cnt[u] > k 剪枝（任意点超过 K 次出堆后不可能构成前 K 短路前缀）及入堆前过滤 h[v] == INF 或 pop_cnt[v] >= k，代码短小直观，非常适合作为常规数据下的快速实现以及理解 Eppstein/REA 为何必须把分支度压缩为 O(1) 的关键跳板。",
+          "pitfalls": [
+            "当 S == T 时题目要求路径至少包含 1 条边，必须执行 if (s == t) ++k，否则第 1 次弹出 (0, S) 会误输出 0。",
+            "反图跑完若 h[s] == INF 须立即输出 -1，不可把 INF 参与 f = g + h 加法导致溢出。",
+            "不要误以为加了 pop_cnt[u] <= k 剪枝就能保证多项式空间：当低权环上的少数点反复出堆 K 次并拥有数千条高权出边时，这些出边会产生近千万个永远排在堆底的冗余节点直接撑爆 256MB 内存，满分防卡必须改用 Eppstein 或 REA。"
+          ],
+          "annotated_code_notes": "先反图 Dijkstra 得 h 数组，再原图小根堆 A* 配合 pop_cnt 剪枝实现；清晰呈现了从启发式搜索升级到严格多项式算法（Eppstein / REA）的必要性。",
+          "pattern_mantra": "反图迪杰作真估，常规数据快又简；对抗高支堆易炸，防卡还需偏堆与 REA。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "f2d8da71-f8d6-4eb4-84b8-b0cad23e8c03",
+    "code": "CSPS0302",
+    "pid": "CSPS0302",
+    "slug": "qy-csps0302-5225",
+    "solutions": [
+      {
+        "approach_name": "正向枚举（罪犯 × 星期）+ 逐条证词一致性校验",
+        "time_complexity": "O(7 * M * (M + P))",
+        "space_complexity": "O(M + P)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <unordered_map>\n#include <vector>\n\nusing namespace std;\n\nstruct Testimony {\n    int speaker;\n    int kind;   // 1: target is guilty, 2: target is not guilty, 3: today is day\n    int target; // student id or weekday id (0..6)\n};\n\nstatic string strip_cr(string s) {\n    while (!s.empty() && (s.back() == '\\r' || s.back() == '\\n')) s.pop_back();\n    return s;\n}\n\nstatic bool ends_with(const string& s, const string& suffix) {\n    return s.size() >= suffix.size() &&\n           s.compare(s.size() - suffix.size(), suffix.size(), suffix) == 0;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int M, N, P;\n    if (!(cin >> M >> N >> P)) return 0;\n\n    vector<string> names(M);\n    unordered_map<string, int> name_id;\n    for (int i = 0; i < M; ++i) {\n        cin >> names[i];\n        name_id[names[i]] = i;\n    }\n\n    unordered_map<string, int> day_id = {\n        {\"Monday\", 0}, {\"Tuesday\", 1}, {\"Wednesday\", 2},\n        {\"Thursday\", 3}, {\"Friday\", 4}, {\"Saturday\", 5}, {\"Sunday\", 6}\n    };\n\n    string line;\n    getline(cin, line); // consume remainder of last name line\n\n    vector<Testimony> records;\n    for (int i = 0; i < P; ++i) {\n        while (getline(cin, line)) {\n            line = strip_cr(line);\n            if (!line.empty()) break;\n        }\n        size_t sep = line.find(\": \");\n        if (sep == string::npos) continue;\n        string spk = line.substr(0, sep);\n        auto sit = name_id.find(spk);\n        if (sit == name_id.end()) continue;\n        int sid = sit->second;\n        string stmt = line.substr(sep + 2);\n\n        if (stmt == \"I am guilty.\") {\n            records.push_back({sid, 1, sid});\n        } else if (stmt == \"I am not guilty.\") {\n            records.push_back({sid, 2, sid});\n        } else if (ends_with(stmt, \" is guilty.\")) {\n            string who = stmt.substr(0, stmt.size() - 11);\n            auto it = name_id.find(who);\n            if (it != name_id.end()) records.push_back({sid, 1, it->second});\n        } else if (ends_with(stmt, \" is not guilty.\")) {\n            string who = stmt.substr(0, stmt.size() - 15);\n            auto it = name_id.find(who);\n            if (it != name_id.end()) records.push_back({sid, 2, it->second});\n        } else if (stmt.rfind(\"Today is \", 0) == 0 && !stmt.empty() && stmt.back() == '.') {\n            string day = stmt.substr(9, stmt.size() - 10);\n            auto it = day_id.find(day);\n            if (it != day_id.end()) records.push_back({sid, 3, it->second});\n        }\n    }\n\n    vector<int> valid_culprits;\n    for (int g = 0; g < M; ++g) {\n        bool ok_culprit = false;\n        for (int d = 0; d < 7 && !ok_culprit; ++d) {\n            vector<int> flags(M, 0); // bit 0: spoke truth, bit 1: spoke lie\n            bool conflict = false;\n            for (const auto& rec : records) {\n                bool is_true = false;\n                if (rec.kind == 1) is_true = (g == rec.target);\n                else if (rec.kind == 2) is_true = (g != rec.target);\n                else is_true = (d == rec.target);\n\n                flags[rec.speaker] |= (is_true ? 1 : 2);\n                if (flags[rec.speaker] == 3) {\n                    conflict = true;\n                    break;\n                }\n            }\n            if (conflict) continue;\n\n            int must_lie = 0, silent = 0;\n            for (int u = 0; u < M; ++u) {\n                if (flags[u] == 2) ++must_lie;\n                else if (flags[u] == 0) ++silent;\n            }\n            if (must_lie <= N && N <= must_lie + silent) {\n                ok_culprit = true;\n            }\n        }\n        if (ok_culprit) valid_culprits.push_back(g);\n    }\n\n    if (valid_culprits.empty()) {\n        cout << \"Impossible\\n\";\n    } else if (valid_culprits.size() == 1) {\n        cout << names[valid_culprits[0]] << '\\n';\n    } else {\n        cout << \"Cannot Determine\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "共有 M (<= 20) 名同学，其中恰有 1 名罪犯、恰有 N 名始终说谎者（其余人始终说真话）。给出 P (<= 100) 条证言，需严格按 5 种句式识别有效逻辑证词、忽略无关废话，判断罪犯是否唯一确定、存在多名可能罪犯或无解。",
+          "brute_force_bottleneck": "若不先把自然语言证词结构化解析，而在每次枚举中反复做字符串切分与匹配，不仅逻辑极易写乱，还容易因为前后空格、回车符 \\r 或重名/非法星期导致隐蔽 WA。",
+          "core_insight_walkthrough": "世界状态只有（罪犯 g in [0, M-1]，星期 d in [0, 6]）共 7M <= 140 种！先将所有 P 条证言一次性解析为结构化三元组 (speaker, kind, target)，严格校验句尾句点、姓名是否在名单内、星期是否合法，过滤掉一切闲话。随后枚举每个候选罪犯 g：只要存在至少一个星期 d 使所有证词不自相矛盾，且必说谎人数 must_lie <= N <= must_lie + silent（沉默或只说废话的人可自由充当说谎者或真话者），g 就是合法候选罪犯。最终按去重后的合法罪犯个数（0 / 1 / >=2）输出结果。",
+          "pitfalls": [
+            "Windows 格式测试数据行尾常带 \\r，getline 后必须剥离末尾的 \\r 与 \\n，否则匹配 \"I am guilty.\" 会全部失败。",
+            "始终说谎或说真话的同学可能全程未发言或只说了废话，因此合法条件必须是 must_lie <= N && N <= must_lie + silent，切不可写成 must_lie == N。",
+            "同一名罪犯 g 若在多个星期 d 下均合法，罪犯仍是唯一确定的（输出名字而非 Cannot Determine），因此外层应按罪犯 g 去重计数，内层找到任一合法星期即 break。",
+            "某人说 \"XXX is guilty.\" 但 XXX 不在 M 名同学中，或 \"Today is XXX.\" 但 XXX 不是 7 个合法星期单词之一，属于废话应直接忽略，不能当成假话！且同学名字可能叫 \"I\"，需严格区分 \"I am ...\" 与 \"I is ...\"。"
+          ],
+          "annotated_code_notes": "strip_cr 清理行尾 \\r；解析阶段严格用 \": \" 切分发言人与句身并按 5 类精确前后缀匹配存入 records；枚举阶段用 flags[u] 的两个二进制位同时检测单人自相矛盾（flags[u] == 3）并统计必假与沉默人数。",
+          "pattern_mantra": "去回车清废话，百四世界逐一查；自相矛盾立淘汰，沉默自由补谎差。"
+        }
+      },
+      {
+        "approach_name": "手写字典树（Trie）词法识别 + 位掩码真值集合代数",
+        "time_complexity": "O(L_text + 7 * (P + M^2))",
+        "space_complexity": "O(L_names + 7 * M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask",
+          "p1_02_bitwise_ops",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <array>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\n// Compact uppercase Trie for O(|S|) student-name lookup without hash containers\nstruct NameTrie {\n    vector<array<int, 26>> ch;\n    vector<int> id;\n\n    NameTrie() {\n        ch.push_back({});\n        ch[0].fill(-1);\n        id.push_back(-1);\n    }\n\n    void insert(const string& s, int val) {\n        int u = 0;\n        for (char c : s) {\n            if (c < 'A' || c > 'Z') return;\n            int idx = c - 'A';\n            if (ch[u][idx] == -1) {\n                ch[u][idx] = static_cast<int>(ch.size());\n                ch.push_back({});\n                ch.back().fill(-1);\n                id.push_back(-1);\n            }\n            u = ch[u][idx];\n        }\n        id[u] = val;\n    }\n\n    int find(const string& s) const {\n        if (s.empty()) return -1;\n        int u = 0;\n        for (char c : s) {\n            if (c < 'A' || c > 'Z') return -1;\n            int idx = c - 'A';\n            if (ch[u][idx] == -1) return -1;\n            u = ch[u][idx];\n        }\n        return id[u];\n    }\n};\n\nstatic int lookup_weekday(const string& s) {\n    static const string DAYS[7] = {\n        \"Monday\", \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", \"Sunday\"\n    };\n    for (int d = 0; d < 7; ++d) {\n        if (s == DAYS[d]) return d;\n    }\n    return -1;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int M, N, P;\n    if (!(cin >> M >> N >> P)) return 0;\n\n    vector<string> names(M);\n    NameTrie trie;\n    for (int i = 0; i < M; ++i) {\n        cin >> names[i];\n        trie.insert(names[i], i);\n    }\n\n    const uint32_t FULL = (1u << M) - 1u;\n    // true_mask[d][u]: culprit bitmask where ALL statements by u are TRUE on day d\n    // false_mask[d][u]: culprit bitmask where ALL statements by u are FALSE on day d\n    uint32_t true_mask[7][20], false_mask[7][20];\n    for (int d = 0; d < 7; ++d) {\n        for (int u = 0; u < M; ++u) {\n            true_mask[d][u] = FULL;\n            false_mask[d][u] = FULL;\n        }\n    }\n\n    string line;\n    getline(cin, line);\n\n    auto apply_guilty_mask = [&](int u, uint32_t tm) {\n        uint32_t fm = FULL ^ tm;\n        for (int d = 0; d < 7; ++d) {\n            true_mask[d][u] &= tm;\n            false_mask[d][u] &= fm;\n        }\n    };\n\n    for (int i = 0; i < P; ++i) {\n        while (getline(cin, line)) {\n            while (!line.empty() && (line.back() == '\\r' || line.back() == '\\n')) line.pop_back();\n            if (!line.empty()) break;\n        }\n        size_t pos = line.find(\": \");\n        if (pos == string::npos) continue;\n        int u = trie.find(line.substr(0, pos));\n        if (u == -1) continue;\n        string body = line.substr(pos + 2);\n\n        if (body == \"I am guilty.\") {\n            apply_guilty_mask(u, 1u << u);\n        } else if (body == \"I am not guilty.\") {\n            apply_guilty_mask(u, FULL ^ (1u << u));\n        } else if (body.size() > 11 && body.compare(body.size() - 11, 11, \" is guilty.\") == 0) {\n            int x = trie.find(body.substr(0, body.size() - 11));\n            if (x != -1) apply_guilty_mask(u, 1u << x);\n        } else if (body.size() > 15 && body.compare(body.size() - 15, 15, \" is not guilty.\") == 0) {\n            int x = trie.find(body.substr(0, body.size() - 15));\n            if (x != -1) apply_guilty_mask(u, FULL ^ (1u << x));\n        } else if (body.size() > 10 && body.compare(0, 9, \"Today is \") == 0 && body.back() == '.') {\n            int wd = lookup_weekday(body.substr(9, body.size() - 10));\n            if (wd != -1) {\n                for (int d = 0; d < 7; ++d) {\n                    if (d == wd) false_mask[d][u] = 0;\n                    else true_mask[d][u] = 0;\n                }\n            }\n        }\n    }\n\n    uint32_t possible_culprits = 0;\n    for (int d = 0; d < 7; ++d) {\n        uint32_t no_conflict = FULL;\n        for (int u = 0; u < M; ++u) {\n            no_conflict &= (true_mask[d][u] | false_mask[d][u]);\n        }\n        for (uint32_t cand = no_conflict; cand; cand &= (cand - 1)) {\n            int g = __builtin_ctz(cand);\n            uint32_t bit = 1u << g;\n            int can_lie = 0, can_truth = 0;\n            for (int u = 0; u < M; ++u) {\n                if (false_mask[d][u] & bit) ++can_lie;\n                if (true_mask[d][u] & bit) ++can_truth;\n            }\n            if (can_lie >= N && can_truth >= M - N) {\n                possible_culprits |= bit;\n            }\n        }\n    }\n\n    if (possible_culprits == 0) {\n        cout << \"Impossible\\n\";\n    } else if ((possible_culprits & (possible_culprits - 1)) == 0) {\n        cout << names[__builtin_ctz(possible_culprits)] << '\\n';\n    } else {\n        cout << \"Cannot Determine\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 M <= 20 名候选罪犯编码为 20 位二进制位集，在读入证言时直接把每条证词转化为集合交运算，一次性算出所有（星期, 发言人）对应的真假可行罪犯集合。",
+          "brute_force_bottleneck": "常规做法需要先存下全部证言数组，再在内层 7*M 轮枚举中每次重新遍历全部 P 条证言做分支判断；若将集合运算位并行化，可把证词判定与逻辑聚合完全合并到输入阶段。",
+          "core_insight_walkthrough": "先用大写字母手写字典树 NameTrie 索引全部 M 名同学姓名，实现零哈希冲突的 O(|S|) 姓名查表。对每个星期 d in [0, 6] 与每位同学 u，维护两个 M 位掩码：true_mask[d][u] 表示在星期 d 下让 u 的全部证词皆为真的罪犯集合，false_mask[d][u] 表示让 u 的全部证词皆为假的罪犯集合，初始均为全集 FULL = (1<<M)-1。每解析出一条真值掩码为 tm 的证词，立即更新 true_mask &= tm 与 false_mask &= (FULL ^ tm)。处理完所有证言后，对每个星期 d 先按位与得到全员无自相矛盾的罪犯掩码 no_conflict = AND_u (true_mask[d][u] | false_mask[d][u])；对其中每位候选罪犯 g，只需统计能说谎人数 can_lie >= N 且能说真话人数 can_truth >= M - N 即可（等价于 must_lie <= N <= must_lie + silent）。",
+          "pitfalls": [
+            "\"Today is D.\" 的证词只与星期有关：当 d == D 时该句对所有罪犯恒真（故 false_mask[d][u] = 0），当 d != D 时恒假（故 true_mask[d][u] = 0）。",
+            "Trie 查找前需校验字符是否全在 'A'..'Z' 范围内，避免废话中包含小写字母、数字或标点导致数组下标越界。",
+            "掩码使用 uint32_t 并在 M=20 时 (1u << 20) - 1 安全无溢出，利用 __builtin_ctz 与 lowbit 技巧 cand &= (cand - 1) 高效枚举所有无冲突候选位。"
+          ],
+          "annotated_code_notes": "NameTrie 负责发言人与被指认者的精确大写匹配；true_mask/false_mask 在读入时即时压缩所有证词，彻底省去证言存储与重复遍历；最终用位运算一举完成冲突过滤、数量校验与唯一性判定。",
+          "pattern_mantra": "字典树里辨人名，真假双码即时并；或后全与筛冲突，位运并行快又明。"
+        }
+      },
+      {
+        "approach_name": "对偶视角：DFS 回溯枚举说谎者子集 + 笛卡尔积约束掩码剪枝",
+        "time_complexity": "O(C(M, N))（含强位掩码剪枝）",
+        "space_complexity": "O(M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_02_bitwise_ops",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <numeric>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstruct DualBacktrackSolver {\n    int M, N;\n    uint32_t full_g;\n    uint32_t full_d = (1u << 7) - 1u;\n    vector<uint32_t> truth_g, truth_d, lie_g, lie_d;\n    vector<int> order;\n    uint32_t found_g = 0;\n\n    void dfs(int idx, int rem_liars, uint32_t cur_g, uint32_t cur_d) {\n        if (cur_g == 0 || cur_d == 0) return;\n        if ((cur_g & ~found_g) == 0) return; // All surviving culprits are already confirmed\n        if (__builtin_popcount(found_g) >= 2) return;\n\n        if (idx == M) {\n            found_g |= cur_g;\n            return;\n        }\n\n        int u = order[idx];\n        int left_people = M - idx;\n        if (rem_liars > 0) {\n            dfs(idx + 1, rem_liars - 1, cur_g & lie_g[u], cur_d & lie_d[u]);\n        }\n        if (left_people > rem_liars) {\n            dfs(idx + 1, rem_liars, cur_g & truth_g[u], cur_d & truth_d[u]);\n        }\n    }\n};\n\nstatic int find_name(const vector<string>& names, const string& target) {\n    for (int i = 0; i < static_cast<int>(names.size()); ++i) {\n        if (names[i] == target) return i;\n    }\n    return -1;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int M, N, P;\n    if (!(cin >> M >> N >> P)) return 0;\n\n    vector<string> names(M);\n    for (int i = 0; i < M; ++i) cin >> names[i];\n\n    DualBacktrackSolver solver;\n    solver.M = M;\n    solver.N = N;\n    solver.full_g = (1u << M) - 1u;\n    solver.truth_g.assign(M, solver.full_g);\n    solver.lie_g.assign(M, solver.full_g);\n    solver.truth_d.assign(M, solver.full_d);\n    solver.lie_d.assign(M, solver.full_d);\n\n    static const string DAYS[7] = {\n        \"Monday\", \"Tuesday\", \"Wednesday\", \"Thursday\", \"Friday\", \"Saturday\", \"Sunday\"\n    };\n\n    string line;\n    getline(cin, line);\n    for (int i = 0; i < P; ++i) {\n        while (getline(cin, line)) {\n            while (!line.empty() && (line.back() == '\\r' || line.back() == '\\n')) line.pop_back();\n            if (!line.empty()) break;\n        }\n        size_t sep = line.find(\": \");\n        if (sep == string::npos) continue;\n        int u = find_name(names, line.substr(0, sep));\n        if (u == -1) continue;\n        string stmt = line.substr(sep + 2);\n\n        if (stmt == \"I am guilty.\") {\n            solver.truth_g[u] &= (1u << u);\n            solver.lie_g[u] &= (solver.full_g ^ (1u << u));\n        } else if (stmt == \"I am not guilty.\") {\n            solver.truth_g[u] &= (solver.full_g ^ (1u << u));\n            solver.lie_g[u] &= (1u << u);\n        } else if (stmt.size() > 11 && stmt.substr(stmt.size() - 11) == \" is guilty.\") {\n            int x = find_name(names, stmt.substr(0, stmt.size() - 11));\n            if (x != -1) {\n                solver.truth_g[u] &= (1u << x);\n                solver.lie_g[u] &= (solver.full_g ^ (1u << x));\n            }\n        } else if (stmt.size() > 15 && stmt.substr(stmt.size() - 15) == \" is not guilty.\") {\n            int x = find_name(names, stmt.substr(0, stmt.size() - 15));\n            if (x != -1) {\n                solver.truth_g[u] &= (solver.full_g ^ (1u << x));\n                solver.lie_g[u] &= (1u << x);\n            }\n        } else if (stmt.size() > 10 && stmt.substr(0, 9) == \"Today is \" && stmt.back() == '.') {\n            string w = stmt.substr(9, stmt.size() - 10);\n            for (int d = 0; d < 7; ++d) {\n                if (w == DAYS[d]) {\n                    solver.truth_d[u] &= (1u << d);\n                    solver.lie_d[u] &= (solver.full_d ^ (1u << d));\n                    break;\n                }\n            }\n        }\n    }\n\n    // Order most constrained speakers first to maximize early pruning\n    solver.order.resize(M);\n    iota(solver.order.begin(), solver.order.end(), 0);\n    sort(solver.order.begin(), solver.order.end(), [&](int a, int b) {\n        int sa = __builtin_popcount(solver.truth_g[a]) + __builtin_popcount(solver.lie_g[a])\n               + __builtin_popcount(solver.truth_d[a]) + __builtin_popcount(solver.lie_d[a]);\n        int sb = __builtin_popcount(solver.truth_g[b]) + __builtin_popcount(solver.lie_g[b])\n               + __builtin_popcount(solver.truth_d[b]) + __builtin_popcount(solver.lie_d[b]);\n        return sa < sb;\n    });\n\n    solver.dfs(0, N, solver.full_g, solver.full_d);\n\n    int cnt = __builtin_popcount(solver.found_g);\n    if (cnt == 0) {\n        cout << \"Impossible\\n\";\n    } else if (cnt == 1) {\n        cout << names[__builtin_ctz(solver.found_g)] << '\\n';\n    } else {\n        cout << \"Cannot Determine\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "跳出“枚举罪犯和星期”的常规思维，转而从对偶视角出发：搜索恰好由 N 人组成的说谎者集合，反推该真假分配下是否存在兼容的（罪犯, 星期）组合。",
+          "brute_force_bottleneck": "若在每个说谎者子集叶节点上再回头枚举 7M 个世界状态并检验 P 条证词，在 M=20, N=10 时 C(20,10)=184756 会乘上 7*M*P 导致严重超时。",
+          "core_insight_walkthrough": "关键结构观察：题目 5 种证词要么只约束罪犯 g，要么只约束星期 d，绝无把 g 与 d 耦合在一起的复合命题！因此每位同学 u 的所有证词在“说真话”与“说假话”两种身份下，各自可独立预压缩为一对笛卡尔积掩码：(truth_g[u], truth_d[u]) 与 (lie_g[u], lie_d[u])。DFS 逐人决定其身份时，只需 O(1) 执行两次按位与即可维护当前仍可行的罪犯集合 cur_g 与星期集合 cur_d，并叠加三重强力剪枝：（1）cur_g == 0 或 cur_d == 0 立即剪枝；（2）(cur_g & ~found_g) == 0 说明残余候选罪犯早已全部确认合法，无需继续搜索；（3）一旦已确认合法罪犯数 >= 2 立即全局早停返回 Cannot Determine。再配合“约束最紧的发言人优先搜索”排序策略，实际搜索节点极少。",
+          "pitfalls": [
+            "分支递归条件须严格控制剩余名额：仅当 rem_liars > 0 时可分派为说谎者，仅当 M - idx > rem_liars 时可分派为真话者，保证叶节点恰选 N 名说谎者。",
+            "同一个同学若说出两条互相排斥的星期证词（如周一和周二），其 truth_d[u] 交集为空，但 lie_d[u] 仍有其余 5 天合法，按位与天然正确处理此类情况。",
+            "不要在排序 order 后错用 idx 作为数组下标去索引 truth_g/lie_g，必须通过 u = order[idx] 映射回真实同学编号。"
+          ],
+          "annotated_code_notes": "DualBacktrackSolver 预压缩每人四组位掩码并按可行位数之和升序重排搜索顺序；dfs 全程 O(1) 位与转移并结合 found_g 增量剪枝与双解早停，在 M <= 20 下毫秒级出解。",
+          "pattern_mantra": "罪犯星期本解耦，真假双积位掩收；紧约束者先深搜，增量双解立剪休。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ee54f391-98c0-42a3-91e3-e7f29c101abf",
+    "code": "CSPS0402",
+    "pid": "CSPS0402",
+    "slug": "qy-csps0402-5229",
+    "solutions": [
+      {
+        "approach_name": "哈夫曼贪心 + 小根堆（std::priority_queue）",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <functional>\n#include <iostream>\n#include <queue>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    priority_queue<long long, vector<long long>, greater<long long>> pq;\n    for (int i = 0; i < n; ++i) {\n        long long a;\n        cin >> a;\n        pq.push(a);\n    }\n\n    long long total_cost = 0;\n    for (int step = 1; step < n; ++step) {\n        long long x = pq.top();\n        pq.pop();\n        long long y = pq.top();\n        pq.pop();\n        long long merged = x + y;\n        total_cost += merged;\n        pq.push(merged);\n    }\n\n    cout << total_cost << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n (<= 10000) 堆果子，每次任选两堆合并并付出两堆重量之和的体力，共合并 n-1 次直至合为一堆，求最小总消耗体力。",
+          "brute_force_bottleneck": "若每合并一次就重新遍历全数组找最小两堆或重新排序，复杂度达 O(n^2) 乃至 O(n^2 log n)，在更大规模数据下无法通过。",
+          "core_insight_walkthrough": "合并过程等价于构造一棵以各堆果子为叶节点的二叉树，总代价等于所有叶子的带权路径长度之和 sum(a_i * depth_i)（即经典的哈夫曼树模型）。由邻项交换法易证：权值最小的两堆果子必然位于树的最深层且互为兄弟节点；将其合并为权值 x+y 的新节点后问题规模减 1 且保持最优子结构。用 STL 小根堆 priority_queue 维护当前所有果子堆，每轮 O(log n) 弹出最小两堆相加累加到答案再压回堆中，共执行 n-1 轮即可得到全局最优解。",
+          "pitfalls": [
+            "std::priority_queue 默认是大根堆，必须显式传入 greater<long long>（且第二个模板参数为 vector<long long>）才能构成小根堆。",
+            "特判 n = 1 的边界：循环条件写 step < n（或 pq.size() > 1），当 n = 1 时做 0 次合并，正确输出 0 且不触发空堆弹出。",
+            "尽管题面保证答案 < 2^31，养成用 long long 维护累加和与合并堆重的习惯可彻底杜绝拓展数据溢出风险。"
+          ],
+          "annotated_code_notes": "全部元素入小根堆后执行 n-1 次“双 pop + 累加 + push”的标准哈夫曼贪心主循环，简洁稳健，是考场首选标准实现。",
+          "pattern_mantra": "果子合并哈夫曼，最小两堆必优先；小根堆里双弹合，循环减一稳拿满。"
+        }
+      },
+      {
+        "approach_name": "计数排序 + 双单调队列线性合并（van Leeuwen 线性哈夫曼）",
+        "time_complexity": "O(n + V)",
+        "space_complexity": "O(n + V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p3_02_monotonic_ds",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    static constexpr int MAX_VAL = 20000;\n    vector<int> bucket(MAX_VAL + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        int a;\n        cin >> a;\n        ++bucket[a];\n    }\n\n    // Queue 1: original piles in non-decreasing order via O(n + V) counting sort\n    vector<long long> q1;\n    q1.reserve(n);\n    for (int v = 1; v <= MAX_VAL; ++v) {\n        while (bucket[v]--) {\n            q1.push_back(v);\n        }\n    }\n\n    // Queue 2: newly merged piles (automatically monotonically non-decreasing)\n    vector<long long> q2;\n    q2.reserve(n);\n    size_t h1 = 0, h2 = 0;\n\n    auto pop_min = [&]() -> long long {\n        if (h2 == q2.size() || (h1 < q1.size() && q1[h1] <= q2[h2])) {\n            return q1[h1++];\n        }\n        return q2[h2++];\n    };\n\n    long long total_cost = 0;\n    for (int step = 1; step < n; ++step) {\n        long long first_min = pop_min();\n        long long second_min = pop_min();\n        long long sum = first_min + second_min;\n        total_cost += sum;\n        q2.push_back(sum);\n    }\n\n    cout << total_cost << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "利用本题果子数量值域有限（1 <= a_i <= 20000）以及合并序列的单调性，彻底消除优先队列的 log n 因子，在线性时间 O(n + V) 内求解最优合并代价。",
+          "brute_force_bottleneck": "堆维护每次提取最小值和插入新堆均需 O(log n) 堆调整，当面对强化版（如 n = 1e7）时 O(n log n) 会面临超时瓶颈。",
+          "core_insight_walkthrough": "分两步实现全线性算法：（1）因 a_i <= 20000，用计数桶排序在 O(n + V) 内将原始果子升序放入队列 q1；（2）新建队列 q2 专门存放合并产生的新果子堆。由于每一步总是取出当前全局最小的两堆合并，第 k 步取出的最小值对必不小于第 k-1 步取出的最小值对，因此新产生的合并重量序列天然单调不降！于是任意时刻的全局最小堆必然是 q1 队首与 q2 队首两者中的较小者，每次提取仅需 O(1) 一次比较，总复杂度降至严格线性 O(n + V)。",
+          "pitfalls": [
+            "pop_min 取队首时必须同时检查两个队列的判空边界（h1 < q1.size() 与 h2 < q2.size()），避免越界读取。",
+            "合并后的新重量远大于 20000，q2 必须使用 long long 存储且不可塞回计数桶。",
+            "切勿误以为每次必须从 q1 取一个、从 q2 取一个——两堆都可能来自 q1，也都可能来自 q2，必须连续调用两次独立的 pop_min。"
+          ],
+          "annotated_code_notes": "bucket 完成 O(n + V) 计数排序并填充静态有序数组 q1；用双下标 h1, h2 模拟两个单调队列，lambda pop_min 在 O(1) 内弹出全局最小元素，无需任何堆结构。",
+          "pattern_mantra": "小值桶排进一队，新合单调入二队；两首相比 O(1) 取，线性哈夫破瓶颈。"
+        }
+      },
+      {
+        "approach_name": "哈夫曼贪心 + 手写可并堆（左偏树 Leftist Tree）动态维护",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_10_tree_binary_tree",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct LeftistHeap {\n    vector<long long> key;\n    vector<int> ls, rs, npl;\n\n    explicit LeftistHeap(int cap) {\n        key.reserve(cap);\n        ls.reserve(cap);\n        rs.reserve(cap);\n        npl.reserve(cap);\n        key.push_back(0);\n        ls.push_back(0);\n        rs.push_back(0);\n        npl.push_back(0); // node 0 represents null\n    }\n\n    int make_node(long long v) {\n        key.push_back(v);\n        ls.push_back(0);\n        rs.push_back(0);\n        npl.push_back(1);\n        return static_cast<int>(key.size()) - 1;\n    }\n\n    int merge(int a, int b) {\n        if (!a || !b) return a | b;\n        if (key[a] > key[b]) swap(a, b);\n        rs[a] = merge(rs[a], b);\n        if (npl[ls[a]] < npl[rs[a]]) swap(ls[a], rs[a]);\n        npl[a] = npl[rs[a]] + 1;\n        return a;\n    }\n\n    pair<long long, int> pop_min(int root) {\n        long long v = key[root];\n        int nr = merge(ls[root], rs[root]);\n        return {v, nr};\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    LeftistHeap heap(2 * n + 5);\n    queue<int> build_q;\n    for (int i = 0; i < n; ++i) {\n        long long w;\n        cin >> w;\n        build_q.push(heap.make_node(w));\n    }\n\n    // O(n) pairwise bottom-up Leftist Tree construction\n    while (build_q.size() > 1) {\n        int a = build_q.front();\n        build_q.pop();\n        int b = build_q.front();\n        build_q.pop();\n        build_q.push(heap.merge(a, b));\n    }\n\n    int root = build_q.empty() ? 0 : build_q.front();\n    long long ans = 0;\n    for (int step = 1; step < n; ++step) {\n        auto [x, r1] = heap.pop_min(root);\n        auto [y, r2] = heap.pop_min(r1);\n        long long merged = x + y;\n        ans += merged;\n        root = heap.merge(r2, heap.make_node(merged));\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖 STL 优先队列或值域限制，使用手写链式可并堆（左偏树 Leftist Tree）动态维护任意权值的最小元素提取与插入，完成哈夫曼贪心合并。",
+          "brute_force_bottleneck": "桶排双队列虽然线性但强依赖值域 V <= 20000，一旦权值扩大到 1e18 就失效；而朴素线性扫描找最小两堆复杂度为 O(n^2)。需要一种与值域无关、完全可控的通用动态堆结构。",
+          "core_insight_walkthrough": "左偏树是一棵同时满足小根堆性质（key[u] <= key[ls], key[rs]）与左偏性质（左子树零距离 npl[ls] >= 右子树零距离 npl[rs]）的二叉树。由此推出任意含 m 个节点的左偏树右链长度不超过 floor(log2(m+1))，从而两棵堆的 merge 只需沿右链递归合并，单次复杂度严格 O(log n)。初始建堆时将 n 个单节点放入队列两两归并，可在严格 O(n) 线性时间内建成初始左偏树；随后 n-1 轮每轮弹出堆顶（即合并根的左右子树）两次，新建合并节点再 merge 回堆根即可。",
+          "pitfalls": [
+            "空节点 0 的零距离 npl[0] 必须初始化为 0，单节点初始化为 1，且每次合并完右子树后必须先比较交换左右儿子再更新 npl[a] = npl[rs[a]] + 1。",
+            "节点池容量需预留至少 2*n + 5（初始 n 个叶节点加上 n-1 个新合并节点，共 2n-1 个有效节点外加 0 号空节点）。",
+            "当 n = 1 时建堆循环不执行，合并循环也执行 0 次，直接输出 0，不可在 root == 0 或单节点时额外弹出。"
+          ],
+          "annotated_code_notes": "LeftistHeap 采用平行 vector 节点池存储 key/ls/rs/npl，避免指针分配开销；建堆阶段采用 FIFO 队列两两合并达到 O(n) 建堆复杂度，合并阶段复用 merge 与 pop_min 完成全部 n-1 次哈夫曼合并。",
+          "pattern_mantra": "左偏右链对数长，合并弹出皆靠融；两两队列线性建，无惧值域广通用。"
+        }
+      }
+    ]
+  }
+]
