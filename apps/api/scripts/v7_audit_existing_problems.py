@@ -22,6 +22,7 @@ import argparse
 import asyncio
 import contextlib
 import json
+import math
 import os
 import re
 import shutil
@@ -95,6 +96,141 @@ class SolutionVerifyResult:
 def token_normalize_match(actual: str, expected: str) -> bool:
     """Token-normalized OI comparison (ignores trailing spaces, CRLF, and extra blank lines)."""
     return actual.split() == expected.split()
+
+
+def check_float_match(actual: str, expected: str, eps: float) -> bool:
+    """Floating-point token comparison matching `hydro-judge/app/checkers.py` (`rcmp4`/`rcmp6`/`rcmp9`)."""
+    act_tokens = actual.split()
+    exp_tokens = expected.split()
+    if len(act_tokens) != len(exp_tokens):
+        return False
+    for a, e in zip(act_tokens, exp_tokens):
+        try:
+            fa = float(a)
+            fe = float(e)
+        except ValueError:
+            return False
+        if math.isnan(fa) or math.isinf(fa) or math.isnan(fe) or math.isinf(fe):
+            return False
+        abs_err = abs(fa - fe)
+        rel_err = abs_err / max(1.0, abs(fe))
+        if min(abs_err, rel_err) > eps:
+            return False
+    return True
+
+
+def check_output_match(actual: str, expected: str, checker_type: str = "default") -> bool:
+    """Builtin checker parity with `services/hydro-judge/app/checkers.py`."""
+    ct = (checker_type or "default").strip().lower()
+    if ct == "rcmp4":
+        return check_float_match(actual, expected, 1e-4)
+    if ct in ("rcmp6", "float", "float_eps"):
+        return check_float_match(actual, expected, 1e-6)
+    if ct == "rcmp9":
+        return check_float_match(actual, expected, 1e-9)
+    if ct == "yesno":
+        return [t.upper() for t in actual.split()] == [t.upper() for t in expected.split()]
+    return token_normalize_match(actual, expected)
+
+
+def resolve_checker_spec(
+    *,
+    testdata_path: str | None,
+    config_yaml: str | None,
+    testdata_root: Path,
+) -> tuple[str, str | None]:
+    """Resolve `(checker_type, checker_code)` from `config.yaml` and `testdata_path` (dir or zip)."""
+    loc = resolve_testdata_location(testdata_path, testdata_root)
+    cfg: dict[str, Any] = {}
+    zip_entries: dict[str, str] = {}
+
+    if loc is not None and loc.is_dir():
+        cfg_file = loc / "config.yaml"
+        if cfg_file.is_file():
+            try:
+                loaded = yaml.safe_load(cfg_file.read_text(encoding="utf-8", errors="replace"))
+                if isinstance(loaded, dict):
+                    cfg.update(loaded)
+            except Exception:
+                pass
+    elif loc is not None and loc.is_file() and loc.suffix.lower() == ".zip" and zipfile.is_zipfile(loc):
+        try:
+            with zipfile.ZipFile(loc, "r") as zf:
+                for info in zf.infolist():
+                    if info.is_dir() or info.file_size > 2 * 1024 * 1024:
+                        continue
+                    bn = Path(info.filename.replace("\\", "/")).name
+                    if bn.lower() == "config.yaml" or bn.lower().endswith((".cpp", ".cc", ".cxx")):
+                        zip_entries[bn] = zf.read(info).decode("utf-8", errors="replace")
+                if "config.yaml" in zip_entries:
+                    loaded = yaml.safe_load(zip_entries["config.yaml"])
+                    if isinstance(loaded, dict):
+                        cfg.update(loaded)
+        except Exception:
+            pass
+
+    if config_yaml:
+        try:
+            loaded_ov = yaml.safe_load(config_yaml)
+            if isinstance(loaded_ov, dict):
+                cfg.update(loaded_ov)
+        except Exception:
+            pass
+
+    checker_type = str(cfg.get("checker_type") or "default").strip().lower()
+    checker_name = str(cfg.get("checker") or "").strip()
+    if checker_name.lower() in ("wcmp", "ncmp", "fcmp", "rcmp4", "rcmp6", "rcmp9", "yesno"):
+        checker_type = checker_name.lower()
+
+    checker_code: str | None = None
+    if checker_type == "testlib" and checker_name:
+        if loc is not None and loc.is_dir():
+            cand = (loc / checker_name).resolve()
+            try:
+                cand.relative_to(loc.resolve())
+                if cand.is_file():
+                    checker_code = cand.read_text(encoding="utf-8", errors="replace")
+            except ValueError:
+                pass
+        elif Path(checker_name).name in zip_entries:
+            checker_code = zip_entries[Path(checker_name).name]
+
+    return checker_type, checker_code
+
+
+def run_spj_checker_bin(
+    checker_bin: Path,
+    tmp_dir: Path,
+    *,
+    input_text: str,
+    actual_output: str,
+    expected_output: str,
+    timeout_s: float = 5.0,
+) -> tuple[str, str]:
+    """Run compiled C++ SPJ binary `./checker inf ouf ans` (exact parity with go-judge)."""
+    inf_p = tmp_dir / "_spj_inf.txt"
+    ouf_p = tmp_dir / "_spj_ouf.txt"
+    ans_p = tmp_dir / "_spj_ans.txt"
+    inf_p.write_text(input_text, encoding="utf-8", newline="\n")
+    ouf_p.write_text(actual_output, encoding="utf-8", newline="\n")
+    ans_p.write_text(expected_output, encoding="utf-8", newline="\n")
+    try:
+        proc = subprocess.run(
+            [str(checker_bin), str(inf_p), str(ouf_p), str(ans_p)],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            cwd=str(tmp_dir),
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return "SE", "SPJ checker timed out"
+    msg = ((proc.stderr or "") + " " + (proc.stdout or "")).strip()[:240]
+    if proc.returncode == 0:
+        return "AC", msg or "ok"
+    if proc.returncode in (1, 2):
+        return "WA", msg or "SPJ Wrong Answer"
+    return "SE", msg or f"SPJ error (exit={proc.returncode})"
 
 
 def _parse_hydro_config_cases(
@@ -446,6 +582,8 @@ def verify_cpp_solution(
     compiler: str | None = None,
     run_asan_on_small: bool = False,
     small_cases_override: list[AuditTestCase] | None = None,
+    checker_type: str = "default",
+    checker_code: str | None = None,
 ) -> SolutionVerifyResult:
     """Compile and execute a C++17 solution against all testcases in an isolated temp directory."""
     if not std_code or not std_code.strip():
@@ -460,11 +598,29 @@ def verify_cpp_solution(
     all_subtasks = sorted({c.subtask_id for c in cases})
     per_case_timeout = max(2.0, (int(time_limit_ms or 1000) / 1000.0) * 1.5)
     exe_suffix = ".exe" if os.name == "nt" else ""
+    eff_checker_type = (checker_type or "default").strip().lower()
 
     with _safe_temp_dir(prefix="v7_verify_") as tmp_dir:
         src_path = tmp_dir / "main.cpp"
         bin_path = tmp_dir / f"main{exe_suffix}"
         src_path.write_text(std_code, encoding="utf-8", newline="\n")
+
+        # Compile custom SPJ checker once if configured (`checker_type == "testlib"`)
+        spj_bin: Path | None = None
+        if eff_checker_type == "testlib" and checker_code and checker_code.strip():
+            chk_src = tmp_dir / "checker.cpp"
+            chk_bin = tmp_dir / f"checker{exe_suffix}"
+            chk_src.write_text(checker_code, encoding="utf-8", newline="\n")
+            ok_chk, chk_out, _ = _compile_cpp(gpp, chk_src, chk_bin, asan=False)
+            if not ok_chk:
+                return SolutionVerifyResult(
+                    verdict="SE",
+                    total_cases=len(cases),
+                    total_subtasks=all_subtasks,
+                    reason=f"SPJ checker CE: {chk_out[:300]}",
+                    compile_output=chk_out,
+                )
+            spj_bin = chk_bin
 
         # Optional ASan/UBSan pass on small samples/cases (used by import-coding)
         asan_mode = "none"
@@ -518,15 +674,33 @@ def verify_cpp_solution(
                         reason=f"ASan/UBSan RE on {sc.case_id} (exit={proc_a.returncode}): {(proc_a.stderr or '')[:300]}",
                         asan_mode=asan_mode,
                     )
-                if sc.expected_output and not token_normalize_match(proc_a.stdout, sc.expected_output):
-                    return SolutionVerifyResult(
-                        verdict="WA",
-                        total_cases=len(cases),
-                        total_subtasks=all_subtasks,
-                        failed_case_id=sc.case_id,
-                        reason=f"ASan output mismatch on {sc.case_id}",
-                        asan_mode=asan_mode,
-                    )
+                if sc.expected_output:
+                    if spj_bin is not None:
+                        sv, sm = run_spj_checker_bin(
+                            spj_bin,
+                            tmp_dir,
+                            input_text=sc.input_text,
+                            actual_output=proc_a.stdout,
+                            expected_output=sc.expected_output,
+                        )
+                        if sv != "AC":
+                            return SolutionVerifyResult(
+                                verdict=sv,
+                                total_cases=len(cases),
+                                total_subtasks=all_subtasks,
+                                failed_case_id=sc.case_id,
+                                reason=f"ASan SPJ {sv} on {sc.case_id}: {sm}",
+                                asan_mode=asan_mode,
+                            )
+                    elif not check_output_match(proc_a.stdout, sc.expected_output, eff_checker_type):
+                        return SolutionVerifyResult(
+                            verdict="WA",
+                            total_cases=len(cases),
+                            total_subtasks=all_subtasks,
+                            failed_case_id=sc.case_id,
+                            reason=f"ASan output mismatch on {sc.case_id}",
+                            asan_mode=asan_mode,
+                        )
 
         # Standard -O2 -std=c++17 full verification across all testcases
         ok_c, comp_out, _ = _compile_cpp(gpp, src_path, bin_path, asan=False)
@@ -575,7 +749,22 @@ def verify_cpp_solution(
                     )
                 continue
 
-            if not token_normalize_match(proc.stdout, tc.expected_output):
+            if spj_bin is not None:
+                sv, sm = run_spj_checker_bin(
+                    spj_bin,
+                    tmp_dir,
+                    input_text=tc.input_text,
+                    actual_output=proc.stdout,
+                    expected_output=tc.expected_output,
+                )
+                if sv != "AC":
+                    subtask_ok[tc.subtask_id] = False
+                    if first_fail_verdict is None:
+                        first_fail_verdict = sv
+                        first_fail_case = tc.case_id
+                        first_fail_reason = f"SPJ {sv} on {tc.case_id} ({tc.input_name}): {sm}"
+                    continue
+            elif not check_output_match(proc.stdout, tc.expected_output, eff_checker_type):
                 subtask_ok[tc.subtask_id] = False
                 if first_fail_verdict is None:
                     exp_prev = " ".join(tc.expected_output.split()[:8])[:80]
@@ -625,6 +814,11 @@ def _audit_problem_worker(
         eval_spec=payload["eval_spec"],
         testdata_root=testdata_root,
     )
+    checker_type, checker_code = resolve_checker_spec(
+        testdata_path=payload["testdata_path"],
+        config_yaml=payload["config_yaml"],
+        testdata_root=testdata_root,
+    )
     sample_ok, sample_err = check_samples_clean(payload["samples"])
 
     sol_results: list[dict[str, Any]] = []
@@ -663,6 +857,8 @@ def _audit_problem_worker(
             cases=cases,
             time_limit_ms=payload["time_limit_ms"],
             compiler=compiler,
+            checker_type=checker_type,
+            checker_code=checker_code,
         )
         ok = res.verdict == "AC"
         if ok:
@@ -690,6 +886,8 @@ def _audit_problem_worker(
             cases=cases,
             time_limit_ms=payload["time_limit_ms"],
             compiler=compiler,
+            checker_type=checker_type,
+            checker_code=checker_code,
         )
         if lres.verdict == "AC":
             any_ac = True

@@ -1050,3 +1050,280 @@ async def test_v7_enrich_solutions_replace_unverified_clears_needs_fix(
         assert len(p_fixed.solutions) == 2
         assert all(s.is_verified for s in p_fixed.solutions)
         assert all(s.approach_name != "旧坏标程" for s in p_fixed.solutions)
+
+
+@pytest.mark.asyncio
+async def test_v7_repair_dirty_out_consensus_float_and_spj_checker(
+    client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    """Verify `--repair-dirty-out` strict consensus guards, orphan cleanup, backup, `rcmp6`, and C++17 SPJ."""
+    from v7_audit_existing_problems import check_output_match, resolve_checker_spec
+
+    assert check_output_match("1.66666667", "1.6666666667", "rcmp6") is True
+    assert check_output_match("1.66", "1.67", "rcmp6") is False
+    assert check_output_match("yes", "YES", "yesno") is True
+
+    td_root = tmp_path / "td_repair"
+    bak_root = tmp_path / "dirty_bak"
+
+    # --- Case 1: Deterministic dirty `.out` + orphan `15.out` ---
+    d_det = td_root / "v7-dirty-det"
+    d_det.mkdir(parents=True, exist_ok=True)
+    (d_det / "1.in").write_text("2 3\n", encoding="utf-8")
+    (d_det / "1.out").write_text("5\n", encoding="utf-8")
+    (d_det / "2.in").write_text("10 20\n", encoding="utf-8")
+    (d_det / "2.out").write_text("5\n", encoding="utf-8")  # DIRTY copy of 1.out!
+    (d_det / "15.out").write_text("999\n", encoding="utf-8")  # ORPHAN .out with no 15.in!
+
+    sol_ab_alt = r"""
+#include <iostream>
+#include <numeric>
+#include <vector>
+using namespace std;
+int main() {
+    vector<long long> v(2);
+    if (cin >> v[0] >> v[1]) {
+        long long total = accumulate(v.begin(), v.end(), 0LL);
+        cout << total << "\n";
+    }
+    return 0;
+}
+"""
+    sol_ab_wrong_on_2 = r"""
+#include <iostream>
+using namespace std;
+int main() {
+    long long a, b;
+    if (cin >> a >> b) {
+        cout << (a == 2 ? a + b : a + b + 1) << "\n";
+    }
+    return 0;
+}
+"""
+
+    # --- Case 2: Float tolerance (`rcmp6`) + dirty `.out` ---
+    d_flt = td_root / "v7-dirty-float"
+    d_flt.mkdir(parents=True, exist_ok=True)
+    (d_flt / "1.in").write_text("5 3\n", encoding="utf-8")
+    (d_flt / "1.out").write_text("99.000000\n", encoding="utf-8")  # DIRTY!
+
+    sol_flt_1 = r"""
+#include <iomanip>
+#include <iostream>
+using namespace std;
+int main() {
+    double a, b;
+    if (cin >> a >> b) cout << fixed << setprecision(8) << (a / b) << "\n";
+    return 0;
+}
+"""
+    sol_flt_2 = r"""
+#include <cstdio>
+int main() {
+    long double a, b;
+    if (scanf("%Lf%Lf", &a, &b) == 2) printf("%.10Lf\n", a / b);
+    return 0;
+}
+"""
+
+    # --- Case 3: Custom C++17 SPJ (`checker.cpp`) + dirty `.out` ---
+    d_spj = td_root / "v7-dirty-spj"
+    d_spj.mkdir(parents=True, exist_ok=True)
+    (d_spj / "1.in").write_text("10\n", encoding="utf-8")
+    (d_spj / "1.out").write_text("99 99\n", encoding="utf-8")  # DIRTY!
+
+    # SPJ: accepts any two positive integers x, y with x + y == n
+    spj_checker = r"""
+#include <fstream>
+#include <iostream>
+using namespace std;
+int main(int argc, char** argv) {
+    if (argc < 4) return 2;
+    ifstream fin(argv[1]), fout(argv[2]);
+    long long n, x, y;
+    if (!(fin >> n)) return 2;
+    if (!(fout >> x >> y)) return 1;
+    if (x >= 1 && y >= 1 && x + y == n) return 0;
+    return 1;
+}
+"""
+    sol_spj_1 = r"""
+#include <iostream>
+using namespace std;
+int main() {
+    long long n;
+    if (cin >> n) cout << 1 << " " << (n - 1) << "\n";
+    return 0;
+}
+"""
+    sol_spj_2 = r"""
+#include <iostream>
+#include <vector>
+using namespace std;
+int main() {
+    long long n;
+    if (cin >> n) {
+        long long half = n / 2;
+        vector<long long> ans = {half, n - half};
+        cout << ans[0] << " " << ans[1] << "\n";
+    }
+    return 0;
+}
+"""
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .limit(1)
+            )
+        ).scalar_one()
+
+        p_det = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-dirty-det",
+            pid="V7DET01",
+            title="V7 脏输出共识修复测试",
+            competition="oi",
+            kind="oi_code",
+            difficulty=1,
+            difficulty_rating=900,
+            testdata_path=str(d_det),
+            audit_status="needs_fix",
+            samples=[{"input": "2 3\n", "output": "5\n"}],
+            content_md="输出 A+B。",
+        )
+        p_flt = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-dirty-float",
+            pid="V7FLT01",
+            title="V7 浮点容差测试",
+            competition="oi",
+            kind="oi_code",
+            difficulty=1,
+            difficulty_rating=950,
+            testdata_path=str(d_flt),
+            audit_status="needs_fix",
+            samples=[{"input": "5 3\n", "output": "1.66666667\n"}],
+            content_md="输出 A/B，误差 1e-6。",
+        )
+        p_spj = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-dirty-spj",
+            pid="V7SPJ01",
+            title="V7 自定义 SPJ 测试",
+            competition="oi",
+            kind="oi_code",
+            difficulty=1,
+            difficulty_rating=1000,
+            testdata_path=str(d_spj),
+            audit_status="needs_fix",
+            samples=[{"input": "10\n", "output": "3 7\n"}],
+            content_md="输出任意两正整数和为 n。",
+        )
+        db.add_all([p_det, p_flt, p_spj])
+        await db.commit()
+
+        # Guard A: Reject when 2 solutions disagree on 2.in -> MUST NOT modify 2.out or delete 15.out!
+        r_disagree = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=1,
+            replace_unverified=True,
+            repair_dirty_out=True,
+            backup_dir=bak_root,
+            items=[
+                {
+                    "pid": "V7DET01",
+                    "solutions": [
+                        {"approach_name": "解1", "std_code": _CPP_A_PLUS_B_AC},
+                        {"approach_name": "解2(在2.in错)", "std_code": sol_ab_wrong_on_2},
+                    ],
+                }
+            ],
+        )
+        assert r_disagree["accepted_count"] == 0
+        assert r_disagree["rejected_count"] == 1
+        assert "consensus mismatch" in r_disagree["rejected"][0]["reason"].lower()
+        assert (d_det / "2.out").read_text(encoding="utf-8").strip() == "5"
+        assert (d_det / "15.out").exists()
+
+        # Guard B: Reject when only 1 full-AC solution supplied
+        r_one = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=1,
+            replace_unverified=True,
+            repair_dirty_out=True,
+            backup_dir=bak_root,
+            items=[{"pid": "V7DET01", "solutions": [{"approach_name": "仅1解", "std_code": _CPP_A_PLUS_B_AC}]}],
+        )
+        assert r_one["accepted_count"] == 0 and ">= 2" in r_one["rejected"][0]["reason"]
+
+        # Success: All 3 buckets (det consensus + orphan prune, float rcmp6, SPJ checker.cpp) pass!
+        r_all = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=1,
+            replace_unverified=True,
+            repair_dirty_out=True,
+            backup_dir=bak_root,
+            items=[
+                {
+                    "pid": "V7DET01",
+                    "solutions": [
+                        {"approach_name": "解一：直接相加", "std_code": _CPP_A_PLUS_B_AC},
+                        {"approach_name": "解二：accumulate", "std_code": sol_ab_alt},
+                    ],
+                },
+                {
+                    "pid": "V7FLT01",
+                    "checker_type": "rcmp6",
+                    "solutions": [
+                        {"approach_name": "解一：double", "std_code": sol_flt_1},
+                        {"approach_name": "解二：long double", "std_code": sol_flt_2},
+                    ],
+                },
+                {
+                    "pid": "V7SPJ01",
+                    "checker_type": "testlib",
+                    "checker_cpp": spj_checker,
+                    "solutions": [
+                        {"approach_name": "解一：1 与 n-1", "std_code": sol_spj_1},
+                        {"approach_name": "解二：对半拆分", "std_code": sol_spj_2},
+                    ],
+                },
+            ],
+        )
+        assert r_all["accepted_count"] == 3, f"Unexpected rejections: {r_all['rejected']}"
+        assert r_all["rejected_count"] == 0
+        assert r_all["total_removed_orphans"] == 1
+
+        # Verify dirty 2.out repaired to "30", orphan 15.out removed & backed up!
+        assert (d_det / "2.out").read_text(encoding="utf-8").strip() == "30"
+        assert not (d_det / "15.out").exists()
+        assert (bak_root / "v7-dirty-det" / "2.out").read_text(encoding="utf-8").strip() == "5"
+        assert (bak_root / "v7-dirty-det" / "15.out").read_text(encoding="utf-8").strip() == "999"
+
+        # Verify rcmp6 & testlib checker persisted on disk & in DB and resolved cleanly by auditor
+        ct_flt, cc_flt = resolve_checker_spec(testdata_path=str(d_flt), config_yaml=None, testdata_root=td_root)
+        assert ct_flt == "rcmp6" and cc_flt is None
+        ct_spj, cc_spj = resolve_checker_spec(testdata_path=str(d_spj), config_yaml=None, testdata_root=td_root)
+        assert ct_spj == "testlib" and cc_spj is not None and "ifstream" in cc_spj
+
+        p_spj_db = (
+            await db.execute(select(Problem).where(Problem.id == p_spj.id).execution_options(populate_existing=True))
+        ).scalar_one()
+        assert p_spj_db.audit_status == "verified"
+        assert "checker_type: testlib" in (p_spj_db.config_yaml or "")

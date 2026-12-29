@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import difflib
 import json
 import os
 import re
@@ -49,7 +50,12 @@ from v7_audit_existing_problems import (  # noqa: E402
     AuditTestCase,
     _compile_cpp,
     _safe_temp_dir,
+    check_output_match,
     load_problem_testcases,
+    natural_sort_key,
+    resolve_checker_spec,
+    resolve_testdata_location,
+    run_spj_checker_bin,
     verify_cpp_solution,
 )
 
@@ -210,36 +216,439 @@ async def run_mode_titles(
 # ---------------------------------------------------------------------------
 # Mode 2: `enrich-solutions` (Real-Machine Verify + Idempotent Upsert)
 # ---------------------------------------------------------------------------
+_CPP_COMMENT_RE = re.compile(r"//[^\n]*|/\*[\s\S]*?\*/")
+_CPP_TOKEN_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?|[^\s]")
+
+
+def _normalize_output_lines(text: str) -> list[str]:
+    """Hydro-standard normalized lines (strip trailing spaces per line & trailing blank lines)."""
+    lines = [ln.rstrip() for ln in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    while lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def _code_token_similarity(code_a: str, code_b: str) -> float:
+    ta = _CPP_TOKEN_RE.findall(_CPP_COMMENT_RE.sub(" ", code_a or ""))
+    tb = _CPP_TOKEN_RE.findall(_CPP_COMMENT_RE.sub(" ", code_b or ""))
+    if not ta and not tb:
+        return 1.0
+    if not ta or not tb:
+        return 0.0
+    return difflib.SequenceMatcher(None, ta, tb, autojunk=False).ratio()
+
+
+def _merge_checker_into_config_yaml(
+    existing_yaml: str | None,
+    *,
+    time_limit_ms: int,
+    memory_limit_mb: int,
+    checker_type: str,
+    checker_filename: str | None = None,
+) -> str:
+    cfg: dict[str, Any] = {}
+    if existing_yaml:
+        try:
+            loaded = yaml.safe_load(existing_yaml)
+            if isinstance(loaded, dict):
+                cfg.update(loaded)
+        except Exception:
+            pass
+    cfg.setdefault("type", "default")
+    cfg.setdefault("time", f"{int(time_limit_ms or 1000)}ms")
+    cfg.setdefault("memory", f"{int(memory_limit_mb or 256)}m")
+    ct = (checker_type or "default").strip().lower()
+    if ct in ("float", "float_eps"):
+        ct = "rcmp6"
+    cfg["checker_type"] = ct
+    if ct == "testlib" and checker_filename:
+        cfg["checker"] = checker_filename
+    elif ct in ("rcmp4", "rcmp6", "rcmp9", "yesno", "wcmp", "ncmp", "fcmp"):
+        cfg["checker"] = ct
+    else:
+        cfg.pop("checker", None)
+    return yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True)
+
+
+def _backup_testdata_metadata_and_outs(td_dir: Path, bak_dir: Path) -> None:
+    """Back up existing `.out`/`.ans`/`config.yaml`/`checker.cpp` once without clobbering original backup."""
+    bak_dir.mkdir(parents=True, exist_ok=True)
+    for p in td_dir.iterdir():
+        if not p.is_file():
+            continue
+        low = p.name.lower()
+        if p.suffix.lower() in (".out", ".ans") or low in ("config.yaml", "checker.cpp"):
+            dest = bak_dir / p.name
+            if not dest.exists():
+                shutil.copy2(p, dest)
+
+
 def _verify_solution_bundle_worker(
     *,
     problem_ref: str,
+    problem_slug: str,
     testdata_path: str | None,
     config_yaml: str | None,
     eval_spec: dict[str, Any] | None,
+    samples: list[dict[str, Any]] | None,
     time_limit_ms: int,
+    memory_limit_mb: int,
     solutions: list[dict[str, Any]],
     testdata_root: Path,
     compiler: str | None,
+    repair_dirty_out: bool = False,
+    backup_root: Path | None = None,
+    dry_run: bool = False,
+    checker_type_override: str | None = None,
+    checker_cpp_override: str | None = None,
 ) -> dict[str, Any]:
-    cases, data_ok, data_err = load_problem_testcases(
-        testdata_path=testdata_path,
-        config_yaml=config_yaml,
-        eval_spec=eval_spec,
-        testdata_root=testdata_root,
-    )
-    if not data_ok or not cases:
-        return {
-            "ok": False,
-            "problem_ref": problem_ref,
-            "reason": f"missing or invalid testdata: {data_err}",
-            "solution_reports": [],
-        }
-
     if not solutions:
         return {
             "ok": False,
             "problem_ref": problem_ref,
             "reason": "empty solutions list",
+            "solution_reports": [],
+        }
+
+    # Resolve checker specification (item override > DB/disk config.yaml > default)
+    disk_checker_type, disk_checker_code = resolve_checker_spec(
+        testdata_path=testdata_path,
+        config_yaml=config_yaml,
+        testdata_root=testdata_root,
+    )
+    eff_checker_code = (checker_cpp_override or "").strip() or disk_checker_code
+    raw_ct = (checker_type_override or "").strip().lower()
+    if raw_ct in ("float", "float_eps"):
+        raw_ct = "rcmp6"
+    if eff_checker_code and (raw_ct in ("", "testlib", "spj") or checker_cpp_override):
+        eff_checker_type = "testlib"
+    elif raw_ct:
+        eff_checker_type = raw_ct
+    else:
+        eff_checker_type = disk_checker_type
+
+    checker_modified = bool(
+        (checker_cpp_override and checker_cpp_override.strip())
+        or (raw_ct and raw_ct != disk_checker_type)
+    )
+    td_loc = resolve_testdata_location(testdata_path, testdata_root)
+    bak_base = backup_root or Path("/tmp/dirty_out_bak")
+    repaired_out_count = 0
+    removed_orphan_outs: list[str] = []
+    updated_config_yaml: str | None = None
+    in_memory_cases: list[AuditTestCase] | None = None
+
+    # -----------------------------------------------------------------------
+    # Safe Dual-Solution Consensus Dirty-`.out` Repair Protocol
+    # -----------------------------------------------------------------------
+    if repair_dirty_out:
+        if td_loc is None or not td_loc.is_dir():
+            return {
+                "ok": False,
+                "problem_ref": problem_ref,
+                "reason": f"repair-dirty-out requires a writable testdata directory, got '{testdata_path}'",
+                "solution_reports": [],
+            }
+        in_files = sorted(
+            [p for p in td_loc.iterdir() if p.is_file() and p.suffix.lower() == ".in"],
+            key=lambda p: natural_sort_key(p.name),
+        )
+        if not in_files:
+            return {
+                "ok": False,
+                "problem_ref": problem_ref,
+                "reason": f"repair-dirty-out found no *.in files in {td_loc}",
+                "solution_reports": [],
+            }
+
+        full_ac_sols = [
+            (str(s.get("approach_name") or f"解法 {i + 1}").strip(), str(s.get("std_code") or "").strip())
+            for i, s in enumerate(solutions)
+            if str(s.get("expected_verdict") or "AC").strip().lower() != "partial"
+            and str(s.get("std_code") or "").strip()
+        ]
+        if len(full_ac_sols) < 2:
+            return {
+                "ok": False,
+                "problem_ref": problem_ref,
+                "reason": f"repair-dirty-out requires >= 2 independent full-AC solutions, found {len(full_ac_sols)}",
+                "solution_reports": [],
+            }
+        # Anti-clone guard: at least one pair must be genuinely distinct implementations
+        min_pair_sim = min(
+            _code_token_similarity(full_ac_sols[i][1], full_ac_sols[j][1])
+            for i in range(len(full_ac_sols))
+            for j in range(i + 1, len(full_ac_sols))
+        )
+        if min_pair_sim > 0.94:
+            return {
+                "ok": False,
+                "problem_ref": problem_ref,
+                "reason": f"repair-dirty-out rejected identical/cloned solutions (min token similarity={min_pair_sim:.3f} > 0.94)",
+                "solution_reports": [],
+            }
+
+        gpp = compiler or shutil.which("g++")
+        if not gpp:
+            return {
+                "ok": False,
+                "problem_ref": problem_ref,
+                "reason": "g++ compiler not found in PATH",
+                "solution_reports": [],
+            }
+
+        per_timeout = max(2.0, (int(time_limit_ms or 1000) / 1000.0) * 1.5)
+        exe_suffix = ".exe" if os.name == "nt" else ""
+
+        with _safe_temp_dir(prefix="v7_repair_") as tmp_dir:
+            spj_bin: Path | None = None
+            if eff_checker_type == "testlib" and eff_checker_code:
+                chk_src = tmp_dir / "checker.cpp"
+                chk_bin = tmp_dir / f"checker{exe_suffix}"
+                chk_src.write_text(eff_checker_code, encoding="utf-8", newline="\n")
+                ok_chk, chk_out, _ = _compile_cpp(gpp, chk_src, chk_bin, asan=False)
+                if not ok_chk:
+                    return {
+                        "ok": False,
+                        "problem_ref": problem_ref,
+                        "reason": f"SPJ checker CE: {chk_out[:300]}",
+                        "solution_reports": [],
+                    }
+                spj_bin = chk_bin
+
+            compiled_bins: list[tuple[str, Path]] = []
+            for s_idx, (s_name, s_code) in enumerate(full_ac_sols):
+                src_p = tmp_dir / f"sol_{s_idx}.cpp"
+                bin_p = tmp_dir / f"sol_{s_idx}{exe_suffix}"
+                src_p.write_text(s_code, encoding="utf-8", newline="\n")
+                ok_c, comp_out, _ = _compile_cpp(gpp, src_p, bin_p, asan=False)
+                if not ok_c:
+                    return {
+                        "ok": False,
+                        "problem_ref": problem_ref,
+                        "reason": f"repair-dirty-out solution '{s_name}' CE: {comp_out[:250]}",
+                        "solution_reports": [],
+                    }
+                compiled_bins.append((s_name, bin_p))
+
+            # Gate 3: Verify ALL full-AC solutions on ALL problem samples BEFORE touching any disk file!
+            valid_samples = [
+                (str(s.get("input") or ""), str(s.get("output") or ""))
+                for s in (samples or [])
+                if isinstance(s, dict) and str(s.get("input") or "").strip() and str(s.get("output") or "").strip()
+            ]
+            for smp_idx, (s_in, s_out) in enumerate(valid_samples, start=1):
+                smp_outputs: list[tuple[str, str]] = []
+                for s_name, bin_p in compiled_bins:
+                    try:
+                        proc = subprocess.run(
+                            [str(bin_p)],
+                            input=s_in,
+                            capture_output=True,
+                            text=True,
+                            timeout=per_timeout,
+                            cwd=str(tmp_dir),
+                            check=False,
+                        )
+                    except subprocess.TimeoutExpired:
+                        return {
+                            "ok": False,
+                            "problem_ref": problem_ref,
+                            "reason": f"repair-dirty-out TLE on sample #{smp_idx} for '{s_name}'",
+                            "solution_reports": [],
+                        }
+                    if proc.returncode != 0:
+                        return {
+                            "ok": False,
+                            "problem_ref": problem_ref,
+                            "reason": f"repair-dirty-out RE on sample #{smp_idx} for '{s_name}' (exit={proc.returncode})",
+                            "solution_reports": [],
+                        }
+                    if spj_bin is not None:
+                        sv, sm = run_spj_checker_bin(
+                            spj_bin, tmp_dir, input_text=s_in, actual_output=proc.stdout, expected_output=s_out
+                        )
+                        if sv != "AC":
+                            return {
+                                "ok": False,
+                                "problem_ref": problem_ref,
+                                "reason": f"repair-dirty-out SPJ {sv} on sample #{smp_idx} for '{s_name}': {sm}",
+                                "solution_reports": [],
+                            }
+                    elif not check_output_match(proc.stdout, s_out, eff_checker_type):
+                        return {
+                            "ok": False,
+                            "problem_ref": problem_ref,
+                            "reason": (
+                                f"repair-dirty-out sample #{smp_idx} mismatch for '{s_name}': "
+                                f"expected '{' '.join(s_out.split()[:6])[:60]}', "
+                                f"got '{' '.join(proc.stdout.split()[:6])[:60]}'"
+                            ),
+                            "solution_reports": [],
+                        }
+                    smp_outputs.append((s_name, proc.stdout))
+
+                # On non-SPJ problems, also verify all full-AC solutions agree on every sample
+                if spj_bin is None and len(smp_outputs) >= 2:
+                    ref_name, ref_out = smp_outputs[0]
+                    for o_name, o_out in smp_outputs[1:]:
+                        if eff_checker_type in ("rcmp4", "rcmp6", "rcmp9"):
+                            same = check_output_match(o_out, ref_out, eff_checker_type)
+                        else:
+                            same = _normalize_output_lines(o_out) == _normalize_output_lines(ref_out)
+                        if not same:
+                            return {
+                                "ok": False,
+                                "problem_ref": problem_ref,
+                                "reason": f"repair-dirty-out consensus mismatch on sample #{smp_idx} between '{ref_name}' and '{o_name}'",
+                                "solution_reports": [],
+                            }
+
+            # Gate 4: Run ALL full-AC solutions on EVERY *.in file & enforce 100% consensus!
+            consensus_outputs: list[tuple[Path, str, str]] = []
+            for inf in in_files:
+                in_txt = inf.read_text(encoding="utf-8", errors="replace")
+                case_outs: list[tuple[str, str]] = []
+                for s_name, bin_p in compiled_bins:
+                    try:
+                        proc = subprocess.run(
+                            [str(bin_p)],
+                            input=in_txt,
+                            capture_output=True,
+                            text=True,
+                            timeout=per_timeout,
+                            cwd=str(tmp_dir),
+                            check=False,
+                        )
+                    except subprocess.TimeoutExpired:
+                        return {
+                            "ok": False,
+                            "problem_ref": problem_ref,
+                            "reason": f"repair-dirty-out TLE on {inf.name} for '{s_name}' > {per_timeout:.2f}s",
+                            "solution_reports": [],
+                        }
+                    if proc.returncode != 0:
+                        return {
+                            "ok": False,
+                            "problem_ref": problem_ref,
+                            "reason": f"repair-dirty-out RE on {inf.name} for '{s_name}' (exit={proc.returncode})",
+                            "solution_reports": [],
+                        }
+                    case_outs.append((s_name, proc.stdout))
+
+                ref_name, ref_out = case_outs[0]
+                for o_name, o_out in case_outs[1:]:
+                    if spj_bin is not None:
+                        sv1, sm1 = run_spj_checker_bin(
+                            spj_bin, tmp_dir, input_text=in_txt, actual_output=ref_out, expected_output=o_out
+                        )
+                        sv2, sm2 = run_spj_checker_bin(
+                            spj_bin, tmp_dir, input_text=in_txt, actual_output=o_out, expected_output=ref_out
+                        )
+                        if sv1 != "AC" or sv2 != "AC":
+                            return {
+                                "ok": False,
+                                "problem_ref": problem_ref,
+                                "reason": (
+                                    f"repair-dirty-out SPJ cross-check failed on {inf.name} "
+                                    f"between '{ref_name}' ({sv1}: {sm1}) and '{o_name}' ({sv2}: {sm2})"
+                                ),
+                                "solution_reports": [],
+                            }
+                    elif eff_checker_type in ("rcmp4", "rcmp6", "rcmp9"):
+                        if not check_output_match(o_out, ref_out, eff_checker_type):
+                            return {
+                                "ok": False,
+                                "problem_ref": problem_ref,
+                                "reason": (
+                                    f"repair-dirty-out float consensus mismatch on {inf.name} "
+                                    f"between '{ref_name}' and '{o_name}': "
+                                    f"'{ref_out.strip()[:50]}' vs '{o_out.strip()[:50]}'"
+                                ),
+                                "solution_reports": [],
+                            }
+                    else:
+                        if _normalize_output_lines(o_out) != _normalize_output_lines(ref_out):
+                            return {
+                                "ok": False,
+                                "problem_ref": problem_ref,
+                                "reason": (
+                                    f"repair-dirty-out exact consensus mismatch on {inf.name} "
+                                    f"between '{ref_name}' and '{o_name}': "
+                                    f"'{' '.join(ref_out.split()[:6])[:60]}' vs '{' '.join(o_out.split()[:6])[:60]}'"
+                                ),
+                                "solution_reports": [],
+                            }
+
+                norm_out = "\n".join(_normalize_output_lines(ref_out)) + "\n"
+                consensus_outputs.append((inf, in_txt, norm_out))
+
+        # Gate 5: Backup dirty `.out`s + rewrite consensus `.out`s + prune orphan `.out`/`.ans`
+        valid_in_stems = {inf.stem.lower() for inf in in_files}
+        if not dry_run:
+            _backup_testdata_metadata_and_outs(td_loc, bak_base / (problem_slug or problem_ref))
+            for inf, _, norm_out in consensus_outputs:
+                out_path = td_loc / f"{inf.stem}.out"
+                out_path.write_text(norm_out, encoding="utf-8", newline="\n")
+                repaired_out_count += 1
+                ans_path = td_loc / f"{inf.stem}.ans"
+                if ans_path.is_file():
+                    ans_path.unlink()
+            for p in list(td_loc.iterdir()):
+                if p.is_file() and p.suffix.lower() in (".out", ".ans") and p.stem.lower() not in valid_in_stems:
+                    removed_orphan_outs.append(p.name)
+                    p.unlink()
+            if checker_modified:
+                if eff_checker_type == "testlib" and eff_checker_code:
+                    (td_loc / "checker.cpp").write_text(eff_checker_code, encoding="utf-8", newline="\n")
+                disk_cfg_file = td_loc / "config.yaml"
+                base_cfg_txt = (
+                    config_yaml
+                    or (disk_cfg_file.read_text(encoding="utf-8", errors="replace") if disk_cfg_file.is_file() else None)
+                )
+                updated_config_yaml = _merge_checker_into_config_yaml(
+                    base_cfg_txt,
+                    time_limit_ms=time_limit_ms,
+                    memory_limit_mb=memory_limit_mb,
+                    checker_type=eff_checker_type,
+                    checker_filename="checker.cpp" if eff_checker_type == "testlib" else None,
+                )
+                disk_cfg_file.write_text(updated_config_yaml, encoding="utf-8", newline="\n")
+        else:
+            repaired_out_count = len(consensus_outputs)
+            removed_orphan_outs = [
+                p.name
+                for p in td_loc.iterdir()
+                if p.is_file() and p.suffix.lower() in (".out", ".ans") and p.stem.lower() not in valid_in_stems
+            ]
+            in_memory_cases = [
+                AuditTestCase(
+                    case_id=f"c{idx}",
+                    subtask_id=1,
+                    input_text=in_txt,
+                    expected_output=norm_out,
+                    input_name=inf.name,
+                )
+                for idx, (inf, in_txt, norm_out) in enumerate(consensus_outputs, start=1)
+            ]
+
+    # -----------------------------------------------------------------------
+    # Final Real-Judge Verification across ALL Solutions (AC + Partial)
+    # -----------------------------------------------------------------------
+    if in_memory_cases is not None:
+        cases, data_ok, data_err = in_memory_cases, True, ""
+    else:
+        cases, data_ok, data_err = load_problem_testcases(
+            testdata_path=testdata_path,
+            config_yaml=updated_config_yaml or config_yaml,
+            eval_spec=eval_spec,
+            testdata_root=testdata_root,
+        )
+    if not data_ok or not cases:
+        return {
+            "ok": False,
+            "problem_ref": problem_ref,
+            "reason": f"missing or invalid testdata: {data_err}",
             "solution_reports": [],
         }
 
@@ -258,6 +667,8 @@ def _verify_solution_bundle_worker(
             cases=cases,
             time_limit_ms=time_limit_ms,
             compiler=compiler,
+            checker_type=eff_checker_type,
+            checker_code=eff_checker_code,
         )
         if exp_verdict == "partial":
             if res.verdict == "CE":
@@ -304,10 +715,35 @@ def _verify_solution_bundle_worker(
     if optimal_ac_count == 0:
         errors.append("at least 1 optimal solution must achieve 100% AC")
 
+    # Install float/SPJ checker onto disk if verification passed without `--repair-dirty-out`
+    if not errors and checker_modified and not repair_dirty_out and not dry_run and td_loc is not None and td_loc.is_dir():
+        _backup_testdata_metadata_and_outs(td_loc, bak_base / (problem_slug or problem_ref))
+        if eff_checker_type == "testlib" and eff_checker_code:
+            (td_loc / "checker.cpp").write_text(eff_checker_code, encoding="utf-8", newline="\n")
+        disk_cfg_file = td_loc / "config.yaml"
+        base_cfg_txt = (
+            config_yaml
+            or (disk_cfg_file.read_text(encoding="utf-8", errors="replace") if disk_cfg_file.is_file() else None)
+        )
+        updated_config_yaml = _merge_checker_into_config_yaml(
+            base_cfg_txt,
+            time_limit_ms=time_limit_ms,
+            memory_limit_mb=memory_limit_mb,
+            checker_type=eff_checker_type,
+            checker_filename="checker.cpp" if eff_checker_type == "testlib" else None,
+        )
+        disk_cfg_file.write_text(updated_config_yaml, encoding="utf-8", newline="\n")
+
     return {
         "ok": len(errors) == 0,
         "problem_ref": problem_ref,
         "case_count": len(cases),
+        "checker_type": eff_checker_type,
+        "checker_modified": checker_modified,
+        "updated_config_yaml": updated_config_yaml,
+        "repaired_out_count": repaired_out_count,
+        "removed_orphan_outs": removed_orphan_outs,
+        "backup_dir": str(bak_base / (problem_slug or problem_ref)) if (repaired_out_count or checker_modified) and not dry_run else None,
         "reason": "; ".join(errors),
         "solution_reports": sol_reports,
     }
@@ -322,6 +758,8 @@ async def run_mode_enrich_solutions(
     workers: int = 4,
     dry_run: bool = False,
     replace_unverified: bool = False,
+    repair_dirty_out: bool = False,
+    backup_root: Path | None = None,
     compiler: str | None = None,
 ) -> dict[str, Any]:
     # Preload canonical node_code -> node_id map (1 query)
@@ -388,13 +826,21 @@ async def run_mode_enrich_solutions(
                 pool,
                 lambda _item=it, _prob=pr: _verify_solution_bundle_worker(
                     problem_ref=_prob.pid or _prob.slug,
+                    problem_slug=_prob.slug,
                     testdata_path=_prob.testdata_path,
                     config_yaml=_prob.config_yaml,
                     eval_spec=_prob.eval_spec or {},
+                    samples=_item.get("samples") or _prob.samples or [],
                     time_limit_ms=int(_prob.time_limit_ms or 1000),
+                    memory_limit_mb=int(_prob.memory_limit_mb or 256),
                     solutions=_item["solutions"],
                     testdata_root=testdata_root,
                     compiler=compiler,
+                    repair_dirty_out=bool(repair_dirty_out or _item.get("repair_dirty_out")),
+                    backup_root=backup_root,
+                    dry_run=dry_run,
+                    checker_type_override=_item.get("checker_type"),
+                    checker_cpp_override=_item.get("checker_cpp") or _item.get("checker_code"),
                 ),
             )
             for _, it, pr in jobs
@@ -404,6 +850,8 @@ async def run_mode_enrich_solutions(
     now_utc = datetime.now(timezone.utc)
     touched_pids: list[str] = []
     total_replaced_unverified = 0
+    total_repaired_out_files = 0
+    total_removed_orphans = 0
     for (idx, item, prob), vres in zip(jobs, results):
         if not vres["ok"]:
             rejected.append(
@@ -420,6 +868,8 @@ async def run_mode_enrich_solutions(
         stale_sols = [s for s in list(prob.solutions or []) if not bool(s.is_verified)]
         replaced_cnt = len(stale_sols) if replace_unverified else 0
         prev_audit_status = str(prob.audit_status or "")
+        repaired_cnt = int(vres.get("repaired_out_count") or 0)
+        orphans = list(vres.get("removed_orphan_outs") or [])
 
         if not dry_run:
             if replace_unverified and stale_sols:
@@ -475,10 +925,24 @@ async def run_mode_enrich_solutions(
                 if isinstance(prob.eval_spec, dict) and "std_code" in prob.eval_spec:
                     prob.eval_spec = {**prob.eval_spec, "std_code": best_ac_code}
 
+            if vres.get("updated_config_yaml"):
+                prob.config_yaml = str(vres["updated_config_yaml"])
+
+            total_repaired_out_files += repaired_cnt
+            total_removed_orphans += len(orphans)
+
             prob.audit_status = "verified"
             prob.audited_by = _AUDITOR_TAG
             prob.audited_at = now_utc
-            if replace_unverified and (stale_sols or prev_audit_status == "needs_fix"):
+            if repaired_cnt > 0:
+                prob.audit_notes = (
+                    f"已由 V7 双代理双解共识修复脏测试点({repaired_cnt}点"
+                    + (f"/清孤儿{len(orphans)}个" if orphans else "")
+                    + ")并真机全点 AC 验真"
+                )
+            elif vres.get("checker_modified"):
+                prob.audit_notes = f"已由 V7 双代理配置判分器({vres.get('checker_type')})并真机全点 AC 验真"
+            elif replace_unverified and (stale_sols or prev_audit_status == "needs_fix"):
                 prob.audit_notes = "已由 V7 双代理修复坏标程并真机全点 AC 验真"
             else:
                 prob.audit_notes = (
@@ -493,6 +957,10 @@ async def run_mode_enrich_solutions(
                 "pid": prob.pid,
                 "solutions_verified": len(item["solutions"]),
                 "replaced_unverified_count": replaced_cnt,
+                "repaired_out_count": repaired_cnt,
+                "removed_orphan_outs": orphans,
+                "checker_type": vres.get("checker_type", "default"),
+                "backup_dir": vres.get("backup_dir"),
                 "case_count": vres["case_count"],
             }
         )
@@ -507,7 +975,10 @@ async def run_mode_enrich_solutions(
         "mode": "enrich-solutions",
         "dry_run": dry_run,
         "replace_unverified": replace_unverified,
+        "repair_dirty_out": repair_dirty_out,
         "total_replaced_unverified": total_replaced_unverified,
+        "total_repaired_out_files": total_repaired_out_files,
+        "total_removed_orphans": total_removed_orphans,
         "total_input": len(items),
         "accepted_count": len(accepted),
         "rejected_count": len(rejected),
@@ -1441,6 +1912,8 @@ async def run_import_batch(
     max_zip_kb: int = 250,
     dry_run: bool = False,
     replace_unverified: bool = False,
+    repair_dirty_out: bool = False,
+    backup_dir: Path | None = None,
     compiler: str | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
@@ -1460,6 +1933,8 @@ async def run_import_batch(
             workers=workers,
             dry_run=dry_run,
             replace_unverified=replace_unverified,
+            repair_dirty_out=repair_dirty_out,
+            backup_root=backup_dir,
             compiler=compiler,
         )
     elif mode == "import-objective":
@@ -1499,6 +1974,17 @@ async def _main() -> None:
         action="store_true",
         help="(enrich-solutions) Purge stale is_verified=False solutions once all new solutions pass real judge.",
     )
+    parser.add_argument(
+        "--repair-dirty-out",
+        action="store_true",
+        help="(enrich-solutions) Consensus-rewrite dirty *.out & prune orphan *.out only when >=2 distinct AC solutions agree 100%% on all samples & *.in.",
+    )
+    parser.add_argument(
+        "--dirty-out-backup-dir",
+        type=str,
+        default="/tmp/dirty_out_bak",
+        help="Backup directory before overwriting dirty *.out files.",
+    )
     parser.add_argument("--tenant", type=str, default="default")
     parser.add_argument("--out", type=str, default=None, help="Output path for JSON report.")
     args = parser.parse_args()
@@ -1517,6 +2003,8 @@ async def _main() -> None:
             max_zip_kb=args.max_zip_kb,
             dry_run=args.dry_run,
             replace_unverified=args.replace_unverified,
+            repair_dirty_out=args.repair_dirty_out,
+            backup_dir=Path(args.dirty_out_backup_dir),
         )
 
     out_json = json.dumps(report, ensure_ascii=False, indent=2)
