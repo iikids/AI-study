@@ -2103,8 +2103,11 @@ export interface PracticeTopicsResponse {
 
 export interface QuickPlacementQuestion {
   id: string;
+  question_id?: string;
   difficulty_tier: number;
+  tier?: number;
   phase: number;
+  phase_hint?: number | string;
   prompt_md: string;
   code_snippet?: string | null;
   options: Array<{ key: string; text: string }>;
@@ -2116,13 +2119,18 @@ export interface QuickPlacementHistoryItem {
 }
 
 export interface QuickPlacementResponse {
-  status: 'in_progress' | 'completed';
+  status?: 'in_progress' | 'completed';
+  completed?: boolean;
   question_index?: number;
-  total_questions: number;
+  step?: number;
+  total_questions?: number;
+  total_steps?: number;
   current_question?: QuickPlacementQuestion | null;
+  question?: QuickPlacementQuestion | null;
   history?: QuickPlacementHistoryItem[];
   correct_count?: number;
   estimated_phase?: number;
+  recommended_phase?: number;
   estimated_rating?: number;
   recommended_preset?: DiagnosticPresetCode;
   recommended_preset_name?: string;
@@ -2146,7 +2154,7 @@ export interface StressTestRequest {
 }
 
 export interface StressTestResponse {
-  matched: boolean;
+  matched?: boolean;
   status:
     | 'MATCHED'
     | 'MISMATCH'
@@ -2157,9 +2165,11 @@ export interface StressTestResponse {
     | 'TIMEOUT'
     | string;
   rounds_run: number;
-  total_rounds: number;
+  total_rounds?: number;
   round?: number | null;
+  failed_round?: number | null;
   input?: string;
+  failing_input?: string;
   brute_output?: string;
   sol_output?: string;
   message?: string;

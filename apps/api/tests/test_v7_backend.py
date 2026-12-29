@@ -292,6 +292,18 @@ def test_v7_python3_and_asan_ubsan_error_translator() -> None:
     blob_ub = f"{ubsan_err.get('headline', '')} {ubsan_err.get('detail', '')} {ubsan_err.get('suggestion', '')}"
     assert "long long" in blob_ub
 
+    ubsan_heap_oob = translate_cpp_error(
+        verdict="RE",
+        compile_output="",
+        stderr="main.cpp:7:15: runtime error: load of address 0x602000000028 with insufficient space for an object of type 'int'",
+        code="vector<int> v(3); cout << v[10];",
+        language="cpp17",
+    )
+    assert ubsan_heap_oob is not None
+    assert ubsan_heap_oob["category"] == "asan_oob"
+    assert ubsan_heap_oob["line_no"] == 7
+    assert "越界" in ubsan_heap_oob["headline"] and "堆内存" in ubsan_heap_oob["headline"]
+
     py_idx = translate_cpp_error(
         verdict="RE",
         compile_output="",
@@ -633,19 +645,28 @@ async def test_v7_diagnostic_old_mastery_snapshot_beginner45_exempt_and_quick_pl
     )
     assert r_start.status_code == 200
     d0 = r_start.json()
+    assert d0["status"] == "in_progress"
     assert d0["completed"] is False
+    assert d0["question_index"] == 0
+    assert d0["total_questions"] == 5
     assert d0["step"] == 1
     assert d0["total_steps"] == 5
+    assert d0["history"] == []
+    cq0 = d0["current_question"]
+    assert cq0["id"] == d0["question"]["question_id"]
+    assert isinstance(cq0["phase"], int)
+    assert isinstance(cq0["difficulty_tier"], int)
+    assert len(cq0["options"]) >= 2
 
     # Walk all 5 steps answering correctly -> should recommend noip_150 or provincial_180
     from app.routers.diagnostic_v3 import QUICK_PLACEMENT_BY_ID
 
     hist: list[dict[str, str]] = []
-    cur_q = d0["question"]
+    cur_q = d0["current_question"]
     final_res: dict[str, Any] = {}
-    for _ in range(5):
-        ans = QUICK_PLACEMENT_BY_ID[cur_q["question_id"]]["answer"]
-        hist.append({"question_id": cur_q["question_id"], "answer": ans})
+    for step_idx in range(5):
+        ans = QUICK_PLACEMENT_BY_ID[cur_q["id"]]["answer"]
+        hist.append({"question_id": cur_q["id"], "answer": ans})
         r_step = await client.post(
             "/api/v1/diagnostic/quick-placement",
             headers=hdr,
@@ -653,11 +674,21 @@ async def test_v7_diagnostic_old_mastery_snapshot_beginner45_exempt_and_quick_pl
         )
         assert r_step.status_code == 200
         body = r_step.json()
-        if body["completed"]:
+        if body["status"] == "completed":
             final_res = body
             break
-        cur_q = body["question"]
+        assert body["question_index"] == step_idx + 1
+        assert len(body["history"]) == step_idx + 1
+        cur_q = body["current_question"]
+    assert final_res["status"] == "completed"
     assert final_res["completed"] is True
+    assert final_res["current_question"] is None
+    assert final_res["question_index"] == 5
+    assert final_res["total_questions"] == 5
+    assert len(final_res["history"]) == 5
+    assert len(final_res["items"]) == 5
+    assert final_res["estimated_phase"] == final_res["recommended_phase"]
+    assert final_res["recommended_route"] == "/student/learn"
     assert final_res["correct_count"] == 5
     assert final_res["recommended_preset"] in ("noip_150", "provincial_180")
     assert final_res["estimated_rating"] >= 1900
@@ -1040,8 +1071,48 @@ async def test_v7_asan_run_and_stress_test_with_exam_lock(
         },
     )
     assert r_st.status_code == 200
-    assert r_st.json()["status"] == "MISMATCH"
-    assert r_st.json()["failed_round"] == 3
+    st_body = r_st.json()
+    assert st_body["status"] == "MISMATCH"
+    assert st_body["matched"] is False
+    assert st_body["round"] == 3
+    assert st_body["failed_round"] == 3
+    assert st_body["input"] == "5 10\n"
+    assert st_body["failing_input"] == "5 10\n"
+
+    # Also verify MATCHED case sets matched=True, round=None, input=""
+    async def _fake_stress_matched(**kwargs: Any) -> dict[str, Any]:
+        return {
+            "status": "MATCHED",
+            "rounds_run": kwargs["rounds"],
+            "total_rounds": kwargs["rounds"],
+            "elapsed_ms": 110,
+            "failed_round": None,
+            "failing_input": "",
+            "brute_output": "",
+            "sol_output": "",
+            "compile_output": "",
+            "message": "全部一致",
+        }
+
+    monkeypatch.setattr(judge_client, "stress_test", _fake_stress_matched)
+    r_st_ok = await client.post(
+        f"/api/v1/problems/{pid}/stress-test",
+        headers=hdr,
+        json={
+            "brute_code": "int main(){}",
+            "sol_code": "int main(){}",
+            "gen_code": "print(1, 2)",
+            "gen_lang": "python3",
+            "rounds": 5,
+            "language": "cpp17",
+        },
+    )
+    assert r_st_ok.status_code == 200
+    st_ok = r_st_ok.json()
+    assert st_ok["status"] == "MATCHED"
+    assert st_ok["matched"] is True
+    assert st_ok["round"] is None
+    assert st_ok["input"] == ""
 
     # Activate an ongoing exam attempt -> stress-test MUST return 403 EXAM_LOCKED!
     async with get_session_factory()() as db:
@@ -1257,12 +1328,25 @@ async def test_v7_teacher_problem_bank_and_pool_management(client: httpx.AsyncCl
         params={"q": "V7TB01", "min_solutions": 2},
     )
     assert r_list.status_code == 200
-    items = r_list.json()["items"]
+    list_body = r_list.json()
+    items = list_body["items"]
     assert len(items) == 1
     assert items[0]["solution_count"] == 2
     assert items[0]["verified_solution_count"] == 1
     assert items[0]["is_exam_reserved"] is False
     assert items[0]["audit_status"] == "unreviewed"
+    summary1 = list_body["summary"]
+    assert set(summary1.keys()) == {
+        "total",
+        "verified",
+        "unreviewed",
+        "needs_fix",
+        "exam_reserved",
+        "multi_solution",
+    }
+    assert summary1["total"] >= 1
+    assert summary1["unreviewed"] >= 1
+    assert summary1["multi_solution"] >= 1
 
     # Detail endpoint exposes full solutions + required_node_titles
     r_det = await client.get(
@@ -1297,11 +1381,16 @@ async def test_v7_teacher_problem_bank_and_pool_management(client: httpx.AsyncCl
     assert pd["audited_at"] is not None
     assert pd["audited_by"] is not None
 
-    # Confirm exam_reserved_only=true & audit_status=verified filter finds it
+    # Confirm exam_reserved_only=true & audit_status=verified filter finds it and summary updates accurately
     r_list2 = await client.get(
         "/api/v1/teacher/problems",
         headers=hdr_coach,
         params={"q": "V7TB01", "exam_reserved_only": "true", "audit_status": "verified"},
     )
     assert r_list2.status_code == 200
-    assert r_list2.json()["total"] == 1
+    list_body2 = r_list2.json()
+    assert list_body2["total"] == 1
+    summary2 = list_body2["summary"]
+    assert summary2["verified"] == summary1["verified"] + 1
+    assert summary2["unreviewed"] == summary1["unreviewed"] - 1
+    assert summary2["exam_reserved"] == summary1["exam_reserved"] + 1

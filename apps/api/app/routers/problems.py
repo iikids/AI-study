@@ -753,6 +753,9 @@ async def stress_test_problem(
         memory_limit_mb=min(int(problem.memory_limit_mb or 256), 512),
     )
     st = str(res.get("status") or "")
+    res["matched"] = st == "MATCHED"
+    res["round"] = res.get("failed_round")
+    res["input"] = res.get("failing_input") or ""
     if st in ("CE_BRUTE", "CE_SOL", "CE_GEN"):
         code_ref = (
             payload.brute_code

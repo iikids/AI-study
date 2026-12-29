@@ -353,6 +353,53 @@ export const StudentTestPage: React.FC = () => {
     return () => window.clearInterval(id);
   }, [session, report, handleFinishSession]);
 
+  const normalizeQuickPlacement = (
+    raw: QuickPlacementResponse,
+    fallbackHistory: QuickPlacementHistoryItem[] = []
+  ): QuickPlacementResponse => {
+    const status: 'in_progress' | 'completed' =
+      raw.status ?? (raw.completed ? 'completed' : 'in_progress');
+    const rawQ = raw.current_question ?? raw.question ?? null;
+    const parsedPhase =
+      typeof rawQ?.phase === 'number'
+        ? rawQ.phase
+        : typeof rawQ?.phase_hint === 'number'
+        ? rawQ.phase_hint
+        : typeof rawQ?.phase_hint === 'string'
+        ? Number.parseInt(rawQ.phase_hint.replace(/[^\d]/g, ''), 10) || 0
+        : 0;
+    const normalizedQ = rawQ
+      ? {
+          ...rawQ,
+          id: rawQ.id || rawQ.question_id || '',
+          difficulty_tier: rawQ.difficulty_tier ?? rawQ.tier ?? 1,
+          phase: parsedPhase,
+          options: (rawQ.options || []).map((opt, idx) => {
+            if (typeof opt === 'string') {
+              const m = (opt as string).trim().match(/^([A-Z])(?:\s*[.、:：)\]]\s*|\s+)(.*)$/);
+              return m
+                ? { key: m[1], text: m[2].trim() }
+                : { key: String.fromCharCode(65 + idx), text: (opt as string).trim() };
+            }
+            return opt;
+          }),
+        }
+      : null;
+    const totalQuestions = raw.total_questions ?? raw.total_steps ?? 5;
+    const questionIndex =
+      raw.question_index ?? (typeof raw.step === 'number' ? Math.max(0, raw.step - 1) : fallbackHistory.length);
+    return {
+      ...raw,
+      status,
+      total_questions: totalQuestions,
+      question_index: questionIndex,
+      current_question: normalizedQ,
+      estimated_phase: raw.estimated_phase ?? raw.recommended_phase ?? 0,
+      recommended_route: raw.recommended_route || '/student/learn',
+      history: raw.history || fallbackHistory,
+    };
+  };
+
   const handleStartQuickPlacement = async () => {
     setQpOpen(true);
     setQpLoading(true);
@@ -360,7 +407,7 @@ export const StudentTestPage: React.FC = () => {
     setQpData(null);
     setQpHistory([]);
     try {
-      const res = await api.quickPlacement({ action: 'start' });
+      const res = normalizeQuickPlacement(await api.quickPlacement({ action: 'start' }), []);
       setQpData(res);
       setQpHistory(res.history || []);
     } catch (err) {
@@ -376,7 +423,10 @@ export const StudentTestPage: React.FC = () => {
     setQpLoading(true);
     setQpError(null);
     try {
-      const res = await api.quickPlacement({ action: 'answer', history: nextHistory });
+      const res = normalizeQuickPlacement(
+        await api.quickPlacement({ action: 'answer', history: nextHistory }),
+        nextHistory
+      );
       setQpData(res);
       setQpHistory(res.history || nextHistory);
     } catch (err) {

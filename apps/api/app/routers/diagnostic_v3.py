@@ -1472,6 +1472,10 @@ async def diagnostic_quick_placement(
         )
 
     total_steps = 5
+    history_out = [
+        {"question_id": e["question_id"], "answer": e["user_answer"]}
+        for e in evaluated
+    ]
     if payload.action == "start" or len(evaluated) < total_steps:
         # Pick next unused question at `tier` (fallback to nearest available tier)
         next_q = next(
@@ -1482,14 +1486,27 @@ async def diagnostic_quick_placement(
             remaining = [q for q in QUICK_PLACEMENT_BANK if q["id"] not in used_ids]
             remaining.sort(key=lambda q: abs(int(q["tier"]) - tier))
             next_q = remaining[0] if remaining else QUICK_PLACEMENT_BANK[0]
+        next_tier = int(next_q["tier"])
         return {
+            "status": "in_progress",
             "completed": False,
+            "question_index": len(evaluated),
+            "total_questions": total_steps,
             "step": len(evaluated) + 1,
             "total_steps": total_steps,
             "current_tier": tier,
+            "history": history_out,
+            "current_question": {
+                "id": next_q["id"],
+                "difficulty_tier": next_tier,
+                "phase": max(0, next_tier - 1),
+                "prompt_md": next_q["prompt_md"],
+                "code_snippet": None,
+                "options": next_q["options"],
+            },
             "question": {
                 "question_id": next_q["id"],
-                "tier": next_q["tier"],
+                "tier": next_tier,
                 "phase_hint": next_q["phase_hint"],
                 "prompt_md": next_q["prompt_md"],
                 "options": next_q["options"],
@@ -1518,16 +1535,32 @@ async def diagnostic_quick_placement(
         summary = "当前处于 C++ 编程启蒙起点，推荐直接从 Phase 0 第 1 节开始系统学习，或参加「入门语法综合测」摸底。"
 
     return {
+        "status": "completed",
         "completed": True,
+        "question_index": total_steps,
+        "total_questions": total_steps,
         "step": total_steps,
         "total_steps": total_steps,
+        "current_question": None,
+        "history": history_out,
         "correct_count": correct_count,
+        "estimated_phase": rec_phase,
         "recommended_preset": rec_preset,
         "recommended_preset_name": DIAGNOSTIC_PRESETS[rec_preset]["name"],
         "recommended_phase": rec_phase,
         "recommended_track": rec_track,
+        "recommended_route": "/student/learn",
         "estimated_rating": est_rating,
         "stage_label": stage_label_for_rating(est_rating),
         "summary": summary,
+        "items": [
+            {
+                "question_id": e["question_id"],
+                "correct": e["correct"],
+                "expected": e["correct_answer"],
+                "explanation": e["explanation"],
+            }
+            for e in evaluated
+        ],
         "results": evaluated,
     }

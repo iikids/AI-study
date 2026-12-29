@@ -1378,12 +1378,83 @@ async def list_teacher_problems(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """V7 Teacher Problem Bank list with audit_status, exam_reserved toggle & solution counts (ZERO N+1)."""
-    filters = [
+    base_filters = [
         Problem.tenant_id == user.tenant_id,
         Problem.competition == "oi",
     ]
     if not include_archived:
-        filters.append(Problem.is_archived.is_(False))
+        base_filters.append(Problem.is_archived.is_(False))
+
+    # Catalog-wide 6-metric summary in 2 indexed SQL aggregations (ZERO N+1)
+    summary_row = (
+        await db.execute(
+            select(
+                func.count(Problem.id),
+                func.coalesce(
+                    func.sum(case((Problem.audit_status.in_(["verified", "approved"]), 1), else_=0)),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (
+                                or_(
+                                    Problem.audit_status == "unreviewed",
+                                    Problem.audit_status.is_(None),
+                                    Problem.audit_status == "",
+                                ),
+                                1,
+                            ),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (Problem.audit_status.in_(["needs_fix", "needs_revision", "rejected"]), 1),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'), 1),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ),
+            )
+            .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+            .where(*base_filters)
+        )
+    ).one()
+    multi_sol_subq = (
+        select(ProblemSolution.problem_id)
+        .join(Problem, Problem.id == ProblemSolution.problem_id)
+        .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+        .where(*base_filters)
+        .group_by(ProblemSolution.problem_id)
+        .having(func.count(ProblemSolution.id) >= 2)
+        .subquery()
+    )
+    multi_sol_count = int(
+        (await db.execute(select(func.count()).select_from(multi_sol_subq))).scalar() or 0
+    )
+    catalog_summary = {
+        "total": int(summary_row[0] or 0),
+        "verified": int(summary_row[1] or 0),
+        "unreviewed": int(summary_row[2] or 0),
+        "needs_fix": int(summary_row[3] or 0),
+        "exam_reserved": int(summary_row[4] or 0),
+        "multi_solution": multi_sol_count,
+    }
+
+    filters = list(base_filters)
     if phase is not None:
         filters.append(KnowledgeNode.phase == phase)
     if node_id and node_id.strip():
@@ -1397,7 +1468,13 @@ async def list_teacher_problems(
             )
         ).scalar_one_or_none()
         if resolved_nid is None:
-            return {"items": [], "total": 0, "page": page, "page_size": page_size}
+            return {
+                "items": [],
+                "total": 0,
+                "page": page,
+                "page_size": page_size,
+                "summary": catalog_summary,
+            }
         pkn_pids = (
             await db.execute(
                 select(ProblemKnowledgeNode.problem_id).where(
@@ -1537,6 +1614,7 @@ async def list_teacher_problems(
         "total": total,
         "page": page,
         "page_size": page_size,
+        "summary": catalog_summary,
     }
 
 

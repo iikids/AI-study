@@ -245,7 +245,7 @@ const ProblemSolutionPanel: React.FC<{
                   )}
                 </button>
                 {isOpen && (
-                  <div className="px-4 pb-4 pt-1">
+                  <div className="px-4 pb-4 pt-1 min-w-0 overflow-x-auto">
                     {step.key === 'code' ? (
                       <div className="space-y-3">
                         {codeNotes && (

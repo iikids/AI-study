@@ -1170,23 +1170,28 @@ export const TeacherProblemsPage: React.FC = () => {
                               },
                             ]
                               .filter((s) => Boolean(s.val))
-                              .map((s) => (
-                                <div
-                                  key={s.label}
-                                  className="rounded-lg bg-slate-50/80 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 p-3 space-y-1"
-                                >
-                                  <div className="font-semibold text-slate-800 dark:text-slate-100">
-                                    {s.label}
+                              .map((s) => {
+                                const hasWideTable = /(?:^|\n)\s*\|.+\|/.test(s.val || '');
+                                return (
+                                  <div
+                                    key={s.label}
+                                    className={`min-w-0 overflow-x-auto rounded-lg bg-slate-50/80 dark:bg-slate-950/60 border border-slate-100 dark:border-slate-800 p-3 space-y-1 ${
+                                      hasWideTable ? 'md:col-span-2' : ''
+                                    }`}
+                                  >
+                                    <div className="font-semibold text-slate-800 dark:text-slate-100">
+                                      {s.label}
+                                    </div>
+                                    <Suspense fallback={<div>{s.val}</div>}>
+                                      <MarkdownRenderer
+                                        content={s.val || ''}
+                                        className="text-xs leading-relaxed"
+                                        enableSelectionAsk={false}
+                                      />
+                                    </Suspense>
                                   </div>
-                                  <Suspense fallback={<div>{s.val}</div>}>
-                                    <MarkdownRenderer
-                                      content={s.val || ''}
-                                      className="text-xs leading-relaxed"
-                                      enableSelectionAsk={false}
-                                    />
-                                  </Suspense>
-                                </div>
-                              ))}
+                                );
+                              })}
                           </div>
                         )}
 

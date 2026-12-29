@@ -223,82 +223,88 @@ export const StressTestModal: React.FC<StressTestModalProps> = ({
           )}
 
           {/* Result Panel */}
-          {result && (
-            <div data-testid="stress-test-result" className="space-y-3">
-              {result.matched ? (
-                <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-4 py-3.5 flex items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-2 font-semibold text-emerald-800 dark:text-emerald-200">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      全部 {result.rounds_run} 组随机小数据输出完全一致！
-                      {result.elapsed_ms ? `（耗时 ${result.elapsed_ms}ms）` : ''}
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 p-4 space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-bold text-rose-700 dark:text-rose-300">
-                      <ShieldAlert className="w-4 h-4 shrink-0" />
+          {result && (() => {
+            const isMatched =
+              result.matched !== undefined ? Boolean(result.matched) : result.status === 'MATCHED';
+            const hackInput = result.input ?? result.failing_input ?? '';
+            const failedRound = result.round ?? result.failed_round ?? result.rounds_run;
+            return (
+              <div data-testid="stress-test-result" className="space-y-3">
+                {isMatched ? (
+                  <div className="rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 px-4 py-3.5 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-emerald-800 dark:text-emerald-200">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                       <span>
-                        {result.status === 'MISMATCH'
-                          ? `第 ${result.round ?? result.rounds_run} 组发现 Hack 样例（输出不一致）`
-                          : result.message || `对拍中断：${result.status}`}
+                        全部 {result.rounds_run} 组随机小数据输出完全一致！
+                        {result.elapsed_ms ? `（耗时 ${result.elapsed_ms}ms）` : ''}
                       </span>
                     </div>
-                    {result.input && onLoadHackInput && (
-                      <button
-                        type="button"
-                        data-testid="stress-load-hack-btn"
-                        onClick={() => {
-                          onLoadHackInput(result.input || '');
-                          onClose();
-                        }}
-                        className="h-7 px-3 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold"
-                      >
-                        载入自测终端
-                      </button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 p-4 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-bold text-rose-700 dark:text-rose-300">
+                        <ShieldAlert className="w-4 h-4 shrink-0" />
+                        <span>
+                          {result.status === 'MISMATCH'
+                            ? `第 ${failedRound} 组发现 Hack 样例（输出不一致）`
+                            : result.message || `对拍中断：${result.status}`}
+                        </span>
+                      </div>
+                      {hackInput && onLoadHackInput && (
+                        <button
+                          type="button"
+                          data-testid="stress-load-hack-btn"
+                          onClick={() => {
+                            onLoadHackInput(hackInput);
+                            onClose();
+                          }}
+                          className="h-7 px-3 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-semibold"
+                        >
+                          载入自测终端
+                        </button>
+                      )}
+                    </div>
+
+                    {result.compile_output && (
+                      <pre className="rounded-lg bg-slate-900 text-red-300 p-3 font-mono whitespace-pre-wrap overflow-x-auto">
+                        {result.compile_output}
+                      </pre>
+                    )}
+
+                    {result.status === 'MISMATCH' && (
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono">
+                        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5 min-w-0">
+                          <div className="font-sans text-[11px] font-semibold text-slate-400 mb-1">
+                            Hack 输入
+                          </div>
+                          <pre className="whitespace-pre-wrap overflow-auto max-h-40">
+                            {hackInput || '(空)'}
+                          </pre>
+                        </div>
+                        <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-950 p-2.5 min-w-0">
+                          <div className="font-sans text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mb-1">
+                            暴力正确输出
+                          </div>
+                          <pre className="whitespace-pre-wrap overflow-auto max-h-40">
+                            {result.brute_output || '(空)'}
+                          </pre>
+                        </div>
+                        <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-950 p-2.5 min-w-0">
+                          <div className="font-sans text-[11px] font-semibold text-rose-600 dark:text-rose-400 mb-1">
+                            你的代码输出
+                          </div>
+                          <pre className="whitespace-pre-wrap overflow-auto max-h-40">
+                            {result.sol_output || '(空)'}
+                          </pre>
+                        </div>
+                      </div>
                     )}
                   </div>
-
-                  {result.compile_output && (
-                    <pre className="rounded-lg bg-slate-900 text-red-300 p-3 font-mono whitespace-pre-wrap overflow-x-auto">
-                      {result.compile_output}
-                    </pre>
-                  )}
-
-                  {result.status === 'MISMATCH' && (
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono">
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 p-2.5">
-                        <div className="font-sans text-[11px] font-semibold text-slate-400 mb-1">
-                          Hack 输入
-                        </div>
-                        <pre className="whitespace-pre-wrap overflow-auto max-h-40">
-                          {result.input || '(空)'}
-                        </pre>
-                      </div>
-                      <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-950 p-2.5">
-                        <div className="font-sans text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 mb-1">
-                          暴力正确输出
-                        </div>
-                        <pre className="whitespace-pre-wrap overflow-auto max-h-40">
-                          {result.brute_output || '(空)'}
-                        </pre>
-                      </div>
-                      <div className="rounded-lg border border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-950 p-2.5">
-                        <div className="font-sans text-[11px] font-semibold text-rose-600 dark:text-rose-400 mb-1">
-                          你的代码输出
-                        </div>
-                        <pre className="whitespace-pre-wrap overflow-auto max-h-40">
-                          {result.sol_output || '(空)'}
-                        </pre>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
     </div>

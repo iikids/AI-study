@@ -137,8 +137,12 @@ def _translate_sanitizer_error(raw: str, low: str, line_no: int | None) -> dict[
     eff_line = int(asan_line_m.group(1)) if asan_line_m else line_no
     loc = f"第 {eff_line} 行" if eff_line else "代码运行中"
 
-    if "buffer-overflow" in low or "out of bounds" in low:
-        kind_cn = "堆内存" if "heap-buffer-overflow" in low else ("栈数组" if "stack-buffer-overflow" in low else "全局数组")
+    if "buffer-overflow" in low or "out of bounds" in low or "insufficient space" in low:
+        kind_cn = (
+            "堆内存"
+            if ("heap-buffer-overflow" in low or "insufficient space" in low)
+            else ("栈数组" if "stack-buffer-overflow" in low else "全局数组")
+        )
         return {
             "headline": f"ASan 调试捕获：{loc}发生{kind_cn}越界读写！",
             "detail": "AddressSanitizer/UBSan 精准抓到程序访问了数组合法下标之外的内存（常见如访问 `a[n]`、负数下标或数组开小了）。",

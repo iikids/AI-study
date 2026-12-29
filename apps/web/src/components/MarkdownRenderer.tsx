@@ -372,6 +372,11 @@ const MarkdownChunk: React.FC<{
     rehypePlugins={[rehypeKatex]}
     components={{
       pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
+      table: ({ children }) => (
+        <div className="my-3 w-full max-w-full overflow-x-auto">
+          <table className="w-full">{children}</table>
+        </div>
+      ),
       img: ({ src, alt }) => {
         if (!src) return null;
         const safeAlt = alt || '';
