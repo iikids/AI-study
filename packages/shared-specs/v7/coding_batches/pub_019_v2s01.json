@@ -1,0 +1,506 @@
+[
+  {
+    "code": "LOJ10147",
+    "pid": "LOJ10147",
+    "slug": "loj10147",
+    "source_uid": "loj:10147",
+    "source": "cses_classic",
+    "sub_source": "loj_ybt_classic",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_11_interval_dp",
+    "secondary_node_codes": [
+      "p1_10_complexity_prefix_two_ptr",
+      "p2_08_dfs_backtrack"
+    ],
+    "difficulty_rating": 1650,
+    "tags": [
+      "区间 DP",
+      "环形拆链",
+      "四边形不等式"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "title": "环形石子合并",
+    "content_md": "## 题目描述\n\n将 $n$ 堆石子绕圆形操场排成一圈，第 $i$ 堆石子有 $a_i$ 颗（第 $n$ 堆与第 $1$ 堆相邻）。现在需要将这 $n$ 堆石子有序地合并成一堆。\n\n规定每次只能选择**相邻的两堆**石子合并成新的一堆，并将新的一堆的石子数记作本次合并的得分。经过 $n - 1$ 次合并后所有石子归为一堆（当 $n = 1$ 时无需合并，总得分为 $0$）。\n\n请你计算：\n1. 合并得分总和的**最小值**；\n2. 合并得分总和的**最大值**。\n\n## 输入格式\n\n第一行包含一个整数 $n$，表示石子的堆数。\n\n第二行包含 $n$ 个非负整数 $a_1, a_2, \\dots, a_n$，依次表示环形操场上每堆石子的数量。\n\n## 输出格式\n\n输出共两行：\n\n第一行输出一个整数，表示合并得分总和的最小值；\n\n第二行输出一个整数，表示合并得分总和的最大值。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le n \\le 200$，$0 \\le a_i \\le 10^4$。\n\n各子任务数据规模如下：\n\n| 子任务 | 分值 | 数据范围与特殊约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le n \\le 9$ |\n| Subtask 2 | 25 | $1 \\le n \\le 35$ |\n| Subtask 3 | 25 | $1 \\le n \\le 100$ |\n| Subtask 4 | 30 | $1 \\le n \\le 200$ |\n",
+    "samples": [
+      {
+        "input": "4\n4 5 9 4\n",
+        "output": "43\n54\n"
+      },
+      {
+        "input": "5\n3 1 4 1 5\n",
+        "output": "32\n44\n"
+      },
+      {
+        "input": "1\n10\n",
+        "output": "0\n0\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "断环递归分治暴力搜索",
+        "time_complexity": "O(n * 3^n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic vector<long long> linSum;\n\nstatic pair<long long, long long> dfsRange(int l, int r) {\n    if (l == r) return {0LL, 0LL};\n    long long seg = linSum[r] - linSum[l - 1];\n    long long bestMin = numeric_limits<long long>::max() / 4;\n    long long bestMax = -1;\n    for (int mid = l; mid < r; ++mid) {\n        pair<long long, long long> leftRes = dfsRange(l, mid);\n        pair<long long, long long> rightRes = dfsRange(mid + 1, r);\n        bestMin = min<long long>(bestMin, leftRes.first + rightRes.first + seg);\n        bestMax = max<long long>(bestMax, leftRes.second + rightRes.second + seg);\n    }\n    return {bestMin, bestMax};\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    if (n <= 1) {\n        cout << 0 << '\\n' << 0 << '\\n';\n        return 0;\n    }\n\n    long long globalMin = numeric_limits<long long>::max() / 4;\n    long long globalMax = 0;\n    linSum.assign(n + 1, 0);\n\n    for (int cut = 0; cut < n; ++cut) {\n        for (int i = 1; i <= n; ++i) {\n            linSum[i] = linSum[i - 1] + a[(cut + i - 1) % n];\n        }\n        pair<long long, long long> cur = dfsRange(1, n);\n        globalMin = min<long long>(globalMin, cur.first);\n        globalMax = max<long long>(globalMax, cur.second);\n    }\n\n    cout << globalMin << '\\n' << globalMax << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求将环形排列的 $n$ 堆石子通过 $n-1$ 次相邻合并归为一堆，求合并总得分的最小值与最大值。无论怎么合并，环形结构上必然存在至少一条相邻缝隙从始至终没有被跨越；若从该缝隙切开，原问题就退化为长度为 $n$ 的线性序列石子合并问题。",
+          "brute_force_bottleneck": "枚举全部 $n$ 个可能的切口将环展开成链，随后对链上的区间 $[l, r]$ 递归枚举最后一次合并的分界点 $mid \\in [l, r-1]$。每次递归会拆分成两个子区间 $[l, mid]$ 与 $[mid+1, r]$，不加记忆化时单条链的递归树规模满足 $T(n) = 1 + \\sum_{k=1}^{n-1}(T(k)+T(n-k)) = 3^{n-1}$，总复杂度达到指数级 $O(n \\cdot 3^{n-1})$。当 $n \\le 9$ 时计算量不到 $6 \\times 10^4$，可在毫秒内稳过 Subtask 1，但 $n \\ge 25$ 时因大量重复子区间被反复展开而必然超时。",
+          "core_insight_walkthrough": "核心推导分为两步：第一，环形转线性——最后一次合并一定把所有石子分成环形上连续的两段，它们外侧的缝隙从未被合并，因此枚举起点 `cut` 将环展开成长度为 $n$ 的链不会漏解。第二，逆向分治——把最后一次合并视为把区间 $[l, r]$ 拆成 $[l, mid]$ 与 $[mid+1, r]$，本次合并得分恒等于区间和 $\\text{sum}(l, r)$，从而自然导出递归关系 `dfs(l, r)`。",
+          "pitfalls": [
+            "忽略 $n = 1$ 的边界情况：此时不需要任何合并操作，最小与最大得分均为 0，若未特判或初始化为极值容易输出错误。",
+            "切环时忘记更新前缀和数组：每次枚举新的起点 `cut` 后，链上的顺序已经旋转，必须重新计算前缀和 `linSum`。",
+            "误用“每次合并相邻之和最小的两堆”的贪心策略：相邻石子合并受限于位置邻接，局部最优不能保证全局最优。反例：环形 `[10, 3, 2, 2, 3]` 按贪心依次合并 `(2,2)=4`、`(3,4)=7`、`(7,3)=10`、`(10,10)=20` 总得分 `41`，而先合并 `(3,2)=5`、`(2,3)=5`、`(5,5)=10`、`(10,10)=20` 最优得分仅 `40`（链状 `[3, 2, 2, 3]` 同理，贪心得 `21` 而最优为 `20`）。"
+          ],
+          "annotated_code_notes": "函数 `dfsRange(l, r)` 返回一个 `pair`，分别记录将区间 `[l, r]` 合并为一堆时的最小与最大总得分。递归边界为 `l == r` 返回 `{0, 0}`；一般情况用前缀和 `linSum[r] - linSum[l - 1]` 算得本次合并得分 `seg`，枚举所有分割点 `mid` 合并左右子结果。主函数中特判 `n <= 1`，随后枚举 $n$ 个断点 `cut` 并用旋转下标 `(cut + i - 1) % n` 构造链，取所有断法中的全局最小值与最大值。",
+          "pattern_mantra": "环形问题先断口，逆向切分定最后；区间重叠曝瓶颈，记忆递推向正解。"
+        }
+      },
+      {
+        "approach_name": "破环成链与经典自底向上区间 DP",
+        "time_complexity": "O(n^3)",
+        "space_complexity": "O(n^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<long long> piles(2 * n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> piles[i];\n        piles[i + n] = piles[i];\n    }\n\n    vector<long long> pre(2 * n + 1, 0);\n    for (int i = 1; i <= 2 * n; ++i) {\n        pre[i] = pre[i - 1] + piles[i];\n    }\n\n    const long long INF = (1LL << 60);\n    vector<vector<long long>> dpMin(2 * n + 1, vector<long long>(2 * n + 1, INF));\n    vector<vector<long long>> dpMax(2 * n + 1, vector<long long>(2 * n + 1, 0));\n\n    for (int i = 1; i <= 2 * n; ++i) {\n        dpMin[i][i] = 0;\n        dpMax[i][i] = 0;\n    }\n\n    for (int len = 2; len <= n; ++len) {\n        for (int l = 1; l + len - 1 <= 2 * n; ++l) {\n            int r = l + len - 1;\n            long long weight = pre[r] - pre[l - 1];\n            long long curMin = INF;\n            long long curMax = 0;\n            for (int k = l; k < r; ++k) {\n                long long candMin = dpMin[l][k] + dpMin[k + 1][r] + weight;\n                long long candMax = dpMax[l][k] + dpMax[k + 1][r] + weight;\n                if (candMin < curMin) curMin = candMin;\n                if (candMax > curMax) curMax = candMax;\n            }\n            dpMin[l][r] = curMin;\n            dpMax[l][r] = curMax;\n        }\n    }\n\n    long long ansMin = INF;\n    long long ansMax = 0;\n    for (int i = 1; i <= n; ++i) {\n        ansMin = min<long long>(ansMin, dpMin[i][i + n - 1]);\n        ansMax = max<long long>(ansMax, dpMax[i][i + n - 1]);\n    }\n\n    cout << ansMin << '\\n' << ansMax << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 $n$ 堆环形石子合并为 1 堆，任意合法合并方案都等价于在环上任选一段长度为 $n$ 的连续子链并将其合并为 1 堆。关键在于消除重复枚举断点带来的开销，并利用重叠子区间性质避免重复计算。",
+          "brute_force_bottleneck": "暴力搜索中，枚举 $n$ 个断点分别跑线性递归会导致同一段环上区间被重复计算 $O(n)$ 次甚至指数次；即便对单次断环做记忆化，若分别做 $n$ 次独立的 $O(n^3)$ 区间 DP，总复杂度会升至 $O(n^4)$，在 $n = 200$ 时达到 $1.6 \\times 10^9$ 级别而超时。",
+          "core_insight_walkthrough": "采用经典**破环成链**技巧：将数组复制一份接在末尾，形成长度为 $2n$ 的线性数组 `piles[1..2n]`，并用前缀和 `pre` 在 $O(1)$ 内求任意区间和。设 `dpMin[l][r]`、`dpMax[l][r]` 分别表示将区间 $[l, r]$ 合并为一堆的最小与最大得分。按区间长度 `len` 从 $2$ 到 $n$ 从小到大递推，枚举左端点 `l`（$r = l + len - 1 \\le 2n$）以及分割点 `k`（$l \\le k < r$）：\n- `dpMin[l][r] = min(dpMin[l][k] + dpMin[k+1][r]) + pre[r] - pre[l-1]`\n- `dpMax[l][r] = max(dpMax[l][k] + dpMax[k+1][r]) + pre[r] - pre[l-1]`\n最终在所有长度为 $n$ 的窗口 $[i, i + n - 1]$（$1 \\le i \\le n$）中取极值即可，总运算量约 $\\frac{2}{3}n^3 \\approx 5.3 \\times 10^6$，毫秒级通过。",
+          "pitfalls": [
+            "循环顺序写反：区间 DP 必须以区间长度 `len` 作为最外层循环，保证转移时较短子区间 `[l, k]` 和 `[k+1, r]` 已经计算完毕；若把 `l` 放最外层正序枚举会导致读取未计算状态。",
+            "只倍长到 $2n - 1$ 还是 $2n$ 导致下标越界：统一开辟 `2 * n + 1` 空间并控制 `l + len - 1 <= 2 * n` 最安全不易越界。",
+            "初值设置失误：`dpMin` 需初始化为足够大的 `INF`（如 `1LL << 60`），仅将长度为 1 的 `dpMin[i][i]` 置 0；同时石子权值可达 $10^4$，使用 `long long` 可彻底杜绝中间结果溢出。"
+          ],
+          "annotated_code_notes": "首先读入 `piles[1..n]` 并镜像复制到 `piles[n+1..2n]`，预处理前缀和 `pre[1..2n]`。接着初始化 `dpMin` 为 `INF`、`dpMax` 为 `0`，并将所有单元素区间 `[i, i]` 清零。三层循环外层枚举长度 `len = 2..n`，中层枚举起点 `l`，内层枚举分界点 `k` 完成转移。最后扫描 `i = 1..n` 汇总所有长度为 $n$ 的区间极值输出。",
+          "pattern_mantra": "环形石子倍长链，长度外层短推长；前缀瞬算区间和，长 n 窗口收全局。"
+        }
+      },
+      {
+        "approach_name": "四边形不等式决策单调优化与端点剥离 DP",
+        "time_complexity": "O(n^2)",
+        "space_complexity": "O(n^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <limits>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<long long> stone(n);\n    for (int i = 0; i < n; ++i) cin >> stone[i];\n\n    if (n <= 1) {\n        cout << 0 << '\\n' << 0 << '\\n';\n        return 0;\n    }\n\n    const int m = 2 * n;\n    vector<long long> psum(m + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        psum[i + 1] = psum[i] + stone[i % n];\n    }\n\n    const long long INF = numeric_limits<long long>::max() / 4;\n    const size_t totalCells = static_cast<size_t>(m) * static_cast<size_t>(m);\n    vector<long long> minCost(totalCells, 0);\n    vector<long long> maxCost(totalCells, 0);\n    vector<int> optSplit(totalCells, 0);\n\n    auto cell = [m](int l, int r) -> size_t {\n        return static_cast<size_t>(l) * static_cast<size_t>(m) + static_cast<size_t>(r);\n    };\n\n    for (int i = 0; i < m; ++i) {\n        optSplit[cell(i, i)] = i;\n    }\n\n    for (int span = 2; span <= n; ++span) {\n        for (int l = 0; l + span - 1 < m; ++l) {\n            int r = l + span - 1;\n            long long segW = psum[r + 1] - psum[l];\n\n            // For non-negative weights, optimal max merge tree is always a comb (peel l or r)\n            maxCost[cell(l, r)] = max<long long>(maxCost[cell(l + 1, r)], maxCost[cell(l, r - 1)]) + segW;\n\n            // For min merge, quadrangle inequality guarantees optSplit[l][r-1] <= optSplit[l][r] <= optSplit[l+1][r]\n            int lo = max<int>(l, optSplit[cell(l, r - 1)]);\n            int hi = min<int>(r - 1, optSplit[cell(l + 1, r)]);\n            long long bestVal = INF;\n            int chosen = lo;\n            for (int k = lo; k <= hi; ++k) {\n                long long cand = minCost[cell(l, k)] + minCost[cell(k + 1, r)] + segW;\n                if (cand < bestVal) {\n                    bestVal = cand;\n                    chosen = k;\n                }\n            }\n            minCost[cell(l, r)] = bestVal;\n            optSplit[cell(l, r)] = chosen;\n        }\n    }\n\n    long long ansMin = INF;\n    long long ansMax = 0;\n    for (int start = 0; start < n; ++start) {\n        int end = start + n - 1;\n        ansMin = min<long long>(ansMin, minCost[cell(start, end)]);\n        ansMax = max<long long>(ansMax, maxCost[cell(start, end)]);\n    }\n\n    cout << ansMin << '\\n' << ansMax << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在破环成链的基础上，进一步审视最小值与最大值两类区间 DP 转移的代数结构：能否去掉内层 $O(n)$ 的分割点枚举，把整体时间复杂度从 $O(n^3)$ 彻底降维至 $O(n^2)$？",
+          "brute_force_bottleneck": "经典区间 DP 对每个状态 `(l, r)` 都要盲目扫描全部 $r - l$ 个分割点 `k`。但实际上，最小合并代价的区间权函数满足四边形不等式，最大合并代价则满足端点剥离单调性，大量中间分割点根本不可能成为最优决策。",
+          "core_insight_walkthrough": "最小值与最大值具有截然不同的优化性质，必须分开推导：\n1. **最大值 $O(1)$ 端点剥离性质**：一棵合并二叉树的总得分等于 $\\sum a_i d_i$（$d_i$ 为叶子深度）。若根节点左右子树 $L, R$ 均含至少 2 个叶子，记 $L=(L_1, L_2), R=(R_1, R_2)$。将 $L_1$ 提至顶层收益变化为 $S(R)-S(L_1)$，将 $R_2$ 提至顶层收益变化为 $S(L)-S(R_2)$，二者之和为 $S(L_2)+S(R_1) \\ge 0$（因 $a_i \\ge 0$）。故必存在一次旋转使总得分不降！归纳可知最大值一定能由每次只剥离左端点或右端点的毛毛虫树取到，即 `maxCost[l][r] = max(maxCost[l+1][r], maxCost[l][r-1]) + segW`，单状态 $O(1)$。\n2. **最小值四边形不等式决策单调性**：区间和函数 $w(l, r) = \\text{psum}[r+1] - \\text{psum}[l]$ 满足包含单调性与四边形恒等式 $w(a,c)+w(b,d)=w(a,d)+w(b,c)$。由姚期智定理，`minCost` 同样满足四边形不等式，且最小最优决策点 `optSplit[l][r]` 满足单调夹逼：`optSplit[l][r-1] <= optSplit[l][r] <= optSplit[l+1][r]`。固定区间长度 `span`，所有左端点 `l` 的决策区间长度之和发生裂项相消，总迭代次数不超过 $O(n)$，从而整体严格降为 $O(n^2)$。",
+          "pitfalls": [
+            "误对最大值使用四边形不等式：最大石子合并并不满足 `optMax[l][r-1] <= optMax[l][r] <= optMax[l+1][r]`，直接套用必然 WA，必须使用端点剥离公式 `max(f[l+1][r], f[l][r-1]) + w`。",
+            "存在 0 权石子或相等权值时平局打破不一致：必须在更新 `minCost` 时使用严格小于 `cand < bestVal`（始终保留最左侧最优决策点），才能保证含 0 权测试点下决策单调不等式依然严格成立。",
+            "遗漏 `optSplit[i][i] = i` 初始化以及边界夹紧 `lo = max(l, opt[l][r-1])`、`hi = min(r-1, opt[l+1][r])`：若未对 `hi` 与 `r-1` 取小，当 `span = 2` 时 `opt[l+1][r] = r` 会导致 `k = r` 越界访问非法右区间 `[r+1, r]`。"
+          ],
+          "annotated_code_notes": "采用 0-indexed 扁平一维数组 `minCost`、`maxCost`、`optSplit` 降低缓存缺失并规避二级指针开销。初始化所有 `optSplit[i][i] = i` 后，按长度 `span = 2..n` 递推：每格状态先用 $O(1)$ 公式更新 `maxCost`，再仅在 `[lo, hi]` 闭区间内枚举分割点 `k`，用严格 `<` 维护 `minCost` 并记录最左最优断点 `optSplit`。最后遍历所有起始点 `0..n-1` 取出长度为 $n$ 的环形最优答案。",
+          "pattern_mantra": "最大剥端点，最小夹决策；严小破平局，立方降平方。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(arr):\n    print(len(arr))\n    print(\" \".join(map(str, arr)))\n\ndef main():\n    case_type = sys.argv[1]\n    n = int(sys.argv[2])\n    seed = int(sys.argv[3])\n    rng = random.Random(seed)\n\n    if case_type == \"single\":\n        emit([7])\n    elif case_type == \"zero_tie\":\n        arr = [0 if i % 2 == 0 else rng.randint(1, 20) for i in range(n)]\n        emit(arr)\n    elif case_type == \"rand_small\":\n        emit([rng.randint(1, 50) for _ in range(n)])\n    elif case_type == \"alternating\":\n        emit([10000 if i % 2 == 0 else 1 for i in range(n)])\n    elif case_type == \"valley\":\n        mid = n // 2\n        arr = [max(1, abs(i - mid) * (9000 // max(1, mid)) + rng.randint(0, 50)) for i in range(n)]\n        emit(arr)\n    elif case_type == \"all_equal\":\n        emit([1234] * n)\n    elif case_type == \"sparse_zero\":\n        arr = [0] * n\n        for idx in range(0, n, 7):\n            arr[idx] = rng.randint(8000, 10000)\n        arr[n // 2] = 9999\n        emit(arr)\n    elif case_type == \"heavy_tail\":\n        arr = [rng.randint(1, 20) for _ in range(n)]\n        for _ in range(max(3, n // 15)):\n            arr[rng.randrange(n)] = rng.randint(9000, 10000)\n        emit(arr)\n    elif case_type == \"all_max\":\n        emit([10000] * n)\n    else:\n        emit([rng.randint(0, 10000) for _ in range(n)])\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "single",
+              "1",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "zero_tie",
+              "6",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "rand_small",
+              "9",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "rand_small",
+              "25",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "alternating",
+              "30",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "valley",
+              "35",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "all_equal",
+              "60",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "sparse_zero",
+              "80",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "100",
+              "303"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "heavy_tail",
+              "150",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "all_max",
+              "200",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "200",
+              "403"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "V7PUB_P3_065",
+    "pid": "V7PUB_P3_065",
+    "slug": "v7pub_p3_065",
+    "source_uid": "elite_mock:public:V7PUB_P3_065",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_01_dsu",
+    "secondary_node_codes": [
+      "p3_09_tree_lca_diff",
+      "p3_03_sparse_table"
+    ],
+    "difficulty_rating": 1681,
+    "tags": [
+      "CSP-S联考",
+      "数据结构",
+      "并查集",
+      "树上问题"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "生态湿地水系清淤",
+    "content_md": "## 题目描述\n\n某生态保护区内有一片由 $n$ 座天然湖泊构成的树形湿地水系，以 $1$ 号主蓄水湖为总汇流根。除 $1$ 号湖泊外，每座湖泊 $i$（$2 \\le i \\le n$）都有一条双向主河道直接连通其上级汇流湖泊 $p_i$，该河道初始均处于**淤塞状态**，内部积存的淤泥清理价值为 $w_i$。所有河道共同构成一棵以 $1$ 为根的有根树（注意：湖泊编号任意，不保证 $p_i < i$）。\n\n环保部门计划依次实施 $m$ 次生态清淤工程，编号从 $1$ 到 $m$。第 $j$ 次工程会指定两座湖泊 $x_j$ 与 $y_j$，工程船队沿着 $x_j$ 到 $y_j$ 的唯一简单路径巡航，将该路径上**当前仍处于淤塞状态**的所有河道一次性彻底疏通（已经疏通的河道不会再次产生淤泥清理价值；若 $x_j = y_j$，路径不含任何河道，本次新增清淤量为 $0$）。\n\n记第 $j$ 次工程实际新疏通的淤泥总量为 $\\text{ans}_j$。为了综合评估清淤工程的时序效益与峰值负荷，请你计算：\n1. 按工程编号加权的总生态评分：$\\sum_{j=1}^{m} j \\cdot \\text{ans}_j$；\n2. 单次工程的最大新增清淤量 $\\max_{1 \\le j \\le m} \\text{ans}_j$，以及实际完成过新清淤（即 $\\text{ans}_j > 0$）的工程总次数。\n\n## 输入格式\n\n第一行包含两个整数 $n, m$，分别表示湿地湖泊的数量与生态清淤工程的次数。\n\n第二行包含 $n - 1$ 个整数 $p_2, p_3, \\dots, p_n$，表示湖泊 $i$ 的上级汇流湖泊编号。保证输入构成一棵以 $1$ 为根的树。\n\n第三行包含 $n - 1$ 个整数 $w_2, w_3, \\dots, w_n$，表示湖泊 $i$ 与 $p_i$ 之间河道的初始淤泥量。\n\n第四行包含 $m$ 个整数 $x_1, x_2, \\dots, x_m$，表示第 $1$ 到第 $m$ 次工程的起点湖泊编号。\n\n第五行包含 $m$ 个整数 $y_1, y_2, \\dots, y_m$，表示第 $1$ 到第 $m$ 次工程的终点湖泊编号。\n\n## 输出格式\n\n输出共两行：\n\n第一行输出一个整数，表示加权总生态评分 $\\sum_{j=1}^{m} j \\cdot \\text{ans}_j$；\n\n第二行输出两个整数，以一个空格分隔，依次表示单次工程的最大新增清淤量 $\\max_{1 \\le j \\le m} \\text{ans}_j$ 与满足 $\\text{ans}_j > 0$ 的工程次数。\n\n## 数据范围\n\n对于全部测试数据，满足 $2 \\le n \\le 2 \\times 10^4$，$1 \\le m \\le 2 \\times 10^5$，$1 \\le p_i, x_j, y_j \\le n$，$p_i \\neq i$，$1 \\le w_i \\le 10^6$。\n\n各子任务数据规模与特殊性质如下：\n\n| 子任务 | 分值 | 数据范围与特殊性质 |\n| :---: | :---: | :--- |\n| Subtask 1 | 20 | $2 \\le n \\le 800$，$1 \\le m \\le 800$ |\n| Subtask 2 | 25 | $2 \\le n \\le 1.5 \\times 10^4$，$1 \\le m \\le 2 \\times 10^5$，特殊性质 A：忽略根方向后整棵树构成一条链 |\n| Subtask 3 | 25 | $2 \\le n \\le 1.8 \\times 10^4$，$1 \\le m \\le 2 \\times 10^5$，特殊性质 B：树呈多臂长链扫帚形（至少 $3$ 条支链）或完全二叉树 |\n| Subtask 4 | 30 | $2 \\le n \\le 2 \\times 10^4$，$1 \\le m \\le 2 \\times 10^5$，无特殊限制 |\n",
+    "samples": [
+      {
+        "input": "5 4\n1 2 2 1\n10 20 30 40\n3 3 4 2\n4 5 5 2\n",
+        "output": "150\n50 2\n"
+      },
+      {
+        "input": "7 5\n1 1 2 2 3 6\n5 8 12 7 15 100\n4 4 5 5 4\n5 1 2 3 6\n",
+        "output": "136\n19 4\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "朴素双指针爬树模拟",
+        "time_complexity": "O(nm)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> parent(n + 1, 0);\n    vector<vector<int>> children(n + 1);\n    for (int i = 2; i <= n; ++i) {\n        cin >> parent[i];\n        children[parent[i]].push_back(i);\n    }\n\n    vector<int> edgeSilt(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> edgeSilt[i];\n    }\n\n    vector<int> qx(m), qy(m);\n    for (int j = 0; j < m; ++j) cin >> qx[j];\n    for (int j = 0; j < m; ++j) cin >> qy[j];\n\n    vector<int> depth(n + 1, 0);\n    queue<int> q;\n    q.push(1);\n    while (!q.empty()) {\n        int cur = q.front();\n        q.pop();\n        for (int nxtNode : children[cur]) {\n            depth[nxtNode] = depth[cur] + 1;\n            q.push(nxtNode);\n        }\n    }\n\n    vector<char> dredged(n + 1, 0);\n    long long weightedScore = 0;\n    long long peakYield = 0;\n    int activeOps = 0;\n\n    for (int j = 0; j < m; ++j) {\n        int x = qx[j];\n        int y = qy[j];\n        long long gained = 0;\n        while (x != y) {\n            if (depth[x] < depth[y]) swap(x, y);\n            if (!dredged[x]) {\n                dredged[x] = 1;\n                gained += edgeSilt[x];\n            }\n            x = parent[x];\n        }\n        if (gained > 0) {\n            ++activeOps;\n            weightedScore += static_cast<long long>(j + 1) * gained;\n            peakYield = max<long long>(peakYield, gained);\n        }\n    }\n\n    cout << weightedScore << '\\n' << peakYield << ' ' << activeOps << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目给出一棵以 $1$ 为根的边带权湿地水系树，除根节点外每个节点 $u$ 唯一对应其通往上级汇流点 `parent[u]` 的河道（淤泥量 `edgeSilt[u]`）。每次清淤工程沿 $x_j$ 到 $y_j$ 的唯一简单路径清理尚未疏通的河道并统计本次新增清淤量 $\\text{ans}_j$。",
+          "brute_force_bottleneck": "每次操作直接从 $x$ 与 $y$ 两端开始，每次选取深度更深的节点向上爬一步，检查对应父边是否已被清理；未清理则标记并累加权值，直至两点在 LCA 处相遇。单次操作最坏需要走过整条树链（$O(n)$ 步），$m$ 次两两互异的长跨度查询下总步数达 $O(nm) \\approx 2 \\times 10^9$ 级别（即使对查询做哈希去重也无法减少任何步数）。在 $n, m \\le 800$ 的 Subtask 1 中稳健通过，但在 Subtask 2/3/4 的长链与多臂扫帚树上必然 TLE。",
+          "core_insight_walkthrough": "由于输入只保证构成以 $1$ 为根的树而不保证 $p_i < i$，不能按编号顺序递推深度，需先建出子节点邻接表并用队列做迭代 BFS 从 $1$ 号点求出每个点的深度 `depth[u]`（迭代 BFS 同时规避长链下递归爆栈）。对每次查询 `(x, y)`，双指针循环：当 `x != y` 时，深度更大的一端必然严格位于 `LCA(x, y)` 下方，其父边必定在路径 `(x, y)` 上，检查标记后步进 `x = parent[x]`，直至相遇。",
+          "pitfalls": [
+            "切勿假设 $p_i < i$ 而直接写 `depth[i] = depth[parent[i]] + 1`：节点编号可能被打乱，必须通过 BFS 从根节点 $1$ 正确遍历求深度。",
+            "加权总分 $\\sum j \\cdot \\text{ans}_j$ 最大可达 $2 \\times 10^5 \\times (2 \\times 10^4 \\times 10^6) = 4 \\times 10^{15}$，计算 `(j + 1) * gained` 时必须显式使用 64 位 `long long`。",
+            "当 $x_j = y_j$ 或路径上河道均已清理时，本次新增清淤量 `gained == 0`，不可将其计入有效清淤次数 `activeOps`。"
+          ],
+          "annotated_code_notes": "读入父节点数组 `parent`、边权数组 `edgeSilt` 与查询数组 `qx, qy`，顺带建立每个点的子节点表 `children`。用 `queue<int>` 从根 `1` 做迭代 BFS 算出 `depth` 数组。随后维护布尔数组 `dredged` 标记每条父边是否已疏通，对每次查询用 `while (x != y)` 较深端步进爬升并更新加权总分、单次峰值与有效次数。",
+          "pattern_mantra": "边权下放归子点，广搜定深防乱序；较深爬升找交汇，重复空走成瓶颈。"
+        }
+      },
+      {
+        "approach_name": "树上并查集（路径压缩 + 按大小合并 + 最浅祖先维护）",
+        "time_complexity": "O((n + m) α(n))",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\n\nusing namespace std;\n\nstruct TreeJumpDSU {\n    vector<int> faDsu;\n    vector<int> sz;\n    vector<int> topNode;\n\n    explicit TreeJumpDSU(int n) : faDsu(n + 1), sz(n + 1, 1), topNode(n + 1) {\n        iota(faDsu.begin(), faDsu.end(), 0);\n        iota(topNode.begin(), topNode.end(), 0);\n    }\n\n    int findRoot(int x) {\n        int r = x;\n        while (faDsu[r] != r) {\n            r = faDsu[r];\n        }\n        while (x != r) {\n            int p = faDsu[x];\n            faDsu[x] = r;\n            x = p;\n        }\n        return r;\n    }\n\n    int getTop(int x) {\n        return topNode[findRoot(x)];\n    }\n\n    void markCleared(int u, int treeParent) {\n        int ru = findRoot(u);\n        int rp = findRoot(treeParent);\n        if (ru == rp) return;\n        int shallowest = topNode[rp];\n        if (sz[ru] > sz[rp]) {\n            swap(ru, rp);\n        }\n        faDsu[ru] = rp;\n        sz[rp] += sz[ru];\n        topNode[rp] = shallowest;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> fa(n + 1, 1);\n    vector<int> head(n + 1, -1);\n    vector<int> to(n + 1, 0);\n    vector<int> nxtEdge(n + 1, -1);\n    for (int i = 2; i <= n; ++i) {\n        cin >> fa[i];\n        to[i] = i;\n        nxtEdge[i] = head[fa[i]];\n        head[fa[i]] = i;\n    }\n\n    vector<int> upWt(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> upWt[i];\n    }\n\n    vector<int> ux(m), vy(m);\n    for (int j = 0; j < m; ++j) cin >> ux[j];\n    for (int j = 0; j < m; ++j) cin >> vy[j];\n\n    // Iterative BFS with flat array queue to compute depths safely for arbitrary node numbering\n    vector<int> dep(n + 1, 0);\n    vector<int> bfs(n);\n    int qh = 0, qt = 0;\n    bfs[qt++] = 1;\n    while (qh < qt) {\n        int u = bfs[qh++];\n        for (int e = head[u]; e != -1; e = nxtEdge[e]) {\n            int v = to[e];\n            dep[v] = dep[u] + 1;\n            bfs[qt++] = v;\n        }\n    }\n\n    TreeJumpDSU dsu(n);\n    long long totalWeighted = 0;\n    long long maxSingle = 0;\n    int effectiveCount = 0;\n\n    for (int step = 1; step <= m; ++step) {\n        int x = dsu.getTop(ux[step - 1]);\n        int y = dsu.getTop(vy[step - 1]);\n        long long clearedNow = 0;\n        while (x != y) {\n            if (dep[x] < dep[y]) swap(x, y);\n            clearedNow += upWt[x];\n            dsu.markCleared(x, fa[x]);\n            x = dsu.getTop(x);\n        }\n        if (clearedNow > 0) {\n            ++effectiveCount;\n            totalWeighted += static_cast<long long>(step) * clearedNow;\n            if (clearedNow > maxSingle) maxSingle = clearedNow;\n        }\n    }\n\n    cout << totalWeighted << '\\n' << maxSingle << ' ' << effectiveCount << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "观察到每条河道从淤塞变为疏通是**不可逆的单向状态转移**，全过程总共只有 $n - 1$ 条河道会被真正清理一次。我们需要一种在线数据结构，把已经连续清理过的树上连通块缩成一体，爬树时一步跳过整段已清淤路径，且保证绝不越过 `LCA(u, v)`。",
+          "brute_force_bottleneck": "朴素爬树的瓶颈在于大量已疏通河道被后续两两互异的长路径反复空走。回顾序列上经典的并查集跳点模型：染色位置 $i$ 后将其并入 $i+1$ 所在集合；若推广到树上时只做单向路径压缩而不按秩/按大小合并，最坏理论复杂度仅为 $\\Theta(n + m \\log_{1+m/n} n)$（$m = \\Theta(n)$ 时为 $\\Theta(n \\log n)$）。要达到严格最优的 $O((n+m)\\alpha(n))$，需要同时结合按大小合并与连通块最浅祖先维护。",
+          "core_insight_walkthrough": "将每条边 $(x, \\text{fa}[x])$ 绑定到子端点 $x$（$x \\ge 2$），用并查集维护所有已疏通河道连成的连通块：\n1. **数据结构设计（兼顾按大小合并与跳链方向）**：在标准并查集 `faDsu[]`（迭代路径压缩）和 `sz[]`（按大小合并）之外，额外维护数组 `topNode[r]`，记录以 `r` 为并查集根的连通块中**深度最浅的节点**（即该块向上遇到的第一个父边尚未清理的节点，或树根 $1$）。\n2. **合并维护不变量**：清理边 $(x, \\text{fa}[x])$ 时，取 `ru = findRoot(x)`、`rp = findRoot(fa[x])`。因为 `topNode[rp]` 严格浅于 `x`，先暂存 `shallowest = topNode[rp]`，再按 `sz[ru] <= sz[rp]` 决定合并方向，最后把新根的 `topNode` 设为 `shallowest`。这样既享受了按大小合并+路径压缩带来的严格 $O((n+m)\\alpha(n))$ 均摊复杂度，又始终精准维护了向上跳跃目标 `getTop(w) = topNode[findRoot(w)]`！\n3. **免 LCA 正确性证明**：记 $L = \\text{LCA}(u, v)$，每次取 `x = getTop(u)`、`y = getTop(v)`。任何一端一旦清完到 $L$ 的全部边，其 `getTop` 恰好停在 `getTop(L)`；故只要 `x != y`，深度更大的一端（`dep[x] >= dep[y]`）深度必严格大于 `dep[L]`，其父边 $(x, \\text{fa}[x])$ 必然严格在路径 $(u, v)$ 上且尚未清理。每条边至多清理并合并一次，总时间严格 $O((n + m)\\alpha(n))$，空间仅 $O(n)$。",
+          "pitfalls": [
+            "不可直接“裸按秩/按大小合并”：若把父连通块挂到子连通块下却直接把并查集根当作跳跃目标，代表元就不再是最浅祖先，会导致向下乱跳甚至死循环；必须额外维护 `topNode[root]` 并在按大小合并后显式赋值为原父块的最浅祖先，才能安全达到 $O((n+m)\\alpha(n))$。",
+            "若仅写单向定向路径压缩（`nxt[u] = find(fa[u])`）而省略 `sz[]` 按大小合并，虽在随机树上较快，但理论上并非 $O((n+m)\\alpha(n))$，最坏会退化至 $\\Theta(n + m \\log_{1+m/n} n)$。",
+            "递归写 `findRoot` 或 DFS 求深度在 $n = 2 \\times 10^4$ 的长链上存在栈空间隐患，应统一使用两趟迭代路径压缩与数组队列 BFS。",
+            "边权模型在 `x == y` 时直接终止绝不会误清 `L` 上方祖先；若误改为点权模型而不求 LCA，则会在 `x == y == getTop(L)` 时多算上方无关节点。"
+          ],
+          "annotated_code_notes": "代码以紧凑数组链表存储子节点并通过数组队列 BFS 计算任意编号树的深度 `dep`。核心 `TreeJumpDSU` 结构体同时维护 `faDsu`、`sz` 与 `topNode`：`findRoot` 执行两趟迭代路径压缩，`getTop(x)` 返回 `topNode[findRoot(x)]`，`markCleared(u, fa)` 先保存父块最浅祖先 `shallowest` 再按块大小合并并回写 `topNode`。主循环在线处理每次清淤，在 `x != y` 时不断清理较深端点并合并至父块。",
+          "pattern_mantra": "树上跳链并查集，按大合并配顶针；最浅祖先守方向，免求 LCA 严反阿克曼。"
+        }
+      },
+      {
+        "approach_name": "离线最早覆盖时间归约与倍增标记下推",
+        "time_complexity": "O((n + m) log n)",
+        "space_complexity": "O(n log n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p3_03_sparse_table"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <cstddef>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    int logN = 1;\n    while ((1 << logN) <= n) ++logN;\n\n    vector<vector<int>> up(logN, vector<int>(n + 1, 1));\n    vector<vector<int>> tag(logN, vector<int>(n + 1, m + 1));\n    vector<vector<int>> adj(n + 1);\n    for (int i = 2; i <= n; ++i) {\n        int p;\n        cin >> p;\n        up[0][i] = p;\n        adj[p].push_back(i);\n    }\n\n    vector<int> ew(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> ew[i];\n    }\n\n    vector<int> qa(m), qb(m);\n    for (int j = 0; j < m; ++j) cin >> qa[j];\n    for (int j = 0; j < m; ++j) cin >> qb[j];\n\n    vector<int> dep(n + 1, 0);\n    vector<int> order;\n    order.reserve(n);\n    order.push_back(1);\n    for (size_t idx = 0; idx < order.size(); ++idx) {\n        int u = order[idx];\n        for (int v : adj[u]) {\n            dep[v] = dep[u] + 1;\n            order.push_back(v);\n        }\n    }\n\n    for (int k = 1; k < logN; ++k) {\n        for (int u = 1; u <= n; ++u) {\n            up[k][u] = up[k - 1][up[k - 1][u]];\n        }\n    }\n\n    for (int qid = 1; qid <= m; ++qid) {\n        int a = qa[qid - 1];\n        int b = qb[qid - 1];\n        if (a == b) continue;\n        if (dep[a] < dep[b]) swap(a, b);\n        int diff = dep[a] - dep[b];\n        for (int k = logN - 1; k >= 0; --k) {\n            if (diff & (1 << k)) {\n                if (qid < tag[k][a]) tag[k][a] = qid;\n                a = up[k][a];\n            }\n        }\n        if (a != b) {\n            for (int k = logN - 1; k >= 0; --k) {\n                if (up[k][a] != up[k][b]) {\n                    if (qid < tag[k][a]) tag[k][a] = qid;\n                    if (qid < tag[k][b]) tag[k][b] = qid;\n                    a = up[k][a];\n                    b = up[k][b];\n                }\n            }\n            if (qid < tag[0][a]) tag[0][a] = qid;\n            if (qid < tag[0][b]) tag[0][b] = qid;\n        }\n    }\n\n    for (int k = logN - 1; k >= 1; --k) {\n        for (int u = 1; u <= n; ++u) {\n            int cur = tag[k][u];\n            if (cur <= m) {\n                if (cur < tag[k - 1][u]) tag[k - 1][u] = cur;\n                int mid = up[k - 1][u];\n                if (cur < tag[k - 1][mid]) tag[k - 1][mid] = cur;\n            }\n        }\n    }\n\n    vector<long long> cleared(m + 1, 0);\n    for (int u = 2; u <= n; ++u) {\n        if (tag[0][u] <= m) {\n            cleared[tag[0][u]] += ew[u];\n        }\n    }\n\n    long long weightedSum = 0;\n    long long maxYield = 0;\n    int effectiveCnt = 0;\n    for (int qid = 1; qid <= m; ++qid) {\n        if (cleared[qid] > 0) {\n            ++effectiveCnt;\n            weightedSum += static_cast<long long>(qid) * cleared[qid];\n            maxYield = max<long long>(maxYield, cleared[qid]);\n        }\n    }\n\n    cout << weightedSum << '\\n' << maxYield << ' ' << effectiveCnt << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "换一个完全离线且偏贡献拆分的视角：不要逐次追踪“第 $j$ 次工程清了哪些边”，而是反过来问**每一条河道 $e$ 最终把自己的淤泥量 $w_e$ 贡献给了哪一次工程**？",
+          "brute_force_bottleneck": "一条河道只会在第一次被覆盖时产生收益，因此河道 $e$ 的归属工程编号恰好是覆盖它的**最小工程编号** $t_e = \\min \\{ j \\mid e \\in \\text{path}(x_j, y_j) \\}$。如果每次操作暴力沿路径对每条边取 `min`，仍是 $O(nm)$；而在树上做区间取 `min` 通常会联想到超纲的树链剖分加线段树（$O(m \\log^2 n)$）。能否不靠树剖，仅用 Phase 3 的倍增表实现树上静态路径取 `min`？",
+          "core_insight_walkthrough": "因为所有路径取 `min` 操作都是离线的、只在最后查询一次每条边的最终最小值，且 `min` 运算具有**幂等性与可重叠加性**，我们可以直接利用**倍增 LCA + 倍增表标记下推**在 $O((n + m) \\log n)$ 内解决：\n1. 预处理倍增祖先数组 `up[k][u]`（表示从 $u$ 向上走 $2^k$ 步到达的祖先），并开同维标记数组 `tag[k][u]`（初值 $m + 1$），代表打在“从 $u$ 向上连续 $2^k$ 条边”上的最小工程编号标记。\n2. 对第 `qid` 次工程 `(a, b)`：在标准倍增求 LCA 的爬升过程中，每当节点 `a`（或 `b`）向上跳 $2^k$ 步时，顺手执行 `tag[k][a] = min(tag[k][a], qid)`！整条树上路径恰好被无遗漏地拆分成不超过 $2 \\log n$ 个 $2^k$ 倍增段。\n3. 处理完所有 $m$ 次工程后，将标记从高层 `k = logN - 1` 逐层向 `k = 1` 下推：一条长度为 $2^k$ 的上行链恰好由下半段 `(k-1, u)` 与上半段 `(k-1, up[k-1][u])` 拼接而成，故同时用 `tag[k][u]` 对这两者取 `min`。\n4. 下推到 `k = 0` 后，`tag[0][u]` 即为每条河道 $(u, \\text{fa}[u])$ 的精确最早覆盖工程编号。若 `tag[0][u] <= m`，将其权值累加至 `cleared[tag[0][u]]`，最后扫一遍统计答案即可。",
+          "pitfalls": [
+            "忘记最后一步：在倍增同步上跳循环结束后，`a` 与 `b` 停在 `LCA` 的两个直接子节点处，必须补上 `tag[0][a]` 与 `tag[0][b]` 的更新，否则会漏掉通往 LCA 的最后两条河道。",
+            "下推循环方向写反：必须让 `k` 从大到小（`logN - 1` 到 `1`）逐层拆半下推，才能保证高层大区间标记完整传递到单条边 `k = 0`。",
+            "当 `tag[k][u] == m + 1`（未被标记）时应跳过下推，避免无意义访问；同时 `logN` 应满足 `2^logN > n`，确保能覆盖最长链的深度差。"
+          ],
+          "annotated_code_notes": "读入父节点直接初始化 `up[0][i]` 并建邻接表，经迭代 BFS 算出 `dep` 后在 $O(n \\log n)$ 内递推 `up[k][u]`。遍历所有查询 `(a, b)` 时，先按深度差 `diff` 二进制抬平较深端并同步打 `tag[k][a]`；若未相遇再从高位到低位同步上跳并打 `tag[k][a]`、`tag[k][b]`，最后补打 `tag[0][a]` 与 `tag[0][b]`。全部查询结束后由高到低逐层下推 `tag`，统计 `cleared[tag[0][u]] += ew[u]` 并汇总输出。",
+          "pattern_mantra": "首次清淤转最小，离线拆链打倍增；高位逐层拆半推，免去树剖稳 AC。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(n, parent, weight, xs, ys):\n    sys.stdout.write(\n        f\"{n} {len(xs)}\\n\"\n        + \" \".join(str(parent[i]) for i in range(2, n + 1)) + \"\\n\"\n        + \" \".join(str(weight[i]) for i in range(2, n + 1)) + \"\\n\"\n        + \" \".join(map(str, xs)) + \"\\n\"\n        + \" \".join(map(str, ys)) + \"\\n\"\n    )\n\ndef main():\n    mode = sys.argv[1]\n    n = int(sys.argv[2])\n    m = int(sys.argv[3])\n    seed = int(sys.argv[4])\n    rng = random.Random(seed)\n\n    parent = [0] * (n + 1)\n    weight = [0] * (n + 1)\n    xs = []\n    ys = []\n\n    if mode == \"tiny\":\n        parent[2] = 1\n        weight[2] = 1000000\n        xs = [1, 2, 1, 2]\n        ys = [1, 2, 2, 1]\n        emit(2, parent, weight, xs, ys)\n        return\n\n    if mode == \"random_tree\":\n        tail = list(range(2, n + 1))\n        rng.shuffle(tail)\n        perm = [1] + tail\n        for idx in range(1, n):\n            u = perm[idx]\n            parent[u] = perm[rng.randrange(0, idx)]\n            weight[u] = rng.randint(1, 1000000)\n        for j in range(m):\n            if j % 17 == 0:\n                x = rng.randint(1, n)\n                xs.append(x); ys.append(x)\n            elif j % 11 == 0:\n                xs.append(perm[rng.randrange(0, max(1, n // 2))])\n                ys.append(perm[rng.randrange(0, n)])\n            else:\n                xs.append(rng.randint(1, n))\n                ys.append(rng.randint(1, n))\n        emit(n, parent, weight, xs, ys)\n        return\n\n    if mode == \"chain_shuffled\":\n        tail = list(range(2, n + 1))\n        rng.shuffle(tail)\n        perm = [1] + tail\n        for idx in range(1, n):\n            parent[perm[idx]] = perm[idx - 1]\n            weight[perm[idx]] = rng.randint(1, 1000000)\n        for j in range(m):\n            if j < m // 3:\n                a = rng.randint(0, n - 1)\n                b = min(n - 1, a + rng.randint(1, max(2, n // 30)))\n                xs.append(perm[a]); ys.append(perm[b])\n            else:\n                a = rng.randint(0, max(0, n // 10))\n                b = rng.randint(max(0, n - 1 - n // 10), n - 1)\n                xs.append(perm[a]); ys.append(perm[b])\n        emit(n, parent, weight, xs, ys)\n        return\n\n    if mode == \"chain_midroot\":\n        # Undirected chain with root 1 placed in the middle (tests arbitrary node numbering & 2-sided chain)\n        tail = list(range(2, n + 1))\n        rng.shuffle(tail)\n        mid = len(tail) // 2\n        left_arm = tail[:mid]\n        right_arm = tail[mid:]\n        prev = 1\n        for u in left_arm:\n            parent[u] = prev\n            weight[u] = rng.randint(1, 1000000)\n            prev = u\n        prev = 1\n        for u in right_arm:\n            parent[u] = prev\n            weight[u] = rng.randint(1, 1000000)\n            prev = u\n        order = list(reversed(left_arm)) + [1] + right_arm\n        for _ in range(m):\n            a = rng.randrange(n)\n            b = rng.randrange(n)\n            xs.append(order[a]); ys.append(order[b])\n        emit(n, parent, weight, xs, ys)\n        return\n\n    if mode == \"chain_stress\":\n        # Chain 1-2-...-n with ~180,000 100%-pairwise-distinct long-span queries (kills O(nm)+dedup & early-exit)\n        for i in range(2, n + 1):\n            parent[i] = i - 1\n            weight[i] = 1000000 if (i & 1) else 999999\n        # Early interior queries (strictly inside [500, n-500], distinct from bulk cartesian product)\n        for j in range(120):\n            l = 520 + j * 97\n            r = min(n - 520, l + 85)\n            if l < r:\n                xs.append(l); ys.append(r)\n        # Bulk: A x B pairwise distinct pairs with a in [2..425], b in [n-440..n-17] (424*424 = 179,776 distinct!)\n        # Edges (1,2) and (n-16..n) stay uncleared until the final queries!\n        A = 424\n        B = 424\n        for a in range(2, 2 + A):\n            for b in range(n - 16 - B, n - 16):\n                if len(xs) < m - 16:\n                    xs.append(a); ys.append(b)\n        # Final 16 distinct queries clear the extreme tips (tests late high-weight j * ans[j] & blocks all-cleared break)\n        for k in range(16):\n            if len(xs) < m:\n                xs.append(1)\n                ys.append(n - 15 + k)\n        emit(n, parent, weight, xs, ys)\n        return\n\n    if mode == \"star_chains\":\n        k_arms = 8\n        cur = 2\n        arms = []\n        arm_len = (n - 1) // k_arms\n        for a in range(k_arms):\n            prev = 1\n            arm_nodes = []\n            cnt = arm_len + (1 if a < (n - 1) % k_arms else 0)\n            for _ in range(cnt):\n                parent[cur] = prev\n                weight[cur] = rng.randint(1, 1000000)\n                arm_nodes.append(cur)\n                prev = cur\n                cur += 1\n            arms.append(arm_nodes)\n        for _ in range(m):\n            a1 = rng.randrange(k_arms)\n            a2 = rng.randrange(k_arms)\n            xs.append(arms[a1][rng.randrange(len(arms[a1]))])\n            ys.append(arms[a2][rng.randrange(len(arms[a2]))])\n        emit(n, parent, weight, xs, ys)\n        return\n\n    if mode == \"binary_tree\":\n        for i in range(2, n + 1):\n            parent[i] = i // 2\n            weight[i] = rng.randint(1, 1000000)\n        for _ in range(m):\n            xs.append(rng.randint(1, n))\n            ys.append(rng.randint(1, n))\n        emit(n, parent, weight, xs, ys)\n        return\n\n    if mode == \"broom_stress\":\n        # Genuine 3-arm broom: 3 long chains hanging from hub 1 + bristle leaves attached at arm tips & hub\n        arm_len = (n - 201) // 3  # ~5933 per arm for n=18000\n        starts = []\n        ends = []\n        cur = 2\n        arm_wts = (900000, 950000, 1000000)\n        for arm_id in range(3):\n            starts.append(cur)\n            prev = 1\n            for _ in range(arm_len):\n                parent[cur] = prev\n                weight[cur] = arm_wts[arm_id]\n                prev = cur\n                cur += 1\n            ends.append(prev)\n        # Attach remaining nodes as bristle leaves to arm tips and hub 1\n        bristles = []\n        tip_targets = [ends[0], ends[1], ends[2], 1]\n        b_idx = 0\n        while cur <= n:\n            parent[cur] = tip_targets[b_idx & 3]\n            weight[cur] = 850000\n            bristles.append(cur)\n            cur += 1\n            b_idx += 1\n\n        # 90 early interior cross-arm queries (strictly inside middle of arms)\n        for j in range(90):\n            u = starts[j % 3] + 500 + (j * 41) % max(1, arm_len - 1200)\n            v = starts[(j + 1) % 3] + 500 + (j * 47) % max(1, arm_len - 1200)\n            xs.append(u); ys.append(v)\n\n        # 3 cartesian blocks of pairwise-distinct cross-arm queries: (Arm0 x Arm1), (Arm1 x Arm2), (Arm0 x Arm2)\n        # Each block has 244 * 244 = 59,536 distinct pairs (total ~178,608 pairwise-distinct queries, path len ~11,400!)\n        # All bristle leaves stay UNCLEARED until the very end!\n        side = 244\n        arm_blocks = [range(ends[t] - side, ends[t]) for t in range(3)]\n        for t1, t2 in ((0, 1), (1, 2), (0, 2)):\n            for u in arm_blocks[t1]:\n                for v in arm_blocks[t2]:\n                    if len(xs) < m - len(bristles):\n                        xs.append(u); ys.append(v)\n\n        # Final distinct queries clear bristle leaves late in the sequence\n        for idx, bnode in enumerate(bristles):\n            if len(xs) < m:\n                xs.append(bnode)\n                ys.append(ends[idx % 3])\n        emit(n, parent, weight, xs, ys)\n        return\n\n    # hybrid_max: 3 long arms (~6400 each) + random side branches attached throughout, all weights 1e6\n    arm_len = (n - 801) // 3\n    starts = []\n    ends = []\n    cur = 2\n    for _ in range(3):\n        starts.append(cur)\n        prev = 1\n        for _ in range(arm_len):\n            parent[cur] = prev\n            weight[cur] = 1000000\n            prev = cur\n            cur += 1\n        ends.append(prev)\n    base = cur - 1\n    twigs = []\n    while cur <= n:\n        parent[cur] = rng.randint(1, cur - 1)\n        weight[cur] = 1000000\n        twigs.append(cur)\n        cur += 1\n\n    # 120 early random twig queries (leaving later twigs uncleared until the end)\n    early_twigs = twigs[:120]\n    late_twigs = twigs[120:240]\n    for idx, tw in enumerate(early_twigs):\n        xs.append(tw)\n        ys.append(starts[idx % 3] + 300 + idx)\n\n    # 3 cartesian blocks of pairwise-distinct cross-arm deep queries (258 * 258 * 3 = 199,692 distinct pairs!)\n    side = 258\n    arm_blocks = [range(ends[t] - side, ends[t]) for t in range(3)]\n    for t1, t2 in ((0, 1), (1, 2), (0, 2)):\n        for u in arm_blocks[t1]:\n            for v in arm_blocks[t2]:\n                if len(xs) < m - len(late_twigs):\n                    xs.append(u); ys.append(v)\n\n    # Final late queries clear reserved twigs (tests late weighting & blocks all-cleared break)\n    for idx, tw in enumerate(late_twigs):\n        if len(xs) < m:\n            xs.append(tw)\n            ys.append(ends[idx % 3])\n    emit(n, parent, weight, xs, ys)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "tiny",
+              "2",
+              "4",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "random_tree",
+              "200",
+              "250",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "chain_shuffled",
+              "800",
+              "800",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "chain_shuffled",
+              "350",
+              "450",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "chain_midroot",
+              "550",
+              "650",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "chain_stress",
+              "15000",
+              "179900",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "star_chains",
+              "400",
+              "500",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "binary_tree",
+              "511",
+              "600",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "broom_stress",
+              "18000",
+              "178900",
+              "303"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "random_tree",
+              "450",
+              "550",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "random_tree",
+              "650",
+              "800",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "hybrid_max",
+              "20000",
+              "199900",
+              "403"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,221 @@
+[
+  {
+    "queue_id": "PUB-0296",
+    "batch_id": "pub_015",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "cses_classic",
+    "sub_source": "loj_ybt_classic",
+    "source_uid": "loj:10007",
+    "code": "LOJ10007",
+    "pid": "LOJ10007",
+    "slug": "loj10007",
+    "title": "最多不相交线段",
+    "node_code": "p2_07_greedy_models",
+    "secondary_node_codes": [
+      "p2_12_linear_dp",
+      "p3_04_fenwick_bit",
+      "p2_01_struct_custom_sort"
+    ],
+    "target_phase": 3,
+    "difficulty_rating": 1400,
+    "difficulty_calibration_basis": "LOJ #10007 一本通经典区间调度模型（同洛谷 P1803 普及-，n<=1e6 考查 O(n log n) 经典贪心、O(n+V) 值域线性 DP 与 Phase 3 树状数组前缀最值优化 DP）-> 校准 OI 1400",
+    "tags": [
+      "贪心",
+      "区间调度",
+      "线性DP",
+      "树状数组"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n数轴上有 $n$ 条线段，第 $i$ 条线段的左端点为 $a_i$、右端点为 $b_i$（满足 $a_i \\lt b_i$）。\n\n请你从中选取尽可能多的 $k$ 条线段，使得这 $k$ 条线段两两没有重合部分，求 $k$ 的最大值。\n\n注意：若两条线段仅在端点处相接（即一条线段的右端点恰好等于另一条线段的左端点，$b_i = a_j$），不认为它们存在重合部分，可以同时选取。\n\n## 输入格式\n\n第一行包含一个正整数 $n$，表示线段的数量。\n\n接下来 $n$ 行，每行包含两个整数 $a_i, b_i$，以空格分隔，描述第 $i$ 条线段的左右端点。\n\n## 输出格式\n\n输出一个整数，表示最多可以选出的两两不相交的线段数量 $k$。\n\n## 样例说明\n\n- **样例 1**：选取 $[0, 2]$ 与 $[2, 4]$ 共 $2$ 条线段，二者仅在端点 $2$ 处接触，互不重合；若选取 $[1, 3]$ 则会与其余两条都重合，故最大值为 $2$。\n- **样例 2**：选取 $[0, 4]$、$[4, 8]$、$[8, 10]$ 共 $3$ 条线段；若按「长度最短优先」误选 $[3, 5]$ 或按「左端点最小优先」误选 $[0, 10]$，均无法达到最优解 $3$。\n- **样例 3**：所有线段都包含开区间 $(3, 8)$，彼此两两重叠，最多只能选取 $1$ 条线段。\n\n## 数据范围\n\n本题采用捆绑测试（Subtask）：\n\n- **Subtask 1（20 分）**：$1 \\le n \\le 10$；\n- **Subtask 2（30 分）**：$1 \\le n \\le 10^3$；\n- **Subtask 3（20 分）**：$1 \\le n \\le 10^5$；\n- **Subtask 4（30 分）**：$1 \\le n \\le 10^6$。\n\n对于 $100\\%$ 的数据，保证 $1 \\le n \\le 10^6$，$0 \\le a_i \\lt b_i \\le 10^6$。输入规模较大，请注意使用较快的读入方式。",
+    "samples": [
+      {
+        "input": "3\n0 2\n2 4\n1 3\n",
+        "output": "2\n"
+      },
+      {
+        "input": "5\n0 10\n0 4\n3 5\n4 8\n8 10\n",
+        "output": "3\n"
+      },
+      {
+        "input": "4\n1 10\n2 9\n3 8\n3 8\n",
+        "output": "1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nMAXV = 1000000\n\n\ndef emit_lines(pairs):\n    out = [str(len(pairs))]\n    out.extend(f\"{l} {r}\" for l, r in pairs)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef emit_tiled(pool, repeats):\n    n = len(pool) * repeats\n    block = \"\\n\".join(f\"{l} {r}\" for l, r in pool) + \"\\n\"\n    sys.stdout.write(f\"{n}\\n\")\n    sys.stdout.write(block * repeats)\n\n\ndef build_rich_pool(seed, count):\n    rng = random.Random(seed)\n    pool = [\n        (0, 1),\n        (MAXV - 1, MAXV),\n        (0, MAXV),\n        (0, 5),\n        (4, 6),\n        (5, 10),\n    ]\n    step = 4000\n    pos = 0\n    for _ in range(min(60, count // 4)):\n        nxt = min(MAXV, pos + rng.randint(step // 2, step * 2))\n        if nxt > pos:\n            pool.append((pos, nxt))\n            if pos > 0 and nxt < MAXV:\n                pool.append((max(0, pos - rng.randint(1, 500)), min(MAXV, nxt + rng.randint(1, 500))))\n        pos = nxt\n        if pos >= MAXV:\n            break\n    while len(pool) < count:\n        kind = rng.randrange(4)\n        if kind == 0:\n            l = rng.randint(0, MAXV - 1)\n            r = min(MAXV, l + rng.randint(1, 200))\n        elif kind == 1:\n            l = rng.randint(0, MAXV - 1)\n            r = min(MAXV, l + rng.randint(200, 20000))\n        elif kind == 2:\n            l = rng.randint(0, MAXV - 1)\n            r = min(MAXV, l + rng.randint(20000, 400000))\n        else:\n            l = rng.randint(0, MAXV - 1)\n            r = rng.randint(l + 1, MAXV)\n        pool.append((l, r))\n    pool = pool[:count]\n    rng.shuffle(pool)\n    return pool\n\n\ndef main():\n    cid = int(sys.argv[1]) if len(sys.argv) > 1 else 1\n    if cid == 1:\n        emit_lines([(0, 1)])\n    elif cid == 2:\n        emit_lines([\n            (0, MAXV),\n            (0, 5),\n            (4, 6),\n            (5, 10),\n            (10, 20),\n            (11, 13),\n            (13, 15),\n            (11, 13),\n        ])\n    elif cid == 3:\n        rng = random.Random(1000703)\n        pairs = []\n        for _ in range(10):\n            l = rng.randint(0, 24)\n            r = rng.randint(l + 1, 25)\n            pairs.append((l, r))\n        emit_lines(pairs)\n    elif cid == 4:\n        rng = random.Random(1000704)\n        pairs = []\n        for _ in range(600):\n            l = rng.randint(0, 2999)\n            r = min(3000, l + rng.randint(1, 400))\n            pairs.append((l, r))\n        emit_lines(pairs)\n    elif cid == 5:\n        rng = random.Random(1000705)\n        pairs = []\n        step = 2500\n        for i in range(400):\n            l = i * step\n            r = min(MAXV, l + step)\n            pairs.append((l, r))\n        for i in range(300):\n            mid = (i + 1) * step\n            pairs.append((max(0, mid - rng.randint(1, 800)), min(MAXV, mid + rng.randint(1, 800))))\n        for _ in range(300):\n            l = rng.randint(0, MAXV // 2)\n            r = rng.randint(MAXV // 2 + 1, MAXV)\n            pairs.append((l, r))\n        rng.shuffle(pairs)\n        emit_lines(pairs)\n    elif cid == 6:\n        rng = random.Random(1000706)\n        pairs = []\n        for _ in range(1000):\n            l = rng.randint(0, MAXV - 1)\n            r = rng.randint(l + 1, MAXV)\n            pairs.append((l, r))\n        emit_lines(pairs)\n    elif cid == 7:\n        rng = random.Random(1000707)\n        pairs = []\n        for i in range(4000):\n            if i < 1600:\n                l = rng.randint(0, MAXV - 1)\n                r = min(MAXV, l + rng.randint(1, 80))\n            elif i < 3000:\n                l = rng.randint(0, MAXV - 1)\n                r = min(MAXV, l + rng.randint(80, 5000))\n            else:\n                l = rng.randint(0, MAXV - 1)\n                r = min(MAXV, l + rng.randint(5000, 300000))\n            pairs.append((l, r))\n        rng.shuffle(pairs)\n        emit_lines(pairs)\n    elif cid == 8:\n        pool = build_rich_pool(1000708, 200)\n        emit_tiled(pool, 400)\n    elif cid == 9:\n        rng = random.Random(1000709)\n        pool = []\n        for k in range(100):\n            a = k * 4000\n            b = MAXV - k * 4000\n            if a < b:\n                pool.append((a, b))\n        for k in range(100):\n            a = k * 10000\n            b = min(MAXV, a + 10000)\n            pool.append((a, b))\n        rng.shuffle(pool)\n        emit_tiled(pool, 500)\n    elif cid == 10:\n        pool = build_rich_pool(1000710, 250)\n        emit_tiled(pool, 600)\n    elif cid == 11:\n        rng = random.Random(1000711)\n        pool = []\n        for i in range(200):\n            l = i * 5000\n            r = l + 5000\n            pool.append((l, r))\n            pool.append((max(0, l - rng.randint(1, 1500)), min(MAXV, r + rng.randint(1, 1500))))\n        rng.shuffle(pool)\n        emit_tiled(pool, 500)\n    else:\n        rng = random.Random(1000712)\n        pool = [\n            (0, 1),\n            (0, MAXV),\n            (MAXV - 1, MAXV),\n            (500, MAXV),\n            (0, 500),\n        ]\n        for i in range(95):\n            l = i * 10\n            pool.append((l, l + 10))\n        for _ in range(100):\n            l = rng.randint(0, 980)\n            r = min(999, l + rng.randint(1, 60))\n            pool.append((l, r))\n        rng.shuffle(pool)\n        emit_tiled(pool, 5000)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": ["1"]
+          },
+          {
+            "args": ["2"]
+          },
+          {
+            "args": ["3"]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": ["4"]
+          },
+          {
+            "args": ["5"]
+          },
+          {
+            "args": ["6"]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": ["7"]
+          },
+          {
+            "args": ["8"]
+          },
+          {
+            "args": ["9"]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": ["10"]
+          },
+          {
+            "args": ["11"]
+          },
+          {
+            "args": ["12"]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "按右端点排序的朴素线性 DP（50 分暴力基准）",
+        "time_complexity": "O(n^2)",
+        "space_complexity": "O(n)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [1, 2],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<pair<int, int>> segs(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> segs[i].first >> segs[i].second;\n    }\n\n    // 按右端点升序排序，保证合法前驱一定出现在当前线段之前\n    sort(segs.begin(), segs.end(), [](const pair<int, int>& x, const pair<int, int>& y) {\n        if (x.second != y.second) return x.second < y.second;\n        return x.first < y.first;\n    });\n\n    // dp[i]: 必选第 i 条线段时，在前 i+1 条线段中最多可选出的不相交线段数\n    vector<int> dp(n, 1);\n    int ans = 0;\n    for (int i = 0; i < n; ++i) {\n        int best_prev = 0;\n        for (int j = 0; j < i; ++j) {\n            if (segs[j].second <= segs[i].first && dp[j] > best_prev) {\n                best_prev = dp[j];\n            }\n        }\n        dp[i] = best_prev + 1;\n        if (dp[i] > ans) ans = dp[i];\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定数轴上 $n$ 条线段 $[a_i, b_i]$（允许端点重合即 $b_j \\le a_i$），要求选出一个基数最大的两两不重叠子集。按线段在数轴上的先后顺序观察，任何合法选择方案都对应一条「左到右依次衔接」的线段链，天然具有类似最长上升子序列（LIS）的顺序结构。",
+          "brute_force_bottleneck": "若先按右端点升序排列线段，令 $dp[i]$ 表示「以第 $i$ 条线段结尾时最多能选出的线段数」，则每条线段 $i$ 都只需向前扫描所有 $j < i$ 且满足 $b_j \\le a_i$ 的前驱并取最大 $dp[j] + 1$。该做法能稳妥拿到 $n \\le 10^3$ 的前 50 分（Subtask 1 与 Subtask 2），但内层循环导致时间复杂度为 $O(n^2)$，当 $n = 10^5$ 或 $10^6$ 时运算量高达 $10^{10} \\sim 10^{12}$ 次，必然超时。",
+          "core_insight_walkthrough": "建立朴素 DP 转移式：\n1. 按右端点 $b_i$ 从小到大排序：因为所有线段满足 $a_i < b_i$，任意与第 $i$ 条线段衔接在其左侧的线段 $j$ 必有 $b_j \\le a_i < b_i$，因此排序后合法前驱必然严格位于 $i$ 之前，满足无后效性。\n2. 状态定义与转移：$dp[i] = 1 + \\max\\{0, \\max_{j < i, b_j \\le a_i} dp[j]\\}$，最终答案为 $\\max_{0 \\le i < n} dp[i]$。\n3. 从这个基准出发，优化方向清晰可见：要么用贪心直接消除状态枚举（解法二），要么把状态转移到值域坐标上实现线性扫描（解法三），要么用树状数组将前驱最值查询从 $O(n)$ 降至 $O(\\log V)$（解法四）。",
+          "pitfalls": [
+            "端点重合判定写错：本题允许 $b_j = a_i$，条件必须写 `segs[j].second <= segs[i].first`，若误写 `<` 会漏掉首尾相接的合法解。",
+            "未排序直接做 LIS 式 DP：若按输入顺序扫描前驱，可能出现右端点更小的线段排在后面而遗漏转移。",
+            "将最终答案误写成 `dp[n - 1]`：最优方案未必以最后一条线段结尾，必须对所有 $dp[i]$ 取最大值。"
+          ],
+          "annotated_code_notes": "代码使用 `std::vector<pair<int, int>>` 存储左右端点并按 `second`（右端点）排序；外层遍历当前线段 `i`，内层线性扫描所有 `j < i` 统计满足 `segs[j].second <= segs[i].first` 的最大 `dp[j]`，最后维护全局 `ans`。代码简洁直观，适合作为考场保底暴力与后续多解法的对拍器。",
+          "pattern_mantra": "区间择链似 LIS，右端排序消后效；暴力扫描保半壁，再思贪心与树状。"
+        }
+      },
+      {
+        "approach_name": "按右端点升序排序的经典贪心（活动选择模型）",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3, 4],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Segment {\n    int l;\n    int r;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<Segment> a(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i].l >> a[i].r;\n    }\n\n    // 经典区间调度核心：按右端点升序排序\n    sort(a.begin(), a.end(), [](const Segment& u, const Segment& v) {\n        return u.r < v.r;\n    });\n\n    int picked = 0;\n    int last_end = -1; // 坐标范围非负，初始设为 -1 保证首条线段必然合法\n    for (const auto& seg : a) {\n        if (seg.l >= last_end) {\n            ++picked;\n            last_end = seg.r;\n        }\n    }\n\n    cout << picked << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "这是信息学竞赛中最具代表性的「区间调度 / 活动选择」模型：在数轴上挑选尽量多的互不重叠（允许端点相接）区间。每条线段权重相同（都贡献 1），因此只需关注每一步选择后「为右侧留出的可用空间有多大」。",
+          "brute_force_bottleneck": "解法一之所以需要 $O(n^2)$ 枚举前驱，是因为我们不敢确定到底该保留哪一条已选线段。但当所有线段的贡献均为 $1$ 时，如果在同一时刻选出了同样多的线段，右端点越靠左的方案对后续线段限制越少、绝对不劣于右端点更靠右的方案。",
+          "core_insight_walkthrough": "采用「按右端点 $b_i$ 升序排序，能选就选」的贪心策略，用交换论证（Exchange Argument）给出严格证明：\n1. 设所有线段中右端点最小的一条为 $S^* = [a^*, b^*]$。\n2. 任取一个最优方案，将其选出的线段按从左到右排列为 $T_1, T_2, \\dots, T_k$。由 $S^*$ 的极小性可知 $b^* \\le b(T_1) \\le a(T_2)$。\n3. 用 $S^*$ 替换 $T_1$ 后，新集合 $\\{S^*, T_2, \\dots, T_k\\}$ 仍然两两不重合且大小同为 $k$，仍是最优解。\n4. 删去与 $S^*$ 重合的所有线段，对剩余左端点 $\\ge b^*$ 的子问题重复上述归纳，即得贪心策略全局最优。\n反例警示：按「左端点最小」会在 $[0,10],[1,2],[2,3]$ 处出错；按「长度最短」会在 $[0,4],[3,5],[4,8]$ 处出错。",
+          "pitfalls": [
+            "贪心维度选错：切勿按左端点升序或线段长度升序贪心，两者均有极简反例。",
+            "初始边界 `last_end` 设为 `0` 虽在本题 $a_i \\ge 0$ 下恰好可行，但一旦题目坐标允许负数就会出错；统一初始化为 `-1`（或负无穷）才是防错好习惯。",
+            "$n$ 达 $10^6$ 时必须关闭 C++ 流同步（`ios::sync_with_stdio(false); cin.tie(nullptr);`），否则仅读入就可能超时。",
+            "比较函数必须满足严格弱序（`u.r < v.r`），切勿写成 `<=` 导致 `std::sort` 越界崩溃。"
+          ],
+          "annotated_code_notes": "定义轻量结构体 `Segment{l, r}`，调用 `std::sort` 按 `r` 升序排列后仅需单次线性扫描：维护当前已选集合的最右边界 `last_end`，每逢 `seg.l >= last_end` 立即计入答案并推进 `last_end = seg.r`。总时间复杂度 $O(n \\log n)$，常数极小，且不依赖坐标值域大小，即使坐标扩大到 $10^9$ 同样适用。",
+          "pattern_mantra": "区间最多不重叠，右端早结留余地；排序之后扫一遍，能接就接莫犹豫。"
+        }
+      },
+      {
+        "approach_name": "值域桶支配剪枝 + 线性动态规划",
+        "time_complexity": "O(n + V)",
+        "space_complexity": "O(V)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3, 4],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    constexpr int MAX_COORD = 1000000;\n    // max_left[r] 记录所有以 r 为右端点的线段中，最大的左端点值（无则 -1）\n    vector<int> max_left(MAX_COORD + 1, -1);\n    int limit_r = 0;\n\n    for (int i = 0; i < n; ++i) {\n        int l, r;\n        cin >> l >> r;\n        if (r > limit_r) limit_r = r;\n        if (l > max_left[r]) max_left[r] = l;\n    }\n\n    // dp[x]: 仅考虑完全落在 [0, x] 范围内的线段，最多能选出的不相交线段数\n    vector<int> dp(limit_r + 1, 0);\n    for (int x = 1; x <= limit_r; ++x) {\n        int best = dp[x - 1];\n        if (max_left[x] != -1) {\n            int take = dp[max_left[x]] + 1;\n            if (take > best) best = take;\n        }\n        dp[x] = best;\n    }\n\n    cout << dp[limit_r] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "仔细审视数据范围：$0 \\le a_i < b_i \\le 10^6$，值域上限 $V = 10^6$ 与线段条数 $n$ 同阶！这意味着我们可以彻底放弃「以线段编号为状态」的思路，转而直接以「数轴坐标 $x$」作为 DP 状态维度。",
+          "brute_force_bottleneck": "常规排序贪心需要 $O(n \\log n)$ 时间排序并存储全部 $n$ 条线段；而当值域 $V \\le 10^6$ 时，如果把线段直接映射到数轴右端点上，连排序都可以完全省去，做到严格线性时间 $O(n + V)$ 与 $O(V)$ 空间。",
+          "core_insight_walkthrough": "设 $dp[x]$ 表示「仅选取完全落在区间 $[0, x]$ 内的线段时，最多能选出多少条互不重叠的线段」，显然 $dp$ 数组关于 $x$ 单调不降（$dp[0] \\le dp[1] \\le \\dots \\le dp[V]$）。\n1. **状态转移**：考虑坐标 $x$，有两种决策：\n   - 不选以 $x$ 为右端点的线段：$dp[x] \\leftarrow dp[x - 1]$；\n   - 选一条以 $x$ 为右端点的线段 $[l, x]$：$dp[x] \\leftarrow dp[l] + 1$。\n2. **同右端点支配性剪枝**：若有多条线段共享同一右端点 $x$，由于 $dp$ 单调不降，左端点更大的线段 $[l_{\\max}, x]$ 一定有 $dp[l_{\\max}] + 1 \\ge dp[l] + 1$。因此每个右端点 $x$ 只需用一个整数 `max_left[x]` 记录最大左端点即可，边读入边覆盖，无需存边表！\n3. 因为 $a_i < b_i$，必有 `max_left[x] < x`，转移时 `dp[max_left[x]]` 必然已经计算完毕。",
+          "pitfalls": [
+            "`max_left` 初值绝不能设为 `0`！因为线段左端点合法取值包含 $a_i = 0$，若初值设为 `0` 会把「没有线段以 $x$ 结尾」与「存在线段 $[0, x]$」混淆，必须初始化为 `-1`。",
+            "数组大小须开到 $10^6 + 1$（而非 $10^6$），因为右端点 $b_i$ 可取到 $10^6$。",
+            "注意本做法依赖值域 $V$ 较小；若将来题目坐标扩大到 $10^9$，则需先离散化坐标再执行相同的值域 DP。"
+          ],
+          "annotated_code_notes": "读入阶段不保存线段数组，仅动态更新最大右端点 `limit_r` 和桶数组 `max_left[r]`；递推阶段从 `x = 1` 扫到 `limit_r`，每次至多做两次整数比较。全程零排序、仅分配约 8 MB 连续内存，缓存命中率极高，在 $n = 10^6$ 时往往比排序贪心还快一倍以上。",
+          "pattern_mantra": "值域百万可开桶，坐标为态免排序；同尾只留最大左，单调转移一线收。"
+        }
+      },
+      {
+        "approach_name": "按左端点分桶 + 树状数组前缀最值优化 DP",
+        "time_complexity": "O(n log V + V)",
+        "space_complexity": "O(n + V)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_04_fenwick_bit",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3, 4],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass PrefixMaxBIT {\npublic:\n    explicit PrefixMaxBIT(int size) : n_(size), tree_(size + 1, 0) {}\n\n    // 单点取最大更新：因为树状数组节点值单调不减，祖先满足 >= val 时可提前停止\n    void chmax(int pos, int val) {\n        for (; pos <= n_; pos += pos & -pos) {\n            if (val > tree_[pos]) {\n                tree_[pos] = val;\n            } else {\n                break;\n            }\n        }\n    }\n\n    // 查询 [1, pos] 内的前缀最大值\n    int query(int pos) const {\n        int res = 0;\n        for (; pos > 0; pos -= pos & -pos) {\n            if (tree_[pos] > res) res = tree_[pos];\n        }\n        return res;\n    }\n\nprivate:\n    int n_;\n    vector<int> tree_;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    constexpr int MAX_COORD = 1000000;\n    // 静态前向星按左端点 l 分桶，避免排序与 vector<vector> 动态扩容开销\n    vector<int> head(MAX_COORD + 1, -1);\n    vector<int> next_edge(n);\n    vector<int> right_ep(n);\n    int max_coord = 0;\n\n    for (int i = 0; i < n; ++i) {\n        int l, r;\n        cin >> l >> r;\n        if (r > max_coord) max_coord = r;\n        right_ep[i] = r;\n        next_edge[i] = head[l];\n        head[l] = i;\n    }\n\n    // 坐标 [0, max_coord] 整体 +1 平移到树状数组下标 [1, max_coord + 1]\n    PrefixMaxBIT bit(max_coord + 1);\n    for (int l = 0; l <= max_coord; ++l) {\n        if (head[l] == -1) continue;\n        // 所有满足 b_j <= l 的线段必有 a_j < b_j <= l，此时已全部插入树状数组\n        int prev_best = bit.query(l + 1);\n        int cur_val = prev_best + 1;\n        for (int e = head[l]; e != -1; e = next_edge[e]) {\n            bit.chmax(right_ep[e] + 1, cur_val);\n        }\n    }\n\n    cout << bit.query(max_coord + 1) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从 Phase 3 进阶视角看，本题是「带权区间调度（Weighted Interval Scheduling）」的特例（每条线段权值 $w_i = 1$）。若将来每条线段附带不同收益 $w_i$，纯贪心（解法二）和同尾支配剪枝（解法三）均会失效，此时必须使用数据结构优化二维偏序 DP 转移。",
+          "brute_force_bottleneck": "回到解法一的转移式 $dp[i] = 1 + \\max_{b_j \\le a_i} dp[j]$：性能瓶颈完全在于「对每个线段 $i$，在线性时间内查找所有右端点 $b_j \\le a_i$ 的最大 $dp[j]$」。这是一次典型的前缀最大值查询 + 单点取大修改问题，用树状数组（BIT）即可将每次查询与更新从 $O(n)$ 降至 $O(\\log V)$。",
+          "core_insight_walkthrough": "如何确保查询 $b_j \\le a_i$ 时，所有合法前驱线段 $j$ 都已更新完毕，且不会误用到尚未合法的线段？\n1. **按左端点 $l$ 升序扫描**：利用严格不等式 $a_j < b_j \\le a_i$，任何满足 $b_j \\le l$ 的前驱线段必有 $a_j < l$，因此在枚举到左端点 $l$ 时，所有合法前驱都已经处理完毕并写入树状数组下标 $b_j + 1$。\n2. **不会自我干扰**：左端点同为 $l$ 的线段都有 $b_k > l$，其更新位置 $b_k + 1 > l + 1$，完全落在当前查询前缀 $[1, l + 1]$ 之外，因此桶内更新顺序任意。\n3. **树状数组前缀最值与剪枝**：树状数组在「仅做单点 `chmax`、查询前缀 `max`」时完全正确，且满足祖先节点值恒不小于子孙节点的不变式，故当 `val <= tree_[pos]` 时可直接 `break`，大幅降低大数据集常数。\n4. **高阶迁移价值**：只需把 `cur_val = prev_best + 1` 改为 `prev_best + w[e]`，立刻通杀一切带权不相交区间最大收益问题！",
+          "pitfalls": [
+            "忘记坐标整体 `+1` 平移：树状数组下标必须从 `1` 开始，而本题 $a_i$ 可以为 `0`，直接传入 `0` 会导致 `pos += pos & -pos` 死循环！",
+            "误以为树状数组能支持任意区间最大值或单点改小：树状数组仅在「单调不减的单点 `chmax` + 前缀 `max` 查询」下成立，若需要单点改小或任意区间 `[L, R]` 最大值则应换用线段树。",
+            "使用 `vector<vector<int>>` 开 $10^6$ 个桶容易产生较大的内存碎片和构造开销，改用静态前向星（`head / next_edge / right_ep`）更稳更快。"
+          ],
+          "annotated_code_notes": "封装 `PrefixMaxBIT` 类提供 `chmax` 与 `query` 两个核心接口；主函数用静态前向星按左端点 `l` 归类所有线段，随后从 `l = 0` 到 `max_coord` 顺序扫描，每次先查 `bit.query(l + 1)` 取得所有右端点 $\\le l$ 的最优解，再逐一用 `prev_best + 1` 更新每条线段的右端点位置 `right_ep[e] + 1`，最后输出全局前缀最大值 `bit.query(max_coord + 1)`。",
+          "pattern_mantra": "左端分桶消时序，右端落位树状图；前缀取大加权通，坐标加一防零坑。"
+        }
+      }
+    ]
+  }
+]

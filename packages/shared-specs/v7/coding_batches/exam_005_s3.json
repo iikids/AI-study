@@ -1,0 +1,1582 @@
+[
+  {
+    "queue_id": "EXAM-0091",
+    "batch_id": "exam_005",
+    "code": "V7EXM_P0_007",
+    "pid": "V7EXM_P0_007",
+    "slug": "v7exm-p0-007",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P0_007",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p0",
+    "source_series": "oi_elite_mock",
+    "url": "",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_07_storage_flowchart",
+    "primary_kp": "p0_07_storage_flowchart",
+    "secondary_kps": [
+      "p0_02_var_types",
+      "p0_04_operators",
+      "p0_06_single_loop"
+    ],
+    "node_links": [
+      {
+        "code": "p0_07_storage_flowchart",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p0_02_var_types",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p0_04_operators",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p0_06_single_loop",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "difficulty": 1,
+    "difficulty_rating": 710,
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.3,
+      "model": 0.25,
+      "thinking": 0.2,
+      "opt": 0.1,
+      "theory": 0.15
+    },
+    "tags": [
+      "GESP1-2仿真",
+      "存储单位换算",
+      "网络带宽",
+      "流程图模拟",
+      "最小化最大值"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "社团招新带宽均衡调度",
+    "content_md": "## 题目描述\n\n校园百团招新期间，学校信息中心需要将 $N$ 条社团宣传素材打包记录通过两路并行校园网链路上传至招新展示服务器：\n\n- **主校网链路 A**：有效传输速率为 $r_A\\text{ bit/s}$，建立连接前的固定握手耗时为 $t_A$ 秒；\n- **备校网链路 B**：有效传输速率为 $r_B\\text{ bit/s}$，建立连接前的固定握手耗时为 $t_B$ 秒。\n\n依据计算机存储体系与网络通信换算标准：$1\\text{ KB} = 1024\\text{ Byte（字节）}$，$1\\text{ Byte} = 8\\text{ bit（比特）}$（即 $1\\text{ KB} = 8192\\text{ bit}$）。\n\n信息中心的素材分流严格按照以下**四步处理流程图**执行：\n\n1. **初始化**：令链路 A 固定比特负载 $X_A = 0$，链路 B 固定比特负载 $X_B = 0$，弹性共享池总块数 $K = 0$（共享池按 $1\\text{ KB}$ 为最小调度单位）；\n2. **循环读入并分支归类**：依次读入全部 $N$ 条记录，每条记录包含一个通道标记字符 `mode` 与一个正整数素材容量 `sz`（单位：$\\text{KB}$）：\n   - 若 `mode == 'R'`（经 **RAM 高速缓存** 走 TCP 可靠通道直连链路 A）：该条记录需额外附加 $H$ 字节的 TCP 协议头，故令 $X_A \\leftarrow X_A + (\\text{sz} \\times 1024 + H) \\times 8$；\n   - 否则若 `mode == 'D'`（经 **磁盘归档通道** 走 UDP 帧直连链路 B）：该条记录需额外附加 $U$ 字节的 UDP 帧头，故令 $X_B \\leftarrow X_B + (\\text{sz} \\times 1024 + U) \\times 8$；\n   - 否则（`mode == 'S'`，进入 **双链弹性共享池**，无额外协议头）：将这 `sz` 个 $1\\text{ KB}$ 数据块加入共享池，令 $K \\leftarrow K + \\text{sz}$；\n3. **双链负载均衡调度**：全部记录归类完成后，你需要选择一个整数 $x$（满足 $0 \\le x \\le K$），将共享池中的 $x\\text{ KB}$ 分配给链路 A，其余 $(K - x)\\text{ KB}$ 分配给链路 B。两条链路并行传输，完成所需整秒数（传输耗时不足 $1$ 秒按 $1$ 秒向上取整）分别为：\n   $$T_A(x) = t_A + \\left\\lceil \\frac{X_A + 8192 x}{r_A} \\right\\rceil, \\qquad T_B(K - x) = t_B + \\left\\lceil \\frac{X_B + 8192 (K - x)}{r_B} \\right\\rceil$$\n4. **汇总输出**：输出两条链路实际传输的**总比特数** $B_{\\text{total}} = X_A + X_B + 8192 K$，以及在所有合法分配方案 $0 \\le x \\le K$ 中，两条链路完成时间**最大值的最小值** $\\min_{0 \\le x \\le K} \\max(T_A(x), T_B(K - x))$。\n\n## 输入格式\n\n- 第一行包含七个整数 $N, r_A, t_A, r_B, t_B, H, U$，以单个空格分隔，依次表示记录条数、链路 A 速率（$\\text{bit/s}$）与握手耗时（秒）、链路 B 速率（$\\text{bit/s}$）与握手耗时（秒）、TCP 协议头大小（字节）与 UDP 帧头大小（字节）；\n- 接下来 $N$ 行，每行包含一个大写字符 `mode`（保证为 `'R'`、`'D'` 或 `'S'` 之一）与一个正整数 `sz`（单位：$\\text{KB}$），以单个空格分隔。\n\n## 输出格式\n\n输出一行两个非负整数，以单个空格分隔，依次表示实际传输总比特数 $B_{\\text{total}}$ 与最小化后的最大完成耗时（单位：秒）。\n\n## 样例解释\n\n- **样例 1**：\n  - `R 2` 贡献 $X_A = (2 \\times 1024 + 128) \\times 8 = 17408\\text{ bit}$；\n  - `D 1` 贡献 $X_B = (1 \\times 1024 + 64) \\times 8 = 8704\\text{ bit}$；\n  - `S 4` 贡献 $K = 4\\text{ KB} = 32768\\text{ bit}$，总比特数 $B_{\\text{total}} = 17408 + 8704 + 32768 = 58880$；\n  - 当分配 $x = 2\\text{ KB}$ 给链路 A、$2\\text{ KB}$ 给链路 B 时，$T_A(2) = 2 + \\lceil 33792 / 8192 \\rceil = 7$ 秒，$T_B(2) = 1 + \\lceil 25088 / 4096 \\rceil = 8$ 秒，最大值为 $8$ 秒；检查 $x = 0, 1, 2, 3, 4$ 可知最小最大值为 $8$ 秒。\n- **样例 2**：链路 A 固有握手耗时高达 $100$ 秒，即使把全部 $K = 3\\text{ KB}$ 都交给链路 B（$x = 0$），$T_A(0) = 100 + \\lceil 8192 / 1000 \\rceil = 109$ 秒而 $T_B(3) = 25$ 秒，故最小最大耗时为 $109$ 秒。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le N \\le 50$，$1 \\le \\text{sz} \\le 100$（保证共享池总块数 $K \\le 5000$），$1 \\le r_A, r_B \\le 10^4$，$0 \\le t_A, t_B \\le 10^4$，$0 \\le H, U \\le 1000$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 500$，$1 \\le \\text{sz} \\le 10^4$，$1 \\le r_A, r_B \\le 10^5$，$0 \\le t_A, t_B \\le 10^6$，$0 \\le H, U \\le 1000$；\n- **Subtask 3（40 分）**：$1 \\le N \\le 2000$，$1 \\le \\text{sz} \\le 5 \\times 10^5$，$1 \\le r_A, r_B \\le 10^5$，$0 \\le t_A, t_B \\le 10^6$，$0 \\le H, U \\le 1000$。",
+    "samples": [
+      {
+        "input": "3 8192 2 4096 1 128 64\nR 2\nD 1\nS 4\n",
+        "output": "58880 8\n"
+      },
+      {
+        "input": "2 1000 100 1000 0 0 0\nR 1\nS 3\n",
+        "output": "32768 109\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\nrng = random.Random(70007 + subtask * 1009 + case_idx * 37)\n\nif subtask == 1:\n    # 1 <= N <= 50, sz <= 100, K <= 5000, r <= 10^4, t <= 10^4\n    if case_idx == 1:\n        # Exact N = 1 minimal boundary AND K = 0 (no shared blocks)\n        print(\"1 8192 3 4096 1 128 64\")\n        print(\"R 1\")\n    elif case_idx == 2:\n        # Only S blocks, identical speeds & latencies, odd K\n        print(\"3 8192 5 8192 5 64 32\")\n        print(\"S 3\")\n        print(\"S 4\")\n        print(\"S 2\")\n    elif case_idx == 3:\n        # Extreme latency bias -> x = 0 optimal\n        print(\"4 5000 5000 3000 0 128 256\")\n        print(\"R 50\")\n        print(\"D 10\")\n        print(\"S 100\")\n        print(\"S 80\")\n    else:\n        # Exact N = 50 upper boundary of ST1\n        N = 50\n        rA = rng.randint(200, 9999)\n        rB = rng.randint(200, 9999)\n        tA = rng.randint(0, 5000)\n        tB = rng.randint(0, 5000)\n        H = rng.randint(0, 1000)\n        U = rng.randint(0, 1000)\n        print(f\"{N} {rA} {tA} {rB} {tB} {H} {U}\")\n        for _ in range(N):\n            m = [\"R\", \"D\", \"S\"][rng.randint(0, 2)]\n            sz = rng.randint(1, 100)\n            print(f\"{m} {sz}\")\nelif subtask == 2:\n    # 1 <= N <= 500, sz <= 10^4 (total bits > 2^31-1 kills int32; O(N+K) passes ST2)\n    if case_idx == 1:\n        N = 400\n        print(f\"{N} 12345 1000 54321 2000 512 256\")\n        for i in range(N):\n            m = \"S\" if i % 2 == 0 else (\"R\" if i % 4 == 1 else \"D\")\n            sz = rng.randint(5000, 10000)\n            print(f\"{m} {sz}\")\n    elif case_idx == 2:\n        N = 350\n        print(f\"{N} 99991 0 99989 1000000 999 777\")\n        for _ in range(N):\n            m = rng.choice([\"R\", \"D\", \"S\", \"S\"])\n            sz = rng.randint(1, 10000)\n            print(f\"{m} {sz}\")\n    elif case_idx == 3:\n        # Skewed toward x = K\n        N = 300\n        print(f\"{N} 90000 10 1000 900000 1000 1000\")\n        for _ in range(N):\n            m = rng.choice([\"D\", \"S\", \"S\"])\n            sz = rng.randint(3000, 10000)\n            print(f\"{m} {sz}\")\n    else:\n        # Exact N = 500 upper boundary of ST2\n        N = 500\n        rA = rng.randint(1000, 100000)\n        rB = rng.randint(1000, 100000)\n        tA = rng.randint(0, 1000000)\n        tB = rng.randint(0, 1000000)\n        H = rng.randint(0, 1000)\n        U = rng.randint(0, 1000)\n        print(f\"{N} {rA} {tA} {rB} {tB} {H} {U}\")\n        for _ in range(N):\n            m = rng.choice([\"R\", \"D\", \"S\", \"S\"])\n            sz = rng.randint(1000, 10000)\n            print(f\"{m} {sz}\")\nelse:\n    # Subtask 3: 1 <= N <= 2000, sz <= 5e5; ALL 4 cases have K >= 7.5e8 to kill O(N+K)!\n    if case_idx == 1:\n        N = 1800\n        print(f\"{N} 99991 123456 65521 654321 1000 997\")\n        for i in range(N):\n            if i < 1650:\n                print(f\"S {rng.randint(460000, 500000)}\")\n            elif i % 2 == 0:\n                print(f\"R {rng.randint(400000, 500000)}\")\n            else:\n                print(f\"D {rng.randint(400000, 500000)}\")\n    elif case_idx == 2:\n        # Exact N = 2000 upper boundary, max K = 9.5e8, max rates 10^5 -> tests overflow safety\n        N = 2000\n        print(f\"{N} 100000 1000000 100000 0 1000 1000\")\n        for i in range(N):\n            m = \"S\" if i < 1900 else (\"R\" if i < 1950 else \"D\")\n            print(f\"{m} 500000\")\n    elif case_idx == 3:\n        # Very low rate vs max rate (rA=1, rB=100000) + K ~ 8.0e8\n        N = 1800\n        print(f\"{N} 1 0 100000 500000 64 128\")\n        for i in range(N):\n            if i < 1650:\n                print(f\"S {rng.randint(470000, 500000)}\")\n            elif i % 2 == 0:\n                print(f\"R {rng.randint(300000, 500000)}\")\n            else:\n                print(f\"D {rng.randint(300000, 500000)}\")\n    else:\n        # Random asymmetric rates with K ~ 8.5e8 -> kills O(N+K) cleanly\n        N = 1950\n        rA = rng.randint(10000, 99999)\n        rB = rng.randint(10000, 99999)\n        tA = rng.randint(0, 1000000)\n        tB = rng.randint(0, 1000000)\n        H = rng.randint(0, 1000)\n        U = rng.randint(0, 1000)\n        print(f\"{N} {rA} {tA} {rB} {tB} {H} {U}\")\n        for i in range(N):\n            if i < 1750:\n                print(f\"S {rng.randint(460000, 500000)}\")\n            elif i % 2 == 0:\n                print(f\"R {rng.randint(250000, 500000)}\")\n            else:\n                print(f\"D {rng.randint(250000, 500000)}\")\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正解一：流程图流式累加 + 交叉相乘精确整数求平衡点法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(N)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_07_storage_flowchart",
+          "p0_02_var_types",
+          "p0_04_operators",
+          "p0_06_single_loop"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    long long rA = 1, tA = 0, rB = 1, tB = 0, H = 0, U = 0;\n    if (!(cin >> n >> rA >> tA >> rB >> tB >> H >> U)) {\n        return 0;\n    }\n\n    const long long BITS_PER_KB = 1024LL * 8LL;\n    long long bitsA = 0;\n    long long bitsB = 0;\n    long long poolKB = 0;\n\n    for (int i = 0; i < n; ++i) {\n        char mode = 'S';\n        long long sz = 0;\n        cin >> mode >> sz;\n        if (mode == 'R') {\n            bitsA += (sz * 1024LL + H) * 8LL;\n        } else if (mode == 'D') {\n            bitsB += (sz * 1024LL + U) * 8LL;\n        } else {\n            poolKB += sz;\n        }\n    }\n\n    long long totalBits = bitsA + bitsB + poolKB * BITS_PER_KB;\n\n    // Continuous equilibrium: tA + (bitsA + 8192*x)/rA = tB + (bitsB + 8192*(poolKB-x))/rB\n    long long num = (tB - tA) * rA * rB + (bitsB + poolKB * BITS_PER_KB) * rA - bitsA * rB;\n    long long den = BITS_PER_KB * (rA + rB);\n\n    long long x0 = 0;\n    if (num > 0) {\n        x0 = num / den;\n        if (x0 > poolKB) {\n            x0 = poolKB;\n        }\n    }\n\n    long long ta0 = tA + (bitsA + x0 * BITS_PER_KB + rA - 1) / rA;\n    long long tb0 = tB + (bitsB + (poolKB - x0) * BITS_PER_KB + rB - 1) / rB;\n    long long best = (ta0 > tb0) ? ta0 : tb0;\n\n    if (x0 + 1 <= poolKB) {\n        long long x1 = x0 + 1;\n        long long ta1 = tA + (bitsA + x1 * BITS_PER_KB + rA - 1) / rA;\n        long long tb1 = tB + (bitsB + (poolKB - x1) * BITS_PER_KB + rB - 1) / rB;\n        long long cand = (ta1 > tb1) ? ta1 : tb1;\n        if (cand < best) {\n            best = cand;\n        }\n    }\n\n    cout << totalBits << ' ' << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "严格按流程图读入 N 条记录并按 KB -> Byte -> bit 标准换算累计 X_A、X_B 和共享池总量 K，再把离散双链最小化最大值问题转化为单调上升函数 T_A(x) 与单调下降函数 T_B(K-x) 的交点求解。",
+          "brute_force_bottleneck": "Subtask 3 中共享池总量 K 可高达 10^9，若逐一枚举分配量 x = 0..K 会产生高达 10^9 次循环与整除运算而严重超时，且全程若用 32 位 int 会在比特换算（最高约 8.2×10^12 bit）时立即溢出。",
+          "core_insight_walkthrough": "去掉向上取整后，令连续耗时函数 f_A(x) = t_A + (X_A + 8192x)/r_A 与 f_B(x) = t_B + (X_B + 8192(K-x))/r_B 相等，两边同乘 r_A * r_B 整理得精确整数方程 8192(r_A+r_B)x = (t_B - t_A)r_A r_B + (X_B + 8192K)r_A - X_A r_B。设精确交点为 x*，由于向上取整保持单调性，可以严格证明对任意整数 x <= floor(x*) 均有 max(T_A, T_B) >= T_B(floor(x*))，对任意 x >= ceil(x*) 均有 max(T_A, T_B) >= T_A(ceil(x*))，因此全局最优整数分配必在将 x* 截断到 [0, K] 后的相邻整数 x0 与 x0 + 1 之中！验算最坏量级：分子绝对值不超过 8.3×10^17，远小于 64 位 signed long long 上限（9.22×10^18），零浮点误差 O(1) 得出答案。",
+          "pitfalls": [
+            "必须记住计算机二进制存储与通信换算：1 KB = 1024 Byte、1 Byte = 8 bit（而不是 1000 或漏乘 8），并且协议头 H、U 的单位已经是字节，应先与 sz * 1024 相加再整体乘 8。",
+            "全程必须使用 long long，不仅 bitsA/bitsB/totalBits 超过 int 上限，连分子 (tB - tA) * rA * rB 也需要 64 位乘法防止中间溢出。",
+            "当平衡点分子 num <= 0 时说明即使 x = 0 链路 A 仍较慢，必须直接钳制 x0 = 0（切勿对负分子直接向零取整后产生负分配量）；同理 x0 > poolKB 时要钳制为 poolKB。"
+          ],
+          "annotated_code_notes": "单层循环流式执行流程图分类累计 X_A、X_B、poolKB；通过整数交叉相乘直接求出交点下取整 x0 并钳制到 [0, poolKB]；仅需校验 x0 与 x0+1 两处精确向上取整耗时即得全局最优。",
+          "pattern_mantra": "存储乘千零二四，字节转比特乘八，单调相交整数解，夹逼左右两点查。"
+        },
+        "analysis": {
+          "题意拆解": "严格按流程图读入 N 条记录并按 KB -> Byte -> bit 标准换算累计 X_A、X_B 和共享池总量 K，再把离散双链最小化最大值问题转化为单调上升函数 T_A(x) 与单调下降函数 T_B(K-x) 的交点求解。",
+          "直观想法": "Subtask 3 中共享池总量 K 可高达 10^9，若逐一枚举分配量 x = 0..K 会产生高达 10^9 次循环与整除运算而严重超时，且全程若用 32 位 int 会在比特换算（最高约 8.2×10^12 bit）时立即溢出。",
+          "解题思路": "去掉向上取整后，令连续耗时函数 f_A(x) = t_A + (X_A + 8192x)/r_A 与 f_B(x) = t_B + (X_B + 8192(K-x))/r_B 相等，两边同乘 r_A * r_B 整理得精确整数方程 8192(r_A+r_B)x = (t_B - t_A)r_A r_B + (X_B + 8192K)r_A - X_A r_B。设精确交点为 x*，由于向上取整保持单调性，可以严格证明对任意整数 x <= floor(x*) 均有 max(T_A, T_B) >= T_B(floor(x*))，对任意 x >= ceil(x*) 均有 max(T_A, T_B) >= T_A(ceil(x*))，因此全局最优整数分配必在将 x* 截断到 [0, K] 后的相邻整数 x0 与 x0 + 1 之中！验算最坏量级：分子绝对值不超过 8.3×10^17，远小于 64 位 signed long long 上限（9.22×10^18），零浮点误差 O(1) 得出答案。",
+          "避坑提醒": [
+            "必须记住计算机二进制存储与通信换算：1 KB = 1024 Byte、1 Byte = 8 bit（而不是 1000 或漏乘 8），并且协议头 H、U 的单位已经是字节，应先与 sz * 1024 相加再整体乘 8。",
+            "全程必须使用 long long，不仅 bitsA/bitsB/totalBits 超过 int 上限，连分子 (tB - tA) * rA * rB 也需要 64 位乘法防止中间溢出。",
+            "当平衡点分子 num <= 0 时说明即使 x = 0 链路 A 仍较慢，必须直接钳制 x0 = 0（切勿对负分子直接向零取整后产生负分配量）；同理 x0 > poolKB 时要钳制为 poolKB。"
+          ],
+          "代码注释": "单层循环流式执行流程图分类累计 X_A、X_B、poolKB；通过整数交叉相乘直接求出交点下取整 x0 并钳制到 [0, poolKB]；仅需校验 x0 与 x0+1 两处精确向上取整耗时即得全局最优。",
+          "做题口诀": "存储乘千零二四，字节转比特乘八，单调相交整数解，夹逼左右两点查。"
+        }
+      },
+      {
+        "approach_name": "正解二：多级十进制步长降阶试探法（免解方程、免二分 O(N + log10 K)）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N + log10 K)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(N + log10 K)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_07_storage_flowchart",
+          "p0_03_seq_io",
+          "p0_09_nested_control"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdio>\n\nint main() {\n    int count = 0;\n    long long speed1 = 1, wait1 = 0, speed2 = 1, wait2 = 0;\n    long long tcpHead = 0, udpHead = 0;\n    if (scanf(\"%d %lld %lld %lld %lld %lld %lld\",\n              &count, &speed1, &wait1, &speed2, &wait2, &tcpHead, &udpHead) != 7) {\n        return 0;\n    }\n\n    long long fix1 = 0;\n    long long fix2 = 0;\n    long long flex = 0;\n\n    for (int idx = 0; idx < count; ++idx) {\n        char tag = 'S';\n        long long kb = 0;\n        scanf(\" %c %lld\", &tag, &kb);\n        switch (tag) {\n            case 'R':\n                fix1 += kb * 8192LL + tcpHead * 8LL;\n                break;\n            case 'D':\n                fix2 += kb * 8192LL + udpHead * 8LL;\n                break;\n            default:\n                flex += kb;\n                break;\n        }\n    }\n\n    long long allBits = fix1 + fix2 + flex * 8192LL;\n\n    // Multi-scale decimal step-down search: determine each decimal digit of the last\n    // allocation pos in [0, flex] where T_A(pos) <= T_B(flex - pos), without solving equations!\n    long long pos = 0;\n    for (long long step = 1000000000LL; step >= 1; step /= 10) {\n        while (pos + step <= flex) {\n            long long nxt = pos + step;\n            long long load1 = fix1 + nxt * 8192LL;\n            long long load2 = fix2 + (flex - nxt) * 8192LL;\n            long long sec1 = wait1 + load1 / speed1 + (load1 % speed1 != 0 ? 1LL : 0LL);\n            long long sec2 = wait2 + load2 / speed2 + (load2 % speed2 != 0 ? 1LL : 0LL);\n            if (sec1 <= sec2) {\n                pos = nxt;\n            } else {\n                break;\n            }\n        }\n    }\n\n    // Optimum must lie at pos (last point with T_A <= T_B) or pos + 1 (first point with T_A > T_B)\n    long long a0 = fix1 + pos * 8192LL;\n    long long b0 = fix2 + (flex - pos) * 8192LL;\n    long long t1a = wait1 + a0 / speed1 + (a0 % speed1 != 0 ? 1LL : 0LL);\n    long long t2a = wait2 + b0 / speed2 + (b0 % speed2 != 0 ? 1LL : 0LL);\n    long long ans = (t1a >= t2a) ? t1a : t2a;\n\n    if (pos + 1 <= flex) {\n        long long a1 = fix1 + (pos + 1) * 8192LL;\n        long long b1 = fix2 + (flex - pos - 1) * 8192LL;\n        long long t1b = wait1 + a1 / speed1 + (a1 % speed1 != 0 ? 1LL : 0LL);\n        long long t2b = wait2 + b1 / speed2 + (b1 % speed2 != 0 ? 1LL : 0LL);\n        long long cand = (t1b >= t2b) ? t1b : t2b;\n        if (cand < ans) {\n            ans = cand;\n        }\n    }\n\n    printf(\"%lld %lld\\n\", allBits, ans);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "无需推导解析交点方程，也不依赖浮点数或二分模板：直接利用“随 x 增大 T_A(x) 单调不减、T_B(K-x) 单调不增”的直观规律，从大到小按十进制位权 10^9 → 10^8 → … → 1 逐位推进，定位最后一个满足 T_A(x) <= T_B(K-x) 的分配量 pos。",
+          "brute_force_bottleneck": "逐个 +1 线性枚举在 K = 10^9 时需要 10^9 步；但只要把步长改成十进制的 10^9、10^8、…、1 逐级降阶试探（每一级最多迈出 9 步），总共不超过 10 × 9 = 90 次试探就能从 0 精准走到任意 10^9 以内的最优平衡点！而且不需要计算 (tB - tA)*rA*rB 等超大交叉乘积，完全避免大数乘积溢出风险。",
+          "core_insight_walkthrough": "先用 scanf(\" %c %lld\", &tag, &kb) 与 switch(tag) 按流程图累加 fix1、fix2 与 flex。设 pos = 0，外层循环令步长 step 从 10^9 每次除以 10 降到 1；内层循环只要 pos + step <= flex，就试算分配量 nxt = pos + step 下的离散整数耗时 sec1 = T_A(nxt) 与 sec2 = T_B(flex - nxt)（用商余拆分 load/speed + (load%speed != 0) 零溢出计算）。若 sec1 <= sec2，说明链路 A 仍未超过链路 B，安全推进 pos = nxt；否则说明迈出这一大步后链路 A 反超了，立刻 break 缩小步长 10 倍精细试探。循环结束后，pos 恰好是满足 T_A(x) <= T_B(K-x) 的最大整数（若连 x = 0 都满足 T_A > T_B，则 pos 停留在 0）。全局最小峰值必然在分界点两侧 pos 与 pos + 1（不超过 flex 时）中取得，比较两者即可。",
+          "pitfalls": [
+            "使用 scanf 读取字符 %c 前必须留一个前导空格（\" %c %lld\"），以吸收上一行末尾的换行符，否则 tag 会读入 '\\n' 导致全部分流进 default 分支。",
+            "外层起始步长必须覆盖共享池最大可能取值（本题 K <= 2000 × 5×10^5 = 10^9，故起始 step = 1000000000LL），且判断条件必须是 pos + step <= flex 防止越界。",
+            "别忘了步长降到 1 结束后，既要计算 pos 处的峰值，也要在 pos + 1 <= flex 时比较 pos + 1 处的峰值——因为离散整秒阶梯下，反超后的第一个点可能峰值更小！"
+          ],
+          "annotated_code_notes": "用 switch 实现流程图三支分流；以十进制步长 step = 10^9..1 两层循环逐位确定最后一个 T_A <= T_B 的位置 pos（至多约 90 步）；对比 pos 与 pos+1 精算答案。",
+          "pattern_mantra": "十进制步从大降，未超备链就前跨，反超缩步细寻界，界点左右比高下。"
+        },
+        "analysis": {
+          "题意拆解": "无需推导解析交点方程，也不依赖浮点数或二分模板：直接利用“随 x 增大 T_A(x) 单调不减、T_B(K-x) 单调不增”的直观规律，从大到小按十进制位权 10^9 → 10^8 → … → 1 逐位推进，定位最后一个满足 T_A(x) <= T_B(K-x) 的分配量 pos。",
+          "直观想法": "逐个 +1 线性枚举在 K = 10^9 时需要 10^9 步；但只要把步长改成十进制的 10^9、10^8、…、1 逐级降阶试探（每一级最多迈出 9 步），总共不超过 10 × 9 = 90 次试探就能从 0 精准走到任意 10^9 以内的最优平衡点！而且不需要计算 (tB - tA)*rA*rB 等超大交叉乘积，完全避免大数乘积溢出风险。",
+          "解题思路": "先用 scanf(\" %c %lld\", &tag, &kb) 与 switch(tag) 按流程图累加 fix1、fix2 与 flex。设 pos = 0，外层循环令步长 step 从 10^9 每次除以 10 降到 1；内层循环只要 pos + step <= flex，就试算分配量 nxt = pos + step 下的离散整数耗时 sec1 = T_A(nxt) 与 sec2 = T_B(flex - nxt)（用商余拆分 load/speed + (load%speed != 0) 零溢出计算）。若 sec1 <= sec2，说明链路 A 仍未超过链路 B，安全推进 pos = nxt；否则说明迈出这一大步后链路 A 反超了，立刻 break 缩小步长 10 倍精细试探。循环结束后，pos 恰好是满足 T_A(x) <= T_B(K-x) 的最大整数（若连 x = 0 都满足 T_A > T_B，则 pos 停留在 0）。全局最小峰值必然在分界点两侧 pos 与 pos + 1（不超过 flex 时）中取得，比较两者即可。",
+          "避坑提醒": [
+            "使用 scanf 读取字符 %c 前必须留一个前导空格（\" %c %lld\"），以吸收上一行末尾的换行符，否则 tag 会读入 '\\n' 导致全部分流进 default 分支。",
+            "外层起始步长必须覆盖共享池最大可能取值（本题 K <= 2000 × 5×10^5 = 10^9，故起始 step = 1000000000LL），且判断条件必须是 pos + step <= flex 防止越界。",
+            "别忘了步长降到 1 结束后，既要计算 pos 处的峰值，也要在 pos + 1 <= flex 时比较 pos + 1 处的峰值——因为离散整秒阶梯下，反超后的第一个点可能峰值更小！"
+          ],
+          "代码注释": "用 switch 实现流程图三支分流；以十进制步长 step = 10^9..1 两层循环逐位确定最后一个 T_A <= T_B 的位置 pos（至多约 90 步）；对比 pos 与 pos+1 精算答案。",
+          "做题口诀": "十进制步从大降，未超备链就前跨，反超缩步细寻界，界点左右比高下。"
+        }
+      },
+      {
+        "approach_name": "部分分：流程图流式汇总 + 共享池全量线性枚举法（O(N + K)）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "time_complexity": "O(N + K)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(N + K)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_07_storage_flowchart",
+          "p0_06_single_loop"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    long long vA = 1, lagA = 0, vB = 1, lagB = 0, hTcp = 0, hUdp = 0;\n    if (!(cin >> n >> vA >> lagA >> vB >> lagB >> hTcp >> hUdp)) {\n        return 0;\n    }\n\n    long long loadA = 0;\n    long long loadB = 0;\n    long long shared = 0;\n\n    for (int i = 0; i < n; ++i) {\n        char kind = 'S';\n        long long vol = 0;\n        cin >> kind >> vol;\n        if (kind == 'R') {\n            loadA += (vol * 1024LL + hTcp) * 8LL;\n        } else if (kind == 'D') {\n            loadB += (vol * 1024LL + hUdp) * 8LL;\n        } else {\n            shared += vol;\n        }\n    }\n\n    long long sumBits = loadA + loadB + shared * 8192LL;\n    long long minPeak = -1;\n\n    for (long long giveA = 0; giveA <= shared; ++giveA) {\n        long long giveB = shared - giveA;\n        long long finishA = lagA + (loadA + giveA * 8192LL + vA - 1) / vA;\n        long long finishB = lagB + (loadB + giveB * 8192LL + vB - 1) / vB;\n        long long curPeak = (finishA > finishB) ? finishA : finishB;\n        if (minPeak == -1 || curPeak < minPeak) {\n            minPeak = curPeak;\n        }\n    }\n\n    cout << sumBits << ' ' << minPeak << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "先按流程图单层循环汇总固定比特负载 loadA、loadB 及共享池总块数 shared，随后用最直观的单层 for 循环枚举所有可能的分配方案 giveA = 0..shared 打擂台求最小值。",
+          "brute_force_bottleneck": "在 Subtask 1（K <= 5000）与 Subtask 2（K 约 10^6，主要区分 int32 与 long long）下，该 64 位线性枚举在 200 毫秒内即可稳拿 60 分并作为考场对拍基准；但在 Subtask 3 中 K 高达 7.5×10^8 ~ 9.5×10^8，循环体内的 64 位整除运算将耗时数秒并在全部 4 组测试点上稳定 TLE，直观揭示了引入解析平衡点或十进制降阶步长优化的必要性。",
+          "core_insight_walkthrough": "读入 N 条记录并累计 loadA、loadB、shared 后，输出总比特数 sumBits = loadA + loadB + shared * 8192。接着令 giveA 从 0 枚举到 shared，对应 giveB = shared - giveA，直接代入向上取整公式算出 finishA 与 finishB，取较大值 curPeak 更新全局最小值 minPeak。",
+          "pitfalls": [
+            "枚举起点必须是 giveA = 0 且终点必须包含 giveA = shared（即 <= shared），遗漏两端点会在最优解全部分给某一条链路时出错。",
+            "Subtask 2 尽管放过了 O(N + K) 时间复杂度，但总比特数已超过 2^31 - 1，若用 32 位 int 仍会在 Subtask 2 全部 WA，必须全程使用 long long。",
+            "考场实战时，先用此 30 行暴力程序在 Subtask 1/2 规模上验证流程图与换算公式完全正确，再替换为解析交点或十进制降阶步长冲刺 100 分。"
+          ],
+          "annotated_code_notes": "按流程图汇总三项累计量后，直接 for (giveA = 0; giveA <= shared; ++giveA) 线性扫描全部方案维护最小峰值；稳过 Subtask 1–2（60 分），在 Subtask 3 全部超时。",
+          "pattern_mantra": "流式汇总防溢出，零到满池逐个试，前两子任稳六十分，大数据靠降阶解。"
+        },
+        "analysis": {
+          "题意拆解": "先按流程图单层循环汇总固定比特负载 loadA、loadB 及共享池总块数 shared，随后用最直观的单层 for 循环枚举所有可能的分配方案 giveA = 0..shared 打擂台求最小值。",
+          "直观想法": "在 Subtask 1（K <= 5000）与 Subtask 2（K 约 10^6，主要区分 int32 与 long long）下，该 64 位线性枚举在 200 毫秒内即可稳拿 60 分并作为考场对拍基准；但在 Subtask 3 中 K 高达 7.5×10^8 ~ 9.5×10^8，循环体内的 64 位整除运算将耗时数秒并在全部 4 组测试点上稳定 TLE，直观揭示了引入解析平衡点或十进制降阶步长优化的必要性。",
+          "解题思路": "读入 N 条记录并累计 loadA、loadB、shared 后，输出总比特数 sumBits = loadA + loadB + shared * 8192。接着令 giveA 从 0 枚举到 shared，对应 giveB = shared - giveA，直接代入向上取整公式算出 finishA 与 finishB，取较大值 curPeak 更新全局最小值 minPeak。",
+          "避坑提醒": [
+            "枚举起点必须是 giveA = 0 且终点必须包含 giveA = shared（即 <= shared），遗漏两端点会在最优解全部分给某一条链路时出错。",
+            "Subtask 2 尽管放过了 O(N + K) 时间复杂度，但总比特数已超过 2^31 - 1，若用 32 位 int 仍会在 Subtask 2 全部 WA，必须全程使用 long long。",
+            "考场实战时，先用此 30 行暴力程序在 Subtask 1/2 规模上验证流程图与换算公式完全正确，再替换为解析交点或十进制降阶步长冲刺 100 分。"
+          ],
+          "代码注释": "按流程图汇总三项累计量后，直接 for (giveA = 0; giveA <= shared; ++giveA) 线性扫描全部方案维护最小峰值；稳过 Subtask 1–2（60 分），在 Subtask 3 全部超时。",
+          "做题口诀": "流式汇总防溢出，零到满池逐个试，前两子任稳六十分，大数据靠降阶解。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0092",
+    "batch_id": "exam_005",
+    "code": "V7EXM_P0_059",
+    "pid": "V7EXM_P0_059",
+    "slug": "v7exm-p0-059",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P0_059",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p0",
+    "source_series": "oi_elite_mock",
+    "url": "",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_11_char_string_intro",
+    "primary_kp": "p0_11_char_string_intro",
+    "secondary_kps": [
+      "p0_08_ascii_cast",
+      "p0_06_single_loop",
+      "p0_05_branching"
+    ],
+    "node_links": [
+      {
+        "code": "p0_11_char_string_intro",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p0_08_ascii_cast",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p0_06_single_loop",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p0_05_branching",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.3
+      }
+    ],
+    "difficulty": 1,
+    "difficulty_rating": 845,
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.35,
+      "model": 0.25,
+      "thinking": 0.25,
+      "opt": 0.1,
+      "theory": 0.05
+    },
+    "tags": [
+      "GESP1-2仿真",
+      "字符串处理",
+      "大小写转换",
+      "完全二叉树路径",
+      "公共前缀"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "航天器树形燃料管路核验",
+    "content_md": "## 题目描述\n\n深空探测器内部安装了一套**完全二叉树形燃料分流管路系统**：\n\n- 顶层主燃料泵（根节点）的编号为 $1$；\n- 对任意编号为 $u$（$u \\ge 1$）的分流阀门，其左分支下游阀门编号为 $2u$，右分支下游阀门编号为 $2u + 1$；任意非根阀门（$u > 1$）的唯一上游父阀门编号为 $\\lfloor u / 2 \\rfloor$；\n- 定义阀门 $x$ 的**管路深度** $\\text{dep}(x)$ 为从主燃料泵 $1$ 出发到达 $x$ 所需经过的管段数（特别地，$\\text{dep}(1) = 0$）。\n\n地面控制中心向两组燃料推进器分别下发了原始遥测指令串 $A$ 和 $B$（两个不含空格的非空字符串）。巡检程序从主燃料泵 $1$ 出发，逐字符解析指令串：\n\n- 遇到 `'L'` 或 `'l'`：沿左分支向下移动一层（到 $2u$）；\n- 遇到 `'R'` 或 `'r'`：沿右分支向下移动一层（到 $2u + 1$）；\n- 遇到 `'U'` 或 `'u'`：沿管路退回上游父阀门（到 $\\lfloor u / 2 \\rfloor$）；若当前已经位于主燃料泵 $1$，则保持在节点 $1$ 不动；\n- 遇到数字 `'0'`–`'9'` 或符号 `'-'`、`'_'`、`'#'`：属于遥测同步干扰符，直接忽略。\n\n记执行完指令串 $A$ 后到达的阀门为 $u$，执行完指令串 $B$ 后到达的阀门为 $v$，记阀门 $u$ 与 $v$ 的**最近公共上游分流阀**（即深度最大的公共祖先阀门）为 $w$。在管路树中，从 $u$ 到 $v$ 的最短连通管段数等于：\n$$\\text{dist}(u, v) = (\\text{dep}(u) - \\text{dep}(w)) + (\\text{dep}(v) - \\text{dep}(w))$$\n\n请你计算并输出 $\\text{dep}(u)$、$\\text{dep}(v)$、$\\text{dep}(w)$ 以及 $\\text{dist}(u, v)$。\n\n## 输入格式\n\n输入共两行：\n\n- 第一行为一个不含空格的非空字符串 $A$；\n- 第二行为一个不含空格的非空字符串 $B$。\n\n保证字符串中仅包含字符 `'L'`, `'R'`, `'U'`, `'l'`, `'r'`, `'u'`, `'0'`–`'9'`, `'-'`, `'_'`, `'#'`。\n\n## 输出格式\n\n输出一行四个非负整数，以单个空格分隔，依次表示 $\\text{dep}(u)$、$\\text{dep}(v)$、$\\text{dep}(w)$ 和 $\\text{dist}(u, v)$。\n\n## 样例解释\n\n- **样例 1**：\n  - 指令串 $A$ 忽略干扰符并统一大写后为 `LRUR`，先左、再右、再退回取消 `R`、再右，最简路径为 `LR`，深度为 $2$；\n  - 指令串 $B$ 过滤后为 `LLUL`，最简路径为 `LL`，深度为 $2$；\n  - 两者最简路径的最长公共前缀为 `L`，故最近公共祖先深度为 $1$，两阀之间管段距离为 $(2 - 1) + (2 - 1) = 2$。\n- **样例 2**：指令串 $A$ 开头的 `UU` 在主燃料泵处被忽略，随后 `l` 与 `u` 抵消、多出的 `u` 再次在根节点被忽略，最终仅保留 `R`（深度 $1$）；指令串 $B$ 最简路径为 `RLR`（深度 $3$）；最近公共祖先即 $u$ 本身（路径 `R`，深度 $1$），管段距离为 $2$。\n- **样例 3**：两条指令串化简后均停留在主燃料泵根节点（空路径），四个结果均为 `0`。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le |A|, |B| \\le 55$；\n- **Subtask 2（30 分）**：$1 \\le |A|, |B| \\le 2000$；\n- **Subtask 3（40 分）**：$1 \\le |A|, |B| \\le 20000$。",
+    "samples": [
+      {
+        "input": "L-r_u-R#9\nl0L_U_l\n",
+        "output": "2 2 1 2\n"
+      },
+      {
+        "input": "UU_l-u-u_R#1\nr_L-R_0\n",
+        "output": "1 3 1 2\n"
+      },
+      {
+        "input": "#09-_U_u\nL-R_u_u\n",
+        "output": "0 0 0 0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\nrng = random.Random(70059 + subtask * 1009 + case_idx * 41)\n\nNOISE = \"0123456789-_#\"\n\n\ndef add_noise(cmd: str, ratio: float) -> str:\n    out = []\n    for ch in cmd:\n        if rng.random() < 0.5:\n            ch = ch.lower()\n        out.append(ch)\n        if rng.random() < ratio:\n            out.append(rng.choice(NOISE))\n    return \"\".join(out)\n\n\ndef pad_to_exact(s: str, target_len: int) -> str:\n    if len(s) >= target_len:\n        return s[:target_len]\n    return s + \"\".join(rng.choice(NOISE) for _ in range(target_len - len(s)))\n\n\nif subtask == 1:\n    # 1 <= |A|, |B| <= 55 (fits cleanly in 64-bit unsigned long long!)\n    if case_idx == 1:\n        # Exact minimal boundary |A| = |B| = 1\n        print(\"L\")\n        print(\"r\")\n    elif case_idx == 2:\n        # All noise & root-clamped U + identical canonical paths from different raw strings\n        print(\"L-l_U-r#1R_u_L\")\n        print(\"uUu_l_R-l#9\")\n    elif case_idx == 3:\n        # Exact ST1 upper boundary |A| = |B| = 55, deep safe descent diverging near bottom\n        pref = \"\".join(rng.choice(\"LR\") for _ in range(44))\n        sA = pad_to_exact(add_noise(pref + \"LRR\", 0.12), 55)\n        sB = pad_to_exact(add_noise(pref + \"LRL\", 0.12), 55)\n        print(sA)\n        print(sB)\n    else:\n        # Root clamping & mixed cancellations within <= 55\n        a = \"UUu#0-9_u\" + \"\".join(rng.choice(\"LRUlrU01-_#\") for _ in range(43))\n        b = \"#_0123-456\" + \"\".join(rng.choice(\"LRUlrU01-_#\") for _ in range(44))\n        print(a[:55])\n        print(b[:55])\nelif subtask == 2:\n    # 1 <= |A|, |B| <= 2000 (depth >> 64, breaks uint64 simulation!)\n    if case_idx == 1:\n        pref = \"\".join(rng.choice(\"LR\") for _ in range(1000))\n        sA = pad_to_exact(add_noise(pref + \"\".join(rng.choice(\"LR\") for _ in range(500)), 0.2), 2000)\n        sB = pad_to_exact(add_noise(pref + \"\".join(rng.choice(\"LR\") for _ in range(550)), 0.2), 2000)\n        print(sA)\n        print(sB)\n    elif case_idx == 2:\n        part1 = \"L\" * 300 + \"U\" * 350 + \"\".join(rng.choice(\"LR\") for _ in range(600))\n        part2 = \"R\" * 200 + \"U\" * 260 + part1[650:900] + \"U\" * 50 + \"\".join(rng.choice(\"LR\") for _ in range(500))\n        print(add_noise(part1, 0.15)[:2000])\n        print(add_noise(part2, 0.15)[:2000])\n    elif case_idx == 3:\n        # Exact same deep node (~1100) via different cancellations\n        core = \"\".join(rng.choice(\"LR\") for _ in range(1100))\n        sA = core[:500] + \"LRRLUUUU\" + core[500:]\n        sB = \"UUUU\" + core[:800] + \"RULRULUU\" + core[800:]\n        print(add_noise(sA, 0.1)[:2000])\n        print(add_noise(sB, 0.1)[:2000])\n    else:\n        core = \"\".join(rng.choice(\"LR\") for _ in range(900))\n        sA = add_noise(core, 0.3)[:2000]\n        sB = add_noise(core + \"\".join(rng.choice(\"LR\") for _ in range(500)), 0.2)[:2000]\n        print(sA)\n        print(sB)\nelse:\n    # Subtask 3: 1 <= |A|, |B| <= 20000 (includes exact 20000 upper boundary!)\n    if case_idx == 1:\n        # Exact |A| = |B| = 20000, deep ~16000 diverging at the very last effective move\n        pref = \"\".join(rng.choice(\"LR\") for _ in range(15990))\n        sA = pad_to_exact(add_noise(pref + \"L\", 0.22)[:19999] + \"L\", 20000)\n        sB = pad_to_exact(add_noise(pref + \"R\", 0.22)[:19999] + \"R\", 20000)\n        print(sA)\n        print(sB)\n    elif case_idx == 2:\n        sA_parts = []\n        sB_parts = []\n        for _ in range(45):\n            sA_parts.append(\"\".join(rng.choice(\"LR\") for _ in range(120)))\n            sA_parts.append(\"U\" * rng.randint(100, 160))\n            sB_parts.append(\"\".join(rng.choice(\"LR\") for _ in range(120)))\n            sB_parts.append(\"U\" * rng.randint(100, 160))\n        tail = \"\".join(rng.choice(\"LR\") for _ in range(4500))\n        sA_parts.append(tail + \"LLRR\")\n        sB_parts.append(tail + \"LLRL\")\n        print(pad_to_exact(add_noise(\"\".join(sA_parts), 0.15), 20000))\n        print(pad_to_exact(add_noise(\"\".join(sB_parts), 0.15), 20000))\n    elif case_idx == 3:\n        sA = \"L\" + \"\".join(rng.choice(\"LR\") for _ in range(16000))\n        sB = \"R\" + \"\".join(rng.choice(\"LR\") for _ in range(16000))\n        print(add_noise(sA, 0.28)[:20000])\n        print(add_noise(sB, 0.28)[:20000])\n    else:\n        pref = \"\".join(rng.choice(\"LR\") for _ in range(5000))\n        extA = \"\".join(rng.choices([\"L\", \"R\", \"U\"], weights=[4, 4, 3], k=12000))\n        extB = \"\".join(rng.choices([\"L\", \"R\", \"U\"], weights=[4, 4, 3], k=12000))\n        print(add_noise(pref + extA, 0.22)[:20000])\n        print(add_noise(pref + extB, 0.22)[:20000])\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正解一：std::string 尾部增删化简路径 + 首端最长公共前缀扫描法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(|A| + |B|)",
+        "space_complexity": "O(|A| + |B|)",
+        "complexity_time": "O(|A| + |B|)",
+        "complexity_space": "O(|A| + |B|)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_11_char_string_intro",
+          "p0_08_ascii_cast",
+          "p0_06_single_loop"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string rawA, rawB;\n    if (!(cin >> rawA >> rawB)) {\n        return 0;\n    }\n\n    string pathA;\n    for (size_t i = 0; i < rawA.size(); ++i) {\n        char c = rawA[i];\n        if (c >= 'a' && c <= 'z') {\n            c = static_cast<char>(c - 'a' + 'A');\n        }\n        if (c == 'L' || c == 'R') {\n            pathA.push_back(c);\n        } else if (c == 'U') {\n            if (!pathA.empty()) {\n                pathA.pop_back();\n            }\n        }\n    }\n\n    string pathB;\n    for (size_t i = 0; i < rawB.size(); ++i) {\n        char c = rawB[i];\n        if (c >= 'a' && c <= 'z') {\n            c = static_cast<char>(c - 'a' + 'A');\n        }\n        if (c == 'L' || c == 'R') {\n            pathB.push_back(c);\n        } else if (c == 'U') {\n            if (!pathB.empty()) {\n                pathB.pop_back();\n            }\n        }\n    }\n\n    size_t depA = pathA.size();\n    size_t depB = pathB.size();\n    size_t lcp = 0;\n    while (lcp < depA && lcp < depB && pathA[lcp] == pathB[lcp]) {\n        ++lcp;\n    }\n\n    size_t dist = (depA - lcp) + (depB - lcp);\n    cout << depA << ' ' << depB << ' ' << lcp << ' ' << dist << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将完全二叉树上的每个阀门唯一编码为从根出发的最简 L/R 方向字符串；化简 A、B 得到 pathA 与 pathB 后，深度就是字符串长度，最近公共祖先深度就是两串的最长公共前缀长度。",
+          "brute_force_bottleneck": "如果直接维护完全二叉树节点编号 u = 2u / 2u+1，深度只要超过 63 就会撑爆 64 位整数（2^64 溢出），在 Subtask 2/3（深度可达 20000）中彻底失效；用基础 std::string 保存最简方向序列则可以支持任意深度。",
+          "core_insight_walkthrough": "逐字符扫描 rawA：利用 ASCII 差值 c - 'a' + 'A' 将小写字母统一为大写；遇到 'L'/'R' 调用 pathA.push_back(c) 向下一层；遇到 'U' 若 !pathA.empty() 则调用 pathA.pop_back() 撤销上一步下降（空串代表在根节点，自动忽略）；其余干扰符自然跳过。对 rawB 同样处理得 pathB。因为完全二叉树从根到任意节点的简单路径唯一，所以 dep(u) = pathA.size()，dep(v) = pathB.size()，而从根出发同时属于 u 和 v 的最大公共路径长度正是 pathA 与 pathB 的最长公共前缀 lcp。单层 while 循环同步比对 pathA[lcp] == pathB[lcp] 即可 O(|A|+|B|) 完成全部计算。",
+          "pitfalls": [
+            "遇到 'U'/'u' 退回父阀门前务必判断 !pathA.empty()，否则在空字符串上执行 pop_back() 会触发未定义行为（RE）！",
+            "同步比对公共前缀时，循环条件必须同时写 lcp < depA && lcp < depB，防止越界访问较短字符串。",
+            "字符大小写归一化只需对 'a' <= c && c <= 'z' 执行偏移，不要对数字和符号误减偏移量。"
+          ],
+          "annotated_code_notes": "分别用两个基础 std::string 维护从根出发的最简 L/R 路径，push_back 下降、非空 pop_back 回退；再从下标 0 同步扫描最长公共前缀即得 LCA 深度与两阀管段距离。",
+          "pattern_mantra": "编号超界转路径，遇左遇右尾追加，遇上非空删末位，首端对齐求公前。"
+        },
+        "analysis": {
+          "题意拆解": "将完全二叉树上的每个阀门唯一编码为从根出发的最简 L/R 方向字符串；化简 A、B 得到 pathA 与 pathB 后，深度就是字符串长度，最近公共祖先深度就是两串的最长公共前缀长度。",
+          "直观想法": "如果直接维护完全二叉树节点编号 u = 2u / 2u+1，深度只要超过 63 就会撑爆 64 位整数（2^64 溢出），在 Subtask 2/3（深度可达 20000）中彻底失效；用基础 std::string 保存最简方向序列则可以支持任意深度。",
+          "解题思路": "逐字符扫描 rawA：利用 ASCII 差值 c - 'a' + 'A' 将小写字母统一为大写；遇到 'L'/'R' 调用 pathA.push_back(c) 向下一层；遇到 'U' 若 !pathA.empty() 则调用 pathA.pop_back() 撤销上一步下降（空串代表在根节点，自动忽略）；其余干扰符自然跳过。对 rawB 同样处理得 pathB。因为完全二叉树从根到任意节点的简单路径唯一，所以 dep(u) = pathA.size()，dep(v) = pathB.size()，而从根出发同时属于 u 和 v 的最大公共路径长度正是 pathA 与 pathB 的最长公共前缀 lcp。单层 while 循环同步比对 pathA[lcp] == pathB[lcp] 即可 O(|A|+|B|) 完成全部计算。",
+          "避坑提醒": [
+            "遇到 'U'/'u' 退回父阀门前务必判断 !pathA.empty()，否则在空字符串上执行 pop_back() 会触发未定义行为（RE）！",
+            "同步比对公共前缀时，循环条件必须同时写 lcp < depA && lcp < depB，防止越界访问较短字符串。",
+            "字符大小写归一化只需对 'a' <= c && c <= 'z' 执行偏移，不要对数字和符号误减偏移量。"
+          ],
+          "代码注释": "分别用两个基础 std::string 维护从根出发的最简 L/R 路径，push_back 下降、非空 pop_back 回退；再从下标 0 同步扫描最长公共前缀即得 LCA 深度与两阀管段距离。",
+          "做题口诀": "编号超界转路径，遇左遇右尾追加，遇上非空删末位，首端对齐求公前。"
+        }
+      },
+      {
+        "approach_name": "正解二：逆向扫描回退抵消计数 + 末端公共路径回溯法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(|A| + |B|)",
+        "space_complexity": "O(|A| + |B|)",
+        "complexity_time": "O(|A| + |B|)",
+        "complexity_space": "O(|A| + |B|)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_11_char_string_intro",
+          "p0_06_single_loop",
+          "p0_05_branching"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string cmd1, cmd2;\n    if (!getline(cin, cmd1)) {\n        return 0;\n    }\n    if (!getline(cin, cmd2)) {\n        return 0;\n    }\n\n    // Reverse scan: count pending 'U' cancellations without ever popping from output string\n    string rev1;\n    int skip1 = 0;\n    for (int i = static_cast<int>(cmd1.size()) - 1; i >= 0; --i) {\n        char ch = cmd1[i];\n        if (ch == 'u' || ch == 'U') {\n            ++skip1;\n        } else if (ch == 'l' || ch == 'L' || ch == 'r' || ch == 'R') {\n            if (skip1 > 0) {\n                --skip1;\n            } else {\n                rev1 += (ch == 'l' || ch == 'L') ? 'L' : 'R';\n            }\n        }\n    }\n\n    string rev2;\n    int skip2 = 0;\n    for (int i = static_cast<int>(cmd2.size()) - 1; i >= 0; --i) {\n        char ch = cmd2[i];\n        if (ch == 'u' || ch == 'U') {\n            ++skip2;\n        } else if (ch == 'l' || ch == 'L' || ch == 'r' || ch == 'R') {\n            if (skip2 > 0) {\n                --skip2;\n            } else {\n                rev2 += (ch == 'l' || ch == 'L') ? 'L' : 'R';\n            }\n        }\n    }\n\n    // rev1 and rev2 store root-to-node paths in reverse order (root step at the back)\n    int len1 = static_cast<int>(rev1.size());\n    int len2 = static_cast<int>(rev2.size());\n    int idx1 = len1 - 1;\n    int idx2 = len2 - 1;\n    int common = 0;\n    while (idx1 >= 0 && idx2 >= 0 && rev1[idx1] == rev2[idx2]) {\n        ++common;\n        --idx1;\n        --idx2;\n    }\n\n    int totalSteps = (len1 - common) + (len2 - common);\n    cout << len1 << ' ' << len2 << ' ' << common << ' ' << totalSteps << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "改变扫描方向：从指令串末尾向前倒序遍历，用单个整数变量 skip 记录尚未抵消的 'U' 次数，只追加真正存活下来的 L/R 字符，无需对结果字符串做任何删除操作。",
+          "brute_force_bottleneck": "为什么倒序计数 skip 能精确处理在根节点被忽略的多余 'U'？设一次 L/R 在位置 i，它会在正向过程被后续 'U' 撤销，当且仅当存在某个位置 j > i 使区间 [i+1, j] 内 'U' 的数量严格大于 L/R 的数量；倒序维护 skip = max(0, skip + delta)（'U' 加 1，L/R 减 1 且不小于 0）恰好在到达位置 i 前准确记录了右侧所有前缀的这一最大盈余！",
+          "core_insight_walkthrough": "使用 getline 读入两行指令串（天然兼容任意非空字符）。倒序扫描 cmd1：遇到 'U'/'u' 令 skip1++；遇到 L/R 时，若 skip1 > 0 说明右侧有回退指令将其抵消，直接 --skip1 跳过，否则将其大写形式追加到 rev1 尾部。扫描完毕后，rev1 恰好保存着从节点 u 逆向回到主燃料泵的最简路径（根出发的第一步位于 rev1.back()）。同理得到 rev2 后，甚至无需翻转字符串，直接用双下标 idx1 = len1 - 1 与 idx2 = len2 - 1 从尾部同步向左比对即可求出公共前缀长度 common。",
+          "pitfalls": [
+            "如果题目混用 cin >> 与 getline，需防换行残留；本解法两行均用 getline 顺序读入，完全避免混用隐患，同时注意若测试数据含 Windows 回车符 '\\r' 会被字符过滤自然忽略。",
+            "倒序扫描循环变量 i 必须使用有符号 int（不能用 size_t / unsigned），否则 i == 0 执行 --i 后会下溢回绕为极大正数引发死循环与越界！",
+            "从尾部向前比对 rev1[idx1] == rev2[idx2] 时，必须检查 idx1 >= 0 && idx2 >= 0。"
+          ],
+          "annotated_code_notes": "从字符串末尾向前遍历，用整型欠账计数器 skip 抵消被后续 U 撤销的 L/R 步骤，生成逆序最简路径 rev1、rev2，再从两串末尾同步向左回溯求出公共路径长度。",
+          "pattern_mantra": "倒序扫串记回退，欠账未清先抵消，存活字符逆序存，尾端齐退找公祖。"
+        },
+        "analysis": {
+          "题意拆解": "改变扫描方向：从指令串末尾向前倒序遍历，用单个整数变量 skip 记录尚未抵消的 'U' 次数，只追加真正存活下来的 L/R 字符，无需对结果字符串做任何删除操作。",
+          "直观想法": "为什么倒序计数 skip 能精确处理在根节点被忽略的多余 'U'？设一次 L/R 在位置 i，它会在正向过程被后续 'U' 撤销，当且仅当存在某个位置 j > i 使区间 [i+1, j] 内 'U' 的数量严格大于 L/R 的数量；倒序维护 skip = max(0, skip + delta)（'U' 加 1，L/R 减 1 且不小于 0）恰好在到达位置 i 前准确记录了右侧所有前缀的这一最大盈余！",
+          "解题思路": "使用 getline 读入两行指令串（天然兼容任意非空字符）。倒序扫描 cmd1：遇到 'U'/'u' 令 skip1++；遇到 L/R 时，若 skip1 > 0 说明右侧有回退指令将其抵消，直接 --skip1 跳过，否则将其大写形式追加到 rev1 尾部。扫描完毕后，rev1 恰好保存着从节点 u 逆向回到主燃料泵的最简路径（根出发的第一步位于 rev1.back()）。同理得到 rev2 后，甚至无需翻转字符串，直接用双下标 idx1 = len1 - 1 与 idx2 = len2 - 1 从尾部同步向左比对即可求出公共前缀长度 common。",
+          "避坑提醒": [
+            "如果题目混用 cin >> 与 getline，需防换行残留；本解法两行均用 getline 顺序读入，完全避免混用隐患，同时注意若测试数据含 Windows 回车符 '\\r' 会被字符过滤自然忽略。",
+            "倒序扫描循环变量 i 必须使用有符号 int（不能用 size_t / unsigned），否则 i == 0 执行 --i 后会下溢回绕为极大正数引发死循环与越界！",
+            "从尾部向前比对 rev1[idx1] == rev2[idx2] 时，必须检查 idx1 >= 0 && idx2 >= 0。"
+          ],
+          "代码注释": "从字符串末尾向前遍历，用整型欠账计数器 skip 抵消被后续 U 撤销的 L/R 步骤，生成逆序最简路径 rev1、rev2，再从两串末尾同步向左回溯求出公共路径长度。",
+          "做题口诀": "倒序扫串记回退，欠账未清先抵消，存活字符逆序存，尾端齐退找公祖。"
+        }
+      },
+      {
+        "approach_name": "部分分：getchar 流式 64 位完全二叉树节点编号模拟 + 爬升求 LCA 法",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(|A| + |B|)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(|A| + |B|)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_02_var_types",
+          "p0_06_single_loop",
+          "p0_11_char_string_intro"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdio>\n\nint main() {\n    // True O(1) total space: stream characters via getchar() without storing strings!\n    unsigned long long nodeA = 1;\n    int depA = 0;\n    int ch = 0;\n    while ((ch = getchar()) != EOF && ch != '\\n') {\n        if (ch == 'L' || ch == 'l') {\n            nodeA = nodeA * 2ULL;\n            ++depA;\n        } else if (ch == 'R' || ch == 'r') {\n            nodeA = nodeA * 2ULL + 1ULL;\n            ++depA;\n        } else if (ch == 'U' || ch == 'u') {\n            if (nodeA > 1ULL) {\n                nodeA /= 2ULL;\n                --depA;\n            }\n        }\n    }\n\n    unsigned long long nodeB = 1;\n    int depB = 0;\n    while ((ch = getchar()) != EOF && ch != '\\n') {\n        if (ch == 'L' || ch == 'l') {\n            nodeB = nodeB * 2ULL;\n            ++depB;\n        } else if (ch == 'R' || ch == 'r') {\n            nodeB = nodeB * 2ULL + 1ULL;\n            ++depB;\n        } else if (ch == 'U' || ch == 'u') {\n            if (nodeB > 1ULL) {\n                nodeB /= 2ULL;\n                --depB;\n            }\n        }\n    }\n\n    int curA = depA;\n    int curB = depB;\n    unsigned long long upA = nodeA;\n    unsigned long long upB = nodeB;\n    while (curA > curB) {\n        upA /= 2ULL;\n        --curA;\n    }\n    while (curB > curA) {\n        upB /= 2ULL;\n        --curB;\n    }\n    while (upA != upB && curA > 0) {\n        upA /= 2ULL;\n        upB /= 2ULL;\n        --curA;\n    }\n\n    int lcaDep = curA;\n    int dist = (depA - lcaDep) + (depB - lcaDep);\n    printf(\"%d %d %d %d\\n\", depA, depB, lcaDep, dist);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不存储整条字符串，直接用 getchar() 逐字符流式读入两行指令并按完全二叉树编号公式（左乘 2、右乘 2 加 1、退父除 2）实时模拟阀门编号与深度，实现真正的 O(1) 总空间复杂度，最后向上爬升求最近公共祖先。",
+          "brute_force_bottleneck": "当指令串长度不超过 55（Subtask 1）时，阀门最大编号不超过 2^56 - 1 < 2^64 - 1，unsigned long long 可以精确表示，真 O(1) 内存轻松拿满 30 分；但在 Subtask 2/3 中深度可达数千上万，2^depth 远远超出 64 位无符号整数上限发生回绕溢出导致 WA，这正说明必须用字符串路径替代数值编号！",
+          "core_insight_walkthrough": "初始化 nodeA = 1、depA = 0，用 while ((ch = getchar()) != EOF && ch != '\\n') 逐字符流式处理第一行：遇 'L'/'l' 令 nodeA *= 2, ++depA；遇 'R'/'r' 令 nodeA = nodeA * 2 + 1, ++depA；遇 'U'/'u' 且 nodeA > 1 时令 nodeA /= 2, --depA；遇 '\\r' 或干扰符自然跳过。同理流式处理第二行得 nodeB 与 depB。接着先让深度较大者不断 /= 2 并递减深度直至两者同层，再同步 /= 2 直到 upA == upB 即定位到最近公共上游阀门深度 lcaDep。",
+          "pitfalls": [
+            "接收 getchar() 返回值的变量 ch 必须声明为 int（而非 char），以便正确区分 EOF（通常为 -1）与合法字节字符。",
+            "必须使用无符号 64 位整型 unsigned long long 才能在 Subtask 1 覆盖到深度 63 且避免有符号整数溢出的未定义行为（UB）；向上同步爬升循环应附带 && curA > 0 防止溢出回绕后死循环。",
+            "本方法仅适合作为深度 <= 62 时的真 O(1) 空间轻量做法或小数据对拍基准，满分必须切换到字符串路径化简法。"
+          ],
+          "annotated_code_notes": "用 getchar() 逐字符流式读入，完全不存字符串实现真 O(1) 空间；用 unsigned long long 模拟节点编号再对齐爬升求 LCA，稳拿 Subtask 1 并在深度超 63 时溢出失效。",
+          "pattern_mantra": "流式读符真零存，左乘二右加一，对齐同步除二爬，深过六三转路径。"
+        },
+        "analysis": {
+          "题意拆解": "不存储整条字符串，直接用 getchar() 逐字符流式读入两行指令并按完全二叉树编号公式（左乘 2、右乘 2 加 1、退父除 2）实时模拟阀门编号与深度，实现真正的 O(1) 总空间复杂度，最后向上爬升求最近公共祖先。",
+          "直观想法": "当指令串长度不超过 55（Subtask 1）时，阀门最大编号不超过 2^56 - 1 < 2^64 - 1，unsigned long long 可以精确表示，真 O(1) 内存轻松拿满 30 分；但在 Subtask 2/3 中深度可达数千上万，2^depth 远远超出 64 位无符号整数上限发生回绕溢出导致 WA，这正说明必须用字符串路径替代数值编号！",
+          "解题思路": "初始化 nodeA = 1、depA = 0，用 while ((ch = getchar()) != EOF && ch != '\\n') 逐字符流式处理第一行：遇 'L'/'l' 令 nodeA *= 2, ++depA；遇 'R'/'r' 令 nodeA = nodeA * 2 + 1, ++depA；遇 'U'/'u' 且 nodeA > 1 时令 nodeA /= 2, --depA；遇 '\\r' 或干扰符自然跳过。同理流式处理第二行得 nodeB 与 depB。接着先让深度较大者不断 /= 2 并递减深度直至两者同层，再同步 /= 2 直到 upA == upB 即定位到最近公共上游阀门深度 lcaDep。",
+          "避坑提醒": [
+            "接收 getchar() 返回值的变量 ch 必须声明为 int（而非 char），以便正确区分 EOF（通常为 -1）与合法字节字符。",
+            "必须使用无符号 64 位整型 unsigned long long 才能在 Subtask 1 覆盖到深度 63 且避免有符号整数溢出的未定义行为（UB）；向上同步爬升循环应附带 && curA > 0 防止溢出回绕后死循环。",
+            "本方法仅适合作为深度 <= 62 时的真 O(1) 空间轻量做法或小数据对拍基准，满分必须切换到字符串路径化简法。"
+          ],
+          "代码注释": "用 getchar() 逐字符流式读入，完全不存字符串实现真 O(1) 空间；用 unsigned long long 模拟节点编号再对齐爬升求 LCA，稳拿 Subtask 1 并在深度超 63 时溢出失效。",
+          "做题口诀": "流式读符真零存，左乘二右加一，对齐同步除二爬，深过六三转路径。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0093",
+    "batch_id": "exam_005",
+    "code": "AT_ABC162_C",
+    "pid": "AT_ABC162_C",
+    "slug": "at-abc162-c",
+    "source_uid": "atcoder:abc162_c",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_series": "atcoder",
+    "url": "https://atcoder.jp/contests/abc162/tasks/abc162_c",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_09_nested_control",
+    "primary_kp": "p0_09_nested_control",
+    "secondary_kps": [
+      "p0_06_single_loop",
+      "p0_04_operators",
+      "p0_10_math_funcs"
+    ],
+    "node_links": [
+      {
+        "code": "p0_09_nested_control",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p0_06_single_loop",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      },
+      {
+        "code": "p0_04_operators",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p0_10_math_funcs",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "difficulty": 1,
+    "difficulty_rating": 830,
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.3,
+      "model": 0.2,
+      "thinking": 0.25,
+      "opt": 0.2,
+      "theory": 0.05
+    },
+    "tags": [
+      "AtCoder ABC",
+      "循环嵌套",
+      "最大公约数",
+      "对称剪枝",
+      "循环优化"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "title": "三元组最大公约数之和",
+    "content_md": "## 题目描述\n\n给定一个正整数 $K$，请你计算所有满足 $1 \\le a, b, c \\le K$ 的有序正整数三元组 $(a, b, c)$ 的最大公约数之和，即求：\n\n$$\\sum_{a=1}^{K} \\sum_{b=1}^{K} \\sum_{c=1}^{K} \\gcd(a, b, c)$$\n\n其中 $\\gcd(a, b, c)$ 表示三个正整数 $a, b, c$ 的最大公约数（即同时能整除 $a, b, c$ 的最大正整数）。\n\n## 输入格式\n\n输入仅一行，包含一个正整数 $K$。\n\n## 输出格式\n\n输出一行一个正整数，表示所求的最大公约数总和。\n\n## 样例解释\n\n- **样例 1（$K = 2$）**：共有 $2^3 = 8$ 组三元组，其最大公约数依次为：\n  - $\\gcd(1,1,1) = 1$，$\\gcd(1,1,2) = 1$，$\\gcd(1,2,1) = 1$，$\\gcd(1,2,2) = 1$；\n  - $\\gcd(2,1,1) = 1$，$\\gcd(2,1,2) = 1$，$\\gcd(2,2,1) = 1$，$\\gcd(2,2,2) = 2$；\n  - 总和为 $1 + 1 + 1 + 1 + 1 + 1 + 1 + 2 = 9$。\n- **样例 2（$K = 200$）**：全部 $200^3 = 8\\,000\\,000$ 组三元组的最大公约数之和为 $10\\,813\\,692$。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le K \\le 30$；\n- **Subtask 2（30 分）**：$1 \\le K \\le 100$；\n- **Subtask 3（40 分）**：$1 \\le K \\le 200$。",
+    "samples": [
+      {
+        "input": "2\n",
+        "output": "9\n"
+      },
+      {
+        "input": "200\n",
+        "output": "10813692\n"
+      }
+    ],
+    "testdata_generator": "import sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\n\ncases = {\n    (1, 1): 1,\n    (1, 2): 2,\n    (1, 3): 12,\n    (1, 4): 30,\n    (2, 1): 37,\n    (2, 2): 60,\n    (2, 3): 84,\n    (2, 4): 100,\n    (3, 1): 128,\n    (3, 2): 169,\n    (3, 3): 199,\n    (3, 4): 200,\n}\nprint(cases[(subtask, case_idx)])\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正解一：三层循环嵌套 + 迭代辗转相除法（提前提取与互质剪枝）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(K^3 log K)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(K^3 log K)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p0_06_single_loop",
+          "p0_04_operators"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int K = 0;\n    if (!(cin >> K)) {\n        return 0;\n    }\n\n    long long total = 0;\n    for (int a = 1; a <= K; ++a) {\n        for (int b = 1; b <= K; ++b) {\n            int x = a;\n            int y = b;\n            while (y != 0) {\n                int r = x % y;\n                x = y;\n                y = r;\n            }\n            int gab = x;\n            if (gab == 1) {\n                total += K;\n                continue;\n            }\n            for (int c = 1; c <= K; ++c) {\n                int u = gab;\n                int v = c;\n                while (v != 0) {\n                    int r = u % v;\n                    u = v;\n                    v = r;\n                }\n                total += u;\n            }\n        }\n    }\n\n    cout << total << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "三数最大公约数满足结合律 gcd(a, b, c) = gcd(gcd(a, b), c)。直接用三层循环遍历所有 1 <= a, b, c <= K，利用迭代版欧几里得辗转相除法求最大公约数并累加。",
+          "brute_force_bottleneck": "当 K = 200 时总计有 K^3 = 8×10^6 组三元组，若每次都把 gcd(a, b) 放在最内层重复计算会多花两倍时间；将其外提到第二层循环，并利用“若 gcd(a, b) == 1，则对所有 c 必有 gcd(1, c) == 1”直接加 K 跳过第三层循环，可立刻削减超过 60% 的内层计算量！",
+          "core_insight_walkthrough": "外两层循环枚举 a, b ∈ [1, K]，通过循环 while (y != 0) { r = x % y; x = y; y = r; } 算出 gab = gcd(a, b)。若 gab == 1，不必进入 c 循环，直接 total += K 并 continue；否则内层循环枚举 c ∈ [1, K]，再用一次迭代辗转相除算出 gcd(gab, c) 累加到 long long 变量 total 中。无需数组与递归，耗时仅数毫秒。",
+          "pitfalls": [
+            "在循环体内部执行辗转相除时，必须先把循环变量 a、b、gab、c 复制到临时变量 x、y、u、v 中再取模修改，绝不能直接改动循环控制变量本身！",
+            "当 K = 200 时结果超过 10^7，若题面扩展到 K = 1000 就会超过 int 上限，因此总和 total 应养成习惯使用 long long。",
+            "剪枝分支 total += K 后务必写 continue，否则会再次执行 c 循环造成重复累加。"
+          ],
+          "annotated_code_notes": "三层循环遍历 (a, b, c)，在第二层提前用迭代辗转相除法求 gab = gcd(a, b)，若 gab == 1 直接累加 K 剪枝，否则内层再求 gcd(gab, c)。",
+          "pattern_mantra": "三数公因先合二，辗转取模副本算，若遇互质直加 K，省去内层大半功。"
+        },
+        "analysis": {
+          "题意拆解": "三数最大公约数满足结合律 gcd(a, b, c) = gcd(gcd(a, b), c)。直接用三层循环遍历所有 1 <= a, b, c <= K，利用迭代版欧几里得辗转相除法求最大公约数并累加。",
+          "直观想法": "当 K = 200 时总计有 K^3 = 8×10^6 组三元组，若每次都把 gcd(a, b) 放在最内层重复计算会多花两倍时间；将其外提到第二层循环，并利用“若 gcd(a, b) == 1，则对所有 c 必有 gcd(1, c) == 1”直接加 K 跳过第三层循环，可立刻削减超过 60% 的内层计算量！",
+          "解题思路": "外两层循环枚举 a, b ∈ [1, K]，通过循环 while (y != 0) { r = x % y; x = y; y = r; } 算出 gab = gcd(a, b)。若 gab == 1，不必进入 c 循环，直接 total += K 并 continue；否则内层循环枚举 c ∈ [1, K]，再用一次迭代辗转相除算出 gcd(gab, c) 累加到 long long 变量 total 中。无需数组与递归，耗时仅数毫秒。",
+          "避坑提醒": [
+            "在循环体内部执行辗转相除时，必须先把循环变量 a、b、gab、c 复制到临时变量 x、y、u、v 中再取模修改，绝不能直接改动循环控制变量本身！",
+            "当 K = 200 时结果超过 10^7，若题面扩展到 K = 1000 就会超过 int 上限，因此总和 total 应养成习惯使用 long long。",
+            "剪枝分支 total += K 后务必写 continue，否则会再次执行 c 循环造成重复累加。"
+          ],
+          "代码注释": "三层循环遍历 (a, b, c)，在第二层提前用迭代辗转相除法求 gab = gcd(a, b)，若 gab == 1 直接累加 K 剪枝，否则内层再求 gcd(gab, c)。",
+          "做题口诀": "三数公因先合二，辗转取模副本算，若遇互质直加 K，省去内层大半功。"
+        }
+      },
+      {
+        "approach_name": "正解二：有序三元组对称折叠（1/6/6 组合权重）+ 纯算术二进制 Stein 算法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(K^3 log K)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(K^3 log K)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p0_04_operators",
+          "p0_05_branching"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdio>\n\nint main() {\n    int limit = 0;\n    if (scanf(\"%d\", &limit) != 1) {\n        return 0;\n    }\n\n    // 1) All three equal: (a, a, a) -> gcd = a, sum = 1 + 2 + ... + K\n    long long ans = static_cast<long long>(limit) * (limit + 1) / 2;\n\n    // 2) Two distinct values {a, a, b} and {a, b, b} (a < b): 3 + 3 = 6 perms each\n    // 3) Three distinct values (a < b < c): 6 perms each\n    // Compute GCD with pure-arithmetic Binary Stein algorithm (strictly O(log K) per call!)\n    for (int a = 1; a <= limit; ++a) {\n        for (int b = a + 1; b <= limit; ++b) {\n            int p = a;\n            int q = b;\n            int factor2 = 1;\n            while (p % 2 == 0 && q % 2 == 0) {\n                p /= 2;\n                q /= 2;\n                factor2 *= 2;\n            }\n            while (p != q) {\n                if (p % 2 == 0) {\n                    p /= 2;\n                } else if (q % 2 == 0) {\n                    q /= 2;\n                } else if (p > q) {\n                    p = (p - q) / 2;\n                } else {\n                    q = (q - p) / 2;\n                }\n            }\n            int g2 = p * factor2;\n            ans += 6LL * g2;\n\n            if (g2 == 1) {\n                ans += 6LL * (limit - b);\n                continue;\n            }\n            for (int c = b + 1; c <= limit; ++c) {\n                int u = g2;\n                int v = c;\n                int mul2 = 1;\n                while (u % 2 == 0 && v % 2 == 0) {\n                    u /= 2;\n                    v /= 2;\n                    mul2 *= 2;\n                }\n                while (u != v) {\n                    if (u % 2 == 0) {\n                        u /= 2;\n                    } else if (v % 2 == 0) {\n                        v /= 2;\n                    } else if (u > v) {\n                        u = (u - v) / 2;\n                    } else {\n                        v = (v - u) / 2;\n                    }\n                }\n                ans += 6LL * (u * mul2);\n            }\n        }\n    }\n\n    printf(\"%lld\\n\", ans);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由于 gcd(a, b, c) 与三个数的排列顺序无关，把全部 K^3 个三元组按相等个数折叠为严格递增组合并乘对应排列权重（1/6/6），配合仅用奇偶判别、除 2 与减法的二进制 Stein 算法严格以 O(log K) 求最大公约数。",
+          "brute_force_bottleneck": "若直接套用朴素更相减损术（遇到 gcd(2, 199) 需连减近 100 次），单次最坏 O(K) 会把总复杂度退化到 O(K^4)；而二进制 Stein 算法利用“偶偶同除 2、一奇一偶除偶数、两奇相减必为偶再除 2”的性质，每步至少把一个数折半，保证单次严格 O(log K)，叠加 6 倍对称折叠后最内层仅需枚举 C(K, 3) ≈ 1.31×10^6 次！",
+          "core_insight_walkthrough": "按数值相等关系对所有 K^3 个三元组精确划分：1）三数全等 (a, a, a)：gcd 恒为 a，全部贡献即等差数列和 K(K+1)/2；2）恰有两数相等：对任意 1 <= a < b <= K，多重集 {a, a, b} 有 3 种排列，{a, b, b} 也有 3 种排列，它们的 gcd 均为 gcd(a, b)，合并贡献 6 * gcd(a, b)；3）三数严格递增 1 <= a < b < c <= K：每种组合对应 3! = 6 种排列，贡献 6 * gcd(gcd(a, b), c)（当 gcd(a, b) == 1 时直接加 6 * (K - b) 剪枝）。求 gcd 时纯用 Phase 0 的 % 2、/ 2、* 2 与减法实现 Stein 算法：先抽出公共因子 2 记录到 factor2，再循环化去单侧因子 2 或对两奇数执行 (大 - 小) / 2，直至相等后乘回 factor2。",
+          "pitfalls": [
+            "必须验证三类排列总数恰好等于 K^3：K + 6*C(K,2) + 6*C(K,3) = K^3；不要误把 {a, a, b} 和 {a, b, b} 漏掉一半只乘 3。",
+            "互质剪枝时，满足 b < c <= K 的整数 c 共有 (K - b) 个（不是 K 个），故应加 6LL * (limit - b)。",
+            "使用 Stein 算法时千万别忘了把最开始提取出的公因子 factor2（或 mul2）在循环结束后乘回结果 p * factor2！"
+          ],
+          "annotated_code_notes": "先用等差公式算全等项，再仅枚举 1 <= a < b < c <= K 按 6 倍权重合并两等项与三异项，并以纯算术版二进制 Stein 算法保证单次 O(log K) 求最大公约数。",
+          "pattern_mantra": "全等独算两三乘六，偶偶抽二奇偶折半，两奇相减再除二，严守对数不退化。"
+        },
+        "analysis": {
+          "题意拆解": "由于 gcd(a, b, c) 与三个数的排列顺序无关，把全部 K^3 个三元组按相等个数折叠为严格递增组合并乘对应排列权重（1/6/6），配合仅用奇偶判别、除 2 与减法的二进制 Stein 算法严格以 O(log K) 求最大公约数。",
+          "直观想法": "若直接套用朴素更相减损术（遇到 gcd(2, 199) 需连减近 100 次），单次最坏 O(K) 会把总复杂度退化到 O(K^4)；而二进制 Stein 算法利用“偶偶同除 2、一奇一偶除偶数、两奇相减必为偶再除 2”的性质，每步至少把一个数折半，保证单次严格 O(log K)，叠加 6 倍对称折叠后最内层仅需枚举 C(K, 3) ≈ 1.31×10^6 次！",
+          "解题思路": "按数值相等关系对所有 K^3 个三元组精确划分：1）三数全等 (a, a, a)：gcd 恒为 a，全部贡献即等差数列和 K(K+1)/2；2）恰有两数相等：对任意 1 <= a < b <= K，多重集 {a, a, b} 有 3 种排列，{a, b, b} 也有 3 种排列，它们的 gcd 均为 gcd(a, b)，合并贡献 6 * gcd(a, b)；3）三数严格递增 1 <= a < b < c <= K：每种组合对应 3! = 6 种排列，贡献 6 * gcd(gcd(a, b), c)（当 gcd(a, b) == 1 时直接加 6 * (K - b) 剪枝）。求 gcd 时纯用 Phase 0 的 % 2、/ 2、* 2 与减法实现 Stein 算法：先抽出公共因子 2 记录到 factor2，再循环化去单侧因子 2 或对两奇数执行 (大 - 小) / 2，直至相等后乘回 factor2。",
+          "避坑提醒": [
+            "必须验证三类排列总数恰好等于 K^3：K + 6*C(K,2) + 6*C(K,3) = K^3；不要误把 {a, a, b} 和 {a, b, b} 漏掉一半只乘 3。",
+            "互质剪枝时，满足 b < c <= K 的整数 c 共有 (K - b) 个（不是 K 个），故应加 6LL * (limit - b)。",
+            "使用 Stein 算法时千万别忘了把最开始提取出的公因子 factor2（或 mul2）在循环结束后乘回结果 p * factor2！"
+          ],
+          "代码注释": "先用等差公式算全等项，再仅枚举 1 <= a < b < c <= K 按 6 倍权重合并两等项与三异项，并以纯算术版二进制 Stein 算法保证单次 O(log K) 求最大公约数。",
+          "做题口诀": "全等独算两三乘六，偶偶抽二奇偶折半，两奇相减再除二，严守对数不退化。"
+        }
+      },
+      {
+        "approach_name": "高阶拓展解：公因数贡献拆解 + 试除法欧拉函数单循环法（O(K sqrt(K))）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(K sqrt(K))",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(K sqrt(K))",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_08_number_theory_adv",
+          "p2_03_elem_number_theory",
+          "p0_06_single_loop"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n = 0;\n    if (!(cin >> n)) {\n        return 0;\n    }\n\n    // High-stage number theory extension (Phase 4):\n    // Identity: gcd(a, b, c) = sum_{d | gcd(a, b, c)} phi(d)\n    // Swapping summation order: sum_{d=1}^{n} phi(d) * floor(n / d)^3\n    long long sum = 0;\n    for (long long d = 1; d <= n; ++d) {\n        long long phi = d;\n        long long rem = d;\n        for (long long p = 2; p * p <= rem; ++p) {\n            if (rem % p == 0) {\n                phi = phi / p * (p - 1);\n                while (rem % p == 0) {\n                    rem /= p;\n                }\n            }\n        }\n        if (rem > 1) {\n            phi = phi / rem * (rem - 1);\n        }\n        long long cnt = n / d;\n        sum += phi * cnt * cnt * cnt;\n    }\n\n    cout << sum << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "【进阶拓展 · 适合 Phase 2/4 复盘提升】跳出逐个枚举三元组的思维定式，改按公因数 d = 1..K 统计贡献：利用欧拉反演恒等式 gcd(a,b,c) = sum_{d | gcd(a,b,c)} phi(d) 交换求和次序，将 O(K^3 log K) 降维至 O(K sqrt(K))。",
+          "brute_force_bottleneck": "在 Phase 0（K <= 200）中前两种 O(K^3 log K) 解法已足够满分；但如果后续提高/省选阶段把本题加强到 K <= 10^5（如 AtCoder ABC162 E 思路或数论拓展题），三层循环必然超时。引入 Phase 2 质因数分解与 Phase 4 欧拉函数恒等式，可在无数组、O(1) 空间下微秒级解决！",
+          "core_insight_walkthrough": "欧拉函数 phi(d) 表示 1..d 中与 d 互质的正整数个数，它满足经典数论恒等式：任意正整数 g 等于其所有正约数 d 的欧拉函数之和，即 g = sum_{d | g} phi(d)。将其代入原式并交换求和顺序：一个三元组 (a, b, c) 满足 d | gcd(a, b, c)，等价于 a、b、c 都是 d 的倍数，而在 1..K 中 d 的倍数恰好有 floor(K / d) 个，因此这样的三元组共有 floor(K / d)^3 个！于是原式等价于 sum_{d=1}^{K} phi(d) * floor(K / d)^3。对每个 d，用试除法循环 p = 2..sqrt(d) 提取所有质因子 p 并执行 phi = phi / p * (p - 1)，无需数组筛法即可 O(sqrt(d)) 精准求出 phi(d)。",
+          "pitfalls": [
+            "本解法属于高阶数论拓展（涉及 Phase 2 质因数分解与 Phase 4 欧拉函数反演），Phase 0 阶段优先掌握解法一与解法二即可稳拿满分。",
+            "更新欧拉函数公式 phi = phi / p * (p - 1) 时务必先除 p 再乘 (p - 1)，既保证整除性又防止中间结果溢出；试除结束后若 rem > 1 切勿漏乘最后的 (rem - 1) / rem。",
+            "计算 cnt * cnt * cnt 时，cnt 必须是 long long 类型，否则当 K 更大时三次方会在 32 位 int 中溢出。"
+          ],
+          "annotated_code_notes": "【Phase 4 拓展】枚举公因数 d = 1..K，内层用 sqrt(d) 试除法直接求欧拉函数 phi(d)，再乘以 (K / d) 的立方累加，完全摆脱三层循环且仅占 O(1) 空间。",
+          "pattern_mantra": "换序先枚公因数，约数欧拉求和值，倍数立方算个数，试除根号微秒出。"
+        },
+        "analysis": {
+          "题意拆解": "【进阶拓展 · 适合 Phase 2/4 复盘提升】跳出逐个枚举三元组的思维定式，改按公因数 d = 1..K 统计贡献：利用欧拉反演恒等式 gcd(a,b,c) = sum_{d | gcd(a,b,c)} phi(d) 交换求和次序，将 O(K^3 log K) 降维至 O(K sqrt(K))。",
+          "直观想法": "在 Phase 0（K <= 200）中前两种 O(K^3 log K) 解法已足够满分；但如果后续提高/省选阶段把本题加强到 K <= 10^5（如 AtCoder ABC162 E 思路或数论拓展题），三层循环必然超时。引入 Phase 2 质因数分解与 Phase 4 欧拉函数恒等式，可在无数组、O(1) 空间下微秒级解决！",
+          "解题思路": "欧拉函数 phi(d) 表示 1..d 中与 d 互质的正整数个数，它满足经典数论恒等式：任意正整数 g 等于其所有正约数 d 的欧拉函数之和，即 g = sum_{d | g} phi(d)。将其代入原式并交换求和顺序：一个三元组 (a, b, c) 满足 d | gcd(a, b, c)，等价于 a、b、c 都是 d 的倍数，而在 1..K 中 d 的倍数恰好有 floor(K / d) 个，因此这样的三元组共有 floor(K / d)^3 个！于是原式等价于 sum_{d=1}^{K} phi(d) * floor(K / d)^3。对每个 d，用试除法循环 p = 2..sqrt(d) 提取所有质因子 p 并执行 phi = phi / p * (p - 1)，无需数组筛法即可 O(sqrt(d)) 精准求出 phi(d)。",
+          "避坑提醒": [
+            "本解法属于高阶数论拓展（涉及 Phase 2 质因数分解与 Phase 4 欧拉函数反演），Phase 0 阶段优先掌握解法一与解法二即可稳拿满分。",
+            "更新欧拉函数公式 phi = phi / p * (p - 1) 时务必先除 p 再乘 (p - 1)，既保证整除性又防止中间结果溢出；试除结束后若 rem > 1 切勿漏乘最后的 (rem - 1) / rem。",
+            "计算 cnt * cnt * cnt 时，cnt 必须是 long long 类型，否则当 K 更大时三次方会在 32 位 int 中溢出。"
+          ],
+          "代码注释": "【Phase 4 拓展】枚举公因数 d = 1..K，内层用 sqrt(d) 试除法直接求欧拉函数 phi(d)，再乘以 (K / d) 的立方累加，完全摆脱三层循环且仅占 O(1) 空间。",
+          "做题口诀": "换序先枚公因数，约数欧拉求和值，倍数立方算个数，试除根号微秒出。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0094",
+    "batch_id": "exam_005",
+    "code": "V7EXM_P0_041",
+    "pid": "V7EXM_P0_041",
+    "slug": "v7exm-p0-041",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P0_041",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p0",
+    "source_series": "oi_elite_mock",
+    "url": "",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_05_branching",
+    "primary_kp": "p0_05_branching",
+    "secondary_kps": [
+      "p0_04_operators",
+      "p0_02_var_types",
+      "p0_06_single_loop"
+    ],
+    "node_links": [
+      {
+        "code": "p0_05_branching",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p0_04_operators",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p0_02_var_types",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p0_06_single_loop",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "difficulty": 1,
+    "difficulty_rating": 780,
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.35,
+      "model": 0.25,
+      "thinking": 0.25,
+      "opt": 0.1,
+      "theory": 0.05
+    },
+    "tags": [
+      "GESP1-2仿真",
+      "分支选择结构",
+      "区间合并",
+      "switch分支",
+      "防溢出"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "气象雷达三波段区间合并",
+    "content_md": "## 题目描述\n\n某气象预警中心的相控阵雷达站同时使用 S、C、X 三个独立波段监测雷暴回波。共需处理 $Q$ 轮互相独立的扫描任务，在每一轮扫描任务中，三个波段各自上报了一个非空闭合回波时段 $[L_1, R_1]$、$[L_2, R_2]$、$[L_3, R_3]$（满足 $0 \\le L_i < R_i$，三个时段的输入顺序**任意**，不保证有序），同时给定本轮的**回波桥接间隙阈值** $G$（单位：毫秒，$G \\ge 0$）。\n\n系统按照如下规则对这三个时段进行**区间合并**：\n\n- 若两个时段 $[a, b]$ 与 $[c, d]$（假设 $a \\le c$）相交、端点相接，或两者之间的空闲间隙不超过 $G$（即满足 $c - b \\le G$），则它们会合并为同一个连续回波区段 $[a, \\max(b, d)]$；\n- 不断重复合并，直到任意两个剩余区段之间的间隙都严格大于 $G$ 为止；\n- 最终得到的每一个独立闭合区段 $[A, B]$，其有效时长定义为 $B - A$ 毫秒（特别地，被阈值 $G$ 桥接纳入同一区段的中间间隙也计入合并后的区段总跨度 $B - A$）。\n\n对每一轮扫描任务，请你计算并输出：\n\n1. 合并后剩余的独立回波区段数量 $K$（$K \\in \\{1, 2, 3\\}$）；\n2. 所有独立回波区段的时长总和 $S_{\\text{total}}$；\n3. 最长的单个独立回波区段时长 $S_{\\max}$。\n\n## 输入格式\n\n- 第一行包含一个正整数 $Q$，表示扫描任务轮数；\n- 接下来 $Q$ 行，每行包含七个非负整数 $L_1, R_1, L_2, R_2, L_3, R_3, G$，以单个空格分隔，表示本轮三个波段的回波起止时刻与间隙阈值。\n\n## 输出格式\n\n输出共 $Q$ 行，每行输出三个正整数 $K, S_{\\text{total}}, S_{\\max}$，以单个空格分隔，依次表示本轮合并后的独立区段个数、总时长与最长单段时长。\n\n## 样例解释\n\n- **样例 1**：\n  - 第 1 轮：三个时段按起点排好后为 $[10, 20]$、$[25, 95]$、$[100, 120]$，相邻间隙均为 $5 \\le G = 5$，全部桥接合并为单一区段 $[10, 120]$，故输出 `1 110 110`；\n  - 第 2 轮：间隙阈值收紧为 $G = 4 < 5$，三段均无法合并，时长依次为 $10, 70, 20$，总时长 $100$、最长 $70$，故输出 `3 100 70`；\n  - 第 3 轮：$[1, 100]$ 完全包含 $[10, 20]$，合并后右端点仍为 $100$，与 $[105, 110]$ 间隙恰好为 $5 \\le G$，故最终合并为 $[1, 110]$，输出 `1 109 109`。\n- **样例 2**：第 1 轮排好序后 $[10, 30]$ 与 $[40, 45]$ 间隙 $10 > 5$ 不能合并，而 $[40, 45]$ 与 $[50, 80]$ 间隙 $5 \\le 5$ 合并为 $[40, 80]$，剩 $2$ 段时长分别为 $20$ 和 $40$，输出 `2 60 40`；第 2 轮坐标达 $10^{12}$ 量级，$[10^{12}, 2\\times 10^{12}]$ 与 $[2\\times 10^{12}+5, 3\\times 10^{12}]$ 合并为时长 $2\\times 10^{12}$ 的区段，与 $[5\\times 10^{12}, 7\\times 10^{12}]$ 并列，故输出 `2 4000000000000 2000000000000`。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le Q \\le 50$，$0 \\le L_i < R_i \\le 2000$，$0 \\le G \\le 500$；\n- **Subtask 2（30 分）**：$1 \\le Q \\le 500$，$0 \\le L_i < R_i \\le 10^9$，$0 \\le G \\le 10^9$；\n- **Subtask 3（40 分）**：$1 \\le Q \\le 1000$，$0 \\le L_i < R_i \\le 10^{15}$，$0 \\le G \\le 10^{15}$。",
+    "samples": [
+      {
+        "input": "3\n10 20 100 120 25 95 5\n10 20 100 120 25 95 4\n1 100 10 20 105 110 5\n",
+        "output": "1 110 110\n3 100 70\n1 109 109\n"
+      },
+      {
+        "input": "2\n50 80 10 30 40 45 5\n1000000000000 2000000000000 5000000000000 7000000000000 2000000000005 3000000000000 5\n",
+        "output": "2 60 40\n2 4000000000000 2000000000000\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\nrng = random.Random(70041 + subtask * 1009 + case_idx * 53)\n\n\ndef emit_case(rows):\n    print(len(rows))\n    for r in rows:\n        print(\" \".join(str(x) for x in r))\n\n\nif subtask == 1:\n    # 1 <= Q <= 50, 0 <= L < R <= 2000, 0 <= G <= 500\n    if case_idx == 1:\n        # Exact Q = 1 minimal boundary\n        emit_case([(10, 20, 100, 120, 25, 95, 5)])\n    elif case_idx == 2:\n        # Comprehensive hand-crafted corner-case suite\n        rows = [\n            (0, 1, 1, 2, 2, 3, 0),            # touching chain G=0 -> 1\n            (0, 1, 2, 3, 4, 5, 0),            # 3 disjoint G=0 -> 3\n            (0, 1, 2, 3, 4, 5, 1),            # exact gap G=1 -> 1\n            (10, 20, 10, 20, 10, 20, 0),      # identical -> 1\n            (1, 100, 20, 30, 50, 60, 0),      # full containment -> 1\n            (105, 110, 1, 100, 10, 20, 5),    # containment + tail bridge -> 1\n            (105, 110, 1, 100, 10, 20, 4),    # containment + tail miss -> 2\n            (500, 600, 10, 20, 25, 495, 5),   # unordered bridge -> 1\n            (500, 600, 10, 20, 25, 495, 4),   # unordered miss -> 3\n            (100, 200, 50, 80, 205, 250, 5),  # merge 1&3 only -> 2\n            (205, 250, 50, 80, 100, 200, 5),  # merge 1&3 permuted -> 2\n            (0, 2000, 1999, 2000, 0, 1, 500), # ST1 coordinate extremes\n        ]\n        emit_case(rows)\n    elif case_idx == 3:\n        Q = 30\n        rows = []\n        for _ in range(Q):\n            pts = []\n            for _ in range(3):\n                L = rng.randint(0, 1800)\n                R = rng.randint(L + 1, min(2000, L + rng.randint(1, 450)))\n                pts.extend([L, R])\n            G = rng.choice([0, 1, 5, 20, rng.randint(0, 500)])\n            rows.append((*pts, G))\n        emit_case(rows)\n    else:\n        # Exact Q = 50 upper boundary of ST1\n        Q = 50\n        rows = []\n        for _ in range(Q):\n            pts = []\n            for _ in range(3):\n                L = rng.randint(0, 1800)\n                R = rng.randint(L + 1, min(2000, L + rng.randint(1, 450)))\n                pts.extend([L, R])\n            G = rng.choice([0, 1, 5, 20, rng.randint(0, 500)])\n            rows.append((*pts, G))\n        emit_case(rows)\nelif subtask == 2:\n    # 1 <= Q <= 500, 0 <= L < R <= 10^9, 0 <= G <= 10^9 (includes exact Q = 500!)\n    Q = [60, 80, 120, 500][case_idx - 1]\n    rows = [\n        (0, 1000000000, 100, 200, 999999999, 1000000000, 0),\n        (0, 100, 900000000, 1000000000, 200, 899999900, 100),\n        (0, 100, 900000000, 1000000000, 200, 899999900, 99),\n    ]\n    while len(rows) < Q:\n        mode = rng.randint(0, 4)\n        if mode == 0:\n            base = rng.randint(0, 800000000)\n            a = base\n            b = a + rng.randint(1, 10000000)\n            g = rng.randint(0, 5000000)\n            c = b + g + rng.choice([-1, 0, 1])\n            d = c + rng.randint(1, 10000000)\n            e = d + g + rng.choice([-1, 0, 1])\n            f = e + rng.randint(1, 10000000)\n            segs = [(a, b), (c, d), (e, f)]\n            rng.shuffle(segs)\n            if all(0 <= l < r <= 1000000000 for l, r in segs):\n                rows.append((segs[0][0], segs[0][1], segs[1][0], segs[1][1], segs[2][0], segs[2][1], g))\n        else:\n            segs = []\n            for _ in range(3):\n                L = rng.randint(0, 999999990)\n                R = rng.randint(L + 1, 1000000000)\n                segs.append((L, R))\n            G = rng.choice([0, rng.randint(1, 200000000), rng.randint(0, 1000000000)])\n            rows.append((segs[0][0], segs[0][1], segs[1][0], segs[1][1], segs[2][0], segs[2][1], G))\n    emit_case(rows)\nelse:\n    # Subtask 3: 1 <= Q <= 1000, 0 <= L < R <= 10^15, 0 <= G <= 10^15 (includes exact Q = 1000!)\n    Q = [80, 100, 150, 1000][case_idx - 1]\n    MAXV = 1000000000000000\n    rows = [\n        (0, MAXV, 1, MAXV - 1, MAXV - 10, MAXV, MAXV),\n        (MAXV - 100, MAXV, 0, 50, 50 + 1000000000000, MAXV - 100 - 1000000000000, 1000000000000),\n        (MAXV - 100, MAXV, 0, 50, 50 + 1000000000000, MAXV - 100 - 1000000000000, 999999999999),\n        (0, 100000000000000, 50000000000000, 60000000000000, 100000000000001, 200000000000000, 1),\n        (0, 100000000000000, 50000000000000, 60000000000000, 100000000000001, 200000000000000, 0),\n    ]\n    while len(rows) < Q:\n        kind = rng.randint(0, 2)\n        if kind == 0:\n            a = rng.randint(0, 3 * 10**14)\n            b = a + rng.randint(1, 10**14)\n            g = rng.randint(0, 2 * 10**14)\n            c = b + g + rng.choice([-1, 0, 1])\n            d = c + rng.randint(1, 10**14)\n            e = d + g + rng.choice([-1, 0, 1])\n            f = e + rng.randint(1, 10**14)\n            segs = [(a, b), (c, d), (e, f)]\n            rng.shuffle(segs)\n            if all(0 <= l < r <= MAXV for l, r in segs):\n                rows.append((segs[0][0], segs[0][1], segs[1][0], segs[1][1], segs[2][0], segs[2][1], g))\n        else:\n            segs = []\n            for _ in range(3):\n                L = rng.randint(0, MAXV - 10)\n                R = rng.randint(L + 1, MAXV)\n                segs.append((L, R))\n            G = rng.choice([0, 1, rng.randint(0, 3 * 10**14), rng.randint(0, MAXV)])\n            rows.append((segs[0][0], segs[0][1], segs[1][0], segs[1][1], segs[2][0], segs[2][1], G))\n    emit_case(rows)\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正解一：三区间比较交换定序 + 顺序两步分支合并法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(Q)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(Q)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_05_branching",
+          "p0_04_operators",
+          "p0_02_var_types"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int Q = 0;\n    if (!(cin >> Q)) {\n        return 0;\n    }\n\n    for (int qi = 0; qi < Q; ++qi) {\n        long long l1 = 0, r1 = 0, l2 = 0, r2 = 0, l3 = 0, r3 = 0, G = 0;\n        cin >> l1 >> r1 >> l2 >> r2 >> l3 >> r3 >> G;\n\n        // 3-element compare-swap network by left endpoint ascending (tie-break by right)\n        if (l1 > l2 || (l1 == l2 && r1 > r2)) {\n            long long tl = l1, tr = r1;\n            l1 = l2; r1 = r2;\n            l2 = tl; r2 = tr;\n        }\n        if (l2 > l3 || (l2 == l3 && r2 > r3)) {\n            long long tl = l2, tr = r2;\n            l2 = l3; r2 = r3;\n            l3 = tl; r3 = tr;\n        }\n        if (l1 > l2 || (l1 == l2 && r1 > r2)) {\n            long long tl = l1, tr = r1;\n            l1 = l2; r1 = r2;\n            l2 = tl; r2 = tr;\n        }\n\n        int cnt = 0;\n        long long total = 0;\n        long long best = 0;\n        long long curL = l1;\n        long long curR = r1;\n\n        // Merge interval 2\n        if (l2 - curR <= G) {\n            if (r2 > curR) {\n                curR = r2;\n            }\n        } else {\n            long long len = curR - curL;\n            ++cnt;\n            total += len;\n            if (len > best) best = len;\n            curL = l2;\n            curR = r2;\n        }\n\n        // Merge interval 3\n        if (l3 - curR <= G) {\n            if (r3 > curR) {\n                curR = r3;\n            }\n        } else {\n            long long len = curR - curL;\n            ++cnt;\n            total += len;\n            if (len > best) best = len;\n            curL = l3;\n            curR = r3;\n        }\n\n        // Flush final segment\n        long long lastLen = curR - curL;\n        ++cnt;\n        total += lastLen;\n        if (lastLen > best) best = lastLen;\n\n        cout << cnt << ' ' << total << ' ' << best << '\\n';\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "三个无序时段可能存在“第三段把前两段桥接在一起”的情况，因此先用 3 次条件分支交换把三个区间按左端点升序排好，再顺序维护当前合并区段 [curL, curR] 完成两步分支合并。",
+          "brute_force_bottleneck": "若不先定序而直接两两顺次合并，遇到 [10,20]、[100,120]、[25,95] 时会漏掉中间段对首尾的桥接作用；同时在 Phase 0 不使用数组和 sort 的前提下，仅用 3 组 if 比较交换（冒泡三轮）即可 O(1) 完美定序。",
+          "core_insight_walkthrough": "依次执行三次成对比较交换：(1,2)、(2,3)、(1,2)，每当左端点逆序（或左端点相等而右端点逆序）就同步交换两个区间的左右端点，即可保证 l1 <= l2 <= l3。随后以 [curL, curR] = [l1, r1] 为当前正在生长的合并区段，依次检查区间 2 和区间 3：若 l_i - curR <= G，则并入当前区段并令 curR = max(curR, r_i)（切记取 max 防止包含大区间被内部小区间缩回右端！）；否则结算当前区段长度 curR - curL 并以 [l_i, r_i] 开启新段。最后别忘结算末尾残留的当前区段。",
+          "pitfalls": [
+            "合并新区间时右端点必须更新为 max(curR, r_i)，切勿直接写成 curR = r_i！例如 [1, 100] 与 [10, 20] 合并后右端仍应是 100 而不是 20，否则紧接着判断 [105, 110] 就会出错。",
+            "交换两个区间时必须把左端点和右端点一起交换，漏换右端点会错乱配对。",
+            "Subtask 3 坐标高达 10^15，全部端点、间隙与时长变量必须使用 64 位 long long。"
+          ],
+          "annotated_code_notes": "用三步 if 比较交换网络将三个区间按左端升序排列，再依次与当前区段 [curL, curR] 做分支合并或结算，全程 O(1) 空间零数组。",
+          "pattern_mantra": "三段定序三次换，端点成对同步移，合并右端必取大，扫完末尾莫忘结。"
+        },
+        "analysis": {
+          "题意拆解": "三个无序时段可能存在“第三段把前两段桥接在一起”的情况，因此先用 3 次条件分支交换把三个区间按左端点升序排好，再顺序维护当前合并区段 [curL, curR] 完成两步分支合并。",
+          "直观想法": "若不先定序而直接两两顺次合并，遇到 [10,20]、[100,120]、[25,95] 时会漏掉中间段对首尾的桥接作用；同时在 Phase 0 不使用数组和 sort 的前提下，仅用 3 组 if 比较交换（冒泡三轮）即可 O(1) 完美定序。",
+          "解题思路": "依次执行三次成对比较交换：(1,2)、(2,3)、(1,2)，每当左端点逆序（或左端点相等而右端点逆序）就同步交换两个区间的左右端点，即可保证 l1 <= l2 <= l3。随后以 [curL, curR] = [l1, r1] 为当前正在生长的合并区段，依次检查区间 2 和区间 3：若 l_i - curR <= G，则并入当前区段并令 curR = max(curR, r_i)（切记取 max 防止包含大区间被内部小区间缩回右端！）；否则结算当前区段长度 curR - curL 并以 [l_i, r_i] 开启新段。最后别忘结算末尾残留的当前区段。",
+          "避坑提醒": [
+            "合并新区间时右端点必须更新为 max(curR, r_i)，切勿直接写成 curR = r_i！例如 [1, 100] 与 [10, 20] 合并后右端仍应是 100 而不是 20，否则紧接着判断 [105, 110] 就会出错。",
+            "交换两个区间时必须把左端点和右端点一起交换，漏换右端点会错乱配对。",
+            "Subtask 3 坐标高达 10^15，全部端点、间隙与时长变量必须使用 64 位 long long。"
+          ],
+          "代码注释": "用三步 if 比较交换网络将三个区间按左端升序排列，再依次与当前区段 [curL, curR] 做分支合并或结算，全程 O(1) 空间零数组。",
+          "做题口诀": "三段定序三次换，端点成对同步移，合并右端必取大，扫完末尾莫忘结。"
+        }
+      },
+      {
+        "approach_name": "正解二：免排序三区间连通边数判定 + switch 分类直算法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(Q)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(Q)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_05_branching",
+          "p0_04_operators",
+          "p0_02_var_types"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdio>\n\nint main() {\n    int rounds = 0;\n    if (scanf(\"%d\", &rounds) != 1) {\n        return 0;\n    }\n\n    for (int t = 0; t < rounds; ++t) {\n        long long a1 = 0, b1 = 0, a2 = 0, b2 = 0, a3 = 0, b3 = 0, gap = 0;\n        scanf(\"%lld %lld %lld %lld %lld %lld %lld\", &a1, &b1, &a2, &b2, &a3, &b3, &gap);\n\n        long long maxL12 = (a1 > a2) ? a1 : a2;\n        long long minR12 = (b1 < b2) ? b1 : b2;\n        bool e12 = (maxL12 <= minR12 + gap);\n\n        long long maxL13 = (a1 > a3) ? a1 : a3;\n        long long minR13 = (b1 < b3) ? b1 : b3;\n        bool e13 = (maxL13 <= minR13 + gap);\n\n        long long maxL23 = (a2 > a3) ? a2 : a3;\n        long long minR23 = (b2 < b3) ? b2 : b3;\n        bool e23 = (maxL23 <= minR23 + gap);\n\n        int edges = (e12 ? 1 : 0) + (e13 ? 1 : 0) + (e23 ? 1 : 0);\n\n        int segCnt = 0;\n        long long sumLen = 0;\n        long long maxLen = 0;\n\n        switch (edges) {\n            case 0: {\n                long long w1 = b1 - a1;\n                long long w2 = b2 - a2;\n                long long w3 = b3 - a3;\n                segCnt = 3;\n                sumLen = w1 + w2 + w3;\n                maxLen = w1;\n                if (w2 > maxLen) maxLen = w2;\n                if (w3 > maxLen) maxLen = w3;\n                break;\n            }\n            case 1: {\n                long long mergedLen = 0;\n                long long soloLen = 0;\n                if (e12) {\n                    long long lo = (a1 < a2) ? a1 : a2;\n                    long long hi = (b1 > b2) ? b1 : b2;\n                    mergedLen = hi - lo;\n                    soloLen = b3 - a3;\n                } else if (e13) {\n                    long long lo = (a1 < a3) ? a1 : a3;\n                    long long hi = (b1 > b3) ? b1 : b3;\n                    mergedLen = hi - lo;\n                    soloLen = b2 - a2;\n                } else {\n                    long long lo = (a2 < a3) ? a2 : a3;\n                    long long hi = (b2 > b3) ? b2 : b3;\n                    mergedLen = hi - lo;\n                    soloLen = b1 - a1;\n                }\n                segCnt = 2;\n                sumLen = mergedLen + soloLen;\n                maxLen = (mergedLen > soloLen) ? mergedLen : soloLen;\n                break;\n            }\n            case 2:\n            case 3: {\n                long long lo = a1;\n                if (a2 < lo) lo = a2;\n                if (a3 < lo) lo = a3;\n                long long hi = b1;\n                if (b2 > hi) hi = b2;\n                if (b3 > hi) hi = b3;\n                segCnt = 1;\n                sumLen = hi - lo;\n                maxLen = sumLen;\n                break;\n            }\n            default:\n                break;\n        }\n\n        printf(\"%d %lld %lld\\n\", segCnt, sumLen, maxLen);\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "完全不需要对三个区间排序！直接判定三对区间各自能否两两直接合并，统计可合并对数 edges ∈ {0, 1, 2, 3}，再用 switch(edges) 一锤定音分类计算合并结果。",
+          "brute_force_bottleneck": "很多初学者以为区间合并必须先排序，其实对于 3 个区间，两两能否合并构成一个 3 顶点无向图：边数为 0 时有 3 个连通块，边数为 1 时恰有 1 对合并剩 2 个连通块，边数为 2 或 3 时 3 个顶点必全连通合为 1 个大区间！",
+          "core_insight_walkthrough": "对于任意两个无序区间 [a_i, b_i] 与 [a_j, b_j]，它们满足相交或间隙不超过 G 的充要条件是完全对称的不等式 max(a_i, a_j) <= min(b_i, b_j) + G（若互包含则左端较大者必不大于右端较小者，不等式天然成立）。由此算出三个布尔标记 e12、e13、e23 及其总和 edges。接着进入 switch(edges)：case 0 三段独立直接求和取最大；case 1 找出唯一为 true 的那一对合并为 [min(a), max(b)]，与孤立的第三段构成 2 个区段；case 2 与 case 3 利用贯穿分支直接合并为全域大区间 [min(a1,a2,a3), max(b1,b2,b3)]！",
+          "pitfalls": [
+            "判断 min(b_i, b_j) + gap 时，因为坐标和 gap 均可达 10^15，两者相加可达 2×10^15，必须使用 long long 避免加法溢出。",
+            "在 switch 语句的 case 0 和 case 1 末尾务必写上 break，而 case 2 刻意不写 break 贯穿到 case 3 共享合并成单一区段的逻辑，避免逻辑串扰。",
+            "验证关键性质：三个区间的两两直接合并边集合是否会漏掉“间接桥接”？当且仅当其中一段与另两段各自都有边时才构成桥接，此时 edges >= 2，正好落入 case 2/3 全合并分支，与排序后合并 100% 等价！"
+          ],
+          "annotated_code_notes": "以对称不等式 max(L_i,L_j) <= min(R_i,R_j) + G 计算三对区间的可合并边数 edges，通过 switch(edges) 四路分派直算合并后的段数、总长与最长段。",
+          "pattern_mantra": "免排对称判相交，左大不超右小加，零独一合二三通，开关分派一次算。"
+        },
+        "analysis": {
+          "题意拆解": "完全不需要对三个区间排序！直接判定三对区间各自能否两两直接合并，统计可合并对数 edges ∈ {0, 1, 2, 3}，再用 switch(edges) 一锤定音分类计算合并结果。",
+          "直观想法": "很多初学者以为区间合并必须先排序，其实对于 3 个区间，两两能否合并构成一个 3 顶点无向图：边数为 0 时有 3 个连通块，边数为 1 时恰有 1 对合并剩 2 个连通块，边数为 2 或 3 时 3 个顶点必全连通合为 1 个大区间！",
+          "解题思路": "对于任意两个无序区间 [a_i, b_i] 与 [a_j, b_j]，它们满足相交或间隙不超过 G 的充要条件是完全对称的不等式 max(a_i, a_j) <= min(b_i, b_j) + G（若互包含则左端较大者必不大于右端较小者，不等式天然成立）。由此算出三个布尔标记 e12、e13、e23 及其总和 edges。接着进入 switch(edges)：case 0 三段独立直接求和取最大；case 1 找出唯一为 true 的那一对合并为 [min(a), max(b)]，与孤立的第三段构成 2 个区段；case 2 与 case 3 利用贯穿分支直接合并为全域大区间 [min(a1,a2,a3), max(b1,b2,b3)]！",
+          "避坑提醒": [
+            "判断 min(b_i, b_j) + gap 时，因为坐标和 gap 均可达 10^15，两者相加可达 2×10^15，必须使用 long long 避免加法溢出。",
+            "在 switch 语句的 case 0 和 case 1 末尾务必写上 break，而 case 2 刻意不写 break 贯穿到 case 3 共享合并成单一区段的逻辑，避免逻辑串扰。",
+            "验证关键性质：三个区间的两两直接合并边集合是否会漏掉“间接桥接”？当且仅当其中一段与另两段各自都有边时才构成桥接，此时 edges >= 2，正好落入 case 2/3 全合并分支，与排序后合并 100% 等价！"
+          ],
+          "代码注释": "以对称不等式 max(L_i,L_j) <= min(R_i,R_j) + G 计算三对区间的可合并边数 edges，通过 switch(edges) 四路分派直算合并后的段数、总长与最长段。",
+          "做题口诀": "免排对称判相交，左大不超右小加，零独一合二三通，开关分派一次算。"
+        }
+      },
+      {
+        "approach_name": "部分分：膨胀区间离散时间轴逐格扫描法（O(Q · V)）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(Q · max(R + G))",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(Q · max(R + G))",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_06_single_loop",
+          "p0_05_branching"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int Q = 0;\n    if (!(cin >> Q)) {\n        return 0;\n    }\n\n    for (int qi = 0; qi < Q; ++qi) {\n        long long l1 = 0, r1 = 0, l2 = 0, r2 = 0, l3 = 0, r3 = 0, G = 0;\n        cin >> l1 >> r1 >> l2 >> r2 >> l3 >> r3 >> G;\n\n        long long minL = l1;\n        if (l2 < minL) minL = l2;\n        if (l3 < minL) minL = l3;\n\n        long long maxR = r1;\n        if (r2 > maxR) maxR = r2;\n        if (r3 > maxR) maxR = r3;\n\n        int segs = 0;\n        long long total = 0;\n        long long best = 0;\n        bool inside = false;\n        long long runLen = 0;\n        long long endTick = maxR + G;\n\n        for (long long tick = minL; tick <= endTick; ++tick) {\n            bool covered = false;\n            if (tick < endTick) {\n                if ((l1 <= tick && tick < r1 + G)\n                    || (l2 <= tick && tick < r2 + G)\n                    || (l3 <= tick && tick < r3 + G)) {\n                    covered = true;\n                }\n            }\n            if (covered) {\n                inside = true;\n                ++runLen;\n            } else if (inside) {\n                long long realLen = runLen - G;\n                ++segs;\n                total += realLen;\n                if (realLen > best) best = realLen;\n                inside = false;\n                runLen = 0;\n            }\n        }\n\n        cout << segs << ' ' << total << ' ' << best << '\\n';\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "把每个回波时段 [L_i, R_i] 向右膨胀 G 毫秒变为半开区间 [L_i, R_i + G)，在离散整数时间轴上逐毫秒扫描判断当前单位槽是否被至少一个膨胀区间覆盖，每段连续覆盖块扣除末尾多余的 G 毫秒即得真实合并区段长度。",
+          "brute_force_bottleneck": "该做法完全避开了复杂的排序与分类讨论，在 Subtask 1（坐标 <= 2000、G <= 500、Q <= 50）中总步数不超过 1.25×10^5，1 毫秒即可稳拿 30 分保底并作对拍验证器；但当 Subtask 2/3 坐标扩张至 10^9 与 10^15 时，逐格扫描必然严重超时（TLE），凸显了 O(1) 端点解析分支的必要性。",
+          "core_insight_walkthrough": "因为原始区间皆满足 L_i < R_i，将每个区间右端加上 G 形成单位时间槽集合 [L_i, R_i + G) 后，原间隔不超过 G 的两个区段会无缝衔接成一个连续覆盖块，且每个独立合并区段 [A, B] 对应的膨胀连续覆盖块恰好是 [A, B + G)，其包含的单位槽数 runLen = (B - A) + G。因此只需令 tick 从 minL 扫描到 maxR + G（终点 tick == maxR + G 作为哨兵强制触发未覆盖结算），每当覆盖状态从真变假时结算 realLen = runLen - G 并累加统计即可。",
+          "pitfalls": [
+            "必须多扫一个哨兵时刻 tick == maxR + G 并在该点强制视为未覆盖，才能把最后一段正在延伸的连续覆盖块自动结算，避免漏统计最后一段。",
+            "每段连续覆盖长度 runLen 末尾多算了恰好一份 G（不是每合并一个区间多一份），所以结算真实时长永远只需减一次 G：realLen = runLen - G。",
+            "该暴力模拟不依赖数组且逻辑绝对透明，非常适合在考场上用小数据验证自己复杂的 if/else 或 switch 正解是否存在边界漏判。"
+          ],
+          "annotated_code_notes": "将三区间右端统一膨胀 G 形成半开槽位，逐时刻扫描维护连续覆盖段长度 runLen，状态翻转时扣除 G 结算真实段长；稳过 Subtask 1，在大坐标下超时。",
+          "pattern_mantra": "右端加隙化连片，逐格扫描记连长，哨兵收尾扣一隙，小测对拍最稳妥。"
+        },
+        "analysis": {
+          "题意拆解": "把每个回波时段 [L_i, R_i] 向右膨胀 G 毫秒变为半开区间 [L_i, R_i + G)，在离散整数时间轴上逐毫秒扫描判断当前单位槽是否被至少一个膨胀区间覆盖，每段连续覆盖块扣除末尾多余的 G 毫秒即得真实合并区段长度。",
+          "直观想法": "该做法完全避开了复杂的排序与分类讨论，在 Subtask 1（坐标 <= 2000、G <= 500、Q <= 50）中总步数不超过 1.25×10^5，1 毫秒即可稳拿 30 分保底并作对拍验证器；但当 Subtask 2/3 坐标扩张至 10^9 与 10^15 时，逐格扫描必然严重超时（TLE），凸显了 O(1) 端点解析分支的必要性。",
+          "解题思路": "因为原始区间皆满足 L_i < R_i，将每个区间右端加上 G 形成单位时间槽集合 [L_i, R_i + G) 后，原间隔不超过 G 的两个区段会无缝衔接成一个连续覆盖块，且每个独立合并区段 [A, B] 对应的膨胀连续覆盖块恰好是 [A, B + G)，其包含的单位槽数 runLen = (B - A) + G。因此只需令 tick 从 minL 扫描到 maxR + G（终点 tick == maxR + G 作为哨兵强制触发未覆盖结算），每当覆盖状态从真变假时结算 realLen = runLen - G 并累加统计即可。",
+          "避坑提醒": [
+            "必须多扫一个哨兵时刻 tick == maxR + G 并在该点强制视为未覆盖，才能把最后一段正在延伸的连续覆盖块自动结算，避免漏统计最后一段。",
+            "每段连续覆盖长度 runLen 末尾多算了恰好一份 G（不是每合并一个区间多一份），所以结算真实时长永远只需减一次 G：realLen = runLen - G。",
+            "该暴力模拟不依赖数组且逻辑绝对透明，非常适合在考场上用小数据验证自己复杂的 if/else 或 switch 正解是否存在边界漏判。"
+          ],
+          "代码注释": "将三区间右端统一膨胀 G 形成半开槽位，逐时刻扫描维护连续覆盖段长度 runLen，状态翻转时扣除 G 结算真实段长；稳过 Subtask 1，在大坐标下超时。",
+          "做题口诀": "右端加隙化连片，逐格扫描记连长，哨兵收尾扣一隙，小测对拍最稳妥。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0095",
+    "batch_id": "exam_005",
+    "code": "V7EXM_P0_058",
+    "pid": "V7EXM_P0_058",
+    "slug": "v7exm-p0-058",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P0_058",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p0",
+    "source_series": "oi_elite_mock",
+    "url": "",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_10_math_funcs",
+    "primary_kp": "p0_10_math_funcs",
+    "secondary_kps": [
+      "p0_02_var_types",
+      "p0_06_single_loop",
+      "p0_11_char_string_intro"
+    ],
+    "node_links": [
+      {
+        "code": "p0_10_math_funcs",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p0_02_var_types",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p0_06_single_loop",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p0_11_char_string_intro",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.3
+      }
+    ],
+    "difficulty": 1,
+    "difficulty_rating": 848,
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.3,
+      "model": 0.2,
+      "thinking": 0.2,
+      "opt": 0.2,
+      "theory": 0.1
+    },
+    "tags": [
+      "GESP1-2仿真",
+      "数学函数",
+      "数位拆解",
+      "精度校准",
+      "牛顿迭代"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "数据中心算力节点重构评分",
+    "content_md": "## 题目描述\n\n某云算力数据中心正在对集群中的 $N$ 台计算节点进行**离线负载均衡重构巡检**。第 $i$ 台计算节点拥有一个正整数算力序列号 $X_i$。系统按以下规则对每个序列号 $X$ 执行两项核心指标核算：\n\n1. **数位拆解与对称偏移**：\n   - 将 $X$ 在十进制下逐位拆解，记所有数位上的数字之和为**数位和** $S(X)$；\n   - 将 $X$ 的十进制各位数字首尾反转并自动去除前导零，得到**反序数** $R(X)$（例如 $R(1200) = 21$，$R(36) = 63$，$R(121) = 121$）；\n   - 定义该节点的**数位对称偏移量**为 $\\Delta_{\\text{dig}}(X) = |X - R(X)|$。\n2. **完全平方均衡偏差**：\n   - 若一个正整数可以写成某个正整数的平方（即形如 $k^2$，$k \\ge 1$），则称为**完全平方数**；\n   - 定义节点 $X$ 到最近完全平方数的绝对距离为：\n     $$D_{\\text{sq}}(X) = \\min_{k \\ge 1} |X - k^2|$$\n     （特别地，当 $X$ 本身是完全平方数时，$D_{\\text{sq}}(X) = 0$）。\n3. **节点重构综合代价**：\n   $$\\text{cost}(X) = D_{\\text{sq}}(X) + S(X)$$\n\n给定对称达标阈值 $T$，请你对全部 $N$ 台节点依次完成离线核算，并输出以下四项集群汇总结果：\n\n- **A 类双平方节点数** `cnt_sq`：满足 $X_i$ 是完全平方数**且**其数位和 $S(X_i)$ 也是完全平方数的节点个数；\n- **B 类对称达标节点数** `cnt_sym`：满足数位对称偏移量 $|X_i - R(X_i)| \\le T$ 的节点个数；\n- **全集群重构综合代价总和** `total_cost` $= \\sum_{i=1}^{N} \\text{cost}(X_i)$；\n- **单机最大重构综合代价** `max_cost` $= \\max_{1 \\le i \\le N} \\text{cost}(X_i)$。\n\n## 输入格式\n\n- 第一行包含两个整数 $N$ 和 $T$，以单个空格分隔，分别表示计算节点总数与对称偏移达标阈值；\n- 第二行包含 $N$ 个正整数 $X_1, X_2, \\dots, X_N$，以单个空格分隔，表示各节点的算力序列号。\n\n## 输出格式\n\n输出一行四个非负整数，以单个空格分隔，依次表示 `cnt_sq`、`cnt_sym`、`total_cost` 和 `max_cost`。\n\n## 样例解释\n\n- **样例 1（$N = 4, T = 100$）**：\n  - $X_1 = 121 = 11^2$：$D_{\\text{sq}} = 0$，$S = 4 = 2^2$（计入 A 类），$R = 121$，偏移 $0 \\le 100$（计入 B 类），$\\text{cost} = 4$；\n  - $X_2 = 1200$：介于 $34^2 = 1156$ 与 $35^2 = 1225$ 之间，$D_{\\text{sq}} = 25$，$S = 3$，$R = 21$，偏移 $1179 > 100$，$\\text{cost} = 28$；\n  - $X_3 = 10$：距 $3^2 = 9$ 最近，$D_{\\text{sq}} = 1$，$S = 1$，$R = 1$，偏移 $9 \\le 100$（计入 B 类），$\\text{cost} = 2$；\n  - $X_4 = 36 = 6^2$：$D_{\\text{sq}} = 0$，$S = 9 = 3^2$（计入 A 类），$R = 63$，偏移 $27 \\le 100$（计入 B 类），$\\text{cost} = 9$；\n  - 汇总：A 类 $2$ 台，B 类 $3$ 台，总代价 $4 + 28 + 2 + 9 = 43$，最大单机代价 $28$。\n- **样例 2（$N = 3, T = 0$）**：$1 = 1^2$（$S = 1 = 1^2$，回文，代价 $1$）、$9999999800000001 = 99999999^2$（$S = 72$ 非平方数，非回文，代价 $72$）、$10^{16} = (10^8)^2$（$S = 1 = 1^2$，反序为 $1$ 非回文，代价 $1$），故输出 `2 1 74 72`。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le N \\le 200$，$1 \\le X_i \\le 10^6$，$0 \\le T \\le 10^6$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 2000$，$1 \\le X_i \\le 10^{14}$，$0 \\le T \\le 10^{14}$；\n- **Subtask 3（40 分）**：$1 \\le N \\le 2500$，$1 \\le X_i \\le 10^{16}$，$0 \\le T \\le 10^{16}$。",
+    "samples": [
+      {
+        "input": "4 100\n121 1200 10 36\n",
+        "output": "2 3 43 28\n"
+      },
+      {
+        "input": "3 0\n1 9999999800000001 10000000000000000\n",
+        "output": "2 1 74 72\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\nrng = random.Random(70058 + subtask * 1009 + case_idx * 67)\n\n\ndef emit(T, arr):\n    print(f\"{len(arr)} {T}\")\n    print(\" \".join(str(x) for x in arr))\n\n\nif subtask == 1:\n    # 1 <= N <= 200, 1 <= X <= 10^6, 0 <= T <= 10^6\n    if case_idx == 1:\n        # Exact N = 1 minimal boundary\n        emit(0, [1])\n    elif case_idx == 2:\n        # Crafted corner suite: 1, small squares, palindromes, trailing zeros, equidistant ties\n        arr = [1, 2, 3, 4, 6, 7, 9, 10, 16, 25, 36, 49, 64, 81, 100, 121, 144, 169, 484, 676, 1200, 10201, 12321, 14641, 998001, 999999, 1000000]\n        emit(100, arr)\n    elif case_idx == 3:\n        # T = 0 (only true palindromes count for cnt_sym)\n        arr = [1, 4, 9, 11, 22, 121, 484, 676, 1001, 10201, 12321, 14641, 698896, 1000000]\n        for _ in range(100):\n            arr.append(rng.randint(1, 1000000))\n        emit(0, arr)\n    else:\n        # Exact N = 200 upper boundary of ST1\n        N = 200\n        T = rng.randint(0, 500000)\n        arr = []\n        for i in range(N):\n            if i % 5 == 0:\n                k = rng.randint(1, 1000)\n                arr.append(k * k + rng.choice([-1, 0, 1]))\n            else:\n                arr.append(rng.randint(1, 1000000))\n        arr = [max(1, min(1000000, x)) for x in arr]\n        emit(T, arr)\nelif subtask == 2:\n    # 1 <= N <= 2000, 1 <= X <= 10^14, 0 <= T <= 10^14 (< 2^53, kills O(N sqrt(X)) & int32!)\n    N = [1200, 1400, 1600, 2000][case_idx - 1]\n    T = 0 if case_idx == 1 else rng.randint(10**11, 5 * 10**13)\n    MAX2 = 100000000000000  # 10^14\n    arr = [\n        1, MAX2, MAX2 - 1, 9999999 * 9999999, 9999999 * 9999999 - 1, 9999999 * 9999999 + 1,\n        1002001, 100020001, 10000200001, 1000002000001, 10000000000000,\n    ]\n    while len(arr) < N:\n        r = rng.randint(0, 3)\n        if r == 0:\n            k = rng.randint(8000000, 10000000)\n            v = k * k + rng.choice([-2, -1, 0, 1, 2])\n            if 1 <= v <= MAX2:\n                arr.append(v)\n        elif r == 1:\n            half = str(rng.randint(5000000, 9999999))\n            arr.append(int(half + half[::-1]))\n        else:\n            arr.append(rng.randint(6 * 10**13, MAX2))\n    emit(T, arr[:N])\nelse:\n    # Subtask 3: 1 <= N <= 2500, 1 <= X <= 10^16 (> 2^53 kills naive double sqrt AND O(N sqrt(X))!)\n    MAXV = 10000000000000000\n    N = [900, 1100, 1400, 2500][case_idx - 1]\n    T = rng.choice([0, 10**12, 5 * 10**15, MAXV]) if case_idx > 1 else 10**14\n    # Precision-killer hack values above 2^53 = 9007199254740992 (especially k^2 - 1 and k^2 - 2!)\n    arr = [\n        1,\n        MAXV,\n        MAXV - 1,\n        MAXV - 2,\n        99999999 * 99999999,\n        99999999 * 99999999 - 1,\n        99999999 * 99999999 - 2,\n        99999999 * 99999999 + 1,\n        99999998 * 99999998,\n        99999998 * 99999998 - 1,\n        99999998 * 99999998 + 1,\n        99999997 * 99999997,\n        99999997 * 99999997 - 1,\n        95000001 * 95000001,\n        95000001 * 95000001 - 1,\n        94906266 * 94906266,      # Right above 2^53!\n        94906266 * 94906266 - 1,  # double sqrt rounds UP to 94906266!\n        94906266 * 94906266 + 1,\n        9999999999999999,         # 16 nines (S = 144 = 12^2, palindrome, double sqrt = 10^8!)\n        100000020000001,          # (10^7+1)^2, S = 4 = 2^2, palindrome!\n        1000000000000000,         # Trailing zeros -> R = 1\n    ]\n    while len(arr) < N:\n        kind = rng.randint(0, 3)\n        if kind == 0:\n            k = rng.randint(94906266, 99999999)\n            arr.append(k * k + rng.choice([-2, -1, 0, 1]))\n        elif kind == 1:\n            k = rng.randint(80000000, 99999999)\n            arr.append(k * k + k)\n        elif kind == 2:\n            half = str(rng.randint(10000000, 99999999))\n            arr.append(int(half + half[::-1]))\n        else:\n            arr.append(rng.randint(9007199254740993, MAXV))\n    emit(T, arr[:N])\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正解一：cmath sqrt 浮点初值整型微调校准 + 取模整除数位拆解法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log10 X)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(N log10 X)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_10_math_funcs",
+          "p0_02_var_types",
+          "p0_06_single_loop"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <cmath>\n#include <cstdlib>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int N = 0;\n    long long T = 0;\n    if (!(cin >> N >> T)) {\n        return 0;\n    }\n\n    long long cntSq = 0;\n    long long cntSym = 0;\n    long long totalCost = 0;\n    long long maxCost = 0;\n\n    for (int i = 0; i < N; ++i) {\n        long long x = 0;\n        cin >> x;\n\n        // 1) Nearest perfect square using sqrt + exact integer adjustment\n        long long r = static_cast<long long>(sqrt(static_cast<long double>(x)));\n        if (r < 1) r = 1;\n        while ((r + 1) * (r + 1) <= x) {\n            ++r;\n        }\n        while (r * r > x) {\n            --r;\n        }\n        long long dLow = x - r * r;\n        long long dHigh = (r + 1) * (r + 1) - x;\n        long long dSq = (dLow < dHigh) ? dLow : dHigh;\n\n        // 2) Digit extraction via modulo 10 and division\n        long long tmp = x;\n        long long digSum = 0;\n        long long revX = 0;\n        while (tmp > 0) {\n            long long d = tmp % 10;\n            digSum += d;\n            revX = revX * 10 + d;\n            tmp /= 10;\n        }\n\n        // 3) Check whether both X and S(X) are perfect squares\n        if (dSq == 0) {\n            long long sr = static_cast<long long>(sqrt(static_cast<long double>(digSum)));\n            while ((sr + 1) * (sr + 1) <= digSum) ++sr;\n            while (sr * sr > digSum) --sr;\n            if (sr * sr == digSum) {\n                ++cntSq;\n            }\n        }\n\n        // 4) Symmetry deviation & cost aggregation\n        if (llabs(x - revX) <= T) {\n            ++cntSym;\n        }\n        long long cost = dSq + digSum;\n        totalCost += cost;\n        if (cost > maxCost) {\n            maxCost = cost;\n        }\n    }\n\n    cout << cntSq << ' ' << cntSym << ' ' << totalCost << ' ' << maxCost << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "对每个节点序列号 X，利用 <cmath> 中的 sqrt 快速定位平方根初值并用整数乘法微调校准得到精确的 floor(sqrt(X))，再用取模 10 与整除 10 的循环同步算出数位和与反序数。",
+          "brute_force_bottleneck": "Subtask 3 中 X 高达 10^16，已超过 IEEE 754 双精度浮点数 double 的精确整数上限 2^53 ≈ 9.007×10^15！对非平方数 k^2 - 1（如 9999999800000000 = 99999999^2 - 1 或 9999999999999999 = 10^16 - 1），sqrt((double)x) 与 k 的真实差值约 5×10^-9，小于 k 处的半个 ULP（2^-27 ≈ 7.45×10^-9），因此 double 开方会向上舍入返回精确的 k 而非 k - 1！若不做整型校准，就会使 x - r*r 变成负数 -1，导致 D_sq 算错甚至误判为平方数！",
+          "core_insight_walkthrough": "先计算浮点估计值 r = (long long)sqrt((long double)x)，随即用两条极短的整型修正循环 while ((r + 1) * (r + 1) <= x) ++r; 与 while (r * r > x) --r; 将 r 精准锁死在数学定义 floor(sqrt(X)) 上（最多微调 1~2 步），从而精确得到 D_sq(X) = min(X - r^2, (r+1)^2 - X)。数位拆解阶段用副本 tmp = x 循环执行 d = tmp % 10; digSum += d; revX = revX * 10 + d; tmp /= 10;（末尾的 0 会在 revX 为 0 时自动保持 0，天然去除前导零！）。最后用 llabs(x - revX) 对比阈值 T 并更新汇总量。",
+          "pitfalls": [
+            "必须用整型 while 修正循环校准 sqrt 结果！在 IEEE 754 double 下，对于 X = 9999999800000000（99999999^2 - 1）或 X = 9999999999999999（10^16 - 1）这类 k^2 - 1 非平方数，(long long)sqrt((double)x) 会偏大 1 变成 k，导致 x - r*r 为负数 -1 而 WA。",
+            "求 64 位整数差值绝对值时请使用 llabs（在 <cstdlib> 中）或条件表达式，切勿误用 C 语言的 32 位 abs(int) 导致高位截断！",
+            "当 X = 10^16 时 r = 10^8，(r + 1)^2 ≈ 10^16 + 2×10^8 + 1 远小于 long long 上限（9.22×10^18），因此 (r+1)*(r+1) 不会溢出；但千万不要在 int 中算 r * r。"
+          ],
+          "annotated_code_notes": "用 sqrt(long double) 取初值后立即通过整型 while 循环精确校准 floor(sqrt(x))；通过 mod 10 / div 10 同步求数位和与反序数，以 llabs 完成对称偏差判定。",
+          "pattern_mantra": "大数开方必校准，防偏大一现负差，模十除十拆数位，六四绝对用长版。"
+        },
+        "analysis": {
+          "题意拆解": "对每个节点序列号 X，利用 <cmath> 中的 sqrt 快速定位平方根初值并用整数乘法微调校准得到精确的 floor(sqrt(X))，再用取模 10 与整除 10 的循环同步算出数位和与反序数。",
+          "直观想法": "Subtask 3 中 X 高达 10^16，已超过 IEEE 754 双精度浮点数 double 的精确整数上限 2^53 ≈ 9.007×10^15！对非平方数 k^2 - 1（如 9999999800000000 = 99999999^2 - 1 或 9999999999999999 = 10^16 - 1），sqrt((double)x) 与 k 的真实差值约 5×10^-9，小于 k 处的半个 ULP（2^-27 ≈ 7.45×10^-9），因此 double 开方会向上舍入返回精确的 k 而非 k - 1！若不做整型校准，就会使 x - r*r 变成负数 -1，导致 D_sq 算错甚至误判为平方数！",
+          "解题思路": "先计算浮点估计值 r = (long long)sqrt((long double)x)，随即用两条极短的整型修正循环 while ((r + 1) * (r + 1) <= x) ++r; 与 while (r * r > x) --r; 将 r 精准锁死在数学定义 floor(sqrt(X)) 上（最多微调 1~2 步），从而精确得到 D_sq(X) = min(X - r^2, (r+1)^2 - X)。数位拆解阶段用副本 tmp = x 循环执行 d = tmp % 10; digSum += d; revX = revX * 10 + d; tmp /= 10;（末尾的 0 会在 revX 为 0 时自动保持 0，天然去除前导零！）。最后用 llabs(x - revX) 对比阈值 T 并更新汇总量。",
+          "避坑提醒": [
+            "必须用整型 while 修正循环校准 sqrt 结果！在 IEEE 754 double 下，对于 X = 9999999800000000（99999999^2 - 1）或 X = 9999999999999999（10^16 - 1）这类 k^2 - 1 非平方数，(long long)sqrt((double)x) 会偏大 1 变成 k，导致 x - r*r 为负数 -1 而 WA。",
+            "求 64 位整数差值绝对值时请使用 llabs（在 <cstdlib> 中）或条件表达式，切勿误用 C 语言的 32 位 abs(int) 导致高位截断！",
+            "当 X = 10^16 时 r = 10^8，(r + 1)^2 ≈ 10^16 + 2×10^8 + 1 远小于 long long 上限（9.22×10^18），因此 (r+1)*(r+1) 不会溢出；但千万不要在 int 中算 r * r。"
+          ],
+          "代码注释": "用 sqrt(long double) 取初值后立即通过整型 while 循环精确校准 floor(sqrt(x))；通过 mod 10 / div 10 同步求数位和与反序数，以 llabs 完成对称偏差判定。",
+          "做题口诀": "大数开方必校准，防偏大一现负差，模十除十拆数位，六四绝对用长版。"
+        }
+      },
+      {
+        "approach_name": "正解二：纯整数牛顿迭代开平方（零浮点误差）+ std::string 字符数位解析法",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log X)",
+        "space_complexity": "O(log10 X)",
+        "complexity_time": "O(N log X)",
+        "complexity_space": "O(log10 X)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_10_math_funcs",
+          "p0_11_char_string_intro",
+          "p0_05_branching"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int count = 0;\n    long long limitT = 0;\n    if (!(cin >> count >> limitT)) {\n        return 0;\n    }\n\n    long long goodSq = 0;\n    long long goodSym = 0;\n    long long sumCost = 0;\n    long long peakCost = 0;\n\n    for (int idx = 0; idx < count; ++idx) {\n        string numStr;\n        cin >> numStr;\n\n        // Parse X, digit sum, and decimal reverse directly from string characters\n        long long val = 0;\n        int dSum = 0;\n        for (size_t j = 0; j < numStr.size(); ++j) {\n            int digit = numStr[j] - '0';\n            val = val * 10 + digit;\n            dSum += digit;\n        }\n\n        long long revVal = 0;\n        for (int j = static_cast<int>(numStr.size()) - 1; j >= 0; --j) {\n            revVal = revVal * 10 + (numStr[j] - '0');\n        }\n\n        // Pure integer Newton-Heron iteration for floor(sqrt(val)), zero floating-point!\n        long long root = (val < 100000000LL) ? val : 100000000LL;\n        while (true) {\n            long long nextRoot = (root + val / root) / 2;\n            if (nextRoot >= root) {\n                break;\n            }\n            root = nextRoot;\n        }\n\n        long long downDiff = val - root * root;\n        long long upDiff = (root + 1) * (root + 1) - val;\n        long long sqDist = (downDiff <= upDiff) ? downDiff : upDiff;\n\n        if (downDiff == 0) {\n            bool sumIsSq = false;\n            switch (dSum) {\n                case 1: case 4: case 9: case 16: case 25: case 36:\n                case 49: case 64: case 81: case 100: case 121: case 144:\n                    sumIsSq = true;\n                    break;\n                default:\n                    break;\n            }\n            if (sumIsSq) {\n                ++goodSq;\n            }\n        }\n\n        long long symDiff = (val >= revVal) ? (val - revVal) : (revVal - val);\n        if (symDiff <= limitT) {\n            ++goodSym;\n        }\n\n        long long curCost = sqDist + dSum;\n        sumCost += curCost;\n        if (curCost > peakCost) {\n            peakCost = curCost;\n        }\n    }\n\n    cout << goodSq << ' ' << goodSym << ' ' << sumCost << ' ' << peakCost << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "彻底弃用任何浮点数和 <cmath> 库函数：将每个序列号先以基础 std::string 读入直接正反遍历解析数值、数位和与反序数，再用纯整数牛顿迭代（海伦开方法）精确求得 floor(sqrt(X))。",
+          "brute_force_bottleneck": "即便在缺少 80 位扩展浮点（long double 退化为 64 位 double）的编译环境下，纯整数牛顿迭代也永远不会产生任何浮点精度问题；同时数位和 S(X) 最大仅为 16 × 9 = 144，只需用 switch 列出 1^2..12^2 这 12 个平方数即可 O(1) 判定。",
+          "core_insight_walkthrough": "用 string numStr 读入每个正整数，正向遍历字符累加 val = val * 10 + (ch - '0') 和 dSum += (ch - '0')，逆向遍历字符算出 revVal = revVal * 10 + (ch - '0')（原串末尾的 '0' 位于逆序开头，乘 10 加 0 仍为 0，自动去前导零）。开方阶段：由于 X <= 10^16 必有 floor(sqrt(X)) <= 10^8，取初值 root = min(val, 10^8) >= floor(sqrt(val))，反复执行整型牛顿迭代 nextRoot = (root + val / root) / 2，只要 nextRoot < root 就更新 root；由均值不等式与单调性可知迭代至多 30 步必然严格收敛到精确的 floor(sqrt(val))！",
+          "pitfalls": [
+            "整数牛顿迭代的初始猜测值 root 必须满足 root >= floor(sqrt(val)) 且 root + val / root 不溢出 long long；取 min(val, 100000000LL) 完美兼顾了 X = 1..10^16 的全部范围（不会除零且永不溢出）。",
+            "switch 枚举数位和的平方数上限要估算准确：X = 10^16 有 17 位但数位和为 1，最大数位和出现在 16 个 9 即 16 × 9 = 144 = 12^2，千万不要漏掉 121 和 144！",
+            "逆向遍历字符串下标 j 必须用有符号 int 防止 j == 0 后下溢死循环。"
+          ],
+          "annotated_code_notes": "字符串正反双扫解析原值、数位和与反序数；纯整数牛顿迭代零浮点误差精确求平方根；switch 查表 O(1) 检验 144 以内的数位和是否为完全平方数。",
+          "pattern_mantra": "字符正反拆原逆，牛顿整除免浮点，初值不小于整根，数位百四开关查。"
+        },
+        "analysis": {
+          "题意拆解": "彻底弃用任何浮点数和 <cmath> 库函数：将每个序列号先以基础 std::string 读入直接正反遍历解析数值、数位和与反序数，再用纯整数牛顿迭代（海伦开方法）精确求得 floor(sqrt(X))。",
+          "直观想法": "即便在缺少 80 位扩展浮点（long double 退化为 64 位 double）的编译环境下，纯整数牛顿迭代也永远不会产生任何浮点精度问题；同时数位和 S(X) 最大仅为 16 × 9 = 144，只需用 switch 列出 1^2..12^2 这 12 个平方数即可 O(1) 判定。",
+          "解题思路": "用 string numStr 读入每个正整数，正向遍历字符累加 val = val * 10 + (ch - '0') 和 dSum += (ch - '0')，逆向遍历字符算出 revVal = revVal * 10 + (ch - '0')（原串末尾的 '0' 位于逆序开头，乘 10 加 0 仍为 0，自动去前导零）。开方阶段：由于 X <= 10^16 必有 floor(sqrt(X)) <= 10^8，取初值 root = min(val, 10^8) >= floor(sqrt(val))，反复执行整型牛顿迭代 nextRoot = (root + val / root) / 2，只要 nextRoot < root 就更新 root；由均值不等式与单调性可知迭代至多 30 步必然严格收敛到精确的 floor(sqrt(val))！",
+          "避坑提醒": [
+            "整数牛顿迭代的初始猜测值 root 必须满足 root >= floor(sqrt(val)) 且 root + val / root 不溢出 long long；取 min(val, 100000000LL) 完美兼顾了 X = 1..10^16 的全部范围（不会除零且永不溢出）。",
+            "switch 枚举数位和的平方数上限要估算准确：X = 10^16 有 17 位但数位和为 1，最大数位和出现在 16 个 9 即 16 × 9 = 144 = 12^2，千万不要漏掉 121 和 144！",
+            "逆向遍历字符串下标 j 必须用有符号 int 防止 j == 0 后下溢死循环。"
+          ],
+          "代码注释": "字符串正反双扫解析原值、数位和与反序数；纯整数牛顿迭代零浮点误差精确求平方根；switch 查表 O(1) 检验 144 以内的数位和是否为完全平方数。",
+          "做题口诀": "字符正反拆原逆，牛顿整除免浮点，初值不小于整根，数位百四开关查。"
+        }
+      },
+      {
+        "approach_name": "部分分：递增枚举完全平方数搜索最近平方法（O(N sqrt(X))）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(N sqrt(X))",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(N sqrt(X))",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_06_single_loop",
+          "p0_10_math_funcs"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdio>\n\nint main() {\n    int n = 0;\n    long long T = 0;\n    if (scanf(\"%d %lld\", &n, &T) != 2) {\n        return 0;\n    }\n\n    long long aCnt = 0;\n    long long bCnt = 0;\n    long long costAll = 0;\n    long long costMax = 0;\n\n    for (int i = 0; i < n; ++i) {\n        long long x = 0;\n        scanf(\"%lld\", &x);\n\n        // Linear scan k = 1, 2, 3, ... until k^2 >= x\n        long long k = 1;\n        while (k * k < x) {\n            ++k;\n        }\n        long long distSq = k * k - x;\n        if (k > 1) {\n            long long prevDist = x - (k - 1) * (k - 1);\n            if (prevDist < distSq) {\n                distSq = prevDist;\n            }\n        }\n\n        long long cur = x;\n        long long sDig = 0;\n        long long rev = 0;\n        while (cur > 0) {\n            long long d = cur % 10;\n            sDig += d;\n            rev = rev * 10 + d;\n            cur /= 10;\n        }\n\n        if (distSq == 0) {\n            long long sk = 1;\n            while (sk * sk < sDig) {\n                ++sk;\n            }\n            if (sk * sk == sDig) {\n                ++aCnt;\n            }\n        }\n\n        long long gap = (x >= rev) ? (x - rev) : (rev - x);\n        if (gap <= T) {\n            ++bCnt;\n        }\n\n        long long c = distSq + sDig;\n        costAll += c;\n        if (c > costMax) {\n            costMax = c;\n        }\n    }\n\n    printf(\"%lld %lld %lld %lld\\n\", aCnt, bCnt, costAll, costMax);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不使用开方函数也不做数学迭代，直接从 k = 1 开始用 while (k * k < x) ++k 逐个递增寻找第一个不小于 X 的完全平方数 k^2，再与前一个平方数 (k-1)^2 比较求最近距离。",
+          "brute_force_bottleneck": "在 Subtask 1（N <= 200，X <= 10^6）中，单次搜索至多迭代 sqrt(X) <= 1000 步，总计不超过 2×10^5 步，可在 2 毫秒内稳稳拿下 30 分保底；但在 Subtask 2（N <= 2000，X <= 10^14，N·sqrt(X) 约 2×10^10 步）与 Subtask 3（X 高达 10^16，总操作数超 10^11）中必然全部超时（TLE），清楚说明了必须掌握 sqrt 精度校准或牛顿迭代！",
+          "core_insight_walkthrough": "读入每个 x 后，令 k = 1 递增直到 k * k >= x，此时 x 夹在 (k - 1)^2 与 k^2 之间，取较小差值即得 distSq（注意当 k == 1 即 x == 1 时只取 k * k - x = 0，不要错把 0^2 当作正整数完全平方数）。随后用常规 mod 10 / div 10 循环拆出数位和与反序数完成统计。",
+          "pitfalls": [
+            "题面规定完全平方数必须是正整数的平方（k >= 1），因此在比较前一个平方数 (k - 1)^2 时务必加上条件 if (k > 1)，防止把 0^2 = 0 误算进来。",
+            "即便写暴力枚举，k 也要声明为 long long，否则在 Subtask 2 中 k * k 会在 k > 46340 时溢出 32 位 int 引发死循环！",
+            "此做法虽然在 Subtask 2/3 必然超时，但在 Subtask 1 完全零精度风险，最适合考场对拍验证 sqrt 校准逻辑。"
+          ],
+          "annotated_code_notes": "从 k = 1 逐个递增查找首个 k^2 >= x 定位最近平方数，配合常规模十除十拆位统计；稳过 Subtask 1，在 Subtask 2/3 全部超时。",
+          "pattern_mantra": "从一递增试平方，夹逼前后取小差，小测零误稳保底，大数提速靠开方。"
+        },
+        "analysis": {
+          "题意拆解": "不使用开方函数也不做数学迭代，直接从 k = 1 开始用 while (k * k < x) ++k 逐个递增寻找第一个不小于 X 的完全平方数 k^2，再与前一个平方数 (k-1)^2 比较求最近距离。",
+          "直观想法": "在 Subtask 1（N <= 200，X <= 10^6）中，单次搜索至多迭代 sqrt(X) <= 1000 步，总计不超过 2×10^5 步，可在 2 毫秒内稳稳拿下 30 分保底；但在 Subtask 2（N <= 2000，X <= 10^14，N·sqrt(X) 约 2×10^10 步）与 Subtask 3（X 高达 10^16，总操作数超 10^11）中必然全部超时（TLE），清楚说明了必须掌握 sqrt 精度校准或牛顿迭代！",
+          "解题思路": "读入每个 x 后，令 k = 1 递增直到 k * k >= x，此时 x 夹在 (k - 1)^2 与 k^2 之间，取较小差值即得 distSq（注意当 k == 1 即 x == 1 时只取 k * k - x = 0，不要错把 0^2 当作正整数完全平方数）。随后用常规 mod 10 / div 10 循环拆出数位和与反序数完成统计。",
+          "避坑提醒": [
+            "题面规定完全平方数必须是正整数的平方（k >= 1），因此在比较前一个平方数 (k - 1)^2 时务必加上条件 if (k > 1)，防止把 0^2 = 0 误算进来。",
+            "即便写暴力枚举，k 也要声明为 long long，否则在 Subtask 2 中 k * k 会在 k > 46340 时溢出 32 位 int 引发死循环！",
+            "此做法虽然在 Subtask 2/3 必然超时，但在 Subtask 1 完全零精度风险，最适合考场对拍验证 sqrt 校准逻辑。"
+          ],
+          "代码注释": "从 k = 1 逐个递增查找首个 k^2 >= x 定位最近平方数，配合常规模十除十拆位统计；稳过 Subtask 1，在 Subtask 2/3 全部超时。",
+          "做题口诀": "从一递增试平方，夹逼前后取小差，小测零误稳保底，大数提速靠开方。"
+        }
+      }
+    ]
+  }
+]
