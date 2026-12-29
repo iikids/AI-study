@@ -1,0 +1,457 @@
+[
+  {
+    "id": "f163e191-f13c-4efd-baa0-edea21f6bf4b",
+    "code": "GESP250308T1",
+    "pid": "GESP250308T1",
+    "slug": "qy-gesp250308t1-5504",
+    "solutions": [
+      {
+        "approach_name": "单源反向 Dijkstra + 二叉堆（优先队列）",
+        "time_complexity": "O((n + m) log m + q)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_11_graph_storage_traversal",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <queue>\n#include <utility>\n#include <functional>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, s, q;\n    if (!(cin >> n >> m >> s >> q)) return 0;\n\n    vector<vector<pair<int, int>>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        adj[u].push_back({v, w});\n        adj[v].push_back({u, w});\n    }\n\n    const long long INF = (1LL << 60);\n    vector<long long> dist(n + 1, INF);\n    using State = pair<long long, int>;\n    priority_queue<State, vector<State>, greater<State>> pq;\n\n    dist[s] = 0;\n    pq.push({0, s});\n\n    while (!pq.empty()) {\n        auto [d, u] = pq.top();\n        pq.pop();\n        if (d > dist[u]) continue;\n        for (const auto& [v, w] : adj[u]) {\n            long long nd = d + w;\n            if (nd < dist[v]) {\n                dist[v] = nd;\n                pq.push({nd, v});\n            }\n        }\n    }\n\n    for (int i = 0; i < q; ++i) {\n        int h;\n        cin >> h;\n        cout << dist[h] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n 个点、m 条正权无向边（保证连通），学校在固定结点 s，求 q 个起点 h_i 到终点 s 的最短路（速度 1 m/s 即路径长度和）。核心转化是利用无向边对称性：所有“多起点到单终点 s”的询问等价于以 s 为唯一源点的单源最短路，一次预处理即可 O(1) 回答全部 q 次询问。",
+          "brute_force_bottleneck": "若对每位同学单独跑一次最短路，时间高达 O(q(n+m)log m)；即使转为单源，若采用朴素 O(n^2) 线性扫描选最小未确定点，在 n=2e5 时计算量约 4e10，必然超时。",
+          "core_insight_walkthrough": "由于所有边权 l_i >= 1 严格为正，从 s 出发执行堆优化 Dijkstra：用小根优先队列维护候选状态 (dist, u)。每次弹出当前距离最小的结点 u，若其距离大于已记录的 dist[u]（过时副本）则直接跳过，否则用 u 松弛所有邻边。所有结点松弛完毕后，dist[h_i] 即为第 i 位同学到校的最短时间。",
+          "pitfalls": [
+            "最长简单路径可达 (n-1)*max(l_i) ≈ 2e11，超过 32 位 int 上限，距离数组、INF 与堆中距离键值必须全部使用 long long。",
+            "优先队列中必须加惰性删除判断 `if (d > dist[u]) continue;`，否则同一结点反复入队会导致重复松弛退化超时。",
+            "q 高达 2e5，切忌使用 endl 刷新缓冲区，需关闭流同步并输出 '\\n'。"
+          ],
+          "annotated_code_notes": "使用 vector 邻接表存无向图，greater<> 构造小根堆；初始化 dist[s]=0，其余为 1LL<<60。循环内通过结构化绑定提取 (d, u)，松弛成功后入队；预处理结束后循环 O(1) 输出每个 dist[h]。",
+          "pattern_mantra": "多源归一逆向寻，正权单源小根堆，过时状态须跳过，长整防爆稳过关。"
+        }
+      },
+      {
+        "approach_name": "单源 Dijkstra + ZKW 迭代线段树维护最小点（链式前向星）",
+        "time_complexity": "O((n + m) log n + q)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p3_05_segment_tree_core",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct MinSegTree {\n    int base;\n    vector<long long> key;\n    vector<int> node;\n\n    void init(int n, long long inf_val) {\n        base = 1;\n        while (base < n) base <<= 1;\n        key.assign(n + 1, inf_val);\n        node.assign(base << 1, 0);\n        for (int i = 1; i <= n; ++i) {\n            node[base + i - 1] = i;\n        }\n        for (int p = base - 1; p >= 1; --p) {\n            int l = node[p << 1];\n            int r = node[p << 1 | 1];\n            node[p] = (key[l] <= key[r]) ? l : r;\n        }\n    }\n\n    void set_val(int u, long long val) {\n        key[u] = val;\n        int p = (base + u - 1) >> 1;\n        while (p >= 1) {\n            int l = node[p << 1];\n            int r = node[p << 1 | 1];\n            node[p] = (key[l] <= key[r]) ? l : r;\n            p >>= 1;\n        }\n    }\n\n    int top_vertex() const {\n        return node[1];\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, s, q;\n    if (!(cin >> n >> m >> s >> q)) return 0;\n\n    vector<int> head(n + 1, -1);\n    vector<int> to(2 * m), nxt(2 * m), weight(2 * m);\n    int edge_cnt = 0;\n    auto add_edge = [&](int u, int v, int w) {\n        to[edge_cnt] = v;\n        weight[edge_cnt] = w;\n        nxt[edge_cnt] = head[u];\n        head[u] = edge_cnt++;\n    };\n\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        add_edge(u, v, w);\n        add_edge(v, u, w);\n    }\n\n    const long long INF = (1LL << 60);\n    vector<long long> ans(n + 1, INF);\n    MinSegTree seg;\n    seg.init(n, INF);\n    seg.set_val(s, 0);\n\n    for (int step = 0; step < n; ++step) {\n        int u = seg.top_vertex();\n        if (u == 0 || seg.key[u] >= INF) break;\n        long long du = seg.key[u];\n        ans[u] = du;\n        seg.set_val(u, INF);\n\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            if (ans[v] < INF) continue;\n            long long cand = du + weight[e];\n            if (cand < seg.key[v]) {\n                seg.set_val(v, cand);\n            }\n        }\n    }\n\n    for (int i = 0; i < q; ++i) {\n        int h;\n        cin >> h;\n        cout << ans[h] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样将“多起点到学校 s”转化为以 s 为源点的单源正权最短路，但从数据结构视角切入：Dijkstra 的本质是支持“查询全局最小值、删除最小值、将指定结点的键值减小（decrease-key）”三个操作。",
+          "brute_force_bottleneck": "STL priority_queue 不支持原地 decrease-key，只能靠惰性重复入队绕过，堆规模与边数 m 绑定，最坏 O(m) 空间且常数受动态内存分配影响；而朴素数组扫描每次找最小值耗 O(n)。",
+          "core_insight_walkthrough": "建立一棵自底向上的 ZKW 迭代最小线段树，叶子节点一一对应 1..n 号顶点，内部节点保存子树中当前 key 最小的顶点编号（0 号哨兵设 key[0]=INF）。每轮直接 O(1) 读取树根 node[1] 即为全局最小未确定顶点 u，固化 ans[u] 后将 seg.set_val(u, INF) 从活跃集合移除，再遍历链式前向星对未固化邻点原地执行 O(log n) 单点修改。整个过程零冗余状态、辅助结构严格 O(n) 空间。",
+          "pitfalls": [
+            "固化顶点 u 后必须立即将其线段树键值改回 INF，否则下一轮树根仍会重复弹出 u 陷入死循环。",
+            "链式前向星存无向图时数组大小必须开 2*m，head 数组初始化为 -1 表示空边表。",
+            "线段树底层容量 base 需取不小于 n 的最小 2 的幂，当 n=1 时 base=1，叶子直接位于 node[1]，单点更新循环 p>=1 自动跳过且保持正确。"
+          ],
+          "annotated_code_notes": "MinSegTree 用 2*base 的扁平数组维护最小键值的顶点编号；链式前向星用 head/to/nxt/weight 四个紧凑数组存图。主循环最多执行 n 轮，每条边最多触发一次原地 decrease-key，总复杂度严格 O((n+m)log n)。",
+          "pattern_mantra": "前向星紧凑存图，迭代树原地改键，取根即最小、归无穷即出队，常数低空间稳。"
+        }
+      },
+      {
+        "approach_name": "朴素线性扫描版 Dijkstra（无堆优化暴力）",
+        "time_complexity": "O(n^2 + m + q)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <utility>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, s, q;\n    if (!(cin >> n >> m >> s >> q)) return 0;\n\n    vector<vector<pair<int, int>>> g(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        g[u].push_back({v, w});\n        g[v].push_back({u, w});\n    }\n\n    const long long INF = (1LL << 60);\n    vector<long long> d(n + 1, INF);\n    vector<char> used(n + 1, 0);\n    d[s] = 0;\n\n    for (int iter = 0; iter < n; ++iter) {\n        int best = -1;\n        for (int v = 1; v <= n; ++v) {\n            if (!used[v] && (best == -1 || d[v] < d[best])) {\n                best = v;\n            }\n        }\n        if (best == -1 || d[best] >= INF) break;\n        used[best] = 1;\n        for (const auto& [nxt, w] : g[best]) {\n            if (d[best] + w < d[nxt]) {\n                d[nxt] = d[best] + w;\n            }\n        }\n    }\n\n    for (int i = 0; i < q; ++i) {\n        int h;\n        cin >> h;\n        cout << d[h] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "利用无向图对称性将问题化为从学校 s 出发的单源最短路，采用最直接的教科书朴素 Dijkstra：每一轮暴力遍历所有 1..n 号结点找出未确定且距离最小的顶点进行扩展。",
+          "brute_force_bottleneck": "内层寻找最小未确定点每次线性扫描 O(n)，共执行 n 轮导致整体 O(n^2)。可通过 n<=500, m<=500 的 20% 小规模子任务，但在 n=2e5 时超时，直观暴露了为何必须用堆或线段树将找最小值优化至 O(log n)。",
+          "core_insight_walkthrough": "维护已确定集合 used[] 与当前估计距离 d[]，初始 d[s]=0。重复 n 轮：扫描所有未标记顶点取 d 最小者 best，标记 used[best]=1 并松弛其全部邻边。由于边权非负，被选中的 best 已无法被后续更远顶点改善，从而保证正确性。",
+          "pitfalls": [
+            "仍需使用邻接表存图而非 n*n 邻接矩阵，否则在 n=2e5 时直接爆内存（MLE）。",
+            "距离数组必须使用 long long，防止小图高边权场景下的整数溢出。"
+          ],
+          "annotated_code_notes": "标准双层循环骨架，外层 n 轮选点，内层线性扫描找 best，随后遍历 g[best] 更新 d[nxt]。预处理后 O(1) 回答全部 q 次询问。",
+          "pattern_mantra": "暴力扫描定最小，松弛邻边步步扩；看清平方大瓶颈，顺理成章引入堆。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "a195d123-536a-4bb1-aa49-9c9f242d7208",
+    "code": "GESP250308T2",
+    "pid": "GESP250308T2",
+    "slug": "qy-gesp250308t2-5505",
+    "solutions": [
+      {
+        "approach_name": "坏点对主链挂树分解 + 一维序列差分（线性 O(n + a)）",
+        "time_complexity": "O(n + a)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_10_tree_binary_tree",
+          "p2_09_bfs_shortest",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <algorithm>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, a;\n    if (!(cin >> n >> a)) return 0;\n\n    vector<int> head(n + 1, -1);\n    vector<int> to(2 * max(0, n - 1)), nxt(2 * max(0, n - 1));\n    int ecnt = 0;\n    auto add_edge = [&](int u, int v) {\n        to[ecnt] = v;\n        nxt[ecnt] = head[u];\n        head[u] = ecnt++;\n    };\n\n    for (int i = 0; i < n - 1; ++i) {\n        int x, y;\n        cin >> x >> y;\n        add_edge(x, y);\n        add_edge(y, x);\n    }\n\n    vector<int> gu(a), gv(a);\n    for (int i = 0; i < a; ++i) {\n        cin >> gu[i] >> gv[i];\n    }\n    int bu, bv;\n    cin >> bu >> bv;\n\n    // 1. BFS from bu to extract the unique trunk path bu -> bv\n    vector<int> parent(n + 1, -1);\n    vector<int> q;\n    q.reserve(n);\n    q.push_back(bu);\n    parent[bu] = 0;\n    for (int qi = 0; qi < (int)q.size(); ++qi) {\n        int u = q[qi];\n        if (u == bv) break;\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            if (parent[v] == -1) {\n                parent[v] = u;\n                q.push_back(v);\n            }\n        }\n    }\n\n    vector<int> trunk;\n    for (int cur = bv; cur != 0; cur = parent[cur]) {\n        trunk.push_back(cur);\n    }\n    reverse(trunk.begin(), trunk.end());\n    int len = (int)trunk.size();\n\n    // 2. Partition the tree into hanging subtrees anchored on each trunk node\n    vector<int> comp(n + 1, -1);\n    vector<int> branch(n + 1, 0);\n    for (int idx = 0; idx < len; ++idx) {\n        comp[trunk[idx]] = idx;\n        branch[trunk[idx]] = 0;\n    }\n\n    q.clear();\n    for (int idx = 0; idx < len; ++idx) {\n        int c = trunk[idx];\n        for (int e = head[c]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            if (comp[v] == -1) {\n                comp[v] = idx;\n                branch[v] = v;\n                q.push_back(v);\n            }\n        }\n    }\n    for (int qi = 0; qi < (int)q.size(); ++qi) {\n        int u = q[qi];\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            if (comp[v] == -1) {\n                comp[v] = comp[u];\n                branch[v] = branch[u];\n                q.push_back(v);\n            }\n        }\n    }\n\n    // 3. Project each good pair onto its forbidden interval on the trunk\n    vector<int> diff(len + 1, 0);\n    for (int i = 0; i < a; ++i) {\n        int cu = comp[gu[i]];\n        int cv = comp[gv[i]];\n        if (cu != cv) {\n            int l = min(cu, cv);\n            int r = max(cu, cv);\n            diff[l] += 1;\n            diff[r + 1] -= 1;\n        } else if (branch[gu[i]] != branch[gv[i]]) {\n            diff[cu] += 1;\n            diff[cu + 1] -= 1;\n        }\n    }\n\n    int answer = 0;\n    int cover = 0;\n    for (int idx = 0; idx < len; ++idx) {\n        cover += diff[idx];\n        if (cover == 0) ++answer;\n    }\n    cout << answer << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "树上删除结点 x 会使点对 (u, v) 不连通，当且仅当 x 落在 u 与 v 的唯一简单路径（含两端点）上。因此合法可删结点集合恰好是“坏点对路径 P(b_u, b_v)”减去“所有好点对路径 P(u_i, v_i) 的并集”。",
+          "brute_force_bottleneck": "暴力枚举每个删点并重新 BFS 判连通复杂度为 O(n(n+a))，无法承受 n=1e6；而直接维护所有好点对的整条路径也会退化到 O(na)。即便常规倍增 LCA，在 n=1e6 下 20*1e6 的表也带来较大内存和 log n 常数。",
+          "core_insight_walkthrough": "只关心主链 P(b_u, b_v) = (c_0, c_1, ..., c_{L-1}) 上哪些点被好路径覆盖！删去主链边后，整棵树裂为 L 棵分别挂在 c_k 上的不相交子树 T_k，每棵 T_k 删去 c_k 后又分成若干挂枝（branch）。用一次 BFS 求出主链，再从所有主链点发起多源 BFS，为全树每个点标注所属主链下标 comp[w] 以及所处挂枝编号 branch[w]（主链点自身记 0，各挂枝根及其后代记该挂枝根编号）。对任一好点对 (u, v)：若 comp[u] != comp[v]，路径必经主链闭区间 [min(comp[u], comp[v]), max(comp[u], comp[v])]；若 comp[u] == comp[v] = k，仅当 branch[u] != branch[v]（含其一为 c_k）时路径经过单点 c_k，否则 u、v 同处同一外挂子枝内，根本不触及主链！用一维差分标记主链覆盖区间，最后前缀和统计覆盖次数为 0 的主链点数即可。",
+          "pitfalls": [
+            "n 高达 1e6，树退化为长链时递归 DFS 极易爆栈（RE），全过程必须用队列迭代 BFS 完成。",
+            "当 comp[u] == comp[v] 时极易误判为“必然覆盖 c_k”或“必然不覆盖”，必须借助 branch[u] != branch[v] 精确区分“跨子枝/含主链点”与“同挂枝内部路径”。",
+            "注意 a 可以为 0（子任务 1），此时答案直接等于主链点数 len，循环 0 次自然兼容。"
+          ],
+          "annotated_code_notes": "链式前向星存树节省内存；第一次 BFS 从 bu 找 bv 提取 trunk 序列；第二次多源 BFS 一次性填充全树 comp 与 branch；随后 O(a) 完成一维 diff 区间加 1，最后线性扫描统计 cover==0 的点数。",
+          "pattern_mantra": "树上删点看路径，聚焦坏链省乾坤；挂树分枝定交点，一维差分线性解。"
+        }
+      },
+      {
+        "approach_name": "迭代重链剖分 LCA + 树上点差分",
+        "time_complexity": "O(n + a log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p5_02_hld_centroid",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <algorithm>\n#include <utility>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, a;\n    if (!(cin >> n >> a)) return 0;\n\n    vector<int> head(n + 1, -1);\n    vector<int> to(2 * max(0, n - 1)), nxt(2 * max(0, n - 1));\n    int ptr = 0;\n    auto link = [&](int u, int v) {\n        to[ptr] = v;\n        nxt[ptr] = head[u];\n        head[u] = ptr++;\n    };\n\n    for (int i = 0; i < n - 1; ++i) {\n        int x, y;\n        cin >> x >> y;\n        link(x, y);\n        link(y, x);\n    }\n\n    // Iterative Heavy-Light Decomposition for O(log n) LCA in O(n) space\n    vector<int> fa(n + 1, 0), dep(n + 1, 0), sz(n + 1, 1), heavy(n + 1, 0), top(n + 1, 0);\n    sz[0] = 0;\n    vector<int> order;\n    order.reserve(n);\n    order.push_back(1);\n    for (int i = 0; i < n; ++i) {\n        int u = order[i];\n        for (int e = head[u]; e != -1; e = nxt[e]) {\n            int v = to[e];\n            if (v == fa[u]) continue;\n            fa[v] = u;\n            dep[v] = dep[u] + 1;\n            order.push_back(v);\n        }\n    }\n\n    for (int i = n - 1; i >= 1; --i) {\n        int u = order[i];\n        int p = fa[u];\n        sz[p] += sz[u];\n        if (sz[u] > sz[heavy[p]]) {\n            heavy[p] = u;\n        }\n    }\n\n    top[1] = 1;\n    for (int i = 1; i < n; ++i) {\n        int u = order[i];\n        int p = fa[u];\n        top[u] = (heavy[p] == u) ? top[p] : u;\n    }\n\n    auto lca = [&](int u, int v) {\n        while (top[u] != top[v]) {\n            if (dep[top[u]] < dep[top[v]]) swap(u, v);\n            u = fa[top[u]];\n        }\n        return (dep[u] < dep[v]) ? u : v;\n    };\n\n    // Tree vertex difference over all good pairs\n    vector<int> mark(n + 1, 0);\n    for (int i = 0; i < a; ++i) {\n        int u, v;\n        cin >> u >> v;\n        int w = lca(u, v);\n        mark[u] += 1;\n        mark[v] += 1;\n        mark[w] -= 1;\n        if (fa[w] != 0) mark[fa[w]] -= 1;\n    }\n\n    int bu, bv;\n    cin >> bu >> bv;\n\n    for (int i = n - 1; i >= 1; --i) {\n        int u = order[i];\n        mark[fa[u]] += mark[u];\n    }\n\n    // Walk unique path between bu and bv, counting vertices uncovered by good pairs\n    int ans = 0;\n    int x = bu, y = bv;\n    while (x != y) {\n        if (dep[x] < dep[y]) swap(x, y);\n        if (mark[x] == 0) ++ans;\n        x = fa[x];\n    }\n    if (mark[x] == 0) ++ans;\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将“删除点 x 后好点对仍连通且坏点对断开”转化为：求树上所有好路径 P(u_i, v_i) 的覆盖次数 mark[x]，再统计坏路径 P(b_u, b_v) 上满足 mark[x] == 0 的结点数。",
+          "brute_force_bottleneck": "逐条路径暴力跳父节点打标记在链状树下为 O(na) 必然超时；常规倍增 LCA 在 n=1e6 时需开 20*1e6 整型表（约 80MB 且预处理 O(n log n) 常数偏大），且递归 DFS 存在爆栈风险。",
+          "core_insight_walkthrough": "采用“树上点差分”将每条好路径覆盖化为 4 次 O(1) 单点修改：对路径 (u, v) 及其最近公共祖先 w = lca(u, v)，执行 mark[u]++, mark[v]++, mark[w]--, mark[fa[w]]--（若 fa[w] 存在）。全部修改结束后按自底向上拓扑序做一次子树和，即可得到每个结点被好路径覆盖的精确次数。为实现 O(n) 空间与防爆栈，采用三趟无递归重链剖分求 LCA：第一趟 BFS 得拓扑序与深度，第二趟逆序算子树大小与重儿子，第三趟顺 BFS 序直接由 top[u] = (heavy[fa[u]]==u ? top[fa[u]] : u) 得到链顶，单次 LCA 仅 O(log n) 且常数极小。",
+          "pitfalls": [
+            "树上点差分必须在 w 处减 1、在 fa[w] 处再减 1（且需判 fa[w] != 0 避免改写 0 号哨兵），切勿与树上边差分的 mark[w] -= 2 混淆。",
+            "n=1e6 必须全程避免递归，利用 BFS 序正逆向迭代完成重链剖分与子树差分汇总。",
+            "最后遍历坏路径 P(b_u, b_v) 时，循环跳完较深结点后，不要漏掉统计两者汇合点 LCA 自身是否满足 mark[x] == 0。"
+          ],
+          "annotated_code_notes": "三个 O(n) 线性循环完成无递归 HLD 预处理；lca() 沿重链向上跳跃；点差分后逆 BFS 序做 mark[fa[u]] += mark[u]；最后双指针沿 fa 爬升统计坏路径上未覆盖节点数。",
+          "pattern_mantra": "点差四改定覆盖，逆序汇聚得频次；迭代剖分免爆栈，轻量高效求 LCA。"
+        }
+      },
+      {
+        "approach_name": "暴力枚举删点 + BFS 连通块染色检验",
+        "time_complexity": "O(n(n + a))",
+        "space_complexity": "O(n + a)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_10_tree_binary_tree",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <queue>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, a;\n    if (!(cin >> n >> a)) return 0;\n\n    vector<vector<int>> g(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int x, y;\n        cin >> x >> y;\n        g[x].push_back(y);\n        g[y].push_back(x);\n    }\n\n    vector<int> gu(a), gv(a);\n    for (int i = 0; i < a; ++i) {\n        cin >> gu[i] >> gv[i];\n    }\n    int bu, bv;\n    cin >> bu >> bv;\n\n    vector<int> comp(n + 1);\n    int ans = 0;\n\n    for (int ban = 1; ban <= n; ++ban) {\n        fill(comp.begin(), comp.end(), 0);\n        int cid = 0;\n        for (int start = 1; start <= n; ++start) {\n            if (start == ban || comp[start] != 0) continue;\n            ++cid;\n            queue<int> q;\n            q.push(start);\n            comp[start] = cid;\n            while (!q.empty()) {\n                int u = q.front();\n                q.pop();\n                for (int v : g[u]) {\n                    if (v != ban && comp[v] == 0) {\n                        comp[v] = cid;\n                        q.push(v);\n                    }\n                }\n            }\n        }\n\n        if (comp[bu] != 0 && comp[bu] == comp[bv]) continue;\n\n        bool ok = true;\n        for (int i = 0; i < a; ++i) {\n            if (comp[gu[i]] == 0 || comp[gu[i]] != comp[gv[i]]) {\n                ok = false;\n                break;\n            }\n        }\n        if (ok) ++ans;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "直接按题目定义模拟：依次尝试删除每个结点 ban ∈ [1, n]，求删去该点后剩余森林的各个连通块，再检验坏点对是否被拆散且全部 a 组好点对仍各自同块。",
+          "brute_force_bottleneck": "每枚举一个删点都要对整棵树做 O(n) 连通块划分并扫描 a 个好点对，总时间 O(n(n+a))。可稳拿子任务 1（n=10）与子任务 2（n<=100, a<=100）共 40% 分数，但在 n=1e6 时必然超时。",
+          "core_insight_walkthrough": "对当前屏蔽结点 ban，将 comp[] 清零（comp[ban] 保持为 0 表示已删除），对所有未访问的非禁点发起 BFS 赋予递增连通块编号 cid。判定时利用题意“任一端点被删即不连通”：坏点对断开等价于 `!(comp[bu] != 0 && comp[bu] == comp[bv])`，好点对连通等价于 `comp[u] != 0 && comp[u] == comp[v]`。",
+          "pitfalls": [
+            "若被删结点恰好是某个好点对的端点，此时 comp[gu[i]] 与 comp[gv[i]] 不能仅判相等——当某端为 0 时必须判为不连通（幸而 u_i != v_i，判断 comp[gu[i]] == 0 即可精准拦下）。",
+            "同理判断坏点对时，若 ban == bu 或 ban == bv，则 comp 必有一端为 0，应视作满足“坏点对不连通”。"
+          ],
+          "annotated_code_notes": "外层枚举 ban=1..n，内层多源 BFS 标记所有连通分量，随后逐一校验坏点对和好点对条件并累加合法删点数。",
+          "pattern_mantra": "题意直译删点搜，连通染色验好坏；小分稳拿作对拍，洞察路径再升维。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "0312c63c-d72d-4604-bf77-d6e381156431",
+    "code": "GESP250608T1",
+    "pid": "GESP250608T1",
+    "slug": "qy-gesp250608t1-5520",
+    "solutions": [
+      {
+        "approach_name": "双向功能图倍增（父指针倍增 + 最小子结点倍增）",
+        "time_complexity": "O((n + sum(k_i)) log n)",
+        "space_complexity": "O(n log n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_09_tree_lca_diff",
+          "p3_03_sparse_table",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <algorithm>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    constexpr int LOG = 18;\n    vector<vector<int>> up(LOG, vector<int>(n + 1, 1));\n    vector<vector<int>> dn(LOG, vector<int>(n + 1, 0));\n\n    vector<int> min_child(n + 1, n + 1);\n    up[0][1] = 1;\n    for (int i = 2; i <= n; ++i) {\n        int p;\n        cin >> p;\n        up[0][i] = p;\n        if (i < min_child[p]) min_child[p] = i;\n    }\n    for (int i = 1; i <= n; ++i) {\n        dn[0][i] = (min_child[i] <= n) ? min_child[i] : i;\n    }\n\n    for (int b = 1; b < LOG; ++b) {\n        for (int i = 1; i <= n; ++i) {\n            up[b][i] = up[b - 1][up[b - 1][i]];\n            dn[b][i] = dn[b - 1][dn[b - 1][i]];\n        }\n    }\n\n    for (int qi = 0; qi < q; ++qi) {\n        int cur, k;\n        cin >> cur >> k;\n        for (int j = 0; j < k; ++j) {\n            int step;\n            cin >> step;\n            if (step > 0) {\n                for (int b = 0; step > 0 && b < LOG; ++b) {\n                    if (step & 1) cur = up[b][cur];\n                    step >>= 1;\n                }\n            } else {\n                step = -step;\n                for (int b = 0; step > 0 && b < LOG; ++b) {\n                    if (step & 1) cur = dn[b][cur];\n                    step >>= 1;\n                }\n            }\n        }\n        cout << cur << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "有根树上支持两类确定性单步移动：向上走向父结点（根处停留），向下走向编号最小的子结点（叶处停留）。每次旅行给出起点与若干带符号步数序列 a_{i,j}，需按序模拟大步跳转并输出终点。",
+          "brute_force_bottleneck": "单步模拟在极端情况下（例如深度 1e5 的链上来回交替执行 +n 与 -n）总步数可达 O(n * sum(k_i)) ≈ 1e10，严重超时。",
+          "core_insight_walkthrough": "两种移动本质上是定义在 1..n 上的两个确定性映射（出度恒为 1 的功能图）：up[0][u] = parent(u)（根 1 设自环 up[0][1]=1），dn[0][u] = min_child(u)（叶子 u 设自环 dn[0][u]=u）。由于自环的存在，超出根或叶子的多余步数会自动停留在终点！因此只需分别建立两张倍增转移表 up[b][u] 与 dn[b][u]（表示从 u 连续执行 2^b 次对应移动的落点），转移方程为 f[b][u] = f[b-1][f[b-1][u]]。查询时将 |a_{i,j}| 按二进制拆位跳转，单次移动严格 O(log n)。",
+          "pitfalls": [
+            "题目不保证 p_i < i（如样例 2 中 p_2 = 5），求最小子结点必须遍历完整输入后再确定叶子自环，切不可边读边假设编号单调。",
+            "|a_{i,j}| 最大可达 n = 1e5 < 2^17，倍增层数 LOG 需至少开到 17 或 18（覆盖 0..17 共 18 层）。",
+            "根结点 1 的 up[0][1] 与所有叶子的 dn[0][leaf] 必须设为自身（自环），否则倍增超出边界会跳到非法 0 号点。"
+          ],
+          "annotated_code_notes": "用 min_child 初始化为 n+1 维护每个结点的最小编号儿子；建完两张 18*(n+1) 的倍增表后，对每个 step 按正负分别做二进制拆位跳转。",
+          "pattern_mantra": "双图自环封边界，倍增转移幂次跳；正负步数拆二进，对数查询稳通杀。"
+        }
+      },
+      {
+        "approach_name": "重链剖分跳链求 k 级祖先 + 最小子链 O(1) 数组定位",
+        "time_complexity": "O(n + sum(k_i) log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p5_02_hld_centroid",
+          "p2_10_tree_binary_tree",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <algorithm>\n#include <utility>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<int> fa(n + 1, 0);\n    vector<int> head(n + 1, -1), nxt(n + 1, -1);\n    vector<int> mc(n + 1, 0);\n\n    for (int i = 2; i <= n; ++i) {\n        cin >> fa[i];\n        nxt[i] = head[fa[i]];\n        head[fa[i]] = i;\n        if (mc[fa[i]] == 0 || i < mc[fa[i]]) {\n            mc[fa[i]] = i;\n        }\n    }\n\n    // 1. Decompose min-child functional graph into vertex-disjoint chains for O(1) downward jump\n    vector<char> is_mc(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        if (mc[i] != 0) is_mc[mc[i]] = 1;\n    }\n\n    vector<int> chain_seq;\n    chain_seq.reserve(n);\n    vector<int> down_pos(n + 1, 0), down_end(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        if (is_mc[i]) continue;\n        int start_idx = (int)chain_seq.size();\n        for (int u = i; u != 0; u = mc[u]) {\n            down_pos[u] = (int)chain_seq.size();\n            chain_seq.push_back(u);\n        }\n        int end_idx = (int)chain_seq.size() - 1;\n        for (int idx = start_idx; idx <= end_idx; ++idx) {\n            down_end[chain_seq[idx]] = end_idx;\n        }\n    }\n\n    // 2. Iterative HLD for O(log n) upward k-th ancestor query in O(n) space\n    vector<int> dep(n + 1, 0), sz(n + 1, 1), heavy(n + 1, 0);\n    sz[0] = 0;\n    vector<int> bfs;\n    bfs.reserve(n);\n    bfs.push_back(1);\n    for (int i = 0; i < n; ++i) {\n        int u = bfs[i];\n        for (int v = head[u]; v != -1; v = nxt[v]) {\n            dep[v] = dep[u] + 1;\n            bfs.push_back(v);\n        }\n    }\n    for (int i = n - 1; i >= 1; --i) {\n        int u = bfs[i];\n        int p = fa[u];\n        sz[p] += sz[u];\n        if (sz[u] > sz[heavy[p]]) heavy[p] = u;\n    }\n\n    vector<int> top(n + 1, 0), dfn(n + 1, 0), rev_dfn(n + 1, 0);\n    vector<pair<int, int>> stk;\n    stk.reserve(n);\n    stk.push_back({1, 1});\n    int timer = 0;\n    while (!stk.empty()) {\n        auto [u, tp] = stk.back();\n        stk.pop_back();\n        dfn[u] = ++timer;\n        rev_dfn[timer] = u;\n        top[u] = tp;\n        for (int v = head[u]; v != -1; v = nxt[v]) {\n            if (v != heavy[u]) stk.push_back({v, v});\n        }\n        if (heavy[u] != 0) stk.push_back({heavy[u], tp});\n    }\n\n    auto jump_up = [&](int u, int d) {\n        if (d >= dep[u]) return 1;\n        while (d > dfn[u] - dfn[top[u]]) {\n            d -= (dfn[u] - dfn[top[u]] + 1);\n            u = fa[top[u]];\n        }\n        return rev_dfn[dfn[u] - d];\n    };\n\n    for (int qi = 0; qi < q; ++qi) {\n        int cur, k;\n        cin >> cur >> k;\n        for (int j = 0; j < k; ++j) {\n            int a;\n            cin >> a;\n            if (a > 0) {\n                cur = jump_up(cur, a);\n            } else {\n                int target = min(down_pos[cur] + (-a), down_end[cur]);\n                cur = chain_seq[target];\n            }\n        }\n        cout << cur << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将向上移动与向下移动拆解为两个独立子问题：向上走 d 步等价于求树上 d 级祖先（超过深度则停在根 1）；向下走 d 步等价于沿“最小子结点指针 mc[u]”前进 d 步（遇叶即停）。",
+          "brute_force_bottleneck": "双向倍增虽能满分，但需 O(n log n) 空间（两张 18*n 整型表约 14MB）且每次向上/向下都要做 O(log n) 比特跳转；若能在 O(n) 空间内同时挖掘向下图的特殊结构，可进一步降空间与常数。",
+          "core_insight_walkthrough": "关键结构发现：每个结点 u 最多只有 1 个父结点，因此不可能有两个不同结点共享同一个最小子结点！这意味着由边 u -> mc[u] 构成的有向图是一组**顶点两两不相交的有向链**。只需从所有“不是其父最小儿子”的结点出发，把每条最小子链拉直存入一维数组 chain_seq[]，并记录每点在数组中的下标 down_pos[u] 与所属链末尾下标 down_end[u]，向下移动 d 步直接 O(1) 查表 `chain_seq[min(down_pos[u] + d, down_end[u])]`！对于向上移动 d 步，使用无递归重链剖分：同一重链的 DFS 序连续，每次沿重链顶跳跃最多跳 O(log n) 条轻边，最后一步在重链内 O(1) 偏移 `rev_dfn[dfn[u] - d]` 定位。",
+          "pitfalls": [
+            "构造迭代 DFS 分配重链连续 dfn 时，必须先将所有轻儿子压栈、最后再将重儿子 heavy[u] 压栈（LIFO 栈保证重儿子紧跟父结点出栈），否则重链的 dfn 不会连续。",
+            "jump_up 中若 d >= dep[u]（dep[1]=0），应直接返回根 1，避免越过根结点访问 fa[1]=0。",
+            "判断最小子链起点时，根 1 的父指针为 0，不能误判为某人的最小儿子，因此用布尔数组 is_mc[mc[i]] = 1 标记所有被指向结点最稳妥。"
+          ],
+          "annotated_code_notes": "前半部分线性拆出所有不相交最小子链实现 O(1) 向下查询；后半部分以 BFS 序 + 逆序子树和 + 显式栈重链优先 DFS 完成无递归 HLD，总内存严格 O(n)。",
+          "pattern_mantra": "最小子图互不交，拉直数组一拍定；向上重链轻跃过，线性空间低常数。"
+        }
+      },
+      {
+        "approach_name": "单步暴力模拟（到根/叶提前截断）",
+        "time_complexity": "O(n + n * sum(k_i))",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<int> par(n + 1, 1);\n    vector<int> mc(n + 1, n + 1);\n    for (int i = 2; i <= n; ++i) {\n        cin >> par[i];\n        if (i < mc[par[i]]) mc[par[i]] = i;\n    }\n    for (int i = 1; i <= n; ++i) {\n        if (mc[i] > n) mc[i] = i;\n    }\n\n    for (int qi = 0; qi < q; ++qi) {\n        int cur, k;\n        cin >> cur >> k;\n        for (int j = 0; j < k; ++j) {\n            int a;\n            cin >> a;\n            if (a > 0) {\n                while (a-- > 0 && cur != 1) {\n                    cur = par[cur];\n                }\n            } else {\n                int steps = -a;\n                while (steps-- > 0 && mc[cur] != cur) {\n                    cur = mc[cur];\n                }\n            }\n        }\n        cout << cur << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "预先扫描父结点数组求出每个结点的最小编号子结点 mc[u]（叶子记为自身），随后严格按题意逐次单步执行向上或向下移动。",
+          "brute_force_bottleneck": "当树深度很大且移动序列反复在上下之间大幅震荡时，单次查询即可耗费 O(n * k_i)，在子任务 4（n=1e5, sum k_i=1e5）必然超时；但凭借到根/到叶提前 break 剪枝，可极速通过子任务 1（|a|=1）乃至部分单向移动数据。",
+          "core_insight_walkthrough": "只需一维数组 par[] 与 mc[] 分别存储两种单步转移。执行正步数时循环 `cur = par[cur]` 并在 `cur == 1` 时立刻退出；执行负步数时循环 `cur = mc[cur]` 并在 `mc[cur] == cur`（叶子）时立刻退出，避免停滞后空转消耗时间。",
+          "pitfalls": [
+            "切勿忘记在 cur == 1 或到达叶子时提前 break，否则单次移动可能空转 |a| <= 1e5 步，连单向子任务都会大幅变慢。",
+            "输入给出的是 p_2..p_n 共 n-1 个数，下标从 2 开始读入，并确保 par[1] = 1。"
+          ],
+          "annotated_code_notes": "极简模拟代码，O(n) 预处理最小儿子，查询内用 while 循环配合早停条件模拟所有步数。",
+          "pattern_mantra": "先求最小子结点，单步模拟早停剪；暴力清晰保底分，大步震荡催倍增。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "1ad8de36-be88-4686-98d5-d7a421dcc801",
+    "code": "GESP250608T2",
+    "pid": "GESP250608T2",
+    "slug": "qy-gesp250608t2-5521",
+    "solutions": [
+      {
+        "approach_name": "度数阶乘与握手定理闭合公式（O(n) 免建树）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    if (n == 1) {\n        cout << 1 << '\\n';\n        return 0;\n    }\n\n    vector<int> deg(n + 1, 0);\n    for (int i = 0; i < n - 1; ++i) {\n        int u, v;\n        cin >> u >> v;\n        ++deg[u];\n        ++deg[v];\n    }\n\n    const long long MOD = 1000000000LL;\n    vector<long long> fact(n + 1, 1);\n    for (int i = 1; i <= n; ++i) {\n        fact[i] = (fact[i - 1] * i) % MOD;\n    }\n\n    long long ans = (2LL * (n - 1)) % MOD;\n    for (int u = 1; u <= n; ++u) {\n        ans = (ans * fact[deg[u] - 1]) % MOD;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在无根树上任选起点 s，并在每个结点任选未访问邻点的遍历顺序，统计能产生多少种本质不同的 DFS 顶点访问序列，答案对 10^9（注意是合数！）取模。",
+          "brute_force_bottleneck": "暴力回溯搜索所有 DFS 序的规模与答案本身同阶（树为菊花图时高达 2(n-1)(n-2)!），仅适用于 n<=8 的 40% 小数据；而若用常规换根 DP 并在换根时做模除法，会因模数 10^9 非质数无逆元而直接出错。",
+          "core_insight_walkthrough": "先证双射性：不同起点产生的序列首元素不同，必然互异；同一根 s 下，各儿子子树非空且两两不交，任意结点 u 的儿子排列次序唯一决定了各子树首元素在 DFS 序中的先后次序，故不同儿子排列必然对应不同 DFS 序。于是固定起点 s 时，根 s 有 deg(s) 个儿子，其余每个结点 u != s 有 deg(u)-1 个儿子，方案数精确为 f(s) = deg(s)! * prod_{u != s} (deg(u)-1)!。当 n >= 2 时所有点 deg(u) >= 1，提公因式得 f(s) = deg(s) * prod_{u=1}^n (deg(u)-1)!。对所有起点求和并利用树的握手定理 sum deg(s) = 2(n-1)，得到最终闭式：Ans = 2(n-1) * prod_{u=1}^n (deg(u)-1)! mod 10^9！全程无需建图、无需除法与逆元。",
+          "pitfalls": [
+            "极易踩雷的边界：当 n = 1 时唯一结点度数为 0，deg(1)-1 = -1 会导致数组越界！必须特判 n == 1 直接输出 1。",
+            "模数是 10^9（1000000000），不是常见的质数 10^9 + 7！既不能写错常量，也不能用费马小定理求逆元。",
+            "乘法中间结果可达 10^9 * 10^9 = 10^18，所有累乘变量必须使用 long long。"
+          ],
+          "annotated_code_notes": "特判 n==1 后，只统计各点度数 deg[u]，预处理阶乘表 fact[0..n] mod 1e9，将 2*(n-1) 与所有 fact[deg[u]-1] 依次相乘取模即得答案。",
+          "pattern_mantra": "起点定首必相异，子树不交排列一；提公因式合握手，特判单点防负一。"
+        }
+      },
+      {
+        "approach_name": "迭代换根 DP + 前后缀积（规避合数模除法）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_12_tree_reroot_dp",
+          "p3_15_combinatorics_mod",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < n - 1; ++i) {\n        int u, v;\n        cin >> u >> v;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    const long long MOD = 1000000000LL;\n    vector<long long> fac(n + 1, 1);\n    for (int i = 1; i <= n; ++i) {\n        fac[i] = (fac[i - 1] * i) % MOD;\n    }\n\n    // BFS order to orient tree rooted at 1 without recursion\n    vector<int> order;\n    order.reserve(n);\n    vector<int> parent(n + 1, 0);\n    vector<vector<int>> children(n + 1);\n    order.push_back(1);\n    for (int idx = 0; idx < n; ++idx) {\n        int u = order[idx];\n        for (int v : adj[u]) {\n            if (v == parent[u]) continue;\n            parent[v] = u;\n            children[u].push_back(v);\n            order.push_back(v);\n        }\n    }\n\n    // Pass 1: bottom-up subtree DFS order count\n    vector<long long> down_dp(n + 1, 1);\n    for (int idx = n - 1; idx >= 0; --idx) {\n        int u = order[idx];\n        int k = (int)children[u].size();\n        long long ways = fac[k];\n        for (int v : children[u]) {\n            ways = (ways * down_dp[v]) % MOD;\n        }\n        down_dp[u] = ways;\n    }\n\n    // Pass 2: top-down rerooting using prefix/suffix products (avoiding division mod 10^9)\n    vector<long long> up_dp(n + 1, 1);\n    long long total_ways = 0;\n\n    for (int idx = 0; idx < n; ++idx) {\n        int u = order[idx];\n        const auto& ch = children[u];\n        int k = (int)ch.size();\n\n        vector<long long> pref(k + 1, 1), suff(k + 1, 1);\n        for (int i = 0; i < k; ++i) {\n            pref[i + 1] = (pref[i] * down_dp[ch[i]]) % MOD;\n        }\n        for (int i = k - 1; i >= 0; --i) {\n            suff[i] = (suff[i + 1] * down_dp[ch[i]]) % MOD;\n        }\n\n        long long rooted_u = 0;\n        if (u == 1) {\n            rooted_u = (fac[k] * pref[k]) % MOD;\n        } else {\n            rooted_u = (((fac[k + 1] * up_dp[u]) % MOD) * pref[k]) % MOD;\n        }\n        total_ways = (total_ways + rooted_u) % MOD;\n\n        for (int i = 0; i < k; ++i) {\n            int v = ch[i];\n            long long sibling_prod = (pref[i] * suff[i + 1]) % MOD;\n            if (u == 1) {\n                up_dp[v] = (fac[k - 1] * sibling_prod) % MOD;\n            } else {\n                up_dp[v] = (((fac[k] * up_dp[u]) % MOD) * sibling_prod) % MOD;\n            }\n        }\n    }\n\n    cout << total_ways << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从经典树形 DP 视角出发：若指定顶点 r 为起点（根），求全树 DFS 序数量是标准的自底向上乘法 DP；题目要求所有 r ∈ [1, n] 的结果之和，自然对应“换根 DP（二次扫描法）”。",
+          "brute_force_bottleneck": "若对每个起点都单独跑一遍 O(n) 树形 DP，总复杂度为 O(n^2) 会超时；而换根转移若试图用“总乘积除以当前儿子 down_dp[v]”计算其余儿子乘积，因为模数 10^9 不是质数（与 2、5 不互质），绝大多数阶乘值根本不存在模逆元，直接导致 WA。",
+          "core_insight_walkthrough": "先以 1 为根用 BFS 建立有根树，第一趟逆 BFS 序做自底向上 DP：down_dp[u] = k! * prod_{v in ch(u)} down_dp[v]（k 为 u 的儿子数）。第二趟顺 BFS 序换根，定义 up_dp[u] 为删去 u 子树后、剩余连通块以 parent[u] 为根的 DFS 序方案数。处理结点 u 时，对其儿子列表的 down_dp 预处理前缀积 pref[] 与后缀积 suff[]：u 作为全局根时，若 u=1 方案为 k!*pref[k]，若 u!=1 则把父方向视为第 k+1 个儿子，方案为 (k+1)! * up_dp[u] * pref[k]。下推给第 i 个儿子 v 时，其余兄弟之积为 pref[i]*suff[i+1]，完全无需除法即可精确算出 up_dp[v]！",
+          "pitfalls": [
+            "绝对不能在模 10^9 下用快速幂求逆元替代前后缀积，因为 down_dp[v] 含因子 2 或 5 时模 10^9 无逆元，甚至本身可能被模成 0。",
+            "向儿子 v 下推 up_dp[v] 时，父结点 u 若是根 1，则去掉 v 后剩 k-1 个儿子（乘 fac[k-1]）；若 u 非根，则去掉 v 后还含 u 的原父方向，共剩 k 个儿子（乘 fac[k] * up_dp[u]），两种情况阶乘下标差 1。",
+            "n=1e5 的链状树上递归 DFS 可能触及栈限，全程用 BFS 序正逆迭代保证零栈溢出，且天然兼容 n=1。"
+          ],
+          "annotated_code_notes": "BFS 定向建 children 邻接表；逆序一遍算 down_dp，顺序一遍借助局部 pref/suff 数组累加每个点作根的方案并下推 up_dp，时空均严格 O(n)。",
+          "pattern_mantra": "合数取模莫求逆，前后缀积解妙局；先汇子树再换根，迭代双扫全树齐。"
+        }
+      },
+      {
+        "approach_name": "暴力 DFS 调用栈回溯枚举全部遍历序",
+        "time_complexity": "O(n * Ans)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000000LL;\nint N;\nvector<vector<int>> g;\nvector<char> vis;\nvector<int> stk;\nlong long ans = 0;\n\nvoid dfs_enum(int visited_cnt) {\n    if (visited_cnt == N) {\n        ans = (ans + 1) % MOD;\n        return;\n    }\n\n    vector<int> popped;\n    while (!stk.empty()) {\n        int u = stk.back();\n        bool has_unvisited = false;\n        for (int v : g[u]) {\n            if (!vis[v]) {\n                has_unvisited = true;\n                vis[v] = 1;\n                stk.push_back(v);\n                dfs_enum(visited_cnt + 1);\n                stk.pop_back();\n                vis[v] = 0;\n            }\n        }\n        if (has_unvisited) break;\n        popped.push_back(u);\n        stk.pop_back();\n    }\n\n    while (!popped.empty()) {\n        stk.push_back(popped.back());\n        popped.pop_back();\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> N)) return 0;\n    g.assign(N + 1, {});\n    for (int i = 0; i < N - 1; ++i) {\n        int u, v;\n        cin >> u >> v;\n        g[u].push_back(v);\n        g[v].push_back(u);\n    }\n\n    vis.assign(N + 1, 0);\n    for (int s = 1; s <= N; ++s) {\n        vis[s] = 1;\n        stk.clear();\n        stk.push_back(s);\n        dfs_enum(1);\n        vis[s] = 0;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "完全按照题面描述的深度优先遍历生成规则，显式维护访问标记数组与当前 DFS 调用栈，枚举所有合法起点和每一步未访问邻点的分支选择，统计生成的不同遍历序总数。",
+          "brute_force_bottleneck": "搜索树叶节点数即等于答案本身，当 n 稍大时呈阶乘级爆炸（如 n=15 的菊花图已远超 10^10），但对于 40% 测试点（n <= 8），最大遍历序数量仅为菊花图 2*7*6! = 10080，毫秒级即可精确跑出结果，也极适合作为对拍校验器。",
+          "core_insight_walkthrough": "外层枚举起点 s 并入栈。递归函数 dfs_enum(visited_cnt) 在未访问完所有 n 个点时，不断检查栈顶结点 u：若 u 尚有未访问邻点，则依据 DFS 规则不能提前回溯，直接分支枚举每个未访问邻点 v 压栈递归；若 u 已无未访问邻点，则被迫弹出 u 并继续查看上一层栈顶，递归返回前按原序恢复被弹出结点以保持回溯现场完整。",
+          "pitfalls": [
+            "切不可在栈顶 u 仍有未访问邻点时允许回溯跳过，否则会枚举出不合法的非 DFS 序列。",
+            "为了寻找有未访问邻点的祖先而临时弹出的栈元素，必须在本次递归退出前逆序压回 stk，否则会破坏外层分支的栈状态。"
+          ],
+          "annotated_code_notes": "dfs_enum 用局部 vector popped 记录因无出路而回溯弹出的节点，分支递归完成后还原现场；当 visited_cnt == N 时立刻计入一次合法遍历序。",
+          "pattern_mantra": "显式维护调用栈，有路必走无路退；现场恢复防串枝，小分稳拿巧对拍。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7e5c18d0-ea5c-4098-9480-77a57ccc3723",
+    "code": "GESP250908T1",
+    "pid": "GESP250908T1",
+    "slug": "qy-gesp250908t1-5552",
+    "solutions": [
+      {
+        "approach_name": "欧几里得 GCD 判定 + 数论构造中转点分类讨论",
+        "time_complexity": "O(n log min(a, b))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p4_09_constructive_game",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <numeric>\n#include <algorithm>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long p, q;\n    if (!(cin >> n >> p >> q)) return 0;\n\n    for (int i = 0; i < n; ++i) {\n        long long a, b;\n        cin >> a >> b;\n        if (a == b) {\n            cout << 0 << '\\n';\n        } else if (a == 1 || b == 1) {\n            cout << p << '\\n';\n        } else if (gcd(a, b) == 1) {\n            cout << min(p, 2LL * q) << '\\n';\n        } else {\n            cout << min(q, 2LL * p) << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在顶点为 1..10^18 的完全图上，互质点对连边权 p，不互质点对连边权 q。回答 n <= 1e4 次询问：求 a_i, b_i (<= 1e9) 之间的最短距离。",
+          "brute_force_bottleneck": "整张图有 10^18 个点、约 10^36 条边，根本无法显式建图或跑常规最短路；即便只截断到 max(a_i, b_i) 也会因为遗漏大于 max(a_i, b_i) 的合数中转点（如两质数之积）导致错解，且 a_i <= 1e9 时同样无法建图。",
+          "core_insight_walkthrough": "先分类分析直连边与两步中转路径，再证明无需 3 步及以上路径：1) 若 a == b，距离为 0；2) 若 a == 1 或 b == 1（且 a != b），因为 1 与所有正整数互质，所有与 1 相连的边权均为 p，故任何从 1 出发（或到达 1）的路径长度至少为 p，直连边恰好取到最优值 p；3) 若 a, b >= 2 且 gcd(a, b) == 1，直连花费 p；若改走两步 q 边，因为 a, b <= 1e9，其乘积 c = a * b <= 10^18 = N 必在图中，且 c > a, b、gcd(a, ab) = a > 1、gcd(b, ab) = b > 1，故路径 a -> ab -> b 恒存在且花费 2q，任何 >=2 步路径若含 p 边必 > p、若全为 q 边必 >= 2q，因此答案为 min(p, 2q)；4) 若 a, b >= 2 且 gcd(a, b) > 1，直连花费 q，经结点 1 中转路径 a -> 1 -> b 花费 2p，同理最优值为 min(q, 2p)。",
+          "pitfalls": [
+            "最容易忽略的特殊点是 1：当 a=1, b=2 且 p=10, q=1 时，绝对不能套用 min(p, 2q)=2，因为不存在任何节点与 1 不互质，无法走出 q 边，答案只能是 p=10！",
+            "p, q 最大可达 1e9，计算 2*p 与 2*q 时需使用 long long（2LL * p），避免有符号 32 位运算溢出风险。",
+            "别漏判 a == b 时最短距离为 0（如样例 2 中的 6 6）。"
+          ],
+          "annotated_code_notes": "C++17 标准库 <numeric> 提供 std::gcd，四分支清晰覆盖 a==b、含 1、互质、不互质全部情形，单次询问 O(log min(a,b))、O(1) 额外空间。",
+          "pattern_mantra": "同点为零含一 p，互质借积不互借一；两步封顶难更短，长整防溢一击清。"
+        }
+      },
+      {
+        "approach_name": "4 节点压缩核心子图 + Floyd 最短路 + Stein 二进制 GCD",
+        "time_complexity": "O(n log(a * b))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p1_02_bitwise_ops",
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <cstdint>\n#include <algorithm>\n\nusing namespace std;\n\nstatic uint64_t binary_gcd(uint64_t u, uint64_t v) {\n    if (u == 0) return v;\n    if (v == 0) return u;\n    int shift = __builtin_ctzll(u | v);\n    u >>= __builtin_ctzll(u);\n    do {\n        v >>= __builtin_ctzll(v);\n        if (u > v) swap(u, v);\n        v -= u;\n    } while (v != 0);\n    return u << shift;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long p, q;\n    if (!(cin >> n >> p >> q)) return 0;\n\n    for (int qi = 0; qi < n; ++qi) {\n        uint64_t a, b;\n        cin >> a >> b;\n\n        // Exact 4-vertex induced core subgraph: unique({a, b, 1, a * b})\n        uint64_t raw[4] = {a, b, 1ULL, a * b};\n        uint64_t nodes[4];\n        int k = 0;\n        for (int i = 0; i < 4; ++i) {\n            bool seen = false;\n            for (int j = 0; j < k; ++j) {\n                if (nodes[j] == raw[i]) {\n                    seen = true;\n                    break;\n                }\n            }\n            if (!seen) nodes[k++] = raw[i];\n        }\n\n        int ia = 0, ib = 0;\n        for (int i = 0; i < k; ++i) {\n            if (nodes[i] == a) ia = i;\n            if (nodes[i] == b) ib = i;\n        }\n\n        long long d[4][4];\n        for (int i = 0; i < k; ++i) {\n            for (int j = 0; j < k; ++j) {\n                if (i == j) {\n                    d[i][j] = 0;\n                } else {\n                    d[i][j] = (binary_gcd(nodes[i], nodes[j]) == 1ULL) ? p : q;\n                }\n            }\n        }\n\n        for (int mid = 0; mid < k; ++mid) {\n            for (int i = 0; i < k; ++i) {\n                for (int j = 0; j < k; ++j) {\n                    long long via = d[i][mid] + d[mid][j];\n                    if (via < d[i][j]) d[i][j] = via;\n                }\n            }\n        }\n\n        cout << d[ia][ib] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖手工罗列易漏的边界 if-else，而是从图论缩图（Graph Compression）视角出发：在 10^18 个点的完全图中，找出一个极小诱导子图，使其精确保持 (a, b) 间的最短路。",
+          "brute_force_bottleneck": "直接在原图或截断区间 [1, M] 上跑最短路受限于点数爆炸；而手工写多分支分类讨论容易漏掉 a=1、b=1 或 a=b 等边界组合。",
+          "core_insight_walkthrough": "任何最优路径最多包含 2 条边（边权仅有 p, q 两种，超过 2 条边必劣于直连或同权两步中转）。若两步中转全走 p 边，万能中转枢纽是顶点 1（与一切正整数互质）；若两步中转全走 q 边，万能中转枢纽是顶点 a*b（因 a, b <= 1e9 故 a*b <= 10^18 = N 必在原图中，且同时被 a、b 整除）。因此只需取出由集合 V_core = unique({a, b, 1, a*b}) 构成的至多 4 个顶点的诱导子图！用无取模的 Stein 二进制 GCD（基于位运算 __builtin_ctzll）两两计算这 <=4 个点间的边权，并在该 4*4 邻接矩阵上直接运行 Floyd-Warshall 最短路。所有边界情形（a==b、含 1 时 a*b 自动与另一端重合去重、是否互质）全被图论模型自然统一消化，零特判且绝对准确。",
+          "pitfalls": [
+            "a * b 最高可达 10^18，必须用 uint64_t（或 64 位 long long）存储节点编号与计算 binary_gcd，切勿用 32 位 int 相乘溢出。",
+            "向核心点集加入 {a, b, 1, a*b} 后必须去重（例如 a=1 时 a*b == b，a==b 时重合），避免将同一顶点拆成两个点误连自边。",
+            "距离矩阵 d[i][j] 需用 long long 防止 p+p 或 q+q 溢出，且对角线 d[i][i] 严格置 0。"
+          ],
+          "annotated_code_notes": "binary_gcd 纯靠右移与减法实现 O(log(ab)) 求最大公因数；对去重后的 k<=4 个核心点构造边权矩阵并做 O(k^3) Floyd 松弛，输出 d[ia][ib]。",
+          "pattern_mantra": "亿亿大图缩四点，一与乘积作枢纽；二进制算公因数，佛洛伊德统边界。"
+        }
+      },
+      {
+        "approach_name": "显式局部完全图稠密 Dijkstra（面向小值域子任务）",
+        "time_complexity": "O(n * M^2 log M)",
+        "space_complexity": "O(M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n#include <numeric>\n#include <algorithm>\n\nusing namespace std;\n\nstatic long long smallest_prime_factor(long long x) {\n    if (x <= 1) return 1;\n    if (x % 2 == 0) return 2;\n    for (long long d = 3; d * d <= x; d += 2) {\n        if (x % d == 0) return d;\n    }\n    return x;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long p, q;\n    if (!(cin >> n >> p >> q)) return 0;\n\n    const long long INF = (1LL << 60);\n    for (int qi = 0; qi < n; ++qi) {\n        long long a, b;\n        cin >> a >> b;\n        if (a == b) {\n            cout << 0 << '\\n';\n            continue;\n        }\n\n        long long m = max(a, b);\n        if (a > 1 && b > 1) {\n            m = max(m, smallest_prime_factor(a) * smallest_prime_factor(b));\n        }\n\n        vector<long long> dist(m + 1, INF);\n        vector<char> vis(m + 1, 0);\n        dist[a] = 0;\n\n        for (long long iter = 0; iter < m; ++iter) {\n            long long u = -1;\n            for (long long v = 1; v <= m; ++v) {\n                if (!vis[v] && (u == -1 || dist[v] < dist[u])) {\n                    u = v;\n                }\n            }\n            if (u == -1 || dist[u] >= INF) break;\n            vis[u] = 1;\n            if (u == b) break;\n\n            for (long long v = 1; v <= m; ++v) {\n                if (vis[v]) continue;\n                long long w = (gcd(u, v) == 1) ? p : q;\n                if (dist[u] + w < dist[v]) {\n                    dist[v] = dist[u] + w;\n                }\n            }\n        }\n\n        cout << dist[b] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将无限般庞大的原图按每次询问截断到足够容纳全部关键中转点的有限前缀图 [1, M]，再在这张显式稠密完全图上运行朴素 O(M^2) Dijkstra 求 a 到 b 的最短路。",
+          "brute_force_bottleneck": "每次询问都在 M 个点的完全图上枚举全部点对计算边权，单次复杂度 O(M^2 log M)。在子任务 1（n <= 10, a_i, b_i <= 50）中 M 最多为 43*47 = 2021，可精确且快速通过 30% 测试点；但在大值域 a_i, b_i <= 1e9 时时空双爆。",
+          "core_insight_walkthrough": "注意一个隐蔽陷阱：若简单把图截断到 max(a, b)，当 a=43, b=47 且 p > 2q 时，[1, 47] 内不存在同时与 43、47 不互质的中转点，会导致答案偏大（WA）！事实上只需把截断上界取为 M = max(a, b, spf(a) * spf(b))（spf 为最小质因子），就能保证 1 与最小合数中转点 spf(a)*spf(b) 均位于 [1, M] 内，从而在有限图上严格保真。在 [1, M] 上跑稠密 Dijkstra 并在确定 b 时立刻早停即可。",
+          "pitfalls": [
+            "切忌只建 [1, max(a, b)] 的截断图，两个互质大质数之间需要借助其乘积中转，截断过小会引发隐蔽 WA。",
+            "采用动态计算边权（不存 M*M 邻接矩阵），空间仅 O(M)，且确定目标点 u == b 后立刻 break 可大幅削减常数。"
+          ],
+          "annotated_code_notes": "smallest_prime_factor 试除求最小质因子确定保真截断上界 M，随后运行朴素稠密 Dijkstra 动态计算 gcd 边权并输出 dist[b]。",
+          "pattern_mantra": "有限截断须保真，莫忘质积作中转；稠密迪杰拿小分，提炼规律化常数。"
+        }
+      }
+    ]
+  }
+]

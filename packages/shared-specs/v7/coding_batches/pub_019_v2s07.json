@@ -1,0 +1,548 @@
+[
+  {
+    "queue_id": "PUB-0373",
+    "batch_id": "pub_019",
+    "code": "LEG_TR193",
+    "pid": "LEG_TR193",
+    "slug": "leg-tr193",
+    "source_uid": "leg:truing:ybttg:TR193",
+    "source": "cses_classic",
+    "sub_source": "legacy_ybt_classic",
+    "source_series": "classic",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_07_shortest_path",
+    "node_links": [
+      {
+        "code": "p3_07_shortest_path",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_09_bfs_shortest",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.9
+      },
+      {
+        "code": "p3_01_dsu",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      }
+    ],
+    "title": "电路维修",
+    "difficulty": 3,
+    "difficulty_rating": 1816,
+    "cognitive_level": "T3",
+    "quality_tier": "S",
+    "tags": [
+      "最短路",
+      "0-1 BFS",
+      "Dijkstra",
+      "并查集",
+      "格点建图",
+      "奇偶性分析"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n有一块由 $R \\times C$ 个正方形小方格组成的电路板，共有 $(R + 1) \\times (C + 1)$ 个网格交点（格点）。左上角格点 $(0, 0)$ 接入电源，右下角格点 $(R, C)$ 接入灯泡。\n\n每个正方形小方格内部都装有一根斜向短导线，形状只能是以下两种之一：\n- `\\`：连接该方格的左上角格点与右下角格点；\n- `/`：连接该方格的右上角格点与左下角格点。\n\n只要电源 $(0, 0)$ 与灯泡 $(R, C)$ 可以通过若干根首尾相连的短导线连通，灯泡就会亮起。每次操作你可以选择任意一个小方格，将其内部的短导线旋转 $90^\\circ$（即把 `\\` 变成 `/`，或把 `/` 变成 `\\`）。\n\n请计算最少需要旋转多少个小方格中的导线，才能使电源与灯泡连通；如果无论怎样旋转都无法连通，请输出 `NO SOLUTION`。\n\n## 输入格式\n\n第一行包含一个正整数 $T$，表示测试数据的组数。\n\n对于每组测试数据：\n- 第一行包含两个正整数 $R$ 和 $C$，表示电路板的行数和列数。\n- 接下来 $R$ 行，每行包含一个长度为 $C$ 的字符串，仅由字符 `/` 和 `\\` 组成，描述每个小方格内导线的初始方向。\n\n## 输出格式\n\n对于每组测试数据，输出一行：\n- 若可以连通，输出一个非负整数，表示所需的最小旋转次数；\n- 若无论怎样旋转都无法连通，输出 `NO SOLUTION`。\n\n## 样例解释\n\n- 样例 1 中，初始导线从 $(0, 0)$ 出发可沿 `\\` 经过 $(1, 1)$、$(2, 2)$，再沿 `/` 到达 $(1, 3)$；只需将第 $2$ 行第 $4$ 列（0 下标为 $(1, 3)$）的 `/` 旋转为 `\\` 即可连通 $(2, 4)$，再沿第 $3$ 行第 $5$ 列的 `\\` 到达终点 $(3, 5)$，共旋转 $1$ 次。\n- 样例 2 第 $1$ 组中，$R + C = 3$ 为奇数，任意斜向移动均保持坐标和奇偶性不变，无法从偶数和的 $(0, 0)$ 走到奇数和的 $(1, 2)$，故无解；第 $2$ 组初始对角线已直接连通，旋转 $0$ 次；第 $3$ 组必须旋转 $(0, 0)$ 与 $(1, 1)$ 两格，共 $2$ 次。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le T \\le 5$，$1 \\le R, C \\le 500$。\n\n- **Subtask 1（30 分）**：$1 \\le R, C \\le 12$。\n- **Subtask 2（30 分）**：$1 \\le R, C \\le 320$。\n- **Subtask 3（40 分）**：无特殊限制（$1 \\le R, C \\le 500$）。",
+    "samples": [
+      {
+        "input": "1\n3 5\n\\\\/\\\\\n\\\\///\n/\\\\\\\\\n",
+        "output": "1\n"
+      },
+      {
+        "input": "3\n1 2\n\\/\n2 2\n\\/\n\\\\\n2 2\n//\n//\n",
+        "output": "NO SOLUTION\n0\n2\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "格点建图 + 朴素 Dijkstra 最短路",
+        "time_complexity": "O(T * (R*C)^2)",
+        "space_complexity": "O(R * C)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_06_2d_array",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\n// 解法一（部分分 Subtask 1）：朴素 O((RC)^2) Dijkstra 最短路\n// 每次全局扫描未确定最短路的格点，验证建模正确性，在 R, C <= 12 时极快通过。\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) return 0;\n\n    const int INF = 1e9;\n    const int dx[4] = {-1, -1, 1, 1};\n    const int dy[4] = {-1, 1, 1, -1};\n    const int cx[4] = {-1, -1, 0, 0};\n    const int cy[4] = {-1, 0, 0, -1};\n    const char want[4] = {'\\\\', '/', '\\\\', '/'};\n\n    while (T--) {\n        int R = 0, C = 0;\n        cin >> R >> C;\n        vector<string> board(R);\n        for (int i = 0; i < R; ++i) cin >> board[i];\n\n        if ((R + C) % 2 != 0) {\n            cout << \"NO SOLUTION\\n\";\n            continue;\n        }\n\n        int H = R + 1, W = C + 1;\n        int V = H * W;\n        vector<int> dist(V, INF);\n        vector<char> used(V, 0);\n        dist[0] = 0;\n\n        for (int step = 0; step < V; ++step) {\n            int best_u = -1;\n            int best_d = INF;\n            for (int u = 0; u < V; ++u) {\n                if (!used[u] && dist[u] < best_d) {\n                    best_d = dist[u];\n                    best_u = u;\n                }\n            }\n            if (best_u == -1) break;\n            used[best_u] = 1;\n            if (best_u == V - 1) break;\n\n            int x = best_u / W;\n            int y = best_u % W;\n            for (int dir = 0; dir < 4; ++dir) {\n                int nx = x + dx[dir];\n                int ny = y + dy[dir];\n                if (nx < 0 || nx > R || ny < 0 || ny > C) continue;\n                int gx = x + cx[dir];\n                int gy = y + cy[dir];\n                int w = (board[gx][gy] == want[dir]) ? 0 : 1;\n                int v = nx * W + ny;\n                if (best_d + w < dist[v]) {\n                    dist[v] = best_d + w;\n                }\n            }\n        }\n\n        if (dist[V - 1] >= INF) {\n            cout << \"NO SOLUTION\\n\";\n        } else {\n            cout << dist[V - 1] << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将电路板的 $(R+1) \\times (C+1)$ 个交点视作图的顶点，每个小方格内的斜向导线对应一条连接对角顶点的无向边：若走当前已有方向则边权为 $0$，若走旋转 $90^\\circ$ 后的另一条对角线则边权为 $1$。题目转化为求 $(0,0)$ 到 $(R,C)$ 的最短路径长度。",
+          "brute_force_bottleneck": "完成格点最短路建模后，最直接的实现是不使用优先队列的朴素 Dijkstra：每轮全局扫描全部 $V = (R+1)(C+1)$ 个顶点找出未确定最短路且距离最小的点进行松弛。在 Subtask 1（$R,C \\le 12$）下 $V \\le 169$ 可瞬间通过，但在 $R=C=500$ 时 $V^2 \\approx 6.3 \\times 10^{10}$ 必然超时。",
+          "core_insight_walkthrough": "1. **奇偶性判无解与无冲突证明**：每条斜向边使坐标和 $(x+y)$ 变化 $0$ 或 $\\pm 2$，因此 $(x+y) \\bmod 2$ 恒定不变。起点 $(0,0)$ 坐标和为偶数，故当 $(R+C)$ 为奇数时必定无解；同时任意小方格的两条对角线分别连接一对偶格点（坐标和均为偶数）与一对奇格点（坐标和均为奇数），从 $(0,0)$ 出发的路径永远不可能同时使用同一方格的两条对角线，从而保证了将旋转次数直接建模为静态边权的严格正确性。\n2. **朴素松弛**：维护一维展开数组 `dist[0..V-1]` 与 `used[]`，每轮选最小 `dist` 顶点向 4 个对角格点松弛，首次确定终点 $(R,C)$ 即可提前退出。",
+          "pitfalls": [
+            "格点坐标范围为 $0 \\sim R$ 与 $0 \\sim C$，共有 $(R+1)(C+1)$ 个顶点，切勿与 $R \\times C$ 个方格下标混淆。",
+            "往四个对角方向 $(dx, dy)$ 移动时，所经过的小方格坐标偏移分别是 $(-1,-1), (-1,0), (0,0), (0,-1)$，顺序必须与期望字符 `\\, /, \\, /` 严格一一对应。",
+            "C++ 字符串和字符字面量中反斜杠必须写作 `'\\\\'`，否则会产生转义错误。"
+          ],
+          "annotated_code_notes": "用四组常量偏移数组 `dx/dy`（目标格点偏移）、`cx/cy`（对应方格坐标偏移）和 `want`（零权所需字符）统一处理四个斜向转移，避免手写四段重复代码；外层以 `V = (R+1)*(C+1)` 展开为一维编号，方便数组访问。",
+          "pattern_mantra": "方格元件看对角，交点建模零一权；坐标奇偶定通断，朴素找点再优化。"
+        }
+      },
+      {
+        "approach_name": "格点隐式图 + 双端队列 0-1 BFS",
+        "time_complexity": "O(T * R * C)",
+        "space_complexity": "O(R * C)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <deque>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\n// 解法二（满分 AC，最优解）：格点隐式图 + 双端队列 0-1 BFS\n// 边权仅为 0 或 1，0 权边入队首、1 权边入队尾，线性复杂度 O(T * R * C)。\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) return 0;\n\n    const int INF = 1e9;\n    const int dr[4] = {-1, -1, 1, 1};\n    const int dc[4] = {-1, 1, 1, -1};\n    const int gr[4] = {-1, -1, 0, 0};\n    const int gc[4] = {-1, 0, 0, -1};\n    const char match_ch[4] = {'\\\\', '/', '\\\\', '/'};\n\n    while (T--) {\n        int R = 0, C = 0;\n        cin >> R >> C;\n        vector<string> grid(R);\n        for (int i = 0; i < R; ++i) cin >> grid[i];\n\n        if ((R + C) & 1) {\n            cout << \"NO SOLUTION\\n\";\n            continue;\n        }\n\n        vector<vector<int>> dist(R + 1, vector<int>(C + 1, INF));\n        vector<vector<char>> settled(R + 1, vector<char>(C + 1, 0));\n        deque<pair<int, int>> dq;\n\n        dist[0][0] = 0;\n        dq.emplace_back(0, 0);\n\n        while (!dq.empty()) {\n            auto [r, c] = dq.front();\n            dq.pop_front();\n            if (settled[r][c]) continue;\n            settled[r][c] = 1;\n            if (r == R && c == C) break;\n\n            int cur_d = dist[r][c];\n            for (int k = 0; k < 4; ++k) {\n                int nr = r + dr[k];\n                int nc = c + dc[k];\n                if (nr < 0 || nr > R || nc < 0 || nc > C) continue;\n                int cell_r = r + gr[k];\n                int cell_c = c + gc[k];\n                int cost = (grid[cell_r][cell_c] == match_ch[k]) ? 0 : 1;\n                if (cur_d + cost < dist[nr][nc]) {\n                    dist[nr][nc] = cur_d + cost;\n                    if (cost == 0) {\n                        dq.emplace_front(nr, nc);\n                    } else {\n                        dq.emplace_back(nr, nc);\n                    }\n                }\n            }\n        }\n\n        cout << dist[R][C] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在 $(R+1)\\times(C+1)$ 格点图中，所有边权非 $0$ 即 $1$。目标是在线性时间 $O(RC)$ 内求出从 $(0,0)$ 到 $(R,C)$ 的最短路。",
+          "brute_force_bottleneck": "朴素 Dijkstra 的瓶颈是每轮 $O(V)$ 寻找最小距离点，即使用二叉堆优化仍需 $O(E \\log V)$ 的堆维护开销。观察到本题边权集合仅为 $\\{0, 1\\}$，队列中任意时刻最多只存在两种相邻距离 $d$ 与 $d+1$，完全无需堆排序！",
+          "core_insight_walkthrough": "1. **双端队列单调性**：使用 `std::deque` 替代优先队列。当顶点 $u$ 以距离 $d$ 出队时：若通过 $0$ 权边松弛邻点 $v$（新距离仍为 $d$），将其压入**队首** `push_front`；若通过 $1$ 权边松弛邻点 $v$（新距离为 $d+1$），将其压入**队尾** `push_back`。\n2. **为何保持有序**：由于队首始终不大于队内其余元素，压入 $d$ 到队首、压入 $d+1$ 到队尾始终维持队列元素的非严格单调递增性与两段性，因此每个顶点首次**出队**时即锁定全局最短路。\n3. **出队判重**：同一顶点可能先因 $1$ 权边入队尾、后又被 $0$ 权边更新并入队首，故必须使用 `settled[r][c]` 在出队时判重（而非入队时），确保每个顶点最多扩展一次，总复杂度严格线性 $O(RC)$。",
+          "pitfalls": [
+            "切忌在入队时标记 `visited`！因为某点可能先通过 1 权边以较差距离入队尾，随后才被 0 权边以更优距离更新，必须在出队时标记 `settled`。",
+            "若在 `(R + C) & 1` 时忘记特判 `NO SOLUTION`，队列搜完后 `dist[R][C]` 仍为 `INF`，会错输出 `1000000000`。",
+            "多组测试数据时，务必每组重建或重置 `dist`、`settled` 与双端队列。"
+          ],
+          "annotated_code_notes": "直接以二维坐标 `(r, c)` 作为隐式图状态，无需额外存边数组；出队遇到 `(R, C)` 时因双端队列的单调性已保证其为全局最优解，可直接 `break` 结束搜索。",
+          "pattern_mantra": "边权只有零和一，双端队列代小堆；零权入头一入尾，出队标记防漏优。"
+        }
+      },
+      {
+        "approach_name": "偶格点链式前向星建图 + 堆优化 Dijkstra",
+        "time_complexity": "O(T * R * C * log(R * C))",
+        "space_complexity": "O(R * C)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_11_graph_storage_traversal",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <functional>\n#include <iostream>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\n// 解法三（满分 AC，通用最短路）：显式链式前向星建图 + 堆优化 Dijkstra\n// 仅对与起点 (0,0) 同奇偶性的偶格点连边，大幅缩减图规模后运行小根堆 Dijkstra。\nstruct Graph {\n    vector<int> head, to, nxt;\n    vector<unsigned char> wt;\n\n    void init(int n, int max_edges) {\n        head.assign(n, -1);\n        to.clear();\n        nxt.clear();\n        wt.clear();\n        to.reserve(max_edges);\n        nxt.reserve(max_edges);\n        wt.reserve(max_edges);\n    }\n\n    void add_undirected(int u, int v, unsigned char w) {\n        to.push_back(v);\n        wt.push_back(w);\n        nxt.push_back(head[u]);\n        head[u] = static_cast<int>(to.size()) - 1;\n\n        to.push_back(u);\n        wt.push_back(w);\n        nxt.push_back(head[v]);\n        head[v] = static_cast<int>(to.size()) - 1;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) return 0;\n\n    Graph g;\n    while (T--) {\n        int R = 0, C = 0;\n        cin >> R >> C;\n        vector<string> s(R);\n        for (int i = 0; i < R; ++i) cin >> s[i];\n\n        if (((R + C) & 1) != 0) {\n            cout << \"NO SOLUTION\\n\";\n            continue;\n        }\n\n        int cols = C + 1;\n        int n_nodes = (R + 1) * cols;\n        g.init(n_nodes, 2 * R * C + 4);\n\n        auto id = [cols](int r, int c) -> int { return r * cols + c; };\n\n        for (int r = 0; r < R; ++r) {\n            for (int c = 0; c < C; ++c) {\n                if (((r + c) & 1) == 0) {\n                    // 偶格点对角线为左上-右下 (\\)\n                    unsigned char cost = (s[r][c] == '\\\\') ? 0 : 1;\n                    g.add_undirected(id(r, c), id(r + 1, c + 1), cost);\n                } else {\n                    // 偶格点对角线为右上-左下 (/)\n                    unsigned char cost = (s[r][c] == '/') ? 0 : 1;\n                    g.add_undirected(id(r, c + 1), id(r + 1, c), cost);\n                }\n            }\n        }\n\n        const int INF = 1e9;\n        vector<int> dist(n_nodes, INF);\n        priority_queue<pair<int, int>, vector<pair<int, int>>, greater<pair<int, int>>> pq;\n        dist[0] = 0;\n        pq.emplace(0, 0);\n\n        int target = id(R, C);\n        while (!pq.empty()) {\n            auto [d, u] = pq.top();\n            pq.pop();\n            if (d > dist[u]) continue;\n            if (u == target) break;\n\n            for (int e = g.head[u]; e != -1; e = g.nxt[e]) {\n                int v = g.to[e];\n                int nd = d + static_cast<int>(g.wt[e]);\n                if (nd < dist[v]) {\n                    dist[v] = nd;\n                    pq.emplace(nd, v);\n                }\n            }\n        }\n\n        cout << dist[target] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将电路板直接转化为显式带权无向图，利用奇偶性裁剪掉所有与起点 $(0,0)$ 奇偶性不同的不可达奇格点，然后在偶格点子图上运行堆优化 Dijkstra。",
+          "brute_force_bottleneck": "若不利用奇偶性，每个小方格要连两条对角线共 $4RC$ 条有向边；即使使用 `vector<vector<pair>>`，在 $T=5, R=C=500$ 下也会产生大量零散堆内存分配。需要一种紧凑存图且普适（即使未来改为任意非负旋转代价也能直接扩展）的图论解法。",
+          "core_insight_walkthrough": "1. **偶子图精准建边**：对于小方格 $(r, c)$：\n   - 若 $r+c$ 为偶数，其左上角 $(r,c)$ 与右下角 $(r+1,c+1)$ 坐标和均为偶数，因此该格中**唯一**参与偶子图的边是 `\\` 方向：若原字符为 `\\` 则权为 $0$，否则权为 $1$；\n   - 若 $r+c$ 为奇数，其右上角 $(r,c+1)$ 与左下角 $(r+1,c)$ 坐标和均为偶数，因此唯一有效边是 `/` 方向：若原字符为 `/` 则权为 $0$，否则权为 $1$。\n   这样每个方格仅建 $1$ 条无向边（$2$ 条有向边），有效顶点数与边数同时减半！\n2. **链式前向星 + 懒惰删除堆优化 Dijkstra**：用连续 `vector` 实现链式前向星（零碎片内存分配），配合 `priority_queue` 小根堆，出队时若 `d > dist[u]` 则跳过过时条目，遇到终点立刻终止。",
+          "pitfalls": [
+            "链式前向星每组测试数据都要调用 `head.assign(n, -1)` 并清空 `to/nxt/wt`，且预先 `reserve(2*R*C+4)` 避免扩容重分配。",
+            "堆优化 Dijkstra 出队必须检查 `if (d > dist[u]) continue;`，否则同一顶点重复松弛邻边会退化复杂度。",
+            "该解法具有极强迁移性：若题目变为每个小方格有不同的旋转代价 $w_{i,j}$，仅需把 `0/1` 改为 `0/w[r][c]` 即可直接 AC。"
+          ],
+          "annotated_code_notes": "封装 `Graph` 结构体以 `head/to/nxt/wt` 四个平铺数组存储无向边，边权用 `unsigned char` 进一步压缩缓存占用；按 `(r + c) & 1` 分支建边，清晰直观地体现了二分奇偶结构。",
+          "pattern_mantra": "一格只连偶对角，前向星存图半规模；小根堆配懒删除，推广任意非负权。"
+        }
+      },
+      {
+        "approach_name": "并查集缩零权连通块 + 无权图 BFS",
+        "time_complexity": "O(T * R * C * alpha(R * C))",
+        "space_complexity": "O(R * C)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <numeric>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\n// 解法四（满分 AC，图论缩点）：并查集缩零权连通块 + 无权图普通队列 BFS\n// 先将所有 0 权导线连接的偶格点合并为连通块，再把所有 1 权边建成无权图跑普通 BFS。\nstruct DSU {\n    vector<int> fa, sz;\n\n    explicit DSU(int n) : fa(n), sz(n, 1) { iota(fa.begin(), fa.end(), 0); }\n\n    int find(int x) {\n        while (fa[x] != x) {\n            fa[x] = fa[fa[x]];\n            x = fa[x];\n        }\n        return x;\n    }\n\n    void unite(int a, int b) {\n        a = find(a);\n        b = find(b);\n        if (a == b) return;\n        if (sz[a] < sz[b]) swap(a, b);\n        fa[b] = a;\n        sz[a] += sz[b];\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) return 0;\n\n    while (T--) {\n        int R = 0, C = 0;\n        cin >> R >> C;\n        vector<string> mat(R);\n        for (int i = 0; i < R; ++i) cin >> mat[i];\n\n        if ((R + C) % 2 != 0) {\n            cout << \"NO SOLUTION\\n\";\n            continue;\n        }\n\n        int stride = C + 1;\n        int total_v = (R + 1) * stride;\n        DSU dsu(total_v);\n        vector<pair<int, int>> one_edges;\n        one_edges.reserve(R * C);\n\n        for (int r = 0; r < R; ++r) {\n            for (int c = 0; c < C; ++c) {\n                int u, v;\n                bool is_zero;\n                if (((r + c) & 1) == 0) {\n                    u = r * stride + c;\n                    v = (r + 1) * stride + (c + 1);\n                    is_zero = (mat[r][c] == '\\\\');\n                } else {\n                    u = r * stride + (c + 1);\n                    v = (r + 1) * stride + c;\n                    is_zero = (mat[r][c] == '/');\n                }\n                if (is_zero) {\n                    dsu.unite(u, v);\n                } else {\n                    one_edges.emplace_back(u, v);\n                }\n            }\n        }\n\n        int src = dsu.find(0);\n        int dst = dsu.find(R * stride + C);\n        if (src == dst) {\n            cout << 0 << '\\n';\n            continue;\n        }\n\n        // 将所有 1 权边映射到并查集代表元上，构建紧凑静态邻接表 (CSR)\n        vector<int> deg(total_v, 0);\n        vector<pair<int, int>> comp_edges;\n        comp_edges.reserve(one_edges.size());\n        for (const auto& [u, v] : one_edges) {\n            int ru = dsu.find(u);\n            int rv = dsu.find(v);\n            if (ru == rv) continue;\n            comp_edges.emplace_back(ru, rv);\n            deg[ru]++;\n            deg[rv]++;\n        }\n\n        vector<int> offset(total_v + 1, 0);\n        for (int i = 0; i < total_v; ++i) offset[i + 1] = offset[i] + deg[i];\n        vector<int> adj(offset[total_v]);\n        vector<int> cursor = offset;\n        for (const auto& [ru, rv] : comp_edges) {\n            adj[cursor[ru]++] = rv;\n            adj[cursor[rv]++] = ru;\n        }\n\n        vector<int> dist(total_v, -1);\n        queue<int> q;\n        dist[src] = 0;\n        q.push(src);\n\n        while (!q.empty()) {\n            int u = q.front();\n            q.pop();\n            int nd = dist[u] + 1;\n            for (int e = offset[u]; e < offset[u + 1]; ++e) {\n                int v = adj[e];\n                if (dist[v] == -1) {\n                    dist[v] = nd;\n                    if (v == dst) {\n                        queue<int>().swap(q);\n                        break;\n                    }\n                    q.push(v);\n                }\n            }\n        }\n\n        cout << dist[dst] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从图论连通性视角重新审视 0-1 最短路：所有初始即可自由通行的 $0$ 权导线已经把若干偶格点天然连成了一个个“零代价等价类（连通块）”，跨块移动才需要旋转一次（花费 $1$）。",
+          "brute_force_bottleneck": "直接在原图上跑普通单端队列 BFS 会因边权同时存在 $0$ 和 $1$ 而破坏层序单调性。如果我们能先消除全部 $0$ 权边，把原图缩成一张**纯 1 权（无权）图**，那么最基础的单端队列 `std::queue` BFS 就能直接求解！",
+          "core_insight_walkthrough": "1. **并查集缩 0 权连通块**：扫描每个小方格，找出其中连接偶格点的那条对角线 $(u, v)$。若初始方向匹配（边权为 $0$），立即在并查集中执行 `dsu.unite(u, v)`；否则（边权为 $1$）暂存入列表 `one_edges`。\n2. **特判与缩点建图**：若起点与终点的代表元已经相同（`dsu.find(src) == dsu.find(dst)`），答案为 $0$。否则把 `one_edges` 中每条边 $(u, v)$ 映射为 `(find(u), find(v))`，忽略块内自环，用前缀和计数构建紧凑静态邻接表（CSR）。\n3. **无权图标准 BFS**：在缩点后的无权图上从 `find(0)` 出发跑普通队列 BFS，首次入队 `find(target)` 时的步数即为最少需要跨越的 1 权边数（最少旋转次数）。",
+          "pitfalls": [
+            "同一对连通块之间可能有多条 1 权边（重边），但普通 BFS 凭借 `dist[v] == -1` 仅在首次访问时入队，重边既不影响正确性，总数也不超过 $2RC$。",
+            "并查集务必结合路径压缩与按大小合并，且遍历完所有 0 权边后再统一对 `one_edges` 调用 `find` 映射代表元，不可边合并边建缩点图。",
+            "如果直接用 `vector<vector<int>> adj(total_v)` 存缩点图，在 $T=5, V=2.5\\times 10^5$ 时会产生大量空向量开销，改用计数前缀和 CSR 静态邻接表可将常数优化数倍。"
+          ],
+          "annotated_code_notes": "采用迭代版路径减半 `find` 防止极端链式结构爆栈，并用两遍计数构造 CSR 扁平数组 `offset` 与 `adj` 存储缩点图，随后用最朴素的 `std::queue<int>` 一次 BFS 出解。",
+          "pattern_mantra": "零权导线先并查，同块缩点成一家；一权跨块无权图，普通广搜一步达。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(cases):\n    out = [str(len(cases))]\n    for r, c, grid in cases:\n        out.append(f\"{r} {c}\")\n        out.extend(grid)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef make_random(rng, r, c, p_back=0.5):\n    return [\"\".join(\"\\\\\" if rng.random() < p_back else \"/\" for _ in range(c)) for _ in range(r)]\n\ndef make_uniform(r, c, ch):\n    row = ch * c\n    return [row for _ in range(r)]\n\ndef make_checker(r, c, flip=0):\n    res = []\n    for i in range(r):\n        row = \"\".join(\"\\\\\" if ((i + j + flip) & 1) == 0 else \"/\" for j in range(c))\n        res.append(row)\n    return res\n\ndef make_sparse_noise(rng, r, c, base_mode, flips):\n    if base_mode == \"back\":\n        g = [[\"\\\\\"] * c for _ in range(r)]\n    elif base_mode == \"slash\":\n        g = [[\"/\"] * c for _ in range(r)]\n    elif base_mode == \"checker\":\n        g = [[\"\\\\\" if ((i + j) & 1) == 0 else \"/\" for j in range(c)] for i in range(r)]\n    elif base_mode == \"stripes_h\":\n        g = [[\"\\\\\" if (i & 1) == 0 else \"/\" for _ in range(c)] for i in range(r)]\n    elif base_mode == \"stripes_v\":\n        g = [[\"\\\\\" if (j & 1) == 0 else \"/\" for j in range(c)] for i in range(r)]\n    else:\n        # Concentric diamond / band pattern (creates long winding zero-cost corridors)\n        g = [[\"\\\\\" if ((i // 4 + j // 4) & 1) == 0 else \"/\" for j in range(c)] for i in range(r)]\n    for _ in range(flips):\n        x = rng.randrange(r)\n        y = rng.randrange(c)\n        g[x][y] = \"/\" if g[x][y] == \"\\\\\" else \"\\\\\"\n    return [\"\".join(row) for row in g]\n\ndef make_snake_corridor(rng, r, c, noise=80):\n    # Forces a long snake path of zero-cost edges broken by strategic cost-1 gates\n    g = [[\"/\"] * c for _ in range(r)]\n    for i in range(r):\n        for j in range(c):\n            if ((i + j) & 1) == 0:\n                if (i % 6) < 3:\n                    g[i][j] = \"\\\\\"\n            else:\n                if (j % 6) < 3:\n                    g[i][j] = \"/\"\n                else:\n                    g[i][j] = \"\\\\\"\n    for _ in range(noise):\n        x = rng.randrange(r)\n        y = rng.randrange(c)\n        g[x][y] = \"/\" if g[x][y] == \"\\\\\" else \"\\\\\"\n    return [\"\".join(row) for row in g]\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260193 + cid * 9973)\n\n    if cid == 1:\n        # Subtask 1: minimal boundaries (1x1, 1x2 odd, 2x1 odd, 2x2 zero, 2x2 max)\n        cases = [\n            (1, 1, [\"\\\\\"]),\n            (1, 1, [\"/\"]),\n            (1, 2, [\"\\\\/\"]),\n            (2, 1, [\"\\\\\", \"/\"]),\n            (2, 2, [\"//\", \"//\"]),\n        ]\n    elif cid == 2:\n        # Subtask 1: small random + parity edge cases\n        cases = [\n            (3, 5, make_random(rng, 3, 5, 0.5)),\n            (4, 4, make_random(rng, 4, 4, 0.25)),\n            (5, 7, make_random(rng, 5, 7, 0.75)),\n            (6, 5, make_random(rng, 6, 5, 0.5)),\n            (6, 6, make_checker(6, 6, 1)),\n        ]\n    elif cid == 3:\n        # Subtask 1: 8..10 grids with dense traps\n        cases = [\n            (8, 8, make_random(rng, 8, 8, 0.5)),\n            (9, 9, make_sparse_noise(rng, 9, 9, \"slash\", 12)),\n            (10, 8, make_random(rng, 10, 8, 0.35)),\n            (10, 10, make_snake_corridor(rng, 10, 10, 15)),\n            (9, 10, make_random(rng, 9, 10, 0.5)),\n        ]\n    elif cid == 4:\n        # Subtask 1: max small (12x12)\n        cases = [\n            (12, 12, make_random(rng, 12, 12, 0.5)),\n            (12, 12, make_uniform(12, 12, \"/\")),\n            (12, 12, make_uniform(12, 12, \"\\\\\")),\n            (11, 11, make_random(rng, 11, 11, 0.45)),\n            (12, 10, make_random(rng, 12, 10, 0.55)),\n        ]\n    elif cid == 5:\n        # Subtask 2: 280..300 structured & sparse noise (forces O((RC)^2) TLE, compact zip)\n        cases = [\n            (280, 280, make_sparse_noise(rng, 280, 280, \"slash\", 600)),\n            (280, 280, make_sparse_noise(rng, 280, 280, \"checker\", 800)),\n            (280, 280, make_sparse_noise(rng, 280, 280, \"stripes_h\", 700)),\n            (280, 280, make_snake_corridor(rng, 280, 280, 500)),\n            (281, 281, make_sparse_noise(rng, 281, 281, \"bands\", 700)),\n        ]\n    elif cid == 6:\n        # Subtask 2: 300x300 mix including one random 160x160 + large structured\n        cases = [\n            (300, 300, make_sparse_noise(rng, 300, 300, \"back\", 900)),\n            (300, 300, make_sparse_noise(rng, 300, 300, \"stripes_v\", 800)),\n            (300, 298, make_snake_corridor(rng, 300, 298, 600)),\n            (160, 160, make_random(rng, 160, 160, 0.5)),\n            (301, 300, make_uniform(301, 300, \"/\")),\n        ]\n    elif cid == 7:\n        # Subtask 2: rectangular aspect ratios (large V = ~90000)\n        cases = [\n            (320, 280, make_sparse_noise(rng, 320, 280, \"bands\", 1000)),\n            (280, 320, make_sparse_noise(rng, 280, 320, \"checker\", 1000)),\n            (310, 310, make_uniform(310, 310, \"/\")),\n            (310, 310, make_uniform(310, 310, \"\\\\\")),\n            (300, 300, make_snake_corridor(rng, 300, 300, 900)),\n        ]\n    elif cid == 8:\n        # Subtask 2: 320x320 all even parity + medium random\n        cases = [\n            (320, 320, make_sparse_noise(rng, 320, 320, \"slash\", 1200)),\n            (320, 320, make_sparse_noise(rng, 320, 320, \"stripes_h\", 1200)),\n            (320, 320, make_sparse_noise(rng, 320, 320, \"bands\", 1200)),\n            (320, 320, make_snake_corridor(rng, 320, 320, 1000)),\n            (180, 180, make_random(rng, 180, 180, 0.5)),\n        ]\n    elif cid == 9:\n        # Subtask 3: max scale 500x500 pure uniform random (T=1 for compact zip ~40KB)\n        cases = [\n            (500, 500, make_random(rng, 500, 500, 0.5)),\n        ]\n    elif cid == 10:\n        # Subtask 3: max scale T=5, 500x500 structured anti-SPFA / snake / bands\n        cases = [\n            (500, 500, make_snake_corridor(rng, 500, 500, 1500)),\n            (500, 500, make_sparse_noise(rng, 500, 500, \"bands\", 1800)),\n            (500, 500, make_sparse_noise(rng, 500, 500, \"checker\", 1800)),\n            (500, 500, make_sparse_noise(rng, 500, 500, \"stripes_h\", 1800)),\n            (500, 500, make_sparse_noise(rng, 500, 500, \"stripes_v\", 1800)),\n        ]\n    elif cid == 11:\n        # Subtask 3: extreme values (cost 0, max cost 500, unsolvable 499x500, narrow 2x500 & 500x2)\n        cases = [\n            (500, 500, make_uniform(500, 500, \"\\\\\")),\n            (500, 500, make_uniform(500, 500, \"/\")),\n            (499, 500, make_uniform(499, 500, \"\\\\\")),\n            (2, 500, make_random(rng, 2, 500, 0.5)),\n            (500, 2, make_random(rng, 500, 2, 0.5)),\n        ]\n    else:\n        # Subtask 3: biased random 500x500 (low-entropy p=0.92 and p=0.08 + structured)\n        cases = [\n            (500, 500, make_random(rng, 500, 500, 0.96)),\n            (500, 500, make_random(rng, 500, 500, 0.04)),\n            (499, 499, make_sparse_noise(rng, 499, 499, \"slash\", 1500)),\n            (500, 498, make_snake_corridor(rng, 500, 498, 1200)),\n            (498, 500, make_sparse_noise(rng, 498, 500, \"bands\", 1200)),\n        ]\n\n    emit(cases)\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "type": "min",
+        "score": 30,
+        "cases": [
+          {
+            "args": [
+              1
+            ]
+          },
+          {
+            "args": [
+              2
+            ]
+          },
+          {
+            "args": [
+              3
+            ]
+          },
+          {
+            "args": [
+              4
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "type": "min",
+        "score": 30,
+        "cases": [
+          {
+            "args": [
+              5
+            ]
+          },
+          {
+            "args": [
+              6
+            ]
+          },
+          {
+            "args": [
+              7
+            ]
+          },
+          {
+            "args": [
+              8
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "min",
+        "score": 40,
+        "cases": [
+          {
+            "args": [
+              9
+            ]
+          },
+          {
+            "args": [
+              10
+            ]
+          },
+          {
+            "args": [
+              11
+            ]
+          },
+          {
+            "args": [
+              12
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0374",
+    "batch_id": "pub_019",
+    "code": "CF1718A1",
+    "pid": "CF1718A1",
+    "slug": "cf1718a1",
+    "source_uid": "cf:CF1718A1",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "source_series": "codeforces",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p2_12_linear_dp",
+    "node_links": [
+      {
+        "code": "p2_12_linear_dp",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_07_greedy_models",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.85
+      },
+      {
+        "code": "p1_02_bitwise_ops",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.75
+      },
+      {
+        "code": "p1_10_complexity_prefix_two_ptr",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.65
+      }
+    ],
+    "title": "布伦卡与传统（简单版）",
+    "difficulty": 3,
+    "difficulty_rating": 1800,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "tags": [
+      "线性DP",
+      "状态设计",
+      "贪心",
+      "位运算",
+      "前缀异或"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的非负整数序列 $a_1, a_2, \\ldots, a_n$，你需要用尽可能短的时间将序列中的所有元素都变为 $0$。\n\n你可以执行任意次如下操作：\n- 选择两个整数下标 $l, r$（满足 $1 \\le l \\le r \\le n$）以及一个非负整数 $x$；\n- 将区间 $[l, r]$ 内的所有元素同时异或上 $x$，即对所有 $l \\le i \\le r$ 执行 $a_i \\leftarrow a_i \\oplus x$（其中 $\\oplus$ 表示按位异或运算）。\n\n执行一次操作需要花费 $\\left\\lceil \\frac{r - l + 1}{2} \\right\\rceil$ 秒。请你求出将整个序列清零所需的最小总时间。\n\n## 输入格式\n\n本题包含多组测试数据。\n\n第一行包含一个正整数 $t$，表示测试数据的组数。\n\n对于每组测试数据：\n- 第一行包含一个正整数 $n$，表示序列长度。\n- 第二行包含 $n$ 个非负整数 $a_1, a_2, \\ldots, a_n$。\n\n## 输出格式\n\n对于每组测试数据，输出一行一个非负整数，表示将序列全部清零所需的最小总时间。\n\n## 样例解释\n\n- 样例 1 第 $1$ 组中，选择区间 $[1, 4]$ 与 $x = 5$，一次操作即可将 $[5, 5, 5, 5]$ 清零，耗时 $\\lceil 4 / 2 \\rceil = 2$ 秒。\n- 样例 1 第 $2$ 组中，先选 $[1, 2]$、$x = 1$（耗时 $1$ 秒）使序列变为 $[0, 2, 2]$，再选 $[2, 3]$、$x = 2$（耗时 $1$ 秒）即可清零，总耗时 $2$ 秒。\n- 样例 2 第 $3$ 组 $[1, 2, 3, 1, 2]$ 中，尽管存在多个异或和为 $0$ 的连续子段（如 $[1, 3]$、$[2, 4]$、$[3, 5]$），但它们两两相交，最多只能选出 $1$ 个互不相交的零异或子段，因此最少需要 $5 - 1 = 4$ 秒。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le t \\le 500$，$1 \\le n \\le 5000$，$0 \\le a_i \\le 5000$，且单组测试文件中所有测试数据的 $n$ 之和满足 $\\sum n \\le 5000$。\n\n- **Subtask 1（30 分）**：$\\sum n \\le 120$。\n- **Subtask 2（30 分）**：$0 \\le a_i \\le 63$。\n- **Subtask 3（40 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "7\n4\n5 5 5 5\n3\n1 3 2\n2\n0 0\n3\n2 5 7\n6\n1 2 3 3 2 1\n10\n27 27 34 32 2 31 23 56 52 4\n5\n1822 1799 57 23 55\n",
+        "output": "2\n2\n0\n2\n4\n7\n4\n"
+      },
+      {
+        "input": "4\n1\n0\n1\n7\n5\n1 2 3 1 2\n3\n4 4 4\n",
+        "output": "0\n1\n4\n2\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "零异或分段转化 + 区间划分 DP",
+        "time_complexity": "O(sum(n^3))",
+        "space_complexity": "O(n^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p1_02_bitwise_ops",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\n// 解法一（部分分 Subtask 1）：区间划分动态规划 O(n^3)\n// 性质：长度为 len 的连续段若异或和为 0，可通过 len-1 次相邻长度为 2 的操作消零；否则单段直接消零耗时 len。\n// 定义 dp[l][r] 为清零子段 [l, r] 的最小代价，按区间长度递增枚举断点转移。\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    if (!(cin >> t)) return 0;\n\n    while (t--) {\n        int n = 0;\n        cin >> n;\n        vector<int> a(n + 1, 0), px(n + 1, 0);\n        for (int i = 1; i <= n; ++i) {\n            cin >> a[i];\n            px[i] = px[i - 1] ^ a[i];\n        }\n\n        int stride = n + 1;\n        vector<int16_t> dp(stride * stride, 0);\n        for (int i = 1; i <= n; ++i) {\n            dp[i * stride + i] = static_cast<int16_t>(a[i] == 0 ? 0 : 1);\n        }\n\n        for (int len = 2; len <= n; ++len) {\n            for (int l = 1; l + len - 1 <= n; ++l) {\n                int r = l + len - 1;\n                int16_t best = static_cast<int16_t>(len - ((px[r] ^ px[l - 1]) == 0 ? 1 : 0));\n                int row_l = l * stride;\n                for (int k = l; k < r; ++k) {\n                    int16_t cand = static_cast<int16_t>(dp[row_l + k] + dp[(k + 1) * stride + r]);\n                    if (cand < best) best = cand;\n                }\n                dp[row_l + r] = best;\n            }\n        }\n\n        cout << dp[1 * stride + n] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定序列 $a_1 \\dots a_n$，每次对任意区间 $[l, r]$ 异或 $x$ 花费 $\\lceil (r-l+1)/2 \\rceil$ 秒，求将全序列清零的最小总耗时。",
+          "brute_force_bottleneck": "操作涉及任意区间与任意异或值 $x$，状态空间看似无穷大。首先利用代价函数的上取整线性性质，将所有操作等价归约为长度 $1$ 与长度 $2$ 的单位代价操作，再把问题抽象为“将 $[1,n]$ 划分为若干独立消零的连续区间”，最自然地写出 $O(n^3)$ 区间 DP。该做法在 Subtask 1（$\\sum n \\le 120$）下轻松通过，但在 $n = 5000$ 时会超时。",
+          "core_insight_walkthrough": "1. **长度拆解定理**：任意长度为 $L$ 的区间异或操作，总能拆成 $\\lfloor L/2 \\rfloor$ 次互不相交的长度 $2$ 操作和 $(L \\bmod 2)$ 次长度 $1$ 操作，总耗时仍为 $\\lfloor L/2 \\rfloor + (L \\bmod 2) = \\lceil L/2 \\rceil$。因此**只需考虑长度 $1$ 和长度 $2$、每次耗时 $1$ 秒的操作**！\n2. **连续段消零代价**：对于长度 $L$ 的段 $[l, r]$，依次对 $(l,l+1), (l+1,l+2), \\dots, (r-1,r)$ 消去左端元素，共花 $L-1$ 秒把 $a_l \\dots a_{r-1}$ 全清零，而末尾元素变为 $a_l \\oplus \\dots \\oplus a_r$。因此当且仅当整段异或和为 $0$ 时可省下 $1$ 秒（耗时 $L-1$），否则至少需 $L$ 秒。\n3. **区间 DP 转移**：令 `dp[l][r]` 为清零 $[l, r]$ 的最小时间。初始 `dp[l][r] = (r-l+1) - [px[r] == px[l-1]]`，并枚举分割点 $k \\in [l, r)$：`dp[l][r] = min(dp[l][r], dp[l][k] + dp[k+1][r])`。",
+          "pitfalls": [
+            "边界 $len = 1$ 时若 $a_i = 0$，无需任何操作，代价为 $0$（正好也满足 $1 - [px[i] == px[i-1]] = 0$）。",
+            "前缀异或下标从 $0$ 开始，`px[0] = 0`，子段 $[l, r]$ 的异或和为 `px[r] ^ px[l-1]`，切勿错写成 `px[r] ^ px[l]`。",
+            "使用 `int16_t` 扁平一维数组存 $dp$ 表可避免大 $n$ 时发生 MLE（$5000^2 \\times 2\\text{B} \\approx 50\\text{MB}$），且缓存命中率更高。"
+          ],
+          "annotated_code_notes": "采用 `int16_t` 一维展开数组替代嵌套 `vector<vector<int>>`，先计算前缀异或 `px[]`，按区间长度 `len` 从 $2$ 到 $n$ 递推合并左右子区间。",
+          "pattern_mantra": "上取整半长拆一二，异或为零省一秒；前缀异或判整段，区间枚举断点拼。"
+        }
+      },
+      {
+        "approach_name": "进位异或状态 + 滚动值域线性 DP",
+        "time_complexity": "O(sum(n) * V)",
+        "space_complexity": "O(V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\n// 解法二（满分 AC，值域线性 DP）：携带“向后传递异或量”的滚动值域 DP，时间复杂度 O(n * V)\n// 任何长度为 L 的操作都可等价拆分为若干长度为 2 与 1 的 1 秒操作。\n// f[v] 表示处理完前 i-1 项且对第 i 项施加的相邻进位异或为 v 时的最小耗时。\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    if (!(cin >> t)) return 0;\n\n    const int INF = 1e9;\n    while (t--) {\n        int n = 0;\n        cin >> n;\n        vector<int> a(n);\n        int mx = 0;\n        for (int i = 0; i < n; ++i) {\n            cin >> a[i];\n            if (a[i] > mx) mx = a[i];\n        }\n\n        int lim = 1;\n        while (lim <= mx) lim <<= 1;\n\n        vector<int> f(lim, INF), g(lim, INF);\n        f[0] = 0;\n\n        for (int i = 0; i < n; ++i) {\n            int val = a[i];\n            int best_prev = INF;\n            for (int v = 0; v < lim; ++v) {\n                if (f[v] < best_prev) best_prev = f[v];\n            }\n            for (int v = 0; v < lim; ++v) {\n                // 使用长度为 2 的操作消去当前有效值 (val ^ v)，并把 (val ^ v) 传递到下一位\n                int cur = f[v];\n                g[v ^ val] = (cur < INF) ? (cur + 1) : INF;\n            }\n            // 若当前有效值恰为 0（即 v == val），无需操作，进位 0；或任选状态做长度 1 操作清零\n            int zero_cost = f[val];\n            int one_op_cost = best_prev + 1;\n            int best0 = g[0];\n            if (zero_cost < best0) best0 = zero_cost;\n            if (one_op_cost < best0) best0 = one_op_cost;\n            g[0] = best0;\n\n            f.swap(g);\n        }\n\n        cout << f[0] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用简单版关键数据范围 $0 \\le a_i \\le 5000$（任意若干元素的异或值均严格小于 $V = 2^{13} = 8192$），直接从左到右逐位决策清零操作，将对下一位置产生的“进位异或值”编入 DP 状态。",
+          "brute_force_bottleneck": "区间 DP 需要同时枚举左右端点和断点，复杂度高达 $O(n^3)$。因为只需使用长度 $1$ 与长度 $2$ 的操作，位置 $i$ 的操作最多只影响位置 $i+1$，完全具备无后效性的单向线性结构，可直接降维为按位置推进的线性 DP！",
+          "core_insight_walkthrough": "1. **状态定义**：令 `f[v]` 表示已将 $a_1 \\dots a_{i-1}$ 全部清零，且来自前一步长度 $2$ 操作叠加到第 $i$ 位上的异或量为 $v$（即当前第 $i$ 位有效值为 $a_i \\oplus v$）时的最小耗时。初始 `f[0] = 0`，其余为 $\\infty$。\n2. **三种最优转移**（处理第 $i$ 位 `val = a[i]`，计算下一层 `g[]`）：\n   - **长度 2 向后传递**：对任意 $v$，将 $(i, i+1)$ 同异或当前有效值 `val ^ v`（耗时 $+1$），使第 $i$ 位归零并把进位 `val ^ v` 传给第 $i+1$ 位，即 `g[v ^ val] = f[v] + 1`（这是一次双射置换！）；\n   - **自然归零**：若 `v == val`，当前有效值已是 $0$，无需操作，进位为 $0$，故 `g[0] = min(g[0], f[val])`；\n   - **长度 1 单点清零**：取 `best_prev = min_v f[v]`，对第 $i$ 位单点清零（耗时 $+1$），进位为 $0$，故 `g[0] = min(g[0], best_prev + 1)`。\n3. **值域紧界**：对每组测试数据只取刚好大于 $\\max a_i$ 的 $2$ 的幂 `lim`（最大 $8192$），总运算量不超过 $\\sum n \\times 8192 \\approx 4 \\times 10^7$，在 1 秒内游刃有余。",
+          "pitfalls": [
+            "不要对每组测试固定开满 $V = 8192$ 做全表初始化，应按该组 `mx = max(a)` 动态计算最小 $2$ 的幂 `lim`，否则 Subtask 2 或多测小值域数据会白白浪费常数。",
+            "异或运算不超出 $\\max a_i$ 所在的二进制最高位，即若 `mx < 2^k` 则任意异或结果 `< 2^k`，但不能把上界设成 `mx + 1`（例如 `3 ^ 4 = 7 > 4`），必须取 $2$ 的幂！",
+            "最终答案是 `f[0]`（表示第 $n$ 位清零后没有向虚构的第 $n+1$ 位残留非零进位）。"
+          ],
+          "annotated_code_notes": "滚动数组 `f` 与 `g` 每轮通过 `f.swap(g)` $O(1)$ 交换；核心循环 `g[v ^ val] = f[v] + 1` 借助双射性质自动覆写整个 `g[]`，无需额外 `fill(INF)`，大幅压低运行常数。",
+          "pattern_mantra": "相邻影响无后效，进位异或入状态；值域上界取二幂，滚动双射免清空。"
+        }
+      },
+      {
+        "approach_name": "前缀异或线性 DP + 单调性最近位置优化",
+        "time_complexity": "O(sum(n))",
+        "space_complexity": "O(n + V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\n// 解法三（满分 AC，前缀异或线性 DP + 单调性优化）：时间复杂度 O(n)，空间复杂度 O(n + V)\n// 令 dp[i] 表示清零前 i 个元素的最小耗时，pre[i] 为前缀异或。\n// 转移：dp[i] = min(dp[i-1] + 1, min_{pre[j]=pre[i]} (dp[j] + i - j - 1))。\n// 由于 dp[k] <= dp[k-1] + 1，故 dp[k] - k 单调不增，仅需记录每个前缀异或最近一次出现的位置 j！\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    if (!(cin >> t)) return 0;\n\n    // 使用全局时间戳表避免多测时重复清空 8192 大小数组\n    vector<int> last_pos(8192, -1);\n    vector<int> stamp(8192, 0);\n    int cur_stamp = 0;\n\n    while (t--) {\n        int n = 0;\n        cin >> n;\n        ++cur_stamp;\n\n        vector<int> dp(n + 1, 0);\n        int pre = 0;\n        stamp[0] = cur_stamp;\n        last_pos[0] = 0;\n\n        for (int i = 1; i <= n; ++i) {\n            int x = 0;\n            cin >> x;\n            pre ^= x;\n            dp[i] = dp[i - 1] + 1;\n            if (stamp[pre] == cur_stamp) {\n                int j = last_pos[pre];\n                int cand = dp[j] + (i - j - 1);\n                if (cand < dp[i]) dp[i] = cand;\n            }\n            stamp[pre] = cur_stamp;\n            last_pos[pre] = i;\n        }\n\n        cout << dp[n] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将清零问题进一步化简为一维前缀线性 DP：设 `dp[i]` 为清零前缀 $a_1 \\dots a_i$ 的最小时间，通过分析转移方程的决策单调性，将 $O(n^2)$ 朴素分段 DP 优化至严格线性 $O(n)$。",
+          "brute_force_bottleneck": "值域 DP 虽然通过了简单版，但依赖 $a_i \\le 5000$，一旦升级到困难版（$a_i \\le 10^9$）便彻底失效；而直接写一维分段 DP `dp[i] = min(dp[i-1]+1, min_{pre[j]=pre[i]} (dp[j] + i - j - 1))` 若暴力向前枚举所有同值 `j`，最坏仍会退化为 $O(n^2)$。",
+          "core_insight_walkthrough": "1. **一维分段转移**：考虑位置 $i$ 的两种决策：\n   - 单独花 $1$ 秒处理 $a_i$：`dp[i] = dp[i-1] + 1`；\n   - 将某个以 $i$ 结尾的零异或子段 $[j+1, i]$（满足 $pre_j = pre_i$）整体用 $(i - j - 1)$ 秒消零：`dp[i] = dp[j] + (i - j - 1) = (dp[j] - j) + i - 1`。\n2. **核心单调性引理**：对任意 $k \\ge 1$，总可以通过单点操作在 `dp[k-1]` 基础上多花 $1$ 秒清零 $a_k$，故恒有 `dp[k] <= dp[k-1] + 1`，移项得：\n   $$dp[k] - k \\le dp[k-1] - (k-1)$$\n   即 `dp[k] - k` 随下标 $k$ **单调不增**！\n3. **$O(1)$ 决策锁定**：因此在所有满足 $pre_j = pre_i$ 的合法前驱 $j < i$ 中，**下标最大（最近一次出现）的 $j$** 必定令 `dp[j] - j` 最小！只需用数组（困难版换 `unordered_map`）记录每个前缀异或值的最后出现位置 `last_pos[pre]`，即可 $O(1)$ 完成转移。",
+          "pitfalls": [
+            "别忘记在循环开始前将前缀 `pre = 0` 的位置记录为 `0`（对应从数组第 $1$ 项开始的零异或段 $[1, i]$）。",
+            "当 $t = 500, n = 10$ 多组测试时，切忌每组都 `fill(last_pos, -1)` 清空 8192 长度的数组，改用全局递增时间戳 `stamp[val] == cur_stamp` 可实现真正的 $O(\\sum n)$ 零初始化开销。",
+            "遇到 $a_i = 0$ 时，`pre` 与上一位相同，`last_pos[pre] = i - 1`，方程自动算出 `dp[i-1] + (i - (i-1) - 1) = dp[i-1]`，无需任何特判。"
+          ],
+          "annotated_code_notes": "用 `stamp[]` 与 `cur_stamp` 实现 $O(1)$ 逻辑清空映射表；每次读入元素后先算 `dp[i-1] + 1`，再查询 `last_pos[pre]` 尝试零异或段转移，最后更新 `last_pos[pre] = i`。",
+          "pattern_mantra": "前缀相等即零段，状态只差减下标；增量不超一恒成立，最近同值即最优。"
+        }
+      },
+      {
+        "approach_name": "零异或区间调度 + 最早右端点贪心",
+        "time_complexity": "O(sum(n log n))",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <set>\n\nusing namespace std;\n\n// 解法四（满分 AC，最早右端点贪心）：时间复杂度 O(n log n)，空间复杂度 O(n)\n// 问题等价于：在数组中选出尽量多互不相交的“异或和为 0”非空连续子段，答案为 n - 选出段数。\n// 按经典的区间调度贪心（右端点越早越优），从左到右扫描并在首次出现重复前缀异或时立即截断并重置集合。\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    if (!(cin >> t)) return 0;\n\n    while (t--) {\n        int n = 0;\n        cin >> n;\n\n        set<int> seen;\n        seen.insert(0);\n        int cur_xor = 0;\n        int saved = 0;\n\n        for (int i = 0; i < n; ++i) {\n            int x = 0;\n            cin >> x;\n            cur_xor ^= x;\n            if (seen.find(cur_xor) != seen.end()) {\n                ++saved;\n                seen.clear();\n                seen.insert(0);\n                cur_xor = 0;\n            } else {\n                seen.insert(cur_xor);\n            }\n        }\n\n        cout << (n - saved) << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将清零问题进一步抽象为经典的**最多互不相交区间选择问题**：每个选出的异或和为 $0$ 的非空连续子段 $[l, r]$ 能使总耗时减少 $1$ 秒，因此最小耗时 $= n - m$，其中 $m$ 为能选出的互不相交零异或子段的最大数量。",
+          "brute_force_bottleneck": "即便已经发现“找最多互不相交零异或子段”，初学者往往纠结于“如果两个零异或子段相交，选左边的还是选短的？”而陷入复杂的回溯或 DP 状态设计。事实上，借助区间调度贪心的交换论证，根本不需要 DP 数组！",
+          "core_insight_walkthrough": "1. **等价性证明（图连通分量视角）**：把长度 $2$ 操作看作相邻下标 $(i, i+1)$ 间的无向边，长度 $1$ 操作看作连向“地线”的边。凡不连地线的连通块（必为连续区间），其内部总异或和必为 $0$ 且至少需 $|C|-1$ 条边（省 $1$ 秒）；连地线的块不省时间。故最少操作数严格等于 $n - m$（$m$ 为最多互不相交零异或子段数）。\n2. **最早右端点贪心（交换论证）**：从左向右扫描，设当前尚未截断的区间起点为 $s$。当扫描到第一个位置 $r$，使得 $[s, r]$ 内存在某子段 $[l, r]$ 异或和为 $0$（即当前前缀异或 `cur_xor` 在集合 `seen` 中再次出现）时，必取该子段！因为任意最优方案在 $[s, n]$ 中选出的第一个零异或子段 $[l', r']$ 必满足 $r \\le r'$，将其替换为 $[l, r]$ 不会与任何后续子段冲突且选段数不减。\n3. **集合重置**：一旦命中重复前缀异或，令 `saved++`，清空 `seen` 并重新插入 `0`、令 `cur_xor = 0`，等价于从 $r+1$ 开启全新子问题。",
+          "pitfalls": [
+            "清空 `seen` 后务必同时重新执行 `seen.insert(0)` 和 `cur_xor = 0`，否则下一段从开头起异或和为 $0$ 的子段（包括单个 $0$ 元素）将无法被识别。",
+            "遇到 $a_i = 0$ 时，`cur_xor ^ 0 = cur_xor` 必然已在 `seen` 中（无论此前 `cur_xor` 是否为 $0$），贪心会自动将其计为一次 `saved++` 并重置，无需特判。",
+            "若用 `std::unordered_set` 在 Codeforces 线上可能被定制哈希碰撞卡常，使用 `std::set`（本题 $O(n \\log n)$ 极稳）或自定义防 Hack 哈希更安全。"
+          ],
+          "annotated_code_notes": "全程连原数组 `a[]` 都无需存储，边读入边维护 `std::set<int> seen` 与当前相对前缀异或 `cur_xor`，总代码不足 30 行且同时直接满分通过困难版 CF1718A2。",
+          "pattern_mantra": "最多不交零异或，右端越早越不亏；集合撞值即截断，重置归零继续追。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(cases, max_val=5000):\n    assert 1 <= len(cases) <= 500\n    assert sum(len(arr) for arr in cases) <= 5000\n    out = [str(len(cases))]\n    for arr in cases:\n        assert 1 <= len(arr) <= 5000\n        for x in arr:\n            assert 0 <= x <= max_val, f\"out of range: {x} > {max_val}\"\n        out.append(str(len(arr)))\n        out.append(\" \".join(map(str, arr)))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef plant_zero_blocks(rng, n, max_v, avg_len=6):\n    arr = []\n    while len(arr) < n:\n        rem = n - len(arr)\n        if rem >= 2 and rng.random() < 0.72:\n            L = min(rem, rng.randint(2, max(2, avg_len)))\n            xs = [rng.randint(1, max_v) for _ in range(L - 1)]\n            tot = 0\n            for v in xs:\n                tot ^= v\n            if tot <= max_v:\n                xs.append(tot)\n                arr.extend(xs)\n                continue\n        arr.append(rng.randint(0, max_v))\n    return arr[:n]\n\ndef make_overlapping_trap(rng, n, max_v):\n    # Creates overlapping zero-XOR windows like [a, b, a^b, a, b] to hack naive greedy\n    arr = []\n    while len(arr) < n:\n        rem = n - len(arr)\n        if rem >= 5:\n            a = rng.randint(1, max_v // 2)\n            b = rng.randint(1, max_v // 2)\n            c = a ^ b\n            if c <= max_v:\n                arr.extend([a, b, c, a, b])\n                continue\n        arr.append(rng.randint(0, max_v))\n    return arr[:n]\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20261718 + cid * 7919)\n\n    if cid == 1:\n        # Subtask 1: minimal & boundary cases (sum n <= 120)\n        cases = [\n            [0],\n            [5000],\n            [0, 0, 0, 0],\n            [7, 7],\n            [7, 8],\n            [1, 2, 3, 1, 2],\n            [5000, 5000, 5000],\n            [1, 2, 4, 8, 15],\n        ]\n    elif cid == 2:\n        # Subtask 1: dense small values (sum n = 105)\n        cases = [\n            [rng.randint(0, 7) for _ in range(35)],\n            [rng.randint(0, 15) for _ in range(35)],\n            make_overlapping_trap(rng, 35, 31),\n        ]\n    elif cid == 3:\n        # Subtask 1: planted zero blocks & full value range (sum n = 110)\n        cases = [\n            plant_zero_blocks(rng, 55, 5000, 5),\n            make_overlapping_trap(rng, 55, 5000),\n        ]\n    elif cid == 4:\n        # Subtask 1: single n = 100 random + tricky mix\n        cases = [\n            plant_zero_blocks(rng, 100, 5000, 8),\n        ]\n    elif cid == 5:\n        # Subtask 2: 0 <= a_i <= 63, n = 4000 (guaranteed TLE for O(n^3) interval DP!)\n        cases = [\n            [rng.randint(0, 63) for _ in range(4000)],\n        ]\n    elif cid == 6:\n        # Subtask 2: 0 <= a_i <= 63, n = 4200 overlapping traps\n        cases = [\n            make_overlapping_trap(rng, 4200, 63),\n        ]\n    elif cid == 7:\n        # Subtask 2: 0 <= a_i <= 63, n = 4500 planted blocks with frequent zeros\n        cases = [\n            plant_zero_blocks(rng, 4500, 63, 7),\n        ]\n    elif cid == 8:\n        # Subtask 2: 0 <= a_i <= 63, n = 5000 small-domain random (0..15)\n        cases = [\n            [rng.randint(0, 15) for _ in range(5000)],\n        ]\n    elif cid == 9:\n        # Subtask 3: max t = 500, n = 10 each (sum n = 5000), high values up to 5000\n        # Tests multi-testcase reset overhead (hacks O(t * 8192) bugs if combined poorly)\n        cases = [plant_zero_blocks(rng, 10, 5000, 4) for _ in range(500)]\n    elif cid == 10:\n        # Subtask 3: n = 5000 overlapping anti-greedy traps in full range [0, 5000]\n        cases = [\n            make_overlapping_trap(rng, 5000, 5000),\n        ]\n    elif cid == 11:\n        # Subtask 3: n = 5000 full max value domain [4096, 5000] + planted zero segments\n        arr = [rng.randint(4096, 5000) for _ in range(5000)]\n        # Plant some zero-XOR triples/quads inside\n        for pos in range(10, 4980, 137):\n            a = rng.randint(4096, 5000)\n            b = rng.randint(4096, 5000)\n            c = rng.randint(4096, 5000)\n            d = a ^ b ^ c\n            if d <= 5000:\n                arr[pos:pos + 4] = [a, b, c, d]\n        cases = [arr]\n    else:\n        # Subtask 3: n = 5000 extreme patterns (long single zero-XOR + alternating + palindromic)\n        arr = []\n        # 1) Alternating 0 and 5000 (1000 elems)\n        for i in range(1000):\n            arr.append(0 if (i & 1) == 0 else 5000)\n        # 2) One giant zero-XOR block of length 2000 (no trivial short zero-XOR)\n        block = [rng.randint(2500, 5000) for _ in range(1999)]\n        tot = 0\n        for v in block:\n            tot ^= v\n        # Ensure last element <= 5000: since tot > 5000 implies bit 4096 is 1,\n        # at least one element in block has bit 4096 set; flipping it keeps all values in [0, 5000].\n        if tot > 5000:\n            for idx in range(len(block)):\n                if block[idx] & 4096:\n                    block[idx] ^= 4096\n                    tot ^= 4096\n                    break\n        block.append(tot)\n        arr.extend(block)\n        # 3) Palindromic / paired high-value segments (2000 elems)\n        half = [rng.randint(1, 5000) for _ in range(1000)]\n        arr.extend(half)\n        arr.extend(reversed(half))\n        cases = [arr]\n\n    emit(cases, 63 if cid in (5, 6, 7, 8) else 5000)\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "type": "min",
+        "score": 30,
+        "cases": [
+          {
+            "args": [
+              1
+            ]
+          },
+          {
+            "args": [
+              2
+            ]
+          },
+          {
+            "args": [
+              3
+            ]
+          },
+          {
+            "args": [
+              4
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "type": "min",
+        "score": 30,
+        "cases": [
+          {
+            "args": [
+              5
+            ]
+          },
+          {
+            "args": [
+              6
+            ]
+          },
+          {
+            "args": [
+              7
+            ]
+          },
+          {
+            "args": [
+              8
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "type": "min",
+        "score": 40,
+        "cases": [
+          {
+            "args": [
+              9
+            ]
+          },
+          {
+            "args": [
+              10
+            ]
+          },
+          {
+            "args": [
+              11
+            ]
+          },
+          {
+            "args": [
+              12
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

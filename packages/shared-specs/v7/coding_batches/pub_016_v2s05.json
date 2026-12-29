@@ -1,0 +1,524 @@
+[
+  {
+    "code": "AT_ARC176_A",
+    "pid": "AT_ARC176_A",
+    "slug": "at_arc176_a",
+    "source_uid": "atcoder:arc176_a",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p2_07_greedy_models",
+    "secondary_node_codes": [
+      "p3_01_dsu",
+      "p3_04_fenwick_bit",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1834,
+    "title": "循环移位零一矩阵",
+    "tags": [
+      "构造",
+      "同余类划分",
+      "贪心",
+      "并查集",
+      "树状数组",
+      "AtCoder ARC"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 1024,
+    "content_md": "## 题目描述\n\n给定一个 $N \\times N$ 的方格矩阵，用 $(i, j)$ 表示第 $i$ 行第 $j$ 列的方格（$1 \\le i, j \\le N$）。\n\n你需要在每个方格中填入 `0` 或 `1`，构造一个同时满足以下全部条件的矩阵：\n\n1. 题目给定的 $M$ 个互不相同的方格 $(A_1, B_1), (A_2, B_2), \\dots, (A_M, B_M)$ 中均填入 `1`；\n2. 矩阵的每一行中所有数字之和均恰好等于 $M$；\n3. 矩阵的每一列中所有数字之和均恰好等于 $M$；\n4. **循环移位规范**：对于任意 $1 \\le i \\le N - 1$ 和 $1 \\le j \\le N$，第 $i + 1$ 行恰好由第 $i$ 行整体循环左移 $1$ 位得到，即方格 $(i + 1, j)$ 的数值等于方格 $(i, (j \\bmod N) + 1)$ 的数值。\n\n可以证明，在本题的数据范围内，至少存在一种满足上述全部条件的填法。若存在多种合法填法，请输出使**第 $1$ 行的 `01` 序列字典序最大**（等价地，将第 $1$ 行中所有 `1` 所在的列号升序排列后字典序最小）的唯一方案。\n\n## 输入格式\n\n第一行包含两个正整数 $N, M$，分别表示矩阵的边长以及给定的必选方格数量（同时也是每行每列 `1` 的个数）。\n\n接下来 $M$ 行，第 $i$ 行包含两个正整数 $A_i, B_i$，表示方格 $(A_i, B_i)$ 必须填入 `1`。保证这 $M$ 个坐标两两不同。\n\n## 输出格式\n\n第一行输出一个整数 $k$，表示矩阵中填入 `1` 的方格总数（显然 $k = N \\times M$）。\n\n接下来输出 $k$ 行，每行两个用空格隔开的整数 $x_i, y_i$，表示一个填入 `1` 的方格坐标。请将所有 $k$ 个坐标按**行号 $x_i$ 从小到大**排序，若行号相同则按**列号 $y_i$ 从小到大**排序后输出。\n\n## 样例说明\n\n- **样例 1**：$N = 4, M = 2$，必选格为 $(1, 4)$ 和 $(3, 2)$。由循环左移性质，$(3, 2)$ 对应第 $1$ 行第 $((3 + 2 - 2) \\bmod 4) + 1 = 4$ 列，与 $(1, 4)$ 落在同一条反对角线上。为使第 $1$ 行字典序最大，需再补选第 $1$ 行第 $1$ 列，得到第 $1$ 行为 `1001`，后续三行依次循环左移得到 `0011`、`0110`、`1100`。\n- **样例 2**：$N = 3, M = 3$，每行每列恰有 $3$ 个 `1`，所有 $9$ 个方格均为 `1`。\n- **样例 3**：$N = 7, M = 3$，三个必选格 $(1, 7), (7, 6), (6, 1)$ 分别映射到第 $1$ 行的第 $7, 5, 6$ 列，已凑齐 $3$ 个不同的循环左移轨迹，唯一确定完整矩阵。\n\n## 数据范围\n\n对于全部测试数据：\n\n- $1 \\le N \\le 10^5$；\n- $1 \\le M \\le \\min(N, 10)$；\n- $1 \\le A_i, B_i \\le N$，且当 $i \\neq j$ 时 $(A_i, B_i) \\neq (A_j, B_j)$。\n\n子任务划分如下：\n\n- **Subtask 1（20 分）**：$1 \\le N \\le 12$，$1 \\le M \\le \\min(N, 4)$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 500$，$1 \\le M \\le \\min(N, 10)$；\n- **Subtask 3（50 分）**：无特殊限制。\n",
+    "samples": [
+      {
+        "input": "4 2\n1 4\n3 2\n",
+        "output": "8\n1 1\n1 4\n2 3\n2 4\n3 2\n3 3\n4 1\n4 2\n"
+      },
+      {
+        "input": "3 3\n3 1\n2 3\n1 3\n",
+        "output": "9\n1 1\n1 2\n1 3\n2 1\n2 2\n2 3\n3 1\n3 2\n3 3\n"
+      },
+      {
+        "input": "7 3\n1 7\n7 6\n6 1\n",
+        "output": "21\n1 5\n1 6\n1 7\n2 4\n2 5\n2 6\n3 3\n3 4\n3 5\n4 2\n4 3\n4 4\n5 1\n5 2\n5 3\n6 1\n6 2\n6 7\n7 1\n7 6\n7 7\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(n, cells):\n    print(f\"{n} {len(cells)}\")\n    for a, b in cells:\n        print(f\"{a} {b}\")\n\ndef pick_cells_for_residues(rng, n, residues):\n    used = set()\n    cells = []\n    for r in residues:\n        for _ in range(1000):\n            a = rng.randint(1, n)\n            b = ((r - (a - 1)) % n) + 1\n            if (a, b) not in used:\n                used.add((a, b))\n                cells.append((a, b))\n                break\n    return cells\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rng = random.Random(seed)\n\n    if mode == \"s1_min\":\n        emit(1, [(1, 1)])\n    elif mode == \"s1_dup\":\n        # N=5, M=4, all 4 forced cells on the same anti-diagonal residue 3\n        emit(5, [(1, 4), (2, 3), (3, 2), (4, 1)])\n    elif mode == \"s1_hi\":\n        # N=10, M=4, distinct high residues\n        emit(10, pick_cells_for_residues(rng, 10, [6, 7, 8, 9]))\n    elif mode == \"s1_max\":\n        # N=12, M=4, mixed high residues\n        emit(12, pick_cells_for_residues(rng, 12, [8, 9, 10, 11]))\n    elif mode == \"s2_full_10\":\n        # N=M=10 full-matrix boundary hack (every cell is 1)\n        emit(10, [(i, i) for i in range(1, 11)])\n    elif mode == \"s2_hi_tle\":\n        # N=50, M=6, 6 distinct highest residues -> forces C(50,6) for backtracking\n        emit(50, pick_cells_for_residues(rng, 50, [44, 45, 46, 47, 48, 49]))\n    elif mode == \"s2_dup_mid\":\n        # N=60, M=10, all 10 forced cells collide into residue 59\n        emit(60, pick_cells_for_residues(rng, 60, [59] * 10))\n    elif mode == \"s2_max_500\":\n        # N=500 exact Subtask 2 boundary, M=4 with boundary corners (1,1) and (500,500)\n        emit(500, [(1, 1), (500, 500), (1, 500), (2, 499)])\n    elif mode == \"s3_m10_dup\":\n        # N=505 (>500), M=10, partial collisions + highest residues\n        res = [504, 504, 503, 502, 501, 500, 499, 0, 1, 498]\n        emit(505, pick_cells_for_residues(rng, 505, res))\n    elif mode == \"s3_m5_hi\":\n        # N=510, M=5, 5 distinct highest residues -> forces C(510,5) TLE for backtracking\n        emit(510, pick_cells_for_residues(rng, 510, [505, 506, 507, 508, 509]))\n    elif mode == \"s3_n600_m2\":\n        # N=600, M=2, boundary wrap-around\n        emit(600, [(600, 600), (1, 600)])\n    elif mode == \"s3_big_n\":\n        # N=51500, M=1, large wrap-around corner (N, N) -> N^2 = 2.65e9 kills O(N^2) within 250KB ZIP cap\n        emit(51500, [(51500, 51500)])\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_dup",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_hi",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_max",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_full_10",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_hi_tle",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_dup_mid",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_max_500",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_m10_dup",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_m5_hi",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_n600_m2",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_big_n",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：第一行组合回溯枚举与显式循环矩阵验证",
+        "time_complexity": "O(C(N, M) * N^2)",
+        "space_complexity": "O(N * M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint N, M;\nvector<pair<int, int>> required_cells;\nvector<int> picked_cols;\nbool solved = false;\n\nvoid dfs_choose(int col, int cnt) {\n    if (solved) return;\n    if (cnt == M) {\n        vector<int> cur(N + 1, 0), nxt(N + 1, 0);\n        vector<int> col_sum(N + 1, 0);\n        for (int c : picked_cols) cur[c] = 1;\n\n        vector<pair<int, int>> all_ones;\n        all_ones.reserve(N * M);\n        vector<int> hit(M, 0);\n\n        for (int row = 1; row <= N; ++row) {\n            int row_sum = 0;\n            for (int c = 1; c <= N; ++c) {\n                if (cur[c]) {\n                    ++row_sum;\n                    ++col_sum[c];\n                    all_ones.push_back({row, c});\n                }\n            }\n            if (row_sum != M) return;\n            for (int k = 0; k < M; ++k) {\n                if (required_cells[k].first == row && cur[required_cells[k].second]) {\n                    hit[k] = 1;\n                }\n            }\n            for (int c = 1; c <= N; ++c) {\n                int src = (c == N ? 1 : c + 1);\n                nxt[c] = cur[src];\n            }\n            cur.swap(nxt);\n        }\n\n        for (int k = 0; k < M; ++k) {\n            if (!hit[k]) return;\n        }\n        for (int c = 1; c <= N; ++c) {\n            if (col_sum[c] != M) return;\n        }\n\n        solved = true;\n        cout << all_ones.size() << '\\n';\n        for (const auto &p : all_ones) {\n            cout << p.first << ' ' << p.second << '\\n';\n        }\n        return;\n    }\n    if (col > N || N - col + 1 < M - cnt) return;\n\n    picked_cols.push_back(col);\n    dfs_choose(col + 1, cnt + 1);\n    picked_cols.pop_back();\n    if (solved) return;\n\n    dfs_choose(col + 1, cnt);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> N >> M)) return 0;\n    required_cells.resize(M);\n    for (int i = 0; i < M; ++i) {\n        cin >> required_cells[i].first >> required_cells[i].second;\n    }\n    dfs_choose(1, 0);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由于第 $i+1$ 行完全由第 $i$ 行循环左移 $1$ 位决定，整张 $N \\times N$ 矩阵其实完全由第 $1$ 行中哪 $M$ 列填 `1` 唯一确定。我们需要在所有 $\\binom{N}{M}$ 种第 $1$ 行的填法中，找到使第 $1$ 行 `01` 序列字典序最大、且循环展开后覆盖全部 $M$ 个必选格 $(A_k, B_k)$ 的方案。",
+          "brute_force_bottleneck": "直接按列号升序递归选择第 $1$ 行的 $M$ 个 `1`（先选后不选保证首个合法解即为字典序最大），并在叶子处逐行循环左移验证全部必选格与行列和。当 $N \\le 12, M \\le 4$ 时 $\\binom{12}{4} \\cdot 12^2 \\approx 7 \\times 10^4$ 可瞬间通过；但当 $N \\ge 80, M \\ge 6$ 且必选格集中在较大反对角线时，组合数爆炸至 $3 \\times 10^8$ 以上必然超时。",
+          "core_insight_walkthrough": "用 `dfs_choose(col, cnt)` 枚举第 $1$ 行的列组合，优先尝试将当前列加入 `picked_cols`，并在剩余列数不足 `M - cnt` 时直接可行性剪枝。到达 `cnt == M` 后用两个长度为 $N$ 的滚动数组 `cur` 与 `nxt` 模拟 $N$ 次循环左移，逐行统计行和、列和以及必选格命中标记，首个通过全部校验的方案立即输出并置 `solved = true` 提前终止。",
+          "pitfalls": [
+            "递归分支顺序决定字典序方向：第 $1$ 行 `01` 串字典序最大等价于靠左的列优先填 `1`，因此必须先递归“选当前列”再递归“跳过当前列”。",
+            "不要在递归叶子中开 $N \\times N$ 二维数组，改用长度为 $N$ 的滚动一维行数组 `cur`/`nxt` 既满足 $O(N)$ 校验内存又能准确检验每行左移规则。",
+            "务必检查 `N - col + 1 < M - cnt` 剪枝边界，避免空跑无效子树。"
+          ],
+          "annotated_code_notes": "滚动数组 `cur[c]` 表示当前行第 `c` 列是否为 `1`，左移一位即 `nxt[c] = cur[c == N ? 1 : c + 1]`。`all_ones` 按行优先自然有序收集全部 `1` 的坐标，一旦全部 `hit[k]` 和 `col_sum[c] == M` 通过即刻输出并退出整棵搜索树。",
+          "pattern_mantra": "首行定全阵，先选保极值；滚动左移验，小点稳拿分。"
+        }
+      },
+      {
+        "approach_name": "正解一：同余类排序去重 + 单调回卷指针 O(M) 空间流式构造",
+        "time_complexity": "O(N * M + M log M)",
+        "space_complexity": "O(M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> must_res;\n    must_res.reserve(m);\n    for (int i = 0; i < m; ++i) {\n        int a, b;\n        cin >> a >> b;\n        int r = (a + b - 2) % n;\n        must_res.push_back(r);\n    }\n\n    sort(must_res.begin(), must_res.end());\n    must_res.erase(unique(must_res.begin(), must_res.end()), must_res.end());\n\n    vector<int> chosen;\n    chosen.reserve(m);\n    int need = m - static_cast<int>(must_res.size());\n    int ptr_req = 0;\n    int cand = 0;\n    while (static_cast<int>(chosen.size()) < m) {\n        if (ptr_req < static_cast<int>(must_res.size()) &&\n            (need == 0 || must_res[ptr_req] <= cand)) {\n            int val = must_res[ptr_req++];\n            if (val == cand) ++cand;\n            chosen.push_back(val);\n        } else {\n            chosen.push_back(cand++);\n            --need;\n        }\n    }\n\n    cout << 1LL * n * m << '\\n';\n    int split = 0;\n    for (int shift = 0; shift < n; ++shift) {\n        while (split < m && chosen[split] < shift) {\n            ++split;\n        }\n        int row = shift + 1;\n        for (int idx = split; idx < m; ++idx) {\n            cout << row << ' ' << (chosen[idx] - shift + 1) << '\\n';\n        }\n        for (int idx = 0; idx < split; ++idx) {\n            cout << row << ' ' << (chosen[idx] - shift + n + 1) << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将循环左移关系 $G(i+1, j) = G(i, (j \\bmod N) + 1)$ 沿行号展开归纳，可得 $G(i, j) = G(1, ((i + j - 2) \\bmod N) + 1)$。因此网格天然按反对角线余数 $r(i, j) = (i + j - 2) \\bmod N \\in [0, N-1]$ 划分为 $N$ 条互不相交的置换轨迹，每条轨迹恰好在每行每列各出现一次。",
+          "brute_force_bottleneck": "暴力回溯在枚举第 $1$ 行的 $M$ 个位置时反复试错，而没有利用“每个必选格 $(A_k, B_k)$ 直接锁死一条反对角线轨迹 $r_k = (A_k + B_k - 2) \\bmod N$”的强结构性质，同时暴力每行扫整行导致 $O(N^2)$ 开销。",
+          "core_insight_walkthrough": "先计算全部 $M$ 个必选格的反对角线编号 $r_k = (A_k + B_k - 2) \\bmod N$ 并排序去重，得到至多 $M$ 个必选余数。为让第 $1$ 行字典序最大，需从 $0, 1, 2, \\dots$ 起贪心补齐尚未选中的最小余数直至凑满 $M$ 个，用双指针将必选余数表与自然数序列直接归并即可在 $O(M \\log M)$ 时间、$O(M)$ 空间内得到严格升序的余数集合 $S$。输出第 `row = shift + 1` 行时，各 `1` 的列号为 $(S[t] - \\text{shift}) \\bmod N + 1$。注意到随 `shift` 从 $0$ 递增至 $N-1$，满足 $S[t] < \\text{shift}$ 的前缀会从左端回卷到右端 $[N - \\text{shift} + 1, N]$，而后缀 $S[t] \\ge \\text{shift}$ 保持升序位于 $[1, N - \\text{shift}]$。维护单调右移分界点 `split`，先输出 `[split, m)` 再输出 `[0, split)` 即可免去每行排序且无需取模。",
+          "pitfalls": [
+            "多个必选格可能落在同一条反对角线上（例如样例 1 中 $(1,4)$ 与 $(3,2)$ 余数同为 $3$），必须先 `sort` 再 `unique` 去重后再计算还需补选的个数 `need`。",
+            "双指针归并补齐时，若 `must_res[ptr_req] == cand`，在取走 `must_res[ptr_req]` 的同时必须同步递增 `cand`，否则会把该余数重复加入 `chosen`。",
+            "总输出点数 `1LL * n * m` 当 $N=10^5, M=10$ 时为 $10^6$，虽在 `int` 内但使用 `1LL` 更安全，且输出务必使用 `'\\n'` 而非 `endl` 防 IO 超时。"
+          ],
+          "annotated_code_notes": "整个程序仅开两个长度不超过 $M \\le 10$ 的 `vector`，辅以单调指针 `split` 在线性扫描 `shift = 0..n-1` 时把有序余数切为未回卷段与已回卷段直接输出，实现真正意义上的 $O(M)$ 额外空间流式输出。",
+          "pattern_mantra": "左移化同余，对角锁轨迹；排序去重补，双段免重排。"
+        }
+      },
+      {
+        "approach_name": "正解二：路径压缩并查集占位选余 + 反对角线分桶递推与行内插排",
+        "time_complexity": "O(N + N * M^2)",
+        "space_complexity": "O(N * M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_07_greedy_models",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstddef>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct NextFreeDSU {\n    vector<int> fa;\n    explicit NextFreeDSU(int n) : fa(n + 1) {\n        for (int i = 0; i <= n; ++i) fa[i] = i;\n    }\n    int find_free(int x) {\n        int root = x;\n        while (fa[root] != root) root = fa[root];\n        while (fa[x] != root) {\n            int nxt = fa[x];\n            fa[x] = root;\n            x = nxt;\n        }\n        return root;\n    }\n    void mark_used(int x) {\n        fa[x] = find_free(x + 1);\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    NextFreeDSU dsu(n);\n    vector<int> diag_ids;\n    diag_ids.reserve(m);\n\n    for (int i = 0; i < m; ++i) {\n        int a, b;\n        cin >> a >> b;\n        int d = (a + b - 2) % n;\n        if (dsu.find_free(d) == d) {\n            diag_ids.push_back(d);\n            dsu.mark_used(d);\n        }\n    }\n\n    while (static_cast<int>(diag_ids.size()) < m) {\n        int free_d = dsu.find_free(0);\n        diag_ids.push_back(free_d);\n        dsu.mark_used(free_d);\n    }\n\n    size_t total = static_cast<size_t>(n) * static_cast<size_t>(m);\n    vector<int> row_cols(total, 0);\n    vector<int> fill_cnt(n, 0);\n\n    for (int d : diag_ids) {\n        int col = d + 1;\n        for (int row = 0; row < n; ++row) {\n            size_t base = static_cast<size_t>(row) * static_cast<size_t>(m);\n            row_cols[base + static_cast<size_t>(fill_cnt[row]++)] = col;\n            --col;\n            if (col == 0) col = n;\n        }\n    }\n\n    cout << total << '\\n';\n    for (int row = 0; row < n; ++row) {\n        size_t base = static_cast<size_t>(row) * static_cast<size_t>(m);\n        for (int j = 1; j < m; ++j) {\n            int key = row_cols[base + static_cast<size_t>(j)];\n            int k = j - 1;\n            while (k >= 0 && row_cols[base + static_cast<size_t>(k)] > key) {\n                row_cols[base + static_cast<size_t>(k + 1)] = row_cols[base + static_cast<size_t>(k)];\n                --k;\n            }\n            row_cols[base + static_cast<size_t>(k + 1)] = key;\n        }\n        int r1 = row + 1;\n        for (int j = 0; j < m; ++j) {\n            cout << r1 << ' ' << row_cols[base + static_cast<size_t>(j)] << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "本题核心可拆解为两个子问题：其一是在 $[0, N-1]$ 中先锁定若干必选余数，再反复挑选当前未被占用的最小余数直至选满 $M$ 个；其二是将选出的 $M$ 条反对角线上的全部 $NM$ 个坐标整理为按行主序排列的输出。",
+          "brute_force_bottleneck": "若不利用并查集或数据结构维护“下一个可用余数”，在扩展到更大 $M$ 的变体中线性跳过已占用位置可能退化；而在输出阶段若每格都用除法取模 `((d - row) % n + n) % n + 1` 则常数较高。",
+          "core_insight_walkthrough": "建立大小为 $N + 1$ 的后继可用并查集 `NextFreeDSU`：`find_free(x)` 返回 $\\ge x$ 的最小未占用余数；每占用余数 $x$ 就令 `fa[x] = find_free(x + 1)`。先逐个读入必选格并对其余数 `d` 判重占位，再不断调用 `find_free(0)` 补足至 $M$ 条对角线。随后采用“对角线优先”的生成顺序：对每条选中的对角线 `d`，从第 $1$ 行列号 `col = d + 1` 出发，每向下一行只需执行 `if (--col == 0) col = n` 即可零取模递推整条对角线，并写入紧凑一维分桶数组 `row_cols[row * m + fill_cnt[row]++]`。最后由于每行恰好只有 $M \\le 10$ 个元素，对每行做原地插入排序后直接按行输出。",
+          "pitfalls": [
+            "并查集数组长度必须为 `n + 1`（下标 `0..n`），因为占用最后一个余数 `n - 1` 时需要查询 `find_free(n)` 作为哨兵节点。",
+            "计算一维扁平分桶偏移量 `row * m` 时建议转为 `size_t` 防止大图扩展场景下乘法溢出。",
+            "不要在并查集上写无栈保护的极深递归路径压缩，采用迭代两遍路径压缩既防爆栈又降低函数调用开销。"
+          ],
+          "annotated_code_notes": "`NextFreeDSU` 展示了经典“区间占位跳表并查集”模板；外层按对角线推进、内层用自减回卷免去 `%` 运算；末尾利用 $M \\le 10$ 的小规模特性使用手写插入排序（常数远低于 `std::sort`）将每行列号排为严格递增。",
+          "pattern_mantra": "并查跳占空，对角递推填；扁平按行桶，小规模插排。"
+        }
+      },
+      {
+        "approach_name": "正解三：树状数组倍增选最小空闲余数 + 双端队列模拟循环左移",
+        "time_complexity": "O(N + M log N + N * M)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_04_fenwick_bit",
+          "p2_02_stl_containers",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <cstdint>\n#include <deque>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nclass FenwickAvail {\npublic:\n    explicit FenwickAvail(int n) : n_(n), bit_(n + 1, 0) {\n        for (int i = 1; i <= n_; ++i) {\n            bit_[i] += 1;\n            int parent = i + (i & -i);\n            if (parent <= n_) bit_[parent] += bit_[i];\n        }\n    }\n\n    void remove_pos(int idx) {\n        for (int i = idx; i <= n_; i += i & -i) {\n            bit_[i] -= 1;\n        }\n    }\n\n    int first_available() const {\n        int pos = 0;\n        int acc = 0;\n        int step = 1;\n        while ((step << 1) <= n_) step <<= 1;\n        for (; step > 0; step >>= 1) {\n            if (pos + step <= n_ && acc + bit_[pos + step] < 1) {\n                pos += step;\n                acc += bit_[pos];\n            }\n        }\n        return pos + 1;\n    }\n\nprivate:\n    int n_;\n    vector<int> bit_;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    FenwickAvail fenwick(n);\n    vector<uint8_t> occupied(n, 0);\n    int selected = 0;\n\n    for (int i = 0; i < m; ++i) {\n        int a, b;\n        cin >> a >> b;\n        int r = (a + b - 2) % n;\n        if (!occupied[r]) {\n            occupied[r] = 1;\n            fenwick.remove_pos(r + 1);\n            ++selected;\n        }\n    }\n\n    while (selected < m) {\n        int pos1 = fenwick.first_available();\n        occupied[pos1 - 1] = 1;\n        fenwick.remove_pos(pos1);\n        ++selected;\n    }\n\n    deque<int> active_cols;\n    for (int r = 0; r < n; ++r) {\n        if (occupied[r]) active_cols.push_back(r + 1);\n    }\n\n    cout << 1LL * n * m << '\\n';\n    for (int row = 1; row <= n; ++row) {\n        for (int col : active_cols) {\n            cout << row << ' ' << col << '\\n';\n        }\n        for (int &col : active_cols) {\n            --col;\n        }\n        if (active_cols.front() == 0) {\n            active_cols.pop_front();\n            active_cols.push_back(n);\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "把余数集合视作长度为 $N$ 的 $0/1$ 可用标记数组（$1$ 表示空闲、$0$ 表示已选），每次补选字典序最靠前的空闲列等价于查询动态 $0/1$ 序列中的第 $1$ 个 $1$；确定第 $1$ 行的有序 `1` 列号序列后，逐行循环左移恰好对应有序序列整体减 $1$ 并在触及 $0$ 时回卷至队尾 $N$。",
+          "brute_force_bottleneck": "直接在整张矩阵上逐格平移需要 $O(N^2)$ 扫描大量 `0` 格子；若在动态补选阶段每轮从头扫描布尔数组找空闲位，在更一般的在线查询场景下无法支持 $O(\\log N)$ 定位。",
+          "core_insight_walkthrough": "先用线性建树技巧在 $O(N)$ 时间内把树状数组 `FenwickAvail` 初始化为全 $1$，遇到必选格余数 `r` 且尚未标记时单点减 $1$；随后每轮用树状数组倍增 `first_available()` 在 $O(\\log N)$ 内定位首个前缀和达到 $1$ 的位置并置为已选。完成选择后顺序扫描 `0..N-1` 将所有被选列号推入 `std::deque<int>`（天然严格升序）。输出阶段逐行遍历 `deque`：先输出当前行全部 $M$ 个列号，再将队内所有列号减 $1$；由于原序列严格递增且值域为 $[1, N]$，减 $1$ 后只有队头元素可能变为 $0$，若 `front() == 0` 则立即 `pop_front()` 并 `push_back(n)`，从而以 $O(M)$ 代价严格维持下一行的有序性。",
+          "pitfalls": [
+            "树状数组下标必须为 1-indexed（`1..n`），与 0-indexed 余数 `r` 之间存在 `+1` / `-1` 偏移，切勿混用导致死循环或越界。",
+            "树状数组倍增步长 `step` 必须是满足 `step <= n` 的最大 2 的幂，循环条件 `acc + bit_[pos + step] < 1` 才能精确定位首个前缀和 $\\ge 1$ 的前驱位置 `pos`，最终返回 `pos + 1`。",
+            "当 $N = 1, M = 1$ 时 `deque` 仅有 `{1}`，减 $1$ 后队头为 `0`，先 `pop_front()` 再 `push_back(1)` 恰好保持非空与合法，切忌颠倒顺序或做空队访问。"
+          ],
+          "annotated_code_notes": "线性建树 `bit_[i + (i & -i)] += bit_[i]` 将初始化从 $O(N \\log N)$ 压至 $O(N)$；`deque` 仅维护 $M$ 个有效 `1` 的列坐标，彻底跳过每行 $N - M$ 个 `0` 格子，使模拟与数学本质完美统一。",
+          "pattern_mantra": "树状倍增找首空，双端队列存实列；整队减一零回尾，保序平移无需排。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "CF2089A",
+    "pid": "CF2089A",
+    "slug": "cf2089a",
+    "source_uid": "cf:CF2089A",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p2_03_elem_number_theory",
+    "secondary_node_codes": [
+      "p2_07_greedy_models",
+      "p2_02_stl_containers",
+      "p3_01_dsu"
+    ],
+    "difficulty_rating": 1700,
+    "title": "质数前缀均值排列",
+    "tags": [
+      "构造",
+      "数论",
+      "筛法",
+      "伯特兰猜想",
+      "贪心",
+      "Codeforces"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个正整数 $n$，请你构造一个长度为 $n$ 的排列 $p_1, p_2, \\dots, p_n$（即 $1$ 到 $n$ 的每个整数恰好出现一次）。\n\n对于每个位置 $i$（$1 \\le i \\le n$），定义其**前缀上取整均值**为：\n$$c_i = \\left\\lceil \\frac{p_1 + p_2 + \\dots + p_i}{i} \\right\\rceil$$\n\n你需要保证在 $c_1, c_2, \\dots, c_n$ 这 $n$ 个整数中，至少有 $\\lfloor n / 3 \\rfloor - 1$ 个数是质数。\n\n为了保证答案唯一便于评测，请按如下**锚定质数极大前缀规范**输出唯一合法排列：\n1. 令 $q$ 为**严格大于 $\\lfloor n / 3 \\rfloor$ 的最小质数**，并令 $k = \\min(q - 1, n - q)$，$L = 2k + 1$；\n2. 要求排列的前 $L$ 个前缀上取整均值全部恰好等于 $q$，即 $c_1 = c_2 = \\dots = c_L = q$（可以由伯特兰-切比雪夫定理证明，这样的排列总是存在，且 $L$ 必然不小于 $\\lfloor n / 3 \\rfloor - 1$）；\n3. 在所有满足 $c_1 = c_2 = \\dots = c_L = q$ 的排列中，先使**前缀 $(p_1, p_2, \\dots, p_L)$ 的字典序最大**，再在此基础上使**后缀 $(p_{L+1}, \\dots, p_n)$ 的字典序最小**。\n\n## 输入格式\n\n本题包含多组测试数据。\n\n第一行包含一个正整数 $t$，表示测试数据组数。\n\n接下来 $t$ 行，每行包含一个正整数 $n$，表示要求构造的排列长度。\n\n## 输出格式\n\n对于每组测试数据，输出一行包含 $n$ 个用空格隔开的整数 $p_1, p_2, \\dots, p_n$，表示满足全部条件的唯一排列。\n\n## 样例说明\n\n- **样例 1 第 1 组**：$n = 2$，$\\lfloor 2 / 3 \\rfloor = 0$，最小质数 $q = 2$，$k = \\min(1, 0) = 0$，$L = 1$。前缀为 `[2]`，剩余元素按升序接在末尾得 `2 1`，此时 $c = [2, 2]$，包含 $2$ 个质数。\n- **样例 1 第 2 组**：$n = 3$，$\\lfloor 3 / 3 \\rfloor = 1$，$q = 2$，$k = 1$，$L = 3$。唯一使 $c_1 = c_2 = c_3 = 2$ 且前缀字典序最大的排列为 `2 1 3`。\n- **样例 1 第 3 组**：$n = 5$，$\\lfloor 5 / 3 \\rfloor = 1$，$q = 2$，$k = 1$，$L = 3$。前缀 `2 1 3` 后接最小后缀 `4 5`，得 `2 1 3 4 5`，对应 $c = [2, 2, 2, 3, 3]$，全部为质数。\n- **样例 2 第 2 组**：$n = 6$，$\\lfloor 6 / 3 \\rfloor = 2$，$q = 3$，$k = 2$，$L = 5$。最优排列为 `3 2 4 1 5 6`，对应 $c = [3, 3, 3, 3, 3, 4]$，包含 $5$ 个质数。\n- **样例 2 第 3 组**：$n = 9$，$\\lfloor 9 / 3 \\rfloor = 3$，$q = 5$，$k = 4$，$L = 9$。最优排列为 `5 4 6 3 7 2 8 1 9`，所有 $9$ 个 $c_i$ 均为质数 $5$。\n\n## 数据范围\n\n对于全部测试数据：\n\n- $1 \\le t \\le 10$；\n- $2 \\le n \\le 10^5$。\n\n子任务划分如下：\n\n- **Subtask 1（20 分）**：$1 \\le t \\le 5$，$2 \\le n \\le 9$；\n- **Subtask 2（30 分）**：$1 \\le t \\le 10$，$2 \\le n \\le 1000$；\n- **Subtask 3（50 分）**：无特殊限制。\n",
+    "samples": [
+      {
+        "input": "3\n2\n3\n5\n",
+        "output": "2 1\n2 1 3\n2 1 3 4 5\n"
+      },
+      {
+        "input": "3\n4\n6\n9\n",
+        "output": "2 1 3 4\n3 2 4 1 5 6\n5 4 6 3 7 2 8 1 9\n"
+      }
+    ],
+    "testdata_generator": "import sys\n\nCASES = {\n    \"s1_min\": [2],\n    \"s1_t5_lo\": [2, 3, 4, 5, 6],\n    \"s1_t5_hi\": [5, 6, 7, 8, 9],\n    \"s1_t5_max\": [9, 8, 9, 7, 9],\n    \"s2_t10_cut\": [15, 16, 17, 18, 19, 20, 25, 30, 40, 50],\n    \"s2_t10_mix\": [53, 72, 97, 101, 123, 150, 199, 256, 333, 401],\n    \"s2_mod3\": [18, 27, 45, 90, 180, 300],\n    \"s2_max_1000\": [997, 1000],\n    \"s3_t10_over1k\": [15, 20, 30, 50, 100, 200, 400, 800, 1001, 1009],\n    \"s3_mid_1\": [1050],\n    \"s3_mid_2\": [1500],\n    \"s3_max_n\": [100000],\n}\n\ndef main():\n    mode = sys.argv[1]\n    arr = CASES[mode]\n    print(len(arr))\n    for n in arr:\n        print(n)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_t5_lo",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_t5_hi",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_t5_max",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_t10_cut",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_t10_mix",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_mod3",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_max_1000",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_t10_over1k",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_mid_1",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_mid_2",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_max_n",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：试除求锚点质数 + 全排列暴力枚举验证",
+        "time_complexity": "O(t * n! * n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nbool check_prime_naive(int x) {\n    if (x < 2) return false;\n    for (int d = 2; 1LL * d * d <= x; ++d) {\n        if (x % d == 0) return false;\n    }\n    return true;\n}\n\nbool is_better(const vector<int> &cand, const vector<int> &best, int L) {\n    for (int i = 0; i < L; ++i) {\n        if (cand[i] != best[i]) return cand[i] > best[i];\n    }\n    for (int i = L; i < static_cast<int>(cand.size()); ++i) {\n        if (cand[i] != best[i]) return cand[i] < best[i];\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        int n;\n        cin >> n;\n\n        int q = n / 3 + 1;\n        while (!check_prime_naive(q)) ++q;\n        int k = min(q - 1, n - q);\n        int L = 2 * k + 1;\n\n        vector<int> perm(n);\n        for (int i = 0; i < n; ++i) perm[i] = i + 1;\n\n        vector<int> best;\n        do {\n            long long sum = 0;\n            bool ok = true;\n            for (int i = 1; i <= L; ++i) {\n                sum += perm[i - 1];\n                long long avg = (sum + i - 1) / i;\n                if (avg != q) {\n                    ok = false;\n                    break;\n                }\n            }\n            if (ok && (best.empty() || is_better(perm, best, L))) {\n                best = perm;\n            }\n        } while (next_permutation(perm.begin(), perm.end()));\n\n        for (int i = 0; i < n; ++i) {\n            if (i) cout << ' ';\n            cout << best[i];\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n$，先找到严格大于 $\\lfloor n / 3 \\rfloor$ 的最小质数 $q$ 并确定前缀长度 $L = 2 \\min(q - 1, n - q) + 1$。接着需在全体 $n!$ 个排列中筛选出满足前 $L$ 项上取整前缀均值恒等于 $q$ 的排列，并按“前 $L$ 位字典序最大、后 $n - L$ 位字典序最小”选出唯一最优解。",
+          "brute_force_bottleneck": "使用 `std::next_permutation` 穷举全部 $n!$ 种排列并逐一校验前 $L$ 项均值的复杂度高达 $O(n! \\cdot n)$。在 Subtask 1（$n \\le 9$）时 $9! = 362880$ 仅需数毫秒即可稳过，但一旦 $n \\ge 13$ 便因阶乘爆炸必然超时。",
+          "core_insight_walkthrough": "先用试除法从 `n / 3 + 1` 起逐个测试找到锚点质数 `q`，计算 `L = 2 * min(q - 1, n - q) + 1`。对初始升序排列调用 `next_permutation`，每个排列检验 `i = 1..L` 是否满足 `(sum + i - 1) / i == q`（一遇不符立即 `break`），全部通过则按 `is_better` 更新全局最优解。",
+          "pitfalls": [
+            "整数上取整 $\\lceil S / i \\rceil$ 应写作 `(sum + i - 1) / i` 而非浮点数 `ceil(1.0 * sum / i)`，彻底避免浮点舍入误差。",
+            "比较两个合法排列优劣时，前 $L$ 位要求字典序更大（`>`），后 $n - L$ 位要求字典序更小（`<`），切勿统一成同一个比较方向。",
+            "切勿在 `next_permutation` 内部忘记重置前缀和 `sum`。"
+          ],
+          "annotated_code_notes": "该暴力解直接忠实翻译题意定义，既可用来拿稳 Subtask 1，也是考场对拍验证 $n \\le 9$ 规律（发现 $q, q-1, q+1, \\dots$ 振荡模式）的最佳脚手架。",
+          "pattern_mantra": "小数据打表拍规律，全排验证保底分；整除上取防浮点，前后字典分方向。"
+        }
+      },
+      {
+        "approach_name": "正解一：欧拉线性筛 + 二分定位锚点质数与中心对称双指针构造",
+        "time_complexity": "O(N_max + sum(n))",
+        "space_complexity": "O(N_max)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p2_04_binary_search",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    const int MAXN = 100005;\n    vector<uint8_t> not_prime(MAXN + 1, 0);\n    vector<int> primes;\n    primes.reserve(10000);\n    not_prime[0] = not_prime[1] = 1;\n    for (int i = 2; i <= MAXN; ++i) {\n        if (!not_prime[i]) primes.push_back(i);\n        for (int p : primes) {\n            if (1LL * i * p > MAXN) break;\n            not_prime[i * p] = 1;\n            if (i % p == 0) break;\n        }\n    }\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        int n;\n        cin >> n;\n\n        auto it = upper_bound(primes.begin(), primes.end(), n / 3);\n        int q = *it;\n        int k = min(q - 1, n - q);\n\n        vector<int> ans;\n        ans.reserve(n);\n        ans.push_back(q);\n        for (int d = 1; d <= k; ++d) {\n            ans.push_back(q - d);\n            ans.push_back(q + d);\n        }\n        for (int x = 1; x <= q - k - 1; ++x) ans.push_back(x);\n        for (int x = q + k + 1; x <= n; ++x) ans.push_back(x);\n\n        for (int i = 0; i < n; ++i) {\n            if (i) cout << ' ';\n            cout << ans[i];\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "记偏差 $d_j = p_j - q$、前缀偏差和 $D_i = \\sum_{j=1}^i d_j = S_i - i \\cdot q$。条件 $c_i = \\lceil S_i / i \\rceil = q$ 充要等价于 $-(i - 1) \\le D_i \\le 0$ 对所有 $1 \\le i \\le L$ 成立。我们需要同时证明该解存在性（至少产生 $\\lfloor n/3 \\rfloor - 1$ 个质数均值）并直接构造使前缀字典序最大的唯一序列。",
+          "brute_force_bottleneck": "暴力枚举 $n!$ 个排列没有利用前缀偏差不等式 $-(i - 1) \\le D_i \\le 0$ 逐位锁定极大可选元素的强代数结构。",
+          "core_insight_walkthrough": "先由**伯特兰-切比雪夫定理**：对任意 $a = \\lfloor n / 3 \\rfloor \\ge 1$，区间 $(a, 2a]$ 内必存在质数，故最小质数 $q > a$ 满足 $a + 1 \\le q \\le 2a$，从而 $k = \\min(q - 1, n - q) \\ge a$，保证 $L = 2k + 1 \\ge 2\\lfloor n/3 \\rfloor + 1 > \\lfloor n/3 \\rfloor - 1$（$n=2$ 时 $q=2, L=1$ 亦满足）。再用数学归纳法证明极大前缀唯一性：第一步 $D_1 = 0$ 迫使 $p_1 = q$；假设前 $2r - 1$ 项恰好用完 $[q-(r-1), q+(r-1)]$ 且 $D_{2r-1} = 0$，则第 $2r$ 步需 $d_{2r} \\le 0$，未用数中最大合法值唯一为 $q - r$（此时 $D_{2r} = -r \\ge -(2r-1)$）；第 $2r+1$ 步需 $d_{2r+1} \\le r$，未用数中最大合法值唯一为 $q + r$（恢复 $D_{2r+1} = 0$）。因此前 $L$ 项必为以 $q$ 为中心的对称振荡序列 $q, q-1, q+1, \\dots, q-k, q+k$，剩余元素 $[1, q-k-1]$ 与 $[q+k+1, n]$ 按升序拼接即可。代码先用欧拉线性筛 $O(N_{\\max})$ 预处理质数表，再对每组测试用 `upper_bound` 二分出 $q$ 后 $O(n)$ 闭式输出。",
+          "pitfalls": [
+            "当 $n = 2$ 时 $q = 2, k = 0$，剩余元素落在左侧 `[1, q - k - 1]`（即 `1`）而非右侧，因此必须同时遍历左剩余段 `[1, q - k - 1]` 和右剩余段 `[q + k + 1, n]`，缺一不可。",
+            "欧拉筛内层乘法 `1LL * i * p > MAXN` 必须转为 `long long` 防止溢出。",
+            "多测场景下务必在读入 $t$ 之前一次性完成线性筛预处理，避免每组重复筛质数导致超时。"
+          ],
+          "annotated_code_notes": "线性筛保证每个合数仅被其最小质因子筛去一次；`upper_bound(..., n / 3)` 精准返回首个严格大于 $\\lfloor n / 3 \\rfloor$ 的质数；双指针中心振荡与两段升序补尾全程仅顺序写入 `vector`，时间与常数均达理论最优。",
+          "pattern_mantra": "伯特兰定锚质，偏差锁零界；中心左右摆，余数升序接。"
+        }
+      },
+      {
+        "approach_name": "正解二：埃氏筛 + std::set 平衡树在线贪心维护前缀上界",
+        "time_complexity": "O(N_max log log N_max + sum(n log n))",
+        "space_complexity": "O(N_max)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p2_03_elem_number_theory",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <set>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    const int LIMIT = 100005;\n    vector<uint8_t> is_prime(LIMIT + 1, 1);\n    is_prime[0] = is_prime[1] = 0;\n    for (int i = 2; 1LL * i * i <= LIMIT; ++i) {\n        if (is_prime[i]) {\n            for (int j = i * i; j <= LIMIT; j += i) {\n                is_prime[j] = 0;\n            }\n        }\n    }\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        int n;\n        cin >> n;\n\n        int q = n / 3 + 1;\n        while (!is_prime[q]) ++q;\n        int k = min(q - 1, n - q);\n        int L = 2 * k + 1;\n\n        set<int> pool;\n        for (int x = 1; x <= n; ++x) {\n            pool.emplace_hint(pool.end(), x);\n        }\n\n        vector<int> res;\n        res.reserve(n);\n        long long pref = 0;\n\n        for (int step = 1; step <= L; ++step) {\n            long long max_allow = 1LL * step * q - pref;\n            int cap = static_cast<int>(min<long long>(n, max_allow));\n            auto it = pool.upper_bound(cap);\n            --it;\n            int chosen = *it;\n            pool.erase(it);\n            pref += chosen;\n            res.push_back(chosen);\n        }\n\n        for (int rem : pool) {\n            res.push_back(rem);\n        }\n\n        for (int i = 0; i < n; ++i) {\n            if (i) cout << ' ';\n            cout << res[i];\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "若不预先猜出“中心交替振荡”的闭式规律，仅从题意的前缀条件 $c_i = \\lceil (S_{i-1} + p_i) / i \\rceil = q$ 出发，每一步要求最大化当前位 $p_i$，本质是动态维护未用数集合中的前驱最大值查询。",
+          "brute_force_bottleneck": "若每步都从 $n$ 到 $1$ 线性扫描寻找满足 $S_{i-1} + v \\le i \\cdot q$ 的最大未用数 $v$，单组复杂度为 $O(n^2)$，当 $n = 10^5$ 时达到 $10^{10}$ 次操作必然超时。",
+          "core_insight_walkthrough": "将条件 $\\lceil (S_{i-1} + v) / i \\rceil \\le q$ 改写为严格整数上界 $v \\le i \\cdot q - S_{i-1}$。由于我们在前 $L$ 步始终从剩余数中贪心选取不超过 `max_allow = 1LL * step * q - pref` 的最大元素，前缀偏差 $D_i$ 会在 $0$ 与 $-r$ 之间自动震荡，绝不会跌破下界 $-(i-1)$。因此只需先用埃拉托斯特尼筛预处理质数判定表并线性找出 $q$，再把 $1 \\dots n$ 存入红黑树 `std::set<int>`：每步调用 `upper_bound(cap)` 再退一位 `--it` 即可在 $O(\\log n)$ 内取出并删除最大合法元素；前 $L$ 步结束后直接顺序遍历 `pool` 中剩余元素即为字典序最小后缀。",
+          "pitfalls": [
+            "**高危 32 位整型溢出坑**：当 $n = 10^5$ 时 $q = 33343, L = 66685$，乘积 $L \\cdot q \\approx 2.22 \\times 10^9 > 2^{31} - 1$！计算 `1LL * step * q - pref` 必须使用 `long long`，且与 `n` 取最小值时务必显式写成 `min<long long>(n, max_allow)` 防止 64 位 Linux 下模板类型推导失败。",
+            "初始化 `std::set` 时使用 `pool.emplace_hint(pool.end(), x)` 可将建树时间从 $O(n \\log n)$ 降至均摊 $O(n)$，大幅降低 STL 常数。",
+            "埃氏筛外层循环条件应写成 `1LL * i * i <= LIMIT` 以防大上限扩展时平方溢出。"
+          ],
+          "annotated_code_notes": "本解法完全无需硬背振荡公式，直接从原题不等式推导出在线贪心策略，借助 `std::set` 的有序前驱查找自然涌现出最优排列，是考场上从直觉推导迈向满分的高通用性范式。",
+          "pattern_mantra": "上界转整数，乘积防爆仓；红黑查前驱，余集天然序。"
+        }
+      },
+      {
+        "approach_name": "正解三：免筛 6k±1 试除判质 + 路径压缩前驱并查集在线贪心构造",
+        "time_complexity": "O(sum(n * alpha(n)) + t * sqrt(n) * log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_03_elem_number_theory",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nbool is_prime_6k(int x) {\n    if (x < 2) return false;\n    if (x == 2 || x == 3) return true;\n    if (x % 2 == 0 || x % 3 == 0) return false;\n    for (int d = 5; d <= x / d; d += 6) {\n        if (x % d == 0 || x % (d + 2) == 0) return false;\n    }\n    return true;\n}\n\nstruct PrevAvailDSU {\n    vector<int> prev_id;\n    explicit PrevAvailDSU(int n) : prev_id(n + 1) {\n        for (int i = 0; i <= n; ++i) prev_id[i] = i;\n    }\n    int find_le(int x) {\n        int r = x;\n        while (prev_id[r] != r) r = prev_id[r];\n        while (prev_id[x] != r) {\n            int p = prev_id[x];\n            prev_id[x] = r;\n            x = p;\n        }\n        return r;\n    }\n    void consume(int x) {\n        prev_id[x] = find_le(x - 1);\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        int n;\n        cin >> n;\n\n        int q = n / 3 + 1;\n        while (!is_prime_6k(q)) ++q;\n        int k = min(q - 1, n - q);\n        int L = 2 * k + 1;\n\n        PrevAvailDSU dsu(n);\n        vector<int> out;\n        out.reserve(n);\n        long long acc = 0;\n\n        for (int idx = 1; idx <= L; ++idx) {\n            long long rhs = 1LL * idx * q - acc;\n            int query_pos = static_cast<int>(min<long long>(n, rhs));\n            int pick = dsu.find_le(query_pos);\n            dsu.consume(pick);\n            acc += pick;\n            out.push_back(pick);\n        }\n\n        for (int v = 1; v <= n; ++v) {\n            if (dsu.prev_id[v] == v) {\n                out.push_back(v);\n            }\n        }\n\n        for (int i = 0; i < n; ++i) {\n            if (i) cout << ' ';\n            cout << out[i];\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "观察在线贪心过程对未用数集合的操作仅有两类：查询不超过 `cap` 的最大未用数、删除该数（且永不重新插入）。这种“静态值域上的只删不增前驱查询”无需红黑树维护动态插入，可用并查集降至近线性时间；同时寻址质数 $q$ 亦无需全局筛表。",
+          "brute_force_bottleneck": "`std::set` 每个节点需要额外指针与动态内存分配，在 $10^5$ 规模下存在显著常数与 $O(\\log n)$ 树高开销；全局筛法在单次大值域查询场景下会占用与值域成正比的常驻内存。",
+          "core_insight_walkthrough": "数论部分：根据质数间距分布，在 $n \\le 10^5$ 内任意位置向后找首个质数最多只需检查数十个整数，采用 $6k \\pm 1$ 步进试除法（跳过 $2$ 与 $3$ 的倍数，每步跨 $6$ 检验 $d$ 和 $d+2$）单次定位 $q$ 仅需约 $10^4$ 次运算且零额外筛表空间。数据结构部分：构建前驱并查集 `PrevAvailDSU(n)`，`find_le(x)` 返回 $\\le x$ 的最大未用整数；每消耗整数 `pick` 就将其父节点合并至 `find_le(pick - 1)`。前 $L$ 步结束后，未曾被消耗的整数 `v` 必然严格满足 `prev_id[v] == v`，只需 $1 \\dots n$ 线性扫描一次即可按升序收尾，完全省去额外的 `used[]` 标记数组。",
+          "pitfalls": [
+            "试除循环条件写作 `d <= x / d` 而非 `d * d <= x`，天然免疫任意 32 位整数平方溢出。",
+            "并查集 `prev_id` 必须包含哨兵下标 `0`（总长 `n + 1`），这样消耗 `pick = 1` 时 `find_le(0)` 安全返回 `0` 而不会数组负下标越界。",
+            "`rhs = 1LL * idx * q - acc` 与 `min<long long>(n, rhs)` 同样必须统一 64 位整型，防止在 $n = 10^5$ 时出现整型溢出。"
+          ],
+          "annotated_code_notes": "将只删不增的值域前驱查询抽象为向左路径压缩的并查集，既摆脱了 `std::set` 的指针分配开销，又利用根不变式 `prev_id[v] == v` 零辅助空间输出升序后缀，兼具极佳的时空效率与工程可读性。",
+          "pattern_mantra": "六步试除省筛表，只删前驱并查集；左连压缩近线性，根点即余升序出。"
+        }
+      }
+    ]
+  }
+]

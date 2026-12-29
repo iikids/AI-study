@@ -1,0 +1,455 @@
+[
+  {
+    "queue_id": "PUB-0325",
+    "batch_id": "pub_017",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "source_uid": "atcoder:arc224_e",
+    "code": "AT_ARC224_E",
+    "pid": "AT_ARC224_E",
+    "slug": "at-arc224-e",
+    "title": "子串消除最短长度",
+    "node_code": "p2_07_greedy_models",
+    "primary_kp": "p2_07_greedy_models",
+    "secondary_kps": [
+      "p2_02_stl_containers",
+      "p3_11_interval_dp"
+    ],
+    "target_phase": 3,
+    "difficulty_rating": 1838,
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 1024,
+    "tags": [
+      "ARC",
+      "贪心",
+      "栈",
+      "字符串",
+      "区间DP"
+    ],
+    "content_md": "## 题目描述\n\n给定一个仅由字符 `A`、`B`、`C` 组成的字符串 $S$。\n\n你可以执行以下操作零次或多次：\n\n- 选择 $S$ 中一个等于 `A`、`AB` 或 `ABC` 的**连续子串**并将其删除，剩余的左右两部分按原相对顺序重新拼接在一起。\n\n请你求出经过若干次操作后，字符串 $S$ 最终能够达到的**最小长度**。\n\n本题包含多组测试数据。\n\n## 输入格式\n\n第一行包含一个正整数 $T$，表示测试数据组数。\n\n接下来 $T$ 行，每行包含一个仅由大写字母 `A`、`B`、`C` 组成的字符串 $S$。\n\n## 输出格式\n\n输出共 $T$ 行，第 $i$ 行输出一个整数，表示第 $i$ 组测试数据中 $S$ 最终能达到的最小长度。\n\n## 数据范围\n\n- $1 \\le T \\le 10^5$\n- $1 \\le |S| \\le 10^6$\n- 单个测试点内所有测试数据的 $|S|$ 之和不超过 $10^6$\n\n### 子任务约定\n\n- **Subtask 1（20 分）**：$|S| \\le 100$，单个测试点内 $\\sum |S| \\le 250$。\n- **Subtask 2（30 分）**：$|S| \\le 5000$，单个测试点内 $\\sum |S| \\le 10^4$。\n- **Subtask 3（50 分）**：无额外限制。\n\n## 样例说明\n\n在样例 1 的第 1 组数据 `CAABCB` 中：\n\n1. 删除第 $3 \\sim 5$ 个字符组成的子串 `ABC`，字符串变为 `CAB`；\n2. 删除第 $2 \\sim 3$ 个字符组成的子串 `AB`，字符串变为 `C`；\n3. 此时无法继续操作，最终最小长度为 $1$。\n\n在第 4 组数据 `AABBCC` 中，可以先删去中间的 `AB` 得到 `ABCC`，再删去前缀 `ABC` 得到 `C`，可以证明无法将两个 `C` 全部消除，故最小长度为 $1$。",
+    "samples": [
+      {
+        "input": "5\nCAABCB\nB\nAAABBC\nAABBCC\nCABCCBCBAABCBBBAABAABACABBC\n",
+        "output": "1\n1\n0\n1\n7\n"
+      },
+      {
+        "input": "5\nABABCC\nABACB\nAABACB\nAAAA\nCCBB\n",
+        "output": "0\n1\n0\n0\n4\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "区间 DP 判定可消串与线性划分",
+        "time_complexity": "O(\\sum |S|^3)",
+        "space_complexity": "O(|S|^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic void solve_one() {\n    string s;\n    cin >> s;\n    int n = static_cast<int>(s.size());\n    int stride = n + 2;\n    vector<uint8_t> can(static_cast<size_t>(stride) * stride, 0);\n    vector<uint8_t> can_ab(static_cast<size_t>(stride) * stride, 0);\n\n    auto idx = [stride](int l, int r) -> size_t {\n        return static_cast<size_t>(l) * stride + static_cast<size_t>(r);\n    };\n    auto is_empty_or_can = [&](int l, int r) -> bool {\n        if (l > r) return true;\n        return can[idx(l, r)] != 0;\n    };\n\n    for (int len = 1; len <= n; ++len) {\n        for (int l = 1; l + len - 1 <= n; ++l) {\n            int r = l + len - 1;\n            if (s[l - 1] != 'A') {\n                continue;\n            }\n            if (len >= 2 && s[r - 1] == 'B' && is_empty_or_can(l + 1, r - 1)) {\n                can_ab[idx(l, r)] = 1;\n            }\n            bool ok = is_empty_or_can(l + 1, r);\n            if (!ok) {\n                for (int k = l + 1; k <= r; ++k) {\n                    if (can_ab[idx(l, k)] && is_empty_or_can(k + 1, r)) {\n                        ok = true;\n                        break;\n                    }\n                }\n            }\n            if (!ok && s[r - 1] == 'C') {\n                for (int k = l + 1; k <= r - 1; ++k) {\n                    if (can_ab[idx(l, k)] && is_empty_or_can(k + 1, r - 1)) {\n                        ok = true;\n                        break;\n                    }\n                }\n            }\n            if (!ok) {\n                for (int k = l; k < r; ++k) {\n                    if (can[idx(l, k)] && can[idx(k + 1, r)]) {\n                        ok = true;\n                        break;\n                    }\n                }\n            }\n            if (ok) {\n                can[idx(l, r)] = 1;\n            }\n        }\n    }\n\n    vector<int> dp(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        dp[i] = dp[i - 1] + 1;\n        for (int j = 1; j <= i; ++j) {\n            if (can[idx(j, i)]) {\n                dp[i] = min(dp[i], dp[j - 1]);\n            }\n        }\n    }\n    cout << dp[n] << '\\n';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int t = 0;\n    if (cin >> t) {\n        while (t--) {\n            solve_one();\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每次操作只能删除当前字符串中连续的 `A`、`AB` 或 `ABC`。若最终保留了下标为 $i_1 < i_2 < \\dots < i_k$ 的字符，那么这些被保留的字符在全过程中从未被删除，必然像隔板一样阻止其左右两侧发生跨界拼接。因此，问题等价于：选出尽量少的保留字符作为隔板，使得被隔板切分出的每一段连续子串都可以被**完整消除为空串**。",
+          "brute_force_bottleneck": "直接暴力搜索每次删除哪个位置会产生指数级状态。而一旦意识到『保留字符是永久隔板』，只要先判断任意区间 $S[l..r]$ 是否能完全消除，就能转化为最基础的线性划分 DP；但区间判定本身需要枚举断点，时间复杂度为 $O(|S|^3)$、空间复杂度为 $O(|S|^2)$，仅适用于小规模子任务（$|S| \\le 100$）。",
+          "core_insight_walkthrough": "把完全可消除字符串的集合记为 $E$，从『最后一次删除操作』倒推，可得精确的上下文无关文法：$E \\to \\varepsilon \\mid E\\,E \\mid \\text{A}\\,E \\mid \\text{A}\\,E\\,\\text{B}\\,E \\mid \\text{A}\\,E\\,\\text{B}\\,E\\,\\text{C}\\,E$。为了避免枚举两个断点导致 $O(N^4)$，增设辅助状态 `can_ab[l][r]` 表示 $S[l..r]$ 形如 `A` + $E$ + `B`（只需判断 `s[l]=='A' && s[r]=='B' && can[l+1][r-1]`）。据此可在 $O(N^3)$ 内推出所有 `can[l][r]`，再用 `dp[i] = min(dp[i-1]+1, min_{can[j][i]} dp[j-1])` 求出最小保留长度。",
+          "pitfalls": [
+            "容易漏掉 `can[l][k] && can[k+1][r]` 拼接转移，从而无法把 `(A E B E C) + E` 这类先消 `ABC` 后接其他可消段的情形转移完整。",
+            "判断空区间 `l > r` 时必须返回 `true`，否则形如 `A`、`AB`、`ABC` 这样中间夹着空串的基础情形会被误判为不可消。",
+            "该做法空间为 $O(|S|^2)$、时间为 $O(|S|^3)$，在 $|S| \\ge 4000$ 的子任务中会明确超时或超内存，仅作为 Subtask 1 的标准部分分解与对拍基准。"
+          ],
+          "annotated_code_notes": "代码使用一维扁平数组 `can` 和 `can_ab` 提升缓存局部性，并利用『任何非空可消串必以 `A` 开头』在循环入口直接跳过 `s[l-1] != 'A'` 的左端点；最后通过 $O(N^2)$ 线性划分 DP 汇总最优解。",
+          "pattern_mantra": "留字作墙隔左右，可消区间文法求；先定 AB 降一维，线性划分解小优。"
+        }
+      },
+      {
+        "approach_name": "从左向右贪心状态栈（子序列支配性）",
+        "time_complexity": "O(\\sum |S|)",
+        "space_complexity": "O(|S|)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    cin >> t;\n    vector<int> st;\n    while (t--) {\n        string s;\n        cin >> s;\n        st.clear();\n        st.reserve(s.size());\n        int kept = 0;\n\n        for (char ch : s) {\n            if (ch == 'A') {\n                st.push_back(1);\n            } else if (ch == 'B') {\n                while (!st.empty() && st.back() == 2) {\n                    st.pop_back();\n                }\n                if (st.empty()) {\n                    ++kept;\n                } else {\n                    st.back() = 2;\n                }\n            } else {\n                while (!st.empty() && st.back() == 1) {\n                    st.pop_back();\n                }\n                if (st.empty()) {\n                    ++kept;\n                } else {\n                    st.pop_back();\n                }\n            }\n        }\n        cout << kept << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由上下文无关文法 $E \\to \\varepsilon \\mid \\text{A}\\,E \\mid \\text{A}\\,E\\,\\text{B}\\,E \\mid \\text{A}\\,E\\,\\text{B}\\,E\\,\\text{C}\\,E$ 可知，按从左到右扫描一个可消段时，等价于维护一个由未闭合前缀 `A`（记为 `1`）与 `AB`（记为 `2`）组成的下推自动机栈；任意时刻都可以免费弹出并闭合栈顶的 `A` 或 `AB`，而若决定保留当前字符，则代价加 $1$ 且栈被永久清零。",
+          "brute_force_bottleneck": "区间 DP 虽然结构清晰，但 $O(|S|^3)$ 无法承受 $\\sum |S| \\le 10^6$ 的数据规模。瓶颈在于我们在每个位置似乎面临选择：遇到 `B` 时该匹配哪一个 `A`？遇到 `C` 时该匹配哪一个 `AB`？甚至是否应该主动放弃匹配而保留当前字符？",
+          "core_insight_walkthrough": "关键性质是**子序列支配性（Subsequence Dominance）**：若栈状态 $U$ 是栈状态 $V$ 的子序列（均由 `1`/`2` 组成），则对任何后续字符 $x$，只要非确定性自动机能从 $U$ 合法转移到 $U'$，贪心策略从 $V$ 也必定能合法转移到 $V'$ 且 $U'$ 仍是 $V'$ 的子序列！具体地：\n1. 遇 `A`：直接压入 `1`；\n2. 遇 `B`：不断弹出栈顶的 `2`（把夹在中间的 `AB` 单独消掉），若找到最近的 `1` 则升级为 `2`，否则找不到可配对的 `A`，只能保留该 `B`（`kept++`，栈已为空）；\n3. 遇 `C`：不断弹出栈顶的 `1`（把夹在中间的 `A` 单独消掉），若找到最近的 `2` 则配成 `ABC` 弹出，否则只能保留该 `C`（`kept++`，栈已为空）。\n由归纳法可证：在任意前缀处，贪心代价始终 $\\le$ 任何合法方案的代价，且任意合法方案的栈都是贪心栈的子序列！每个 `A` 最多入栈一次、出栈一次，总时间严格 $O(|S|)$。",
+          "pitfalls": [
+            "遇到 `B` 时绝不能直接只看栈顶而忽略栈顶下方被 `AB` 盖住的 `A`（例如 `AABBC` 中，前两个 `A` 入栈为 `[1, 1]`，第 1 个 `B` 使栈变为 `[1, 2]`，第 2 个 `B` 必须先弹掉栈顶的 `2` 才能匹配最底部的 `A` 并变为 `[2]`，随后供 `C` 消除）。",
+            "同理，遇到 `C` 时也不能只看栈顶，必须弹掉挡在 `AB` 上方的若干个 `A`（例如 `ABAC` 中 `C` 需先单独消掉第 2 个 `A` 再与前面的 `AB` 合并）。",
+            "多测复用 `vector<int> st` 时务必每组清空 `st.clear()`，避免跨组残留污染。"
+          ],
+          "annotated_code_notes": "用整数 `1` 表示开放的 `A`，`2` 表示开放的 `AB`。扫描结束时栈内剩余的所有 `1` 和 `2` 均可分别作为 `A` 和 `AB` 免费消除，因此最终答案恰好等于被迫保留的屏障字符总数 `kept`。",
+          "pattern_mantra": "左扫维护开放栈，遇 B 弹二寻近一，遇 C 弹一寻近二，栈空无配计留字。"
+        }
+      },
+      {
+        "approach_name": "从右向左无 A 后缀贪心规约栈",
+        "time_complexity": "O(\\sum |S|)",
+        "space_complexity": "O(|S|)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    cin >> t;\n    string suffix_stack;\n    while (t--) {\n        string s;\n        cin >> s;\n        suffix_stack.clear();\n        suffix_stack.reserve(s.size());\n\n        for (int i = static_cast<int>(s.size()) - 1; i >= 0; --i) {\n            char cur = s[i];\n            if (cur == 'A') {\n                size_t len = suffix_stack.size();\n                if (len >= 2 && suffix_stack[len - 1] == 'B' && suffix_stack[len - 2] == 'C') {\n                    suffix_stack.pop_back();\n                    suffix_stack.pop_back();\n                } else if (len >= 1 && suffix_stack[len - 1] == 'B') {\n                    suffix_stack.pop_back();\n                }\n            } else {\n                suffix_stack.push_back(cur);\n            }\n        }\n        cout << suffix_stack.size() << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与从左向右等待匹配相反，如果**从右向左**扫描字符串 $S$，并始终把已经处理过的后缀规约成不含 `A` 的最简残余串 $R$（用栈存储，栈顶对应后缀最左端字符），那么每当左侧新加入一个 `A` 时，它面对的是一个纯由 `B` 和 `C` 组成的右侧后缀 $R$。",
+          "brute_force_bottleneck": "从左向右分析时，`A` 可以匹配很远的 `B` 和 `C`，需要维护复杂的状态升级与跨层弹栈；如果不换视角，往往难以一眼看穿局部贪心为何不会影响更左侧的匹配。",
+          "core_insight_walkthrough": "设当前待处理的后缀已规约为纯 `B/C` 串 $R$（不含任何 `A`）。现在在其最左侧拼接一个新字符：\n- 若为 `B` 或 `C`：由于右侧没有 `A`，当前无法触发任何消除，直接压入栈顶即可。\n- 若为 `A`：考察当前 `A` + $R$ 的开头：\n  1. 若 $R$ 以 `BC` 开头，立即消去 `ABC`（弹出栈顶 `B` 与次栈顶 `C`）。因为 `A` 紧挨 `B`，任何最优方案中 `A` 都不可能跨越未被消掉的 `B` 去匹配右侧；而把连续 `BC` 一起删去永远不会令左侧前缀的答案变差（若某方案原用左侧 `A0` 消 `B`，现删 `A0` 单独即可；若用 `A1 B1` 消 `C`，现改消 `A1 B1` 即可）。\n  2. 若 $R$ 以 `B` 开头且下一个字符不是 `C`（即为空或 `B`），则因 $R$ 中没有 `A`，该 `B` 与后面任何 `C` 之间的 `B` 都不可能被先消掉，此 `A` 最多只能带着紧邻的 `B` 一起消去 `AB`（弹出栈顶 `B`）。\n  3. 否则（$R$ 为空或以 `C` 开头），该 `A` 无法携带任何右侧字符，直接单独消去 `A` 即可。\n扫描完成后，栈中剩余的纯 `B/C` 字符均无法再被消除，栈长度即为最终最小长度！",
+          "pitfalls": [
+            "栈中存储的是倒序后缀，因此栈顶 `suffix_stack[len - 1]` 是后缀第 1 个字符，次栈顶 `suffix_stack[len - 2]` 是后缀第 2 个字符；检查 `BC` 时千万不要把顺序写反成 `len-1 == 'C' && len-2 == 'B'`！",
+            "不要试图把 `A` 压入栈中再事后处理，因为只有保证后缀始终不含 `A`，『`B` 后面若不是紧邻 `C` 就永远无法和更远处的 `C` 汇合』这一局部性定理才成立。",
+            "循环变量 `i` 倒序递减到 `0` 时必须使用有符号整数 `int` 而非 `size_t`，否则 `i >= 0` 会因无符号下溢导致死循环。"
+          ],
+          "annotated_code_notes": "整个算法不需要维护任何计数器或状态码：直接用 `string suffix_stack` 充当字符栈，遇 `B`/`C` 入栈，遇 `A` 检查栈顶是否为 `BC`（弹 2 个）或 `B`（弹 1 个），最终输出 `suffix_stack.size()`，代码仅二十余行且常数极小。",
+          "pattern_mantra": "倒扫保纯 BC 栈，逢 A 贪吃 BC 块，次吃单 B 末自消，余栈长即最小解。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef make_deletable(rng, target_len):\n    out = []\n    def gen(budget):\n        if budget <= 0:\n            return\n        while budget > 0:\n            r = rng.random()\n            if budget >= 3 and r < 0.45:\n                rem = budget - 3\n                a = rng.randint(0, rem // 2)\n                b = rng.randint(0, rem - a)\n                out.append('A')\n                gen(a)\n                out.append('B')\n                gen(b)\n                out.append('C')\n                budget = rem - a - b\n            elif budget >= 2 and r < 0.80:\n                rem = budget - 2\n                a = rng.randint(0, rem)\n                out.append('A')\n                gen(a)\n                out.append('B')\n                budget = rem - a\n            else:\n                out.append('A')\n                budget -= 1\n    gen(target_len)\n    return ''.join(out)\n\ndef emit(cases):\n    print(len(cases))\n    for s in cases:\n        print(s)\n\ndef small_edge_cases():\n    return [\n        'A', 'B', 'C', 'AB', 'AC', 'BA', 'BC', 'CA', 'CB', 'ABC',\n        'ACB', 'BAC', 'BCA', 'CAB', 'CBA', 'AABB', 'AABBC', 'AABBCC',\n        'AAABBC', 'ABABCC', 'ABACB', 'AABACB', 'ABAACBB', 'ABABBC',\n        'AABCB', 'CAABCB', 'AABCC', 'ABCBC', 'ACAB', 'BCABC', 'AABCBC'\n    ]\n\ndef main():\n    seed = int(sys.argv[1])\n    mode = sys.argv[2] if len(sys.argv) > 2 else 'small_edges'\n    rng = random.Random(seed * 10007 + 224)\n    if mode == 'small_edges':\n        emit(small_edge_cases())\n    elif mode == 'small_rand_1':\n        cases = [''.join(rng.choices('ABC', weights=[4, 3, 3], k=rng.randint(45, 58))) for _ in range(4)]\n        emit(cases)\n    elif mode == 'small_rand_2':\n        cases = []\n        for _ in range(3):\n            s = ''.join(rng.choices('ABC', weights=[5, 4, 3], k=76))\n            cases.append(s)\n        emit(cases)\n    elif mode == 'small_nested':\n        cases = []\n        for total_len, noise_cnt in [(100, 6), (100, 4), (50, 3)]:\n            base = list(make_deletable(rng, total_len - noise_cnt))\n            for _ in range(noise_cnt):\n                pos = rng.randint(0, len(base))\n                base.insert(pos, rng.choice('BC'))\n            cases.append(''.join(base))\n        emit(cases)\n    elif mode == 'med_kill_dp_1':\n        # Guaranteed worst-case for O(N^3) interval DP, hitting exact |S|=5000 and sum|S|=10000\n        cases = ['A' * 2500 + 'C' * 2500, 'A' * 1700 + 'B' * 1650 + 'C' * 1650]\n        emit(cases)\n    elif mode == 'med_kill_dp_2':\n        cases = [\n            ''.join(rng.choices('ABC', weights=[4, 3, 3], k=4500)),\n            ''.join(rng.choices('ABC', weights=[3, 4, 4], k=4500)),\n        ]\n        emit(cases)\n    elif mode == 'med_nested':\n        cases = []\n        for _ in range(2):\n            base = list(make_deletable(rng, 4480))\n            for _ in range(20):\n                base.insert(rng.randint(0, len(base)), rng.choice('BC'))\n            cases.append(''.join(base))\n        emit(cases)\n    elif mode == 'med_tricky_pops':\n        c1 = 'A' * 1500 + 'AB' * 1000 + 'B' * 750 + 'C' * 750\n        c2 = 'AB' * 1250 + 'A' * 1000 + 'C' * 1000 + 'B' * 500\n        emit([c1, c2])\n    elif mode == 'large_rand':\n        cases = [\n            ''.join(rng.choices('ABC', weights=[4, 3, 3], k=30000)),\n            ''.join(rng.choices('ABC', weights=[5, 4, 3], k=30000)),\n            ''.join(rng.choices('ABC', weights=[3, 4, 4], k=30000)),\n        ]\n        emit(cases)\n    elif mode == 'large_many_t':\n        # Exact T=100000, sum|S|<=10^6, compact DEFLATE via cyclic diverse 500-case pool\n        pool = small_edge_cases()\n        while len(pool) < 500:\n            k = rng.randint(1, 9)\n            pool.append(''.join(rng.choices('ABC', weights=[4, 3, 3], k=k)))\n        cases = [pool[i % 500] for i in range(100000)]\n        emit(cases)\n    elif mode == 'large_deep_stack':\n        # Exact T=1, |S|=1000000, sum|S|=1000000 concatenating deep-stack adversarial segments\n        seg1 = 'A' * 100000 + 'B' * 100000 + 'C' * 100000\n        seg2 = 'A' * 50000 + 'AB' * 50000 + 'B' * 25000 + 'C' * 25000\n        seg3 = 'AB' * 50000 + 'A' * 50000 + 'C' * 25000 + 'B' * 25000\n        seg4 = 'ABC' * 25000 + 'C' * 15000 + 'AAABBC' * 10000\n        seg5 = 'AABACB' * 12500 + 'AABBCC' * 12500\n        full_s = seg1 + seg2 + seg3 + seg4 + seg5\n        assert len(full_s) == 1000000\n        emit([full_s])\n    elif mode == 'large_hack_mix':\n        cases = []\n        for w in [(5, 3, 2), (4, 4, 3), (3, 3, 3)]:\n            s = list(make_deletable(rng, 25000))\n            for _ in range(200):\n                s.insert(rng.randint(0, len(s)), rng.choices('ABC', weights=w, k=1)[0])\n            cases.append(''.join(s))\n        cases.append('C' * 10000 + 'B' * 10000 + 'A' * 10000)\n        emit(cases)\n    else:\n        emit(small_edge_cases())\n\nif __name__ == '__main__':\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "small_edges"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "small_rand_1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "small_rand_2"
+            ]
+          },
+          {
+            "args": [
+              "4",
+              "small_nested"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5",
+              "med_kill_dp_1"
+            ]
+          },
+          {
+            "args": [
+              "6",
+              "med_kill_dp_2"
+            ]
+          },
+          {
+            "args": [
+              "7",
+              "med_nested"
+            ]
+          },
+          {
+            "args": [
+              "8",
+              "med_tricky_pops"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9",
+              "large_rand"
+            ]
+          },
+          {
+            "args": [
+              "10",
+              "large_many_t"
+            ]
+          },
+          {
+            "args": [
+              "11",
+              "large_deep_stack"
+            ]
+          },
+          {
+            "args": [
+              "12",
+              "large_hack_mix"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0326",
+    "batch_id": "pub_017",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "source_uid": "cf:CF1392D",
+    "code": "CF1392D",
+    "pid": "CF1392D",
+    "slug": "cf1392d",
+    "title": "环形起床战争",
+    "node_code": "p3_11_interval_dp",
+    "primary_kp": "p3_11_interval_dp",
+    "secondary_kps": [
+      "p2_07_greedy_models",
+      "p2_12_linear_dp"
+    ],
+    "target_phase": 3,
+    "difficulty_rating": 1700,
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "Codeforces",
+      "动态规划",
+      "环形DP",
+      "贪心"
+    ],
+    "content_md": "## 题目描述\n\n有 $n$ 名玩家围坐成一个圆环参加起床战争游戏。对所有满足 $2 \\le j \\le n$ 的玩家 $j$，玩家 $j - 1$ 位于玩家 $j$ 的**左侧**，玩家 $j$ 位于玩家 $j - 1$ 的**右侧**；此外，玩家 $n$ 位于玩家 $1$ 的左侧，玩家 $1$ 位于玩家 $n$ 的右侧。\n\n初始时，每名玩家都在攻击自己左侧或右侧的相邻玩家之一，因此每名玩家当前会被 $0$ 名、$1$ 名或 $2$ 名相邻玩家攻击。游戏的理性策略要求如下：\n\n- 如果某名玩家**恰好被 $1$ 名**相邻玩家攻击，那么他必须反过来攻击那名正在攻击他的玩家；\n- 如果某名玩家被 $0$ 名或 $2$ 名相邻玩家攻击，那么他攻击左侧或右侧的相邻玩家都符合理性策略。\n\n你可以劝说任意数量的玩家改变其攻击方向（即从攻击左侧改为攻击右侧，或从攻击右侧改为攻击左侧）。请你计算最少需要劝说多少名玩家，才能使得最终**所有 $n$ 名玩家**都符合理性策略。可以证明在给定约束下一定存在可行方案。\n\n## 输入格式\n\n第一行包含一个正整数 $t$，表示测试数据组数。\n\n每组测试数据占两行：\n\n- 第一行包含一个整数 $n$，表示玩家人数；\n- 第二行包含一个长度为 $n$、仅由 `L` 和 `R` 组成的字符串 $s$，其中第 $j$ 个字符为 `L` 表示玩家 $j$ 初始攻击左侧玩家，为 `R` 表示初始攻击右侧玩家。\n\n## 输出格式\n\n对每组测试数据输出一行一个整数，表示最少需要改变攻击方向的玩家人数。\n\n## 数据范围\n\n- $1 \\le t \\le 10^4$\n- $3 \\le n \\le 2 \\times 10^5$\n- 单个测试点内所有测试数据的 $n$ 之和不超过 $2 \\times 10^5$\n\n### 子任务约定\n\n- **Subtask 1（20 分）**：$3 \\le n \\le 18$，单个测试点内 $\\sum n \\le 200$。\n- **Subtask 2（30 分）**：$3 \\le n \\le 1000$，单个测试点内 $\\sum n \\le 10^4$。\n- **Subtask 3（50 分）**：无额外限制。\n\n## 样例说明\n\n在样例 1 中：\n\n- 第 1 组 `RLRL` 已满足所有玩家理性策略，无需修改，答案为 $0$；\n- 第 2 组 `LRRRRL` 中，将第 $4$ 个字符改为 `L` 得到 `LRRLRL`，环上无连续三个相同字符，答案为 $1$；\n- 第 5 组 `RRRRR` 为全相同圆环，至少需要修改 $2$ 名玩家（例如改为 `RRLRL`），答案为 $2$。",
+    "samples": [
+      {
+        "input": "5\n4\nRLRL\n6\nLRRRRL\n8\nRLLRRRLL\n12\nLLLLRRLRRRLL\n5\nRRRRR\n",
+        "output": "0\n1\n1\n3\n2\n"
+      },
+      {
+        "input": "5\n3\nLLL\n3\nLLR\n4\nLLLL\n6\nRRRRRR\n9\nLLRRRLLLL\n",
+        "output": "1\n0\n2\n2\n3\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "环形无三连剪枝 DFS 回溯",
+        "time_complexity": "O(\\sum \\varphi^n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic int n_cur;\nstatic vector<int> orig_dir;\nstatic int best_ans;\n\nstatic void dfs(int idx, int cost, int first0, int first1, int prev2, int prev1) {\n    if (idx == n_cur) {\n        if (prev2 == prev1 && prev1 == first0) return;\n        if (prev1 == first0 && first0 == first1) return;\n        best_ans = min(best_ans, cost);\n        return;\n    }\n    for (int c = 0; c < 2; ++c) {\n        if (idx >= 2 && prev2 == prev1 && prev1 == c) {\n            continue;\n        }\n        int nc = cost + (c != orig_dir[idx] ? 1 : 0);\n        if (idx == 0) {\n            dfs(1, nc, c, -1, -1, c);\n        } else if (idx == 1) {\n            dfs(2, nc, first0, c, first0, c);\n        } else {\n            dfs(idx + 1, nc, first0, first1, prev1, c);\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    cin >> t;\n    while (t--) {\n        string s;\n        cin >> n_cur >> s;\n        orig_dir.resize(n_cur);\n        for (int i = 0; i < n_cur; ++i) {\n            orig_dir[i] = (s[i] == 'R') ? 1 : 0;\n        }\n        best_ans = n_cur;\n        dfs(0, 0, -1, -1, -1, -1);\n        cout << best_ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "逐一枚举相邻三人 `(s[i-1], s[i], s[i+1])` 的全部 $8$ 种状态可以发现：玩家 $i$ 违背理性策略当且仅当它被左侧单独攻击却向右攻击（`RRR`），或被右侧单独攻击却向左攻击（`LLL`）。因此原题等价于：用最少的字符翻转次数，使长度为 $n$ 的环形串中**不存在任何循环连续子串 `LLL` 或 `RRR`**。",
+          "brute_force_bottleneck": "枚举圆环上所有合法无三连的 `L/R` 方案并计算与原串的汉明距离是最直观的做法。尽管在搜索时实时剪掉连续三个相同字符，长度为 $n$ 的无三连二进制串数量仍按斐波那契数列 $\\Theta(\\varphi^n)$（$\\varphi \\approx 1.618$）指数增长，在 $n \\le 18$ 时仅几千个状态极快通过，但 $n \\ge 50$ 时必然超时。",
+          "core_insight_walkthrough": "采用深度优先回溯按位置 $0 \\to n-1$ 依次决定每名玩家的最终方向 `0(L)` 或 `1(R)`。递归参数只需记住开头的两个方向 `first0, first1` 以及紧邻的前两个方向 `prev2, prev1`：当 `idx >= 2` 时禁止出现 `prev2 == prev1 == c`；当搜满 `idx == n` 时额外检验跨首尾的两个三元组 `(n-2, n-1, 0)` 与 `(n-1, 0, 1)`，合法即更新最小翻转次数。",
+          "pitfalls": [
+            "环形条件容易遗漏首尾相接的两个三元组 `(prev2, prev1, first0)` 与 `(prev1, first0, first1)`，少检查任意一个都会在回绕边界上算错。",
+            "切忌使用 `1 << n` 位运算遍历大 $n$，否则在 $n \\ge 31$ 时触发有符号整数左移未定义行为；改用无三连约束的 DFS 回溯更加规范安全。",
+            "虽然合法性剪枝让 Subtask 1 在毫秒级完成，但搜索树规模仍为指数级，在 Subtask 2 及以上会必然超时。"
+          ],
+          "annotated_code_notes": "函数 `dfs` 不依赖全局数组保存路径，仅凭 4 个轻量整数参数传递头尾局部窗口，既无内存拷贝开销，又直观呈现了后续线性状态机 DP 所需保存的状态维度。",
+          "pattern_mantra": "三连同向即违规，先搜首尾留双窗，步步禁三终验环，小参暴搜验真章。"
+        }
+      },
+      {
+        "approach_name": "拆环为链与首尾双位状态机 DP",
+        "time_complexity": "O(\\sum n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int INF = 1000000000;\n    int t = 0;\n    cin >> t;\n    while (t--) {\n        int n = 0;\n        string s;\n        cin >> n >> s;\n\n        int ans = INF;\n        for (int c0 = 0; c0 < 2; ++c0) {\n            for (int c1 = 0; c1 < 2; ++c1) {\n                int init_cost = (c0 != (s[0] == 'R' ? 1 : 0)) + (c1 != (s[1] == 'R' ? 1 : 0));\n                array<array<int, 2>, 2> dp = {{{INF, INF}, {INF, INF}}};\n                dp[c0][c1] = init_cost;\n\n                for (int i = 2; i < n; ++i) {\n                    int target = (s[i] == 'R') ? 1 : 0;\n                    array<array<int, 2>, 2> ndp = {{{INF, INF}, {INF, INF}}};\n                    for (int a = 0; a < 2; ++a) {\n                        for (int b = 0; b < 2; ++b) {\n                            int cur = dp[a][b];\n                            if (cur >= INF) continue;\n                            for (int c = 0; c < 2; ++c) {\n                                if (a == b && b == c) continue;\n                                int cost = cur + (c != target ? 1 : 0);\n                                if (cost < ndp[b][c]) {\n                                    ndp[b][c] = cost;\n                                }\n                            }\n                        }\n                    }\n                    dp = ndp;\n                }\n\n                for (int a = 0; a < 2; ++a) {\n                    for (int b = 0; b < 2; ++b) {\n                        if (dp[a][b] >= INF) continue;\n                        if (a == b && b == c0) continue;\n                        if (b == c0 && c0 == c1) continue;\n                        ans = min(ans, dp[a][b]);\n                    }\n                }\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在等价转化出『环上不能出现 `LLL` 或 `RRR`』后，最大的障碍是首尾相连带来的后效性：位置 $n-1$ 和 $n-2$ 的选择会反过来受位置 $0$ 与 $1$ 的约束。标准的环形 DP 拆环套路是**枚举环上断口处的状态**，将环彻底变成链。",
+          "brute_force_bottleneck": "回溯搜索把相同前缀长度、相同最近两位 `(a, b)` 的状态重复计算了指数次。实际上，一旦固定了开头两位 `(c0, c1)`，后续决策只关心紧邻的前两位 `(a, b)`，完全满足无后效性与最优子结构。",
+          "core_insight_walkthrough": "外层枚举位置 $0$ 和位置 $1$ 的最终取值 `(c0, c1)`（仅 $2 \\times 2 = 4$ 种情况），将环拆成一条链。随后从 $i = 2$ 到 $n-1$ 滚动维护 $2 \\times 2$ 状态表 `dp[a][b]`，表示已决策完 $0..i$ 且最后两位为 `(a, b)` 的最小翻转次数。转移时枚举第 $i$ 位取 `c`，只需禁止 `a == b && b == c` 即可更新 `ndp[b][c]`。遍历结束后，在 `dp[a][b]` 中筛选满足跨界条件 `!(a == b && b == c0)` 且 `!(b == c0 && c0 == c1)` 的最小值。由于 $n \\ge 3$，该模型对所有 $n$（含 $n=3$）与全相同圆环天然统一，无需任何特判！",
+          "pitfalls": [
+            "若只枚举开头第 $0$ 位 `c0` 而不枚举 `c1`，则在收尾时无法判断跨界三元组 `(n-1, 0, 1)` 是否形成三连同向，必然 WA。",
+            "初始化 `dp` 时不能设为 `0`，必须把不可达状态设为 `INF`，仅将 `dp[c0][c1]` 赋值为前两位的初始修改代价。",
+            "不可将 `INF` 设成 `INT_MAX`，否则转移中 `cur + 1` 可能发生有符号整数溢出；设为 `1e9` 远大于最大答案 $n \\le 2 \\times 10^5$ 且绝不溢出。"
+          ],
+          "annotated_code_notes": "使用定长 `std::array<std::array<int, 2>, 2>` 实现 $O(1)$ 滚动空间，内层全部是 $2 \\times 2 \\times 2$ 定长循环，编译器可完全展开，单组测试点 20 万字符运行时间仅数毫秒。",
+          "pattern_mantra": "环形约束首尾连，枚举前二拆成链，滚动双位禁三同，收尾再验跨界边。"
+        }
+      },
+      {
+        "approach_name": "破环分段（RLE 连续段）贪心公式",
+        "time_complexity": "O(\\sum n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t = 0;\n    cin >> t;\n    while (t--) {\n        int n = 0;\n        string s;\n        cin >> n >> s;\n\n        int start = -1;\n        for (int i = 0; i < n; ++i) {\n            int prev = (i == 0) ? (n - 1) : (i - 1);\n            if (s[i] != s[prev]) {\n                start = i;\n                break;\n            }\n        }\n\n        if (start == -1) {\n            cout << (n + 2) / 3 << '\\n';\n            continue;\n        }\n\n        int ans = 0;\n        int run_len = 0;\n        char last_ch = 0;\n        for (int step = 0; step < n; ++step) {\n            int idx = start + step;\n            if (idx >= n) idx -= n;\n            if (step == 0 || s[idx] == last_ch) {\n                ++run_len;\n            } else {\n                ans += run_len / 3;\n                run_len = 1;\n            }\n            last_ch = s[idx];\n        }\n        ans += run_len / 3;\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "『环上不存在连续 3 个相同字符』等价于『将圆环划分为若干极长相同字符连续段（Run）后，每一段的长度都不超过 2』。由此可以直接从极长连续段的长度分布出发推导闭式贪心解。",
+          "brute_force_bottleneck": "状态机 DP 虽然已经是 $O(n)$，但仍带有 $4 \\times 4 \\times 2$ 的常数，且不如直接统计连续段直观。通过分析连续段修改的下界与构造上界，可以一步写出零常数的纯贪心公式。",
+          "core_insight_walkthrough": "分两种情况讨论：\n1. **全相同圆环**（找不到任意一对相邻不同字符）：至少需要翻转 $1$ 个字符打破全同状态；翻完该字符后，剩余 $n-1$ 个连续相同字符至少需要 $\\lfloor (n-1)/3 \\rfloor$ 次翻转来切成长度 $\\le 2$ 的段，总下界为 $1 + \\lfloor (n-1)/3 \\rfloor = \\lceil n/3 \\rceil = \\lfloor (n+2)/3 \\rfloor$，且等距每隔 $3$ 位翻转即可取到该下界。\n2. **非全相同圆环**：一定存在相邻不同位置 `s[start] != s[start - 1]`。从 `start` 处将环切开成一条链，此时首尾分属不同连续段，环上极长连续段与链上极长连续段完全一一对应！设各极长连续段长度为 $L_1, L_2, \\dots, L_m$：\n   - 下界：每个长度为 $L$ 的段内部可切出 $\\lfloor L/3 \\rfloor$ 个互不相交的长度为 $3$ 的同色块，每块至少翻 $1$ 次，故总翻转数 $\\ge \\sum \\lfloor L_k / 3 \\rfloor$；\n   - 上界：对任意 $L = 3q + r \\ge 3$，当 $r \\in \\{0, 1\\}$ 时翻转段内第 $2, 5, \\dots, 3q-1$ 位，当 $r = 2$ 时翻转第 $3, 6, \\dots, 3q$ 位，均不触碰段首与段尾边界，因此绝不会与相邻异色段粘连形成新三连！上下界重合，精确答案即为 $\\sum \\lfloor L_k / 3 \\rfloor$。",
+          "pitfalls": [
+            "最常见错误是忘记处理首尾同色的连续段合并（例如 `LLRRRLLLL` 中首尾的 `LL` 与 `LLLL` 实际构成一个长度为 $6$ 的连续段，若不从异色交界处 `start` 切开，直接按链算会误得 $0+1+1=2$ 而漏掉 $1$ 次翻转）。",
+            "全相同圆环（如 `RRRRR`）不存在异色交界点，必须单独返回 `(n + 2) / 3`，不能直接套用 `n / 3`（如 $n = 5$ 时答案为 $2$ 而非 $1$）。",
+            "循环结束后别忘了把最后一段的 `run_len / 3` 累加进答案 `ans`。"
+          ],
+          "annotated_code_notes": "先线性扫描寻找任意异色分界点 `start`；若未找到直接输出 `(n + 2) / 3`，否则以 `start` 为起点用一次环绕扫描统计所有极长连续段长度并累加 `run_len / 3`，全程无额外数组分配，代码简洁高效。",
+          "pattern_mantra": "全同圆环上取整，异色破环分段明，段长除三皆独立，上下界合贪心成。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(cases):\n    print(len(cases))\n    for s in cases:\n        print(len(s))\n        print(s)\n\ndef small_edge_cases():\n    return [\n        'LLL', 'RRR', 'LLR', 'RRL', 'LRL', 'RLR',\n        'LLLL', 'RRRR', 'RLRL', 'RRLL', 'LLLR', 'RRRL',\n        'LLLLL', 'RRRRR', 'LRRRRL', 'RLLRRRLL', 'LLLLRRLRRRLL',\n        'LLLLLL', 'RRRRRR', 'LLLLLLL', 'LLRRRLLLL', 'RRLRRLLRR'\n    ]\n\ndef main():\n    seed = int(sys.argv[1])\n    mode = sys.argv[2] if len(sys.argv) > 2 else 'small_edges'\n    rng = random.Random(seed * 10009 + 1392)\n    if mode == 'small_edges':\n        emit(small_edge_cases())\n    elif mode == 'small_rand_1':\n        cases = [''.join(rng.choices('LR', k=rng.randint(8, 15))) for _ in range(10)]\n        emit(cases)\n    elif mode == 'small_rand_2':\n        cases = []\n        for _ in range(8):\n            p = rng.choice([0.2, 0.35, 0.5, 0.65, 0.8])\n            k = rng.randint(14, 17)\n            cases.append(''.join('R' if rng.random() < p else 'L' for _ in range(k)))\n        emit(cases)\n    elif mode == 'small_max':\n        cases = [\n            'R' * 18,\n            'L' * 18,\n            'LL' + 'R' * 6 + 'L' * 5 + 'R' * 4 + 'L',\n            'RRR' + 'L' * 7 + 'R' * 5 + 'LLL',\n            ''.join(rng.choices('LR', k=18)),\n            ''.join(rng.choices('LR', weights=[7, 3], k=18)),\n        ]\n        emit(cases)\n    elif mode == 'med_kill_dfs':\n        cases = [\n            'R' * 55,\n            'L' * 54,\n            'RL' * 27 + 'R',\n            ''.join(rng.choices('LR', k=55)),\n            'LL' + 'R' * 20 + 'L' * 20 + 'R' * 10 + 'LLL',\n        ]\n        emit(cases)\n    elif mode == 'med_rand':\n        cases = []\n        for _ in range(20):\n            k = rng.randint(200, 450)\n            w = rng.choice([(1, 1), (3, 1), (1, 3), (5, 2)])\n            cases.append(''.join(rng.choices('LR', weights=w, k=k)))\n        emit(cases)\n    elif mode == 'med_wrap':\n        cases = []\n        for _ in range(10):\n            k = rng.randint(500, 950)\n            mid = []\n            cur = 'L'\n            while sum(len(x) for x in mid) < k - 40:\n                r = rng.randint(1, 15)\n                mid.append(cur * r)\n                cur = 'R' if cur == 'L' else 'L'\n            s = 'L' * 17 + ''.join(mid) + 'L' * 19\n            cases.append(s[:k])\n        emit(cases)\n    elif mode == 'med_mono':\n        cases = []\n        for k in [300, 301, 302, 599, 600, 601, 997, 998, 999, 1000]:\n            ch = 'L' if k % 2 == 0 else 'R'\n            cases.append(ch * k)\n        emit(cases)\n    elif mode == 'large_rand':\n        cases = [\n            ''.join(rng.choices('LR', k=50000)),\n            ''.join(rng.choices('LR', weights=[4, 1], k=50000)),\n            ''.join(rng.choices('LR', weights=[1, 4], k=50000)),\n            ''.join(rng.choices('LR', weights=[2, 3], k=50000)),\n        ]\n        emit(cases)\n    elif mode == 'large_many_t':\n        cases = []\n        for i in range(10000):\n            k = 3 + (i % 13)\n            if i % 17 == 0:\n                cases.append(('L' if i % 2 == 0 else 'R') * k)\n            else:\n                cases.append(''.join(rng.choices('LR', k=k)))\n        emit(cases)\n    elif mode == 'large_mono_max':\n        # Exact t=1, n=200000, sum n=200000\n        emit(['R' * 200000])\n    elif mode == 'large_structured_hack':\n        c1 = 'R' * 19999 + 'L' + 'R' * 20000\n        c2 = 'RL' * 20000\n        c3 = 'L' * 13333 + 'R' * 13334 + 'L' * 13333\n        c4 = ('RRRLL' * 8000)\n        c5 = ('LLR' * 13333) + 'L'\n        emit([c1, c2, c3, c4, c5])\n    else:\n        emit(small_edge_cases())\n\nif __name__ == '__main__':\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "small_edges"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "small_rand_1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "small_rand_2"
+            ]
+          },
+          {
+            "args": [
+              "4",
+              "small_max"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5",
+              "med_kill_dfs"
+            ]
+          },
+          {
+            "args": [
+              "6",
+              "med_rand"
+            ]
+          },
+          {
+            "args": [
+              "7",
+              "med_wrap"
+            ]
+          },
+          {
+            "args": [
+              "8",
+              "med_mono"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9",
+              "large_rand"
+            ]
+          },
+          {
+            "args": [
+              "10",
+              "large_many_t"
+            ]
+          },
+          {
+            "args": [
+              "11",
+              "large_mono_max"
+            ]
+          },
+          {
+            "args": [
+              "12",
+              "large_structured_hack"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

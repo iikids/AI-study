@@ -1,0 +1,431 @@
+[
+  {
+    "code": "V7PUB_P3_053",
+    "pid": "V7PUB_P3_053",
+    "slug": "v7pub-p3-053",
+    "source_uid": "elite_mock:public:V7PUB_P3_053",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_05_segment_tree_core",
+    "secondary_node_codes": [
+      "p3_04_fenwick_bit",
+      "p2_02_stl_containers"
+    ],
+    "difficulty_rating": 1648,
+    "title": "基因序列的最长稳定片段",
+    "tags": [
+      "CSP-S联考",
+      "数据结构",
+      "线段树",
+      "区间合并",
+      "树状数组"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n在生物信息学基因比对实验中，研究员得到两条长度均为 $n$ 的基因序列 $S$ 和 $T$，每条序列均由字符 `A`、`C`、`G`、`T` 构成，位点按 $1$ 到 $n$ 编号。\n\n若位点 $i$ 满足 $S_i = T_i$，则称该位点当前处于**稳定匹配状态**（记作 `1`）；否则称该位点处于**错配状态**（记作 `0`）。\n\n接下来实验室将按顺序执行 $q$ 次操作，操作分为以下三种类型：\n\n1. `1 l r`：**同源修复**——将闭区间 $[l, r]$ 内的所有位点修复为稳定匹配状态（状态统一置为 `1`）。\n2. `2 l r`：**定向诱变**——将闭区间 $[l, r]$ 内的所有位点诱变为错配状态（状态统一置为 `0`）。\n3. `3 l r`：**稳定片段比对查询**——查询闭区间 $[l, r]$ 内，最长的**连续稳定匹配位点**（即连续全 `1` 子段）的长度；若区间 $[l, r]$ 内不存在任何稳定匹配位点，则输出 `0`。\n\n请你对每次类型 `3` 的查询，输出对应的最长连续稳定匹配片段长度。\n\n## 输入格式\n\n第一行包含两个整数 $n, q$，分别表示基因序列的长度与操作次数。\n\n第二行包含一个长度为 $n$、仅由 `A`、`C`、`G`、`T` 组成的字符串 $S$。\n\n第三行包含一个长度为 $n$、仅由 `A`、`C`、`G`、`T` 组成的字符串 $T$。\n\n接下来 $q$ 行，每行包含三个整数 `op l r`，表示一次操作，含义见题目描述。\n\n## 输出格式\n\n对于每次 `op = 3` 的查询操作，输出一行一个整数，表示闭区间 $[l, r]$ 内最长连续稳定匹配片段的长度。\n\n## 样例解释\n\n对于样例 1，初始两序列逐位比对得到的匹配状态为 `1 1 1 0 0 1 1 1`：\n- 第 1 次操作 `3 1 8`：区间 $[1, 8]$ 中最长连续 `1` 为 $[1, 3]$ 或 $[6, 8]$，长度为 $3$；\n- 第 2 次操作 `1 4 5`：状态变为 `1 1 1 1 1 1 1 1`；\n- 第 3 次操作 `3 1 8`：整段全部匹配，长度为 $8$；\n- 第 4 次操作 `2 3 6`：状态变为 `1 1 0 0 0 0 1 1`；\n- 第 5 次操作 `3 1 8`：最长连续 `1` 长度为 $2$。\n\n## 数据范围\n\n对于全部测试数据，保证 $1 \\le n, q \\le 10^5$，$S, T$ 长度均为 $n$ 且仅含大写字母 `A`、`C`、`G`、`T`，每次操作满足 $\\mathrm{op} \\in \\{1, 2, 3\\}$ 且 $1 \\le l \\le r \\le n$，至少存在一次查询操作。\n\n本题共设 3 个子任务（Subtask），采用捆绑测试：\n- **Subtask 1（30 分）**：$1 \\le n, q \\le 2000$；\n- **Subtask 2（30 分）**：特殊性质——所有操作中不包含 `op = 2`（仅含同源修复与查询），$1 \\le n, q \\le 10^5$；\n- **Subtask 3（40 分）**：无特殊限制，$1 \\le n, q \\le 10^5$。",
+    "samples": [
+      {
+        "input": "8 5\nACGTACGT\nACGGTCGT\n3 1 8\n1 4 5\n3 1 8\n2 3 6\n3 1 8\n",
+        "output": "3\n8\n2\n"
+      },
+      {
+        "input": "10 6\nAACCGGTTAA\nAACCTTGGAA\n3 2 9\n3 5 8\n1 5 7\n3 3 8\n2 1 10\n3 1 10\n",
+        "output": "3\n0\n5\n0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nBASES = \"ACGT\"\n\ndef make_pair_from_bits(bits, rng):\n    s = []\n    t = []\n    for b in bits:\n        c = BASES[rng.randrange(4)]\n        s.append(c)\n        if b:\n            t.append(c)\n        else:\n            t.append(BASES[(BASES.index(c) + 1) % 4])\n    return \"\".join(s), \"\".join(t)\n\ndef make_periodic_random_pair(n, period, p_one, rng, zero_prefix=0):\n    base_bits = [1 if rng.random() < p_one else 0 for _ in range(period)]\n    bs, bt = make_pair_from_bits(base_bits, rng)\n    rep = (n // period) + 1\n    s = (bs * rep)[:n]\n    t = (bt * rep)[:n]\n    if zero_prefix > 0:\n        s = (\"A\" * zero_prefix) + s[zero_prefix:]\n        t = (\"G\" * zero_prefix) + t[zero_prefix:]\n    return s, t\n\ndef emit(n, s, t, ops):\n    out = [f\"{n} {len(ops)}\", s, t]\n    out.extend(f\"{op} {l} {r}\" for op, l, r in ops)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef build_wide_query_macro(n, updates):\n    # 19 wide op=3 queries (length 98500..100000) per 1 update -> 95% wide queries (~9.4e9 scanned bytes for q=100000)\n    macro = []\n    u_cnt = len(updates)\n    for k, upd in enumerate(updates):\n        macro.append(upd)\n        for j in range(19):\n            off_l = 1 + ((k * 37 + j * 53) % 700)\n            off_r = n - ((k * 41 + j * 59) % 700)\n            macro.append((3, off_l, off_r))\n    return macro\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260530 + cid * 9973)\n\n    if cid == 1:\n        # Subtask 1: minimal boundary n=1\n        emit(1, \"A\", \"G\", [(3, 1, 1), (1, 1, 1), (3, 1, 1), (2, 1, 1), (3, 1, 1), (1, 1, 1), (3, 1, 1)])\n    elif cid == 2:\n        # Subtask 1: small all-match/mismatch & edge touches\n        n = 16\n        bits = [1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1, 1, 0]\n        s, t = make_pair_from_bits(bits, rng)\n        ops = [\n            (3, 1, 16), (3, 2, 15), (3, 5, 6), (1, 2, 2), (3, 1, 5),\n            (1, 5, 6), (3, 1, 10), (2, 4, 8), (3, 1, 16), (3, 3, 9),\n            (1, 1, 16), (3, 1, 16), (2, 1, 16), (3, 1, 16), (1, 16, 16), (3, 14, 16)\n        ]\n        emit(n, s, t, ops)\n    elif cid == 3:\n        # Subtask 1: small random stress\n        n, q = 300, 500\n        bits = [rng.randrange(2) for _ in range(n)]\n        s, t = make_pair_from_bits(bits, rng)\n        ops = []\n        for i in range(q):\n            op = 3 if i == q - 1 else rng.choice([1, 2, 3, 3])\n            l = rng.randint(1, n)\n            r = rng.randint(l, min(n, l + rng.choice([0, 3, 20, n])))\n            ops.append((op, l, r))\n        emit(n, s, t, ops)\n    elif cid == 4:\n        # Subtask 1: max subtask 1 (n=2000, q=2000)\n        n, q = 2000, 2000\n        bits = [(i % 3 != 0) for i in range(n)]\n        s, t = make_pair_from_bits(bits, rng)\n        ops = []\n        for i in range(q):\n            op = 3 if i % 2 == 0 else rng.choice([1, 2])\n            if op == 3:\n                l = rng.randint(1, 400)\n                r = rng.randint(1600, n)\n            else:\n                l = rng.randint(1, n)\n                r = min(n, l + rng.randint(0, 120))\n            ops.append((op, l, r))\n        emit(n, s, t, ops)\n    elif cid == 5:\n        # Subtask 2: monotone (op in {1, 3}), true random stress\n        n, q = 2000, 2500\n        bits = [1 if rng.random() < 0.25 else 0 for _ in range(n)]\n        s, t = make_pair_from_bits(bits, rng)\n        ops = []\n        for i in range(q):\n            op = 1 if (i % 3 == 0 and i < q - 5) else 3\n            l = rng.randint(1, n)\n            if op == 1:\n                r = min(n, l + rng.randint(0, 15))\n            else:\n                r = rng.randint(l, n)\n            ops.append((op, l, r))\n        emit(n, s, t, ops)\n    elif cid == 6:\n        # Subtask 2: n=100000, q=100000 monotone + unpredictable 50/50 pattern (~9.4e9 brute scan)\n        n, q = 100000, 100000\n        s, t = make_periodic_random_pair(n, 1024, 0.50, rng)\n        ops = []\n        for _ in range(300):\n            l = rng.randint(1, n)\n            r = min(n, l + rng.randint(0, 40))\n            ops.append((1, l, r))\n            ql = rng.randint(1, n)\n            ops.append((3, ql, rng.randint(ql, n)))\n        updates = [\n            (1, 24995, 25008),\n            (1, 49990, 50012),\n            (1, 74992, 75010),\n            (1, 12495, 12505),\n            (1, 62490, 62510),\n            (1, 87495, 87505),\n        ]\n        macro = build_wide_query_macro(n, updates)\n        while len(ops) < q - 20:\n            ops.extend(macro)\n        ops = ops[:q - 20]\n        for j in range(10):\n            l = 49900 + j * 15\n            ops.append((1, l, l + 20))\n            ops.append((3, 1, n))\n        emit(n, s, t, ops[:q])\n    elif cid == 7:\n        # Subtask 2: n=100000, q=100000 monotone midpoint bridge hack (~9.4e9 brute scan)\n        n, q = 100000, 100000\n        s, t = make_periodic_random_pair(n, 512, 0.52, rng)\n        ops = []\n        for p in (2, 4, 25000, 50000, 50001, 75000, 99999, 100000):\n            ops.append((1, p, p))\n            ops.append((3, max(1, p - 15), min(n, p + 15)))\n        for _ in range(250):\n            p = rng.randint(1, n)\n            ops.append((1, p, min(n, p + rng.randint(0, 25))))\n            ql = rng.randint(1, n)\n            ops.append((3, ql, rng.randint(ql, n)))\n        updates = [\n            (1, 10000, 10025),\n            (1, 33330, 33360),\n            (1, 49980, 50030),\n            (1, 66660, 66690),\n            (1, 90000, 90035),\n        ]\n        macro = build_wide_query_macro(n, updates)\n        while len(ops) < q:\n            ops.extend(macro)\n        emit(n, s, t, ops[:q])\n    elif cid == 8:\n        # Subtask 2: n=100000, q=100000 zero-prefix + unpredictable core + final full-merge (~9.4e9 brute scan)\n        n, q = 100000, 100000\n        s, t = make_periodic_random_pair(n, 1024, 0.48, rng, zero_prefix=3000)\n        ops = [(3, 1, 3000), (3, 1, 1), (3, 2999, 3000)]\n        for _ in range(250):\n            l = rng.randint(3001, n)\n            r = min(n, l + rng.randint(0, 35))\n            ops.append((1, l, r))\n            ops.append((3, max(1, l - 40), min(n, r + 40)))\n        updates = [\n            (1, 1500, 1520),\n            (1, 2990, 3015),\n            (1, 40000, 40040),\n            (1, 55000, 55045),\n            (1, 80000, 80030),\n        ]\n        macro = build_wide_query_macro(n, updates)\n        while len(ops) < q - 10:\n            ops.extend(macro)\n        ops = ops[:q - 10]\n        ops.extend([\n            (1, 1, 3000),\n            (3, 1, 5000),\n            (1, 3001, 50000),\n            (3, 1, n),\n            (1, 50001, n),\n            (3, 1, n),\n            (3, 12345, 67890),\n            (3, 1, 1),\n            (3, n, n),\n            (3, 2, n - 1),\n        ])\n        emit(n, s, t, ops[:q])\n    elif cid == 9:\n        # Subtask 3: true dense random mixed stress (n=2500, q=3000)\n        n, q = 2500, 3000\n        bits = [rng.randrange(2) for _ in range(n)]\n        s, t = make_pair_from_bits(bits, rng)\n        ops = []\n        for i in range(q):\n            op = 3 if i == q - 1 else rng.choice([1, 2, 3, 3])\n            l = rng.randint(1, n)\n            span = rng.choice([0, 1, 5, 40, 300, n])\n            r = min(n, l + rng.randint(0, span))\n            ops.append((op, l, r))\n        emit(n, s, t, ops)\n    elif cid == 10:\n        # Subtask 3: n=100000, q=100000 unpredictable core + heavy lazy-tag/ODT suffix (~9.4e9 brute scan)\n        n, q = 100000, 100000\n        s, t = make_periodic_random_pair(n, 1024, 0.50, rng)\n        ops = []\n        for _ in range(250):\n            op = rng.choice([1, 2, 3])\n            l = rng.randint(1, n)\n            r = min(n, l + rng.randint(0, 80))\n            ops.append((op, l, r))\n        updates = [\n            (1, 49900, 50100),\n            (2, 49980, 50020),\n            (1, 24950, 25100),\n            (2, 25000, 25010),\n            (1, 74900, 75080),\n            (2, 74950, 75030),\n        ]\n        macro = build_wide_query_macro(n, updates)\n        while len(ops) < q - 120:\n            ops.extend(macro)\n        ops = ops[:q - 120]\n        # Suffix: intense full-range lazy-tag & ODT override tests\n        suffix_block = [\n            (1, 1, 90000),\n            (2, 20000, 50000),\n            (3, 1, n),\n            (3, 15000, 85000),\n            (1, 40000, 100000),\n            (2, 49999, 50001),\n            (3, 1, n),\n            (3, 45000, 55000),\n            (2, 1, n),\n            (3, 1, n),\n            (1, 25000, 75000),\n            (3, 10000, 90000),\n        ]\n        for _ in range(10):\n            ops.extend(suffix_block)\n        emit(n, s, t, ops[:q])\n    elif cid == 11:\n        # Subtask 3: n=100000, q=100000 high-fragmentation + hole-punching + boundary clipping (~9.4e9 brute scan)\n        n, q = 100000, 100000\n        s, t = make_periodic_random_pair(n, 768, 0.50, rng)\n        ops = []\n        for _ in range(300):\n            op = rng.choice([1, 2, 3])\n            l = rng.randint(1, n)\n            r = min(n, l + rng.randint(0, 60))\n            ops.append((op, l, r))\n        updates = [\n            (1, 30000, 30200),\n            (2, 30050, 30050),\n            (2, 30120, 30121),\n            (1, 30050, 30050),\n            (1, 60000, 60250),\n            (2, 60100, 60105),\n        ]\n        macro = build_wide_query_macro(n, updates)\n        while len(ops) < q - 100:\n            ops.extend(macro)\n        ops = ops[:q - 100]\n        for _ in range(10):\n            ops.extend([\n                (1, 10000, 90000),\n                (2, 30000, 30000),\n                (2, 60000, 60001),\n                (3, 1, n),\n                (3, 10001, 59999),\n                (3, 29999, 60002),\n                (1, 30000, 30000),\n                (3, 1, n),\n                (2, 20000, 80000),\n                (3, 5000, 95000),\n            ])\n        emit(n, s, t, ops[:q])\n    else:\n        # Subtask 3: n=100000, q=100000 max-scale multi-phase stress (~9.4e9 brute scan)\n        n, q = 100000, 100000\n        s, t = make_periodic_random_pair(n, 1024, 0.50, rng)\n        ops = []\n        for _ in range(300):\n            op = rng.choice([1, 2, 3])\n            l = rng.randint(1, n)\n            r = min(n, l + rng.randint(0, 120))\n            ops.append((op, l, r))\n        updates = [\n            (1, 15000, 15300),\n            (2, 15100, 15180),\n            (1, 50000, 50400),\n            (2, 50150, 50250),\n            (1, 85000, 85300),\n            (2, 85120, 85160),\n        ]\n        macro = build_wide_query_macro(n, updates)\n        while len(ops) < q - 200:\n            ops.extend(macro)\n        ops = ops[:q - 200]\n        for _ in range(100):\n            op = rng.choice([1, 2, 3])\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            ops.append((op, l, r))\n        suffix = [\n            (1, 1, n), (2, 10001, 20000), (2, 50001, 60000), (3, 1, n), (3, 15000, 55000),\n            (1, 15000, 55000), (3, 1, n), (2, 1, 40000), (3, 20000, 99999), (1, 40000, 40001),\n        ]\n        for _ in range(10):\n            ops.extend(suffix)\n        emit(n, s, t, ops[:q])\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "线段树区间合并与懒标记",
+        "time_complexity": "O((n + q) log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstruct SegNode {\n    int len = 0;\n    int pre = 0;\n    int suf = 0;\n    int best = 0;\n};\n\nSegNode merge_node(const SegNode& L, const SegNode& R) {\n    if (L.len == 0) return R;\n    if (R.len == 0) return L;\n    SegNode res;\n    res.len = L.len + R.len;\n    res.pre = (L.pre == L.len) ? (L.len + R.pre) : L.pre;\n    res.suf = (R.suf == R.len) ? (R.len + L.suf) : R.suf;\n    res.best = max({L.best, R.best, L.suf + R.pre});\n    return res;\n}\n\nclass SegmentTree {\npublic:\n    explicit SegmentTree(const vector<int>& init_match)\n        : n_(static_cast<int>(init_match.size()) - 1) {\n        tr_.assign(4 * n_ + 5, SegNode{});\n        lazy_.assign(4 * n_ + 5, -1);\n        build(1, 1, n_, init_match);\n    }\n\n    void assign_range(int ql, int qr, int val) {\n        update(1, 1, n_, ql, qr, val);\n    }\n\n    int query_max_run(int ql, int qr) {\n        return query(1, 1, n_, ql, qr).best;\n    }\n\nprivate:\n    int n_;\n    vector<SegNode> tr_;\n    vector<int> lazy_;\n\n    void apply(int idx, int val) {\n        int full = val ? tr_[idx].len : 0;\n        tr_[idx].pre = full;\n        tr_[idx].suf = full;\n        tr_[idx].best = full;\n        lazy_[idx] = val;\n    }\n\n    void push_down(int idx) {\n        if (lazy_[idx] != -1) {\n            apply(idx << 1, lazy_[idx]);\n            apply(idx << 1 | 1, lazy_[idx]);\n            lazy_[idx] = -1;\n        }\n    }\n\n    void build(int idx, int l, int r, const vector<int>& a) {\n        tr_[idx].len = r - l + 1;\n        if (l == r) {\n            int v = a[l];\n            tr_[idx].pre = v;\n            tr_[idx].suf = v;\n            tr_[idx].best = v;\n            return;\n        }\n        int mid = (l + r) >> 1;\n        build(idx << 1, l, mid, a);\n        build(idx << 1 | 1, mid + 1, r, a);\n        tr_[idx] = merge_node(tr_[idx << 1], tr_[idx << 1 | 1]);\n    }\n\n    void update(int idx, int l, int r, int ql, int qr, int val) {\n        if (ql <= l && r <= qr) {\n            apply(idx, val);\n            return;\n        }\n        push_down(idx);\n        int mid = (l + r) >> 1;\n        if (ql <= mid) update(idx << 1, l, mid, ql, qr, val);\n        if (qr > mid) update(idx << 1 | 1, mid + 1, r, ql, qr, val);\n        tr_[idx] = merge_node(tr_[idx << 1], tr_[idx << 1 | 1]);\n    }\n\n    SegNode query(int idx, int l, int r, int ql, int qr) {\n        if (ql <= l && r <= qr) return tr_[idx];\n        push_down(idx);\n        int mid = (l + r) >> 1;\n        if (qr <= mid) return query(idx << 1, l, mid, ql, qr);\n        if (ql > mid) return query(idx << 1 | 1, mid + 1, r, ql, qr);\n        return merge_node(query(idx << 1, l, mid, ql, qr),\n                          query(idx << 1 | 1, mid + 1, r, ql, qr));\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    string s, t;\n    cin >> s >> t;\n    vector<int> match(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        match[i] = (s[i - 1] == t[i - 1]) ? 1 : 0;\n    }\n\n    SegmentTree seg(match);\n    for (int i = 0; i < q; ++i) {\n        int op, l, r;\n        cin >> op >> l >> r;\n        if (op == 1) {\n            seg.assign_range(l, r, 1);\n        } else if (op == 2) {\n            seg.assign_range(l, r, 0);\n        } else {\n            cout << seg.query_max_run(l, r) << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "两条基因序列 $S, T$ 仅用于生成初始 0/1 匹配数组 $a_i = [S_i = T_i]$，后续操作全部作用于该 0/1 数组：操作 1 是区间赋值为 1，操作 2 是区间赋值为 0，操作 3 是查询闭区间 $[l, r]$ 内的最长连续 1 子段长度。",
+          "brute_force_bottleneck": "朴素做法每次修改或查询直接遍历 $[l, r]$，单次复杂度 $O(n)$，在 $n, q = 10^5$ 时总操作数可达 $10^{10}$ 级别，必然超时。需要能在对数时间内完成整段赋值与跨中点连续段拼接的数据结构。",
+          "core_insight_walkthrough": "采用线段树区间合并模型。对每个节点维护四个量：区间长度 `len`、紧贴左端点的连续 1 长度 `pre`、紧贴右端点的连续 1 长度 `suf`、以及区间内最长连续 1 长度 `best`。合并左右儿子 $(L, R)$ 时：`pre = (L.pre == L.len) ? L.len + R.pre : L.pre`，`suf = (R.suf == R.len) ? R.len + L.suf : R.suf`，`best = max({L.best, R.best, L.suf + R.pre})`。对于区间覆盖 0 或 1，引入覆盖懒标记 `lazy`（`-1` 表示无标记，`0/1` 表示整段覆盖值），打标时直接将 `pre, suf, best` 同步置为 `0` 或 `len`，下传时直接覆盖子节点的懒标记。查询 $[ql, qr]$ 时若横跨中点，直接将左右子区间返回的 `SegNode` 调用同一 `merge_node` 合并即可。",
+          "pitfalls": [
+            "懒标记的“无标记”哨兵必须设为 `-1`，切忌设为 `0`，否则无法区分“无懒标记”与“将整段赋值为 0”。",
+            "查询结果跨左右儿子时，不能只取 `max(左答案, 右答案)`，必须把左右儿子返回的完整结构体按 `merge_node` 合并，否则会漏掉横跨 `mid` 与 `mid+1` 的 `L.suf + R.pre`。",
+            "合并时判断全满条件必须使用 `L.pre == L.len` 而非固定常量，查询返回空节点时需先判 `len == 0` 直接返回另一侧。",
+            "线段树数组必须开到 `4 * n + 5`，避免满二叉树最底层索引越界。"
+          ],
+          "annotated_code_notes": "`merge_node` 封装区间半群结合律，建树、修改回溯和跨中点查询三处复用同一合并函数，杜绝逻辑分叉；`apply` 与 `push_down` 负责 $O(1)$ 整段覆盖与懒标下传；主函数先将双碱基串压平为 `match[1..n]`，随后按操作类型分别派发。",
+          "pattern_mantra": "最长连续看三段，前缀后缀跨中线；覆盖懒标负一判，查询一样做合并。"
+        }
+      },
+      {
+        "approach_name": "极长匹配段有序集合 + 区间最值树状数组",
+        "time_complexity": "O((n + q) log^2 n) 均摊",
+        "space_complexity": "O(n)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p3_04_fenwick_bit"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <set>\n#include <string>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct MaxFenwick {\n    int n;\n    vector<int> val;\n    vector<int> bit;\n\n    explicit MaxFenwick(int sz) : n(sz), val(sz + 1, 0), bit(sz + 1, 0) {}\n\n    void set_point(int pos, int v) {\n        val[pos] = v;\n        for (int i = pos; i <= n; i += i & -i) {\n            int mx = val[i];\n            int lim = i - (i & -i);\n            for (int j = i - 1; j > lim; j -= j & -j) {\n                if (bit[j] > mx) mx = bit[j];\n            }\n            bit[i] = mx;\n        }\n    }\n\n    int range_max(int l, int r) const {\n        if (l > r) return 0;\n        int res = 0;\n        int cur = r;\n        while (cur >= l) {\n            int prev_idx = cur - (cur & -cur);\n            if (prev_idx >= l - 1) {\n                if (bit[cur] > res) res = bit[cur];\n                cur = prev_idx;\n            } else {\n                if (val[cur] > res) res = val[cur];\n                --cur;\n            }\n        }\n        return res;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    string dna_a, dna_b;\n    cin >> dna_a >> dna_b;\n\n    set<pair<int, int>> runs;\n    MaxFenwick rmax(n);\n\n    int pos = 1;\n    while (pos <= n) {\n        if (dna_a[pos - 1] != dna_b[pos - 1]) {\n            ++pos;\n            continue;\n        }\n        int start = pos;\n        while (pos <= n && dna_a[pos - 1] == dna_b[pos - 1]) ++pos;\n        int finish = pos - 1;\n        runs.emplace(start, finish);\n        rmax.set_point(start, finish - start + 1);\n    }\n\n    while (q--) {\n        int type, l, r;\n        cin >> type >> l >> r;\n        if (type == 1) {\n            auto it = runs.lower_bound({l, 0});\n            if (it != runs.begin()) {\n                auto prev_it = prev(it);\n                if (prev_it->second >= l - 1) it = prev_it;\n            }\n            int merged_l = l, merged_r = r;\n            while (it != runs.end() && it->first <= r + 1) {\n                merged_l = min(merged_l, it->first);\n                merged_r = max(merged_r, it->second);\n                rmax.set_point(it->first, 0);\n                it = runs.erase(it);\n            }\n            runs.emplace(merged_l, merged_r);\n            rmax.set_point(merged_l, merged_r - merged_l + 1);\n        } else if (type == 2) {\n            auto it = runs.lower_bound({l, 0});\n            if (it != runs.begin()) {\n                auto prev_it = prev(it);\n                if (prev_it->second >= l) it = prev_it;\n            }\n            int rem_l1 = -1, rem_r1 = -1;\n            int rem_l2 = -1, rem_r2 = -1;\n            while (it != runs.end() && it->first <= r) {\n                int seg_l = it->first;\n                int seg_r = it->second;\n                rmax.set_point(seg_l, 0);\n                it = runs.erase(it);\n                if (seg_l < l) {\n                    rem_l1 = seg_l;\n                    rem_r1 = l - 1;\n                }\n                if (seg_r > r) {\n                    rem_l2 = r + 1;\n                    rem_r2 = seg_r;\n                }\n            }\n            if (rem_l1 != -1) {\n                runs.emplace(rem_l1, rem_r1);\n                rmax.set_point(rem_l1, rem_r1 - rem_l1 + 1);\n            }\n            if (rem_l2 != -1) {\n                runs.emplace(rem_l2, rem_r2);\n                rmax.set_point(rem_l2, rem_r2 - rem_l2 + 1);\n            }\n        } else {\n            int best = 0;\n            int inner_l = l;\n            auto it_l = runs.upper_bound({l, n + 1});\n            bool covered_all = false;\n            if (it_l != runs.begin()) {\n                auto p = prev(it_l);\n                if (p->second >= l) {\n                    best = max(best, min(p->second, r) - l + 1);\n                    if (p->second >= r) {\n                        covered_all = true;\n                    } else {\n                        inner_l = p->second + 1;\n                    }\n                }\n            }\n            if (!covered_all) {\n                int inner_r = r;\n                auto it_r = runs.upper_bound({r, n + 1});\n                if (it_r != runs.begin()) {\n                    auto p = prev(it_r);\n                    if (p->second >= r) {\n                        best = max(best, r - max(p->first, l) + 1);\n                        inner_r = p->first - 1;\n                    }\n                }\n                if (inner_l <= inner_r) {\n                    best = max(best, rmax.range_max(inner_l, inner_r));\n                }\n            }\n            cout << best << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将所有处于匹配状态的位置划分为若干互不相交且互不相邻的极长全 1 闭区间 $[L, R]$。修复操作会把触碰或相交的极长段融合为一段，诱变操作则会削去或劈裂覆盖到的极长段。",
+          "brute_force_bottleneck": "仅用 `std::set` 维护极长连续段虽然可以用均摊 $O((n+q)\\log n)$ 完成修改，但面对任意闭区间 $[l, r]$ 查询时，若逐个枚举落在 $[l, r]$ 内部的极长段求长度最大值，单次查询仍会退化为 $O(n)$。",
+          "core_insight_walkthrough": "注意到任意查询 $[l, r]$ 中，与 $[l, r]$ 相交的极长 1 段只有三类：覆盖左端点 $l$ 的至多一段、覆盖右端点 $r$ 的至多一段、以及完全落在 $(l, r)$ 内部的若干段。前两类可在 `std::set` 中通过 `upper_bound` 各用 $O(\\log n)$ 定位并截断计算；对于第三类完全包含段，由于所有极长段互不相交，它们的左端点 $L$ 恰好落在闭区间 $[\\mathrm{inner\\_l}, \\mathrm{inner\\_r}]$ 内。我们在每段左端点 $L$ 处向“支持单点任意修改与区间最大值的树状数组（MaxFenwick）”写入长度 $R - L + 1$（删除段时写回 0）。由于每次修改最多新增 2 个极长段，每段至多被删除一次，整个过程插入/删除总次数严格受限于 $O(n + q)$，从而以均摊 $O((n+q)\\log^2 n)$ 稳过所有构造与随机数据。",
+          "pitfalls": [
+            "操作 1（修复 $[l, r]$）不仅要合并与 $[l, r]$ 相交的段，还必须合并紧邻的 $[L, l-1]$ 和 $[r+1, R]$（判断条件为 `prev_it->second >= l - 1` 与 `it->first <= r + 1`），否则会破坏“极长段不相邻”的不变量。",
+            "操作 2（诱变 $[l, r]$）若一个极长段同时满足 `seg_l < l` 且 `seg_r > r`，会被劈成左右两段，必须同时保存并在擦除循环结束后一并重新插入。",
+            "普通树状数组不能直接支持“权值变小”的区间最大值修改；本解法在 `set_point` 中沿祖先链枚举 `j = i - 1; j > i - lowbit(i); j -= lowbit(j)` 精确重构 `bit[i]`，保证单点改小同样 100% 正确。",
+            "查询时若覆盖 $l$ 的段已经满足 `p->second >= r`，说明整个 $[l, r]$ 均为 1，直接得出答案 $r - l + 1$ 并跳过后续内部查询。"
+          ],
+          "annotated_code_notes": "`MaxFenwick` 实现单点更新 $O(\\log^2 n)$ 与区间最大值查询 $O(\\log^2 n)$；`runs` 用 `std::set<pair<int,int>>` 维护所有极长 1 段并在每次增删段时同步更新 `rmax`；查询分三路处理：左端截断、右端截断以及完全内部段的 `rmax.range_max(inner_l, inner_r)`。",
+          "pattern_mantra": "极长区间入有序，修改均摊常数个；端点截断中段查，最值树状来兜底。"
+        }
+      },
+      {
+        "approach_name": "数组直接模拟与线性扫描（暴力部分分）",
+        "time_complexity": "O(n + qn)",
+        "space_complexity": "O(n)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    string seq1, seq2;\n    cin >> seq1 >> seq2;\n\n    vector<uint8_t> same(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        same[i] = static_cast<uint8_t>(seq1[i - 1] == seq2[i - 1]);\n    }\n\n    for (int step = 0; step < q; ++step) {\n        int cmd, left_pos, right_pos;\n        cin >> cmd >> left_pos >> right_pos;\n        if (cmd == 1 || cmd == 2) {\n            uint8_t target = (cmd == 1) ? 1 : 0;\n            for (int idx = left_pos; idx <= right_pos; ++idx) {\n                same[idx] = target;\n            }\n        } else {\n            int ans = 0;\n            int streak = 0;\n            for (int idx = left_pos; idx <= right_pos; ++idx) {\n                if (same[idx]) {\n                    ++streak;\n                    if (streak > ans) ans = streak;\n                } else {\n                    streak = 0;\n                }\n            }\n            cout << ans << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将两条碱基串预处理为布尔数组 `same[1..n]`，之后按题意逐条模拟区间置 1、区间置 0 和区间最长连续 1 扫描。",
+          "brute_force_bottleneck": "当 $n, q \\le 2000$ 时，最坏执行次数不超过 $4 \\times 10^6$，可在几十毫秒内稳拿 Subtask 1 的 30 分；但进入 $n, q = 10^5$ 的 Subtask 2 与 Subtask 3 后，大量宽区间操作会使时间复杂度飙升至 $O(nq) \\approx 10^{10}$ 而必然 TLE。",
+          "core_insight_walkthrough": "考场实战中，先用 20 行直接模拟代码锁定 30 分部分分，并作为后续线段树或有序集合+树状数组正解的对拍标尺（Brute-force Checker）。查询时维护当前连续匹配计数器 `streak`，遇到 `1` 累加并更新 `ans`，遇到 `0` 立即清零即可。",
+          "pitfalls": [
+            "查询范围是闭区间 `[left_pos, right_pos]`，扫描结束后不必额外处理末尾，但每次新查询前必须把 `ans` 和 `streak` 重置为 0。",
+            "字符串下标从 0 开始，而题目位点从 1 开始，初始化 `same[i]` 时注意对应 `seq1[i - 1] == seq2[i - 1]`。",
+            "切勿忘记关闭 `cin/cout` 同步流，避免大量输出拖慢边界部分分。"
+          ],
+          "annotated_code_notes": "用 `vector<uint8_t> same(n + 1)` 紧凑存储匹配状态；`cmd == 1 || cmd == 2` 合并为统一赋值循环；`cmd == 3` 线性扫描统计最大连续 1 长度。代码简短透明，适合快速验证样例与对拍。",
+          "pattern_mantra": "先打暴力保底分，下标对齐扫连续；既拿子任务又能拍，再冲对数满分题。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "CF2020D",
+    "pid": "CF2020D",
+    "slug": "cf2020d",
+    "source_uid": "cf:CF2020D",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_01_dsu",
+    "secondary_node_codes": [
+      "p2_12_linear_dp",
+      "p1_10_complexity_prefix_two_ptr",
+      "p2_09_bfs_shortest"
+    ],
+    "difficulty_rating": 1800,
+    "title": "等差连点连通块",
+    "tags": [
+      "并查集",
+      "动态规划",
+      "差分",
+      "图论",
+      "等差数列"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n在一个宁静的傍晚，爱丽丝在一条直线上画了 $n$ 个点，从左到右依次编号为 $1$ 到 $n$。初始时，任意两个点之间都没有连边，因此所有点互不连通。\n\n接下来，爱丽丝依次进行 $m$ 次操作。在第 $i$ 次操作中：\n- 她选定三个整数 $a_i, d_i, k_i$（其中 $1 \\le d_i \\le 10$）；\n- 她选中所有下标构成等差数列的点：$a_i, a_i + d_i, a_i + 2d_i, \\dots, a_i + k_i \\cdot d_i$，并在这些被选中的点之间两两连上无向边。\n\n若两个点之间存在一条由若干条（可以是 $0$ 条）连边组成的路径，则称这两个点属于同一个**连通块**。\n\n请你在所有 $m$ 次操作完成后，计算这 $n$ 个点最终形成的连通块数量。\n\n## 输入格式\n\n本题包含多组测试数据。第一行包含一个整数 $t$，表示测试数据组数。\n\n对于每组测试数据：\n- 第一行包含两个整数 $n, m$，分别表示点的数量与操作次数。\n- 接下来 $m$ 行，第 $i$ 行包含三个整数 $a_i, d_i, k_i$，描述第 $i$ 次连边操作。\n\n## 输出格式\n\n对于每组测试数据，输出一行一个整数，表示全部操作结束后连通块的总数。\n\n## 样例解释\n\n对于样例 1：\n- 第 1 组数据中，$n = 10$。第一次操作将 $\\{1, 3, 5, 7, 9\\}$ 连成一块，第二次操作将 $\\{2, 4, 6, 8, 10\\}$ 连成一块，共有 $2$ 个连通块。\n- 第 2 组数据中，$n = 100$。唯一一次操作将 $\\{19, 21, 23, 25, 27\\}$ 共 $5$ 个点连成一个连通块，其余 $95$ 个点各自独立，共 $1 + 95 = 96$ 个连通块。\n- 第 3 组数据中，$n = 100$。三次操作依次连接了 $1 \\sim 11$、$7 \\sim 19$、$17 \\sim 79$ 之间的奇数点，它们相互重叠合并为大小为 $40$ 的单个连通块，其余 $60$ 个点独立，共 $1 + 60 = 61$ 个连通块。\n\n## 数据范围\n\n对于全部测试数据，保证：\n- $1 \\le t \\le 10^5$；\n- $1 \\le n, m \\le 2 \\times 10^5$；\n- 所有测试数据的 $n$ 之和不超过 $2 \\times 10^5$，所有测试数据的 $m$ 之和不超过 $2 \\times 10^5$；\n- $1 \\le a_i \\le a_i + k_i \\cdot d_i \\le n$，$1 \\le d_i \\le 10$，$0 \\le k_i \\le n$。\n\n本题共设 3 个子任务（Subtask），采用捆绑测试：\n- **Subtask 1（30 分）**：$\\sum n \\le 2000$，$\\sum m \\le 2000$；\n- **Subtask 2（30 分）**：特殊性质——所有操作均满足 $d_i = 1$，$\\sum n, \\sum m \\le 2 \\times 10^5$；\n- **Subtask 3（40 分）**：无特殊限制，$\\sum n, \\sum m \\le 2 \\times 10^5$。",
+    "samples": [
+      {
+        "input": "3\n10 2\n1 2 4\n2 2 4\n100 1\n19 2 4\n100 3\n1 2 5\n7 2 6\n17 2 31\n",
+        "output": "2\n96\n61\n"
+      },
+      {
+        "input": "4\n1 1\n1 1 0\n6 3\n1 2 2\n2 3 1\n4 1 0\n12 2\n1 10 1\n2 10 1\n5 2\n1 1 4\n2 1 2\n",
+        "output": "1\n3\n10\n1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(cases):\n    lines = [str(len(cases))]\n    for n, ops in cases:\n        lines.append(f\"{n} {len(ops)}\")\n        lines.extend(f\"{a} {d} {k}\" for a, d, k in ops)\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20200400 + cid * 7919)\n\n    if cid == 1:\n        # Subtask 1: tiny & edge cases (n=1, k=0, d=10, full connect, disjoint)\n        cases = [\n            (1, [(1, 1, 0), (1, 10, 0)]),\n            (2, [(1, 1, 1)]),\n            (2, [(1, 2, 0), (2, 1, 0)]),\n            (11, [(1, 10, 1)]),\n            (10, [(1, 3, 3), (2, 3, 2), (3, 3, 2)]),\n            (10, [(1, 3, 3), (2, 3, 2), (1, 1, 1)]),\n            (15, [(1, 7, 2), (2, 6, 2), (8, 6, 1), (14, 1, 1)]),\n            (20, [(1, 2, 9), (2, 4, 4), (3, 5, 3), (10, 10, 1)]),\n        ]\n        emit(cases)\n    elif cid == 2:\n        # Subtask 1: small multi-test random\n        cases = []\n        for _ in range(20):\n            n = rng.randint(15, 55)\n            m = rng.randint(15, 55)\n            ops = []\n            for _ in range(m):\n                d = rng.randint(1, 10)\n                a = rng.randint(1, n)\n                k = rng.randint(0, (n - a) // d)\n                ops.append((a, d, k))\n            cases.append((n, ops))\n        emit(cases)\n    elif cid == 3:\n        # Subtask 1: cross-d bridging chains\n        cases = []\n        for _ in range(4):\n            n, m = 400, 400\n            ops = []\n            for _ in range(m):\n                d = rng.randint(1, 10)\n                a = rng.randint(1, n)\n                k = rng.randint(0, min((n - a) // d, 12))\n                ops.append((a, d, k))\n            cases.append((n, ops))\n        emit(cases)\n    elif cid == 4:\n        # Subtask 1: max Subtask 1 (sum n = 2000, sum m = 2000, long jumps)\n        cases = []\n        for _ in range(2):\n            n, m = 1000, 1000\n            ops = []\n            for _ in range(m):\n                d = rng.randint(1, 10)\n                a = rng.randint(1, n // 2)\n                max_k = (n - a) // d\n                k = rng.randint(max_k // 2, max_k)\n                ops.append((a, d, k))\n            cases.append((n, ops))\n        emit(cases)\n    elif cid == 5:\n        # Subtask 2: d=1 medium random\n        cases = []\n        for _ in range(3):\n            n, m = 1500, 1500\n            ops = []\n            for _ in range(m):\n                a = rng.randint(1, n)\n                k = rng.randint(0, min(n - a, 40))\n                ops.append((a, 1, k))\n            cases.append((n, ops))\n        emit(cases)\n    elif cid == 6:\n        # Subtask 2: d=1 brute-force killer (n=200000, m=150000)\n        n = 200000\n        macro = [\n            (1, 1, 95000),\n            (2, 1, 94999),\n            (100005, 1, 95000),\n            (100006, 1, 94999),\n            (5000, 1, 80000),\n            (105000, 1, 80000),\n        ]\n        ops = (macro * 25000)[:150000]\n        emit([(n, ops)])\n    elif cid == 7:\n        # Subtask 2: d=1 block overlaps with deliberate cut gaps (n=100000 x 2)\n        cases = []\n        for shift in (0, 1):\n            n = 100000\n            macro = []\n            for grp in range(5):\n                base = grp * 20000 + 1\n                macro.append((base, 1, 19000))\n                macro.append((base + 50, 1, 19500))\n                if shift == 1 and grp < 4:\n                    macro.append((base + 19500, 1, 600))\n            ops = []\n            while len(ops) < 100000:\n                ops.extend(macro)\n            cases.append((n, ops[:100000]))\n        emit(cases)\n    elif cid == 8:\n        # Subtask 2: d=1 extreme high-t anti-memset + one large brute-force killer\n        cases = []\n        for i in range(15000):\n            n = (i % 5) + 1\n            a = (i % n) + 1\n            k = (n - a) if (i % 2 == 0) else 0\n            cases.append((n, [(a, 1, k)]))\n        big_n = 150000\n        big_macro = [(1, 1, 140000), (2, 1, 140000), (5000, 1, 140000), (10000, 1, 139999)]\n        big_ops = big_macro * 25000\n        cases.append((big_n, big_ops))\n        emit(cases)\n    elif cid == 9:\n        # Subtask 3: true random dense stress across all d in [1, 10]\n        cases = []\n        for _ in range(3):\n            n, m = 1500, 1500\n            ops = []\n            for _ in range(m):\n                d = rng.randint(1, 10)\n                a = rng.randint(1, n)\n                max_k = (n - a) // d\n                k = rng.randint(0, min(max_k, rng.choice([0, 3, 25, 250, max_k])))\n                ops.append((a, d, k))\n            cases.append((n, ops))\n        emit(cases)\n    elif cid == 10:\n        # Subtask 3: max-scale brute-force killer across all d=2..10 (n=200000, m=180000)\n        n = 200000\n        ops = []\n        for _ in range(300):\n            d = rng.randint(2, 10)\n            a = rng.randint(1, n)\n            k = rng.randint(0, min((n - a) // d, 500))\n            ops.append((a, d, k))\n        macro = []\n        for d in range(2, 11):\n            for r in range(1, min(d, 4) + 1):\n                a = r\n                k = (n - a) // d\n                macro.append((a, d, k))\n        while len(ops) < 180000:\n            ops.extend(macro)\n        emit([(n, ops[:180000])])\n    elif cid == 11:\n        # Subtask 3: residue-class isolation + selective bridges + k=0 & a+k*d==n boundary\n        cases = []\n        n1 = 100000\n        ops1 = []\n        macro1 = []\n        for r in (1, 3, 5, 7, 9):\n            macro1.append((r, 10, (n1 - r) // 10))\n            macro1.append((r + 10, 10, (n1 - r - 10) // 10))\n        macro1.append((2, 10, 0))\n        macro1.append((100000, 1, 0))\n        macro1.append((1, 7, (n1 - 1) // 7))\n        macro1.append((3, 9, (n1 - 3) // 9))\n        while len(ops1) < 100000:\n            ops1.extend(macro1)\n        cases.append((n1, ops1[:100000]))\n\n        n2 = 100000\n        macro2 = []\n        for d in range(2, 11):\n            a = 2 if d % 2 == 0 else 1\n            macro2.append((a, d, (n2 - a) // d))\n        ops2 = []\n        while len(ops2) < 100000:\n            ops2.extend(macro2)\n        cases.append((n2, ops2[:100000]))\n        emit(cases)\n    else:\n        # Subtask 3: high-t (10000 tiny tests) + huge test (n=150000, m=150000)\n        cases = []\n        for i in range(10000):\n            n = (i % 5) + 1\n            d = (i % 10) + 1\n            a = (i % n) + 1\n            k = (n - a) // d\n            cases.append((n, [(a, d, k)]))\n        big_n = 150000\n        big_ops = []\n        for _ in range(200):\n            d = rng.randint(1, 10)\n            a = rng.randint(1, big_n)\n            k = rng.randint(0, min((big_n - a) // d, 300))\n            big_ops.append((a, d, k))\n        big_macro = [\n            (1, 2, (big_n - 1) // 2),\n            (2, 4, (big_n - 2) // 4),\n            (3, 6, (big_n - 3) // 6),\n            (4, 8, (big_n - 4) // 8),\n            (5, 10, (big_n - 5) // 10),\n            (1, 9, (big_n - 1) // 9),\n            (2, 7, (big_n - 2) // 7),\n            (1000, 1, 50000),\n            (80000, 1, 50000),\n        ]\n        while len(big_ops) < 150000:\n            big_ops.extend(big_macro)\n        cases.append((big_n, big_ops[:150000]))\n        emit(cases)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "按步长递推最远覆盖与并查集合并",
+        "time_complexity": "O((nD + m) alpha(n))，其中 D = 10",
+        "space_complexity": "O(nD)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nclass UnionFind {\npublic:\n    explicit UnionFind(int n) : parent_(n + 1), comp_sz_(n + 1, 1), components_(n) {\n        iota(parent_.begin(), parent_.end(), 0);\n    }\n\n    int find_root(int x) {\n        while (parent_[x] != x) {\n            parent_[x] = parent_[parent_[x]];\n            x = parent_[x];\n        }\n        return x;\n    }\n\n    void unite(int u, int v) {\n        int ru = find_root(u);\n        int rv = find_root(v);\n        if (ru == rv) return;\n        if (comp_sz_[ru] < comp_sz_[rv]) swap(ru, rv);\n        parent_[rv] = ru;\n        comp_sz_[ru] += comp_sz_[rv];\n        --components_;\n    }\n\n    int count() const { return components_; }\n\nprivate:\n    vector<int> parent_;\n    vector<int> comp_sz_;\n    int components_;\n};\n\nvoid solve_case() {\n    int n, m;\n    cin >> n >> m;\n    vector<array<int, 11>> rem(n + 1);\n    for (int i = 0; i <= n; ++i) rem[i].fill(0);\n\n    for (int i = 0; i < m; ++i) {\n        int a, d, k;\n        cin >> a >> d >> k;\n        if (k > rem[a][d]) rem[a][d] = k;\n    }\n\n    UnionFind uf(n);\n    for (int d = 1; d <= 10; ++d) {\n        for (int i = 1; i + d <= n; ++i) {\n            if (rem[i][d] > 0) {\n                uf.unite(i, i + d);\n                if (rem[i][d] - 1 > rem[i + d][d]) {\n                    rem[i + d][d] = rem[i][d] - 1;\n                }\n            }\n        }\n    }\n    cout << uf.count() << '\\n';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n    while (t--) solve_case();\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将等差数列 $a_i, a_i+d_i, \\dots, a_i+k_i d_i$ 内所有点两两连边，在连通性意义下完全等价于只连相邻点之间的 $k_i$ 条边 $(a_i + j d_i,\\ a_i + (j+1)d_i)$。题目核心限制是公差极小：$1 \\le d_i \\le 10$。",
+          "brute_force_bottleneck": "直接按操作枚举 $j = 0 \\dots k_i - 1$ 逐条合并，当多个大跨度操作反复覆盖同一批边时，总合并次数最坏可达 $O(m \\cdot n) \\approx 4 \\times 10^{10}$，必然超时。必须消除同一公差下重叠区间的重复连边。",
+          "core_insight_walkthrough": "利用 $D = 10$ 极小的性质，对每个公差 $d \\in [1, 10]$ 分别做一次线性递推去重。定义状态 `rem[i][d]` 表示：从点 $i$ 出发，沿步长 $d$ 向右**至少还需要继续跳多少步**（即需要连通 $i \\to i+d \\to \\dots \\to i + \\mathrm{rem}[i][d]\\cdot d$）。读入操作 $(a, d, k)$ 时，只需执行 `rem[a][d] = max(rem[a][d], k)`。全部读入后，固定 $d \\in [1, 10]$ 从左到右扫描 $i = 1 \\dots n - d$：只要 `rem[i][d] > 0`，说明边 $(i, i+d)$ 至少被一条操作覆盖，此时用并查集合并 `unite(i, i + d)`，并将剩余步数向后传递 `rem[i + d][d] = max(rem[i + d][d], rem[i][d] - 1)`。这样每条形如 $(i, i+d)$ 的边最多被合并一次，总并查集合并次数严格不超过 $10n$，整体复杂度 $O((nD + m)\\alpha(n))$。",
+          "pitfalls": [
+            "多组测试数据保证 $\\sum n, \\sum m \\le 2 \\times 10^5$，但 $t$ 可达 $10^5$！绝不可对固定上限数组做 `memset(MAXN)`，每组数据必须按实际 $n$ 分配或仅清空 $1 \\dots n$。",
+            "递推转移时必须取 `max(rem[i + d][d], rem[i][d] - 1)`，不能直接覆盖 `rem[i + d][d]`，否则会冲掉原本起点在 $i+d$ 的更长操作。",
+            "扫描循环边界务必写成 `i + d <= n`，确保访问 `rem[i + d][d]` 和 `unite(i, i + d)` 绝不越界。"
+          ],
+          "annotated_code_notes": "`UnionFind` 封装带路径压缩（隔代减半）与按秩（大小）合并的并查集，并在每次有效合并时递减 `components_`；`solve_case` 先用 `vector<array<int, 11>> rem(n + 1)` 汇总起点最大跳数，再对 $d = 1 \\dots 10$ 逐层向右递推并合并，最后输出 `uf.count()`。",
+          "pattern_mantra": "公差不超十，团边化链边；起点记剩步，右推去重连。"
+        }
+      },
+      {
+        "approach_name": "同余差分与位掩码隐式图 BFS",
+        "time_complexity": "O(nD + m)，其中 D = 10",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_02_bitwise_ops",
+          "p2_09_bfs_shortest",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n\n    vector<pair<int, int>> buckets[11];\n    while (t--) {\n        int n, m;\n        cin >> n >> m;\n        for (int d = 1; d <= 10; ++d) buckets[d].clear();\n\n        for (int i = 0; i < m; ++i) {\n            int start_pos, step_d, jumps;\n            cin >> start_pos >> step_d >> jumps;\n            if (jumps > 0) {\n                buckets[step_d].emplace_back(start_pos, start_pos + jumps * step_d);\n            }\n        }\n\n        vector<uint16_t> fwd_mask(n + 1, 0);\n        vector<uint16_t> bwd_mask(n + 1, 0);\n        vector<int> diff(n + 1, 0);\n\n        for (int d = 1; d <= 10 && d < n; ++d) {\n            if (buckets[d].empty()) continue;\n            for (const auto& seg : buckets[d]) {\n                ++diff[seg.first];\n                --diff[seg.second];\n            }\n            uint16_t bit = static_cast<uint16_t>(1u << d);\n            for (int pos = 1; pos <= n - d; ++pos) {\n                if (pos > d) diff[pos] += diff[pos - d];\n                if (diff[pos] > 0) {\n                    fwd_mask[pos] |= bit;\n                    bwd_mask[pos + d] |= bit;\n                }\n            }\n            for (int pos = 1; pos <= n; ++pos) diff[pos] = 0;\n        }\n\n        vector<uint8_t> visited(n + 1, 0);\n        vector<int> bfs_q;\n        bfs_q.reserve(n);\n        int comp_cnt = 0;\n\n        for (int src = 1; src <= n; ++src) {\n            if (visited[src]) continue;\n            ++comp_cnt;\n            visited[src] = 1;\n            bfs_q.clear();\n            bfs_q.push_back(src);\n            for (size_t head = 0; head < bfs_q.size(); ++head) {\n                int u = bfs_q[head];\n                unsigned int mf = fwd_mask[u];\n                while (mf != 0u) {\n                    int d = __builtin_ctz(mf);\n                    mf &= (mf - 1u);\n                    int v = u + d;\n                    if (!visited[v]) {\n                        visited[v] = 1;\n                        bfs_q.push_back(v);\n                    }\n                }\n                unsigned int mb = bwd_mask[u];\n                while (mb != 0u) {\n                    int d = __builtin_ctz(mb);\n                    mb &= (mb - 1u);\n                    int v = u - d;\n                    if (!visited[v]) {\n                        visited[v] = 1;\n                        bfs_q.push_back(v);\n                    }\n                }\n            }\n        }\n        cout << comp_cnt << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "固定步长 $d$ 后，下标模 $d$ 同余的点天然构成一条独立数轴。一次操作 $(a, d, k)$（$k > 0$）等价于在这条同余数轴上，把 $[a, a + k\\cdot d)$ 对应的所有相邻步长边全部覆盖一次。",
+          "brute_force_bottleneck": "如果对每个操作显式把 $k$ 条边都加入邻接表，边数可能达到 $O(mn)$ 导致时间和内存双炸；即使去重后，如果对 $20n$ 条边动态开 `vector` 建邻接表，常数和内存开销也偏大。",
+          "core_insight_walkthrough": "本解法**完全不需要并查集**，直接做到严格线性 $O(nD + m)$！第一步：按步长 $d \\in [1, 10]$ 将 $k > 0$ 的操作分桶，每条操作记录区间 $(L, R) = (a, a + k\\cdot d)$。第二步：对每个非空桶 $d$，复用同一个一维差分数组 `diff[1..n]`，执行 `++diff[L]; --diff[R];`，再沿步长 $d$ 做同余前缀和 `diff[pos] += diff[pos - d]`。若 `diff[pos] > 0`，说明无向边 $(pos, pos + d)$ 确实存在！第三步：因为每个点向右最多连 10 条边（$u+1 \\dots u+10$），向左最多连 10 条边（$u-1 \\dots u-10$），直接用两个 16 位无符号整数 `fwd_mask[u]` 和 `bwd_mask[u]` 按位压缩邻接表！第四步：在位掩码隐式图上跑标准 BFS，利用 `__builtin_ctz` 与 `m &= m - 1` 仅遍历真正存在的边，BFS 启动次数即为连通块总数。",
+          "pitfalls": [
+            "`k = 0` 的操作不会产生任何边，必须在分桶前过滤掉，避免把空桶当作非空桶白扫一遍 `diff` 数组（在 $t = 10^5$ 时会拖慢速度）。",
+            "同余差分在终点 `seg.second = a + k * d` 处减 1，终点可能恰好等于 $n$，因此 `diff` 清理必须覆盖 `1 .. n` 全部下标，而不能只清 `1 .. n - d`。",
+            "使用 `__builtin_ctz(m)` 前必须保证循环条件 `m != 0u`，且将 `uint16_t` 提升为 `unsigned int`，避免零参数触发未定义行为。",
+            "外层步长循环可加上 `d < n` 与 `buckets[d].empty()` 跳过剪枝，确保 $n$ 很小但 $t$ 极大时总运算量严格线性于 $\\sum (n + m)$。"
+          ],
+          "annotated_code_notes": "按步长 `buckets[1..10]` 分桶后逐层执行同余差分前缀和，把存在的边 $(pos, pos+d)$ 分别打入 `fwd_mask[pos]` 和 `bwd_mask[pos+d]` 的第 $d$ 位；最后用连续内存队列 `bfs_q` 做全图 BFS，每发现一个未访问点即令 `comp_cnt++` 并通过位运算快速扩展其全部活跃邻居。",
+          "pattern_mantra": "步长分桶做差分，同余前缀判边存；十位掩码压邻接，线性广搜数连通。"
+        }
+      },
+      {
+        "approach_name": "逐跳暴力并查集合并（部分分）",
+        "time_complexity": "O(sum(n + m * max_k * log n))",
+        "space_complexity": "O(n)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint locate_rep(vector<int>& fa, int node) {\n    int root = node;\n    while (fa[root] != root) root = fa[root];\n    while (fa[node] != root) {\n        int up = fa[node];\n        fa[node] = root;\n        node = up;\n    }\n    return root;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int test_cnt;\n    if (!(cin >> test_cnt)) return 0;\n    while (test_cnt--) {\n        int n, m;\n        cin >> n >> m;\n        vector<int> fa(n + 1);\n        for (int i = 1; i <= n; ++i) fa[i] = i;\n\n        int groups = n;\n        for (int op = 0; op < m; ++op) {\n            int a, d, k;\n            cin >> a >> d >> k;\n            int prev_v = a;\n            for (int step = 1; step <= k; ++step) {\n                int cur_v = a + step * d;\n                int ra = locate_rep(fa, prev_v);\n                int rb = locate_rep(fa, cur_v);\n                if (ra != rb) {\n                    fa[rb] = ra;\n                    --groups;\n                }\n                prev_v = cur_v;\n            }\n        }\n        cout << groups << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每次操作 $(a, d, k)$ 选出的点按顺序排成链 $a, a+d, \\dots, a+kd$，只需将相邻两点依次在并查集中合并，即可还原两两连通的效果，连通块总数初始为 $n$，每成功合并一对不同连通块减 1。",
+          "brute_force_bottleneck": "当 $\\sum n, \\sum m \\le 2000$（Subtask 1）时，总合并次数至多 $4 \\times 10^6$，能快速通过拿到 30 分；但在 Subtask 2 和 Subtask 3 中，单次操作跨度 $k_i$ 可达 $2 \\times 10^5$，大量重复重叠的长等差数列会让循环次数超过 $10^{10}$，必然超时。",
+          "core_insight_walkthrough": "本题第一步核心转化就是“完全图（两两连边）等价于链式连边”，从而避免 $O(k^2)$ 枚举点对，将单次操作先降到 $O(k \\log n)$（本实现仅采用路径压缩而未做按秩/按大小合并，依据 Tarjan & van Leeuwen 经典结论，单次查询最坏均摊复杂度为 $O(\\log n)$；若补充按秩合并可进一步压至 $O(k \\alpha(n))$）。在此基础上继续思考“为什么同一条步长边会被反复合并”，就能自然过渡到按步长递推或同余差分的满分做法。",
+          "pitfalls": [
+            "即使暴力展开，也不要两重循环枚举所有点对 $(x, y)$（$O(k^2)$ 会让 Subtask 1 也超时），只需把相邻项 `a + (step - 1) * d` 与 `a + step * d` 合并。",
+            "若使用递归写法找根且不做按秩合并，极端链状数据可能触发栈溢出；改用两遍迭代路径压缩 `locate_rep` 更加稳妥，但同时须牢记：仅做路径压缩不做按秩/按大小合并时，单次均摊复杂度是 $O(\\log n)$ 而非 $O(\\alpha(n))$。",
+            "当 $k = 0$ 时循环 `step = 1 .. k` 不执行，`groups` 不变，自然处理单点操作。"
+          ],
+          "annotated_code_notes": "`locate_rep` 采用迭代式路径压缩寻找并查集代表元（未维护秩/大小数组，单次均摊 $O(\\log n)$）；对每组测试数据初始化 `fa[1..n]` 与 `groups = n`，随后逐条读取 `(a, d, k)` 并以步长 `d` 逐跳合并相邻顶点，维护实时剩余连通块数量。",
+          "pattern_mantra": "团边先化相邻链，逐跳合并拿保底；重叠太密要超时，再借小步做去重。"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,487 @@
+[
+  {
+    "code": "V7EXM_P0_020",
+    "pid": "V7EXM_P0_020",
+    "slug": "v7exm_p0_020",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P0_020",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p0",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_08_ascii_cast",
+    "primary_kp": "p0_08_ascii_cast",
+    "node_links": [
+      {
+        "code": "p0_08_ascii_cast",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      }
+    ],
+    "title": "港口集装箱编码校验",
+    "difficulty": 1,
+    "difficulty_rating": 731,
+    "cognitive_level": "T2",
+    "source_series": "oi_elite_mock",
+    "quality_tier": "S",
+    "tags": [
+      "GESP1-2仿真",
+      "编程启蒙",
+      "p0_08_ascii_cast"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某智慧港口调度中心正在核验一批依次进港的 $n$ 个集装箱。系统给定重箱判定阈值 $W$（单位：千克）和龙门吊单次最大吊运载重 $L$（单位：千克）。\n\n第 $i$ 个集装箱（$1 \\le i \\le n$）在登记时给出三个信息：原始货区编码字符 $c_i$、轮转加密步数 $k_i$ 以及集装箱毛重 $w_i$（单位：千克）。其中 $c_i$ 保证是大写英文字母 `'A'`–`'Z'`、小写英文字母 `'a'`–`'z'` 或数字字符 `'0'`–`'9'` 之一。\n\n调度系统按以下两步规则计算第 $i$ 个集装箱的最终编码字符 $c'_i$：\n\n1. **同类循环后移**：对原始字符 $c_i$ 连续执行 $k_i$ 次后移操作，每次将其变为所属字符组内的下一个字符；若已到达该组末尾，则回到该组开头：\n   - 大写字母组 `'A'`–`'Z'` 循环后移（`'Z'` 的下一个是 `'A'`，周期为 $26$）；\n   - 小写字母组 `'a'`–`'z'` 循环后移（`'z'` 的下一个是 `'a'`，周期为 $26$）；\n   - 数字字符组 `'0'`–`'9'` 循环后移（`'9'` 的下一个是 `'0'`，周期为 $10$）。\n   记 $k_i$ 次后移后得到的中间字符为 $d_i$。\n2. **重箱字符翻转**：若 $w_i \\ge W$（判定为重箱），则对中间字符 $d_i$ 执行一次翻转得到 $c'_i$：\n   - 若 $d_i$ 为大写字母，转换为对应的小写字母（例如 `'B'` 转为 `'b'`）；\n   - 若 $d_i$ 为小写字母，转换为对应的大写字母（例如 `'z'` 转为 `'Z'`）；\n   - 若 $d_i$ 为数字字符，转换为对称互补数字字符（`'0'` 与 `'9'` 互换、`'1'` 与 `'8'` 互换，依此类推，使翻转前后数字之和为 $9$）。\n   若 $w_i < W$，则不翻转，直接令 $c'_i = d_i$。\n\n记 $\\text{ASCII}(c'_i)$ 为最终字符 $c'_i$ 对应的十进制 ASCII 码值，定义第 $i$ 个集装箱的**单箱校验权重**为：\n$$V_i = \\text{ASCII}(c'_i) \\times w_i$$\n\n此外，每个集装箱需单独由龙门吊分批吊运，单箱所需吊运次数为 $\\lceil w_i / L \\rceil$（向上取整）。\n\n请你完成全部 $n$ 个集装箱的核验，并统计输出：\n1. 所有集装箱的总校验权重 $\\sum_{i=1}^{n} V_i$ 与总吊运次数 $\\sum_{i=1}^{n} \\lceil w_i / L \\rceil$；\n2. 单箱校验权重 $V_i$ 最大的重点监控箱的最终编码字符 $c'_i$ 及其十进制 ASCII 码值。若存在多个集装箱的 $V_i$ 并列最大，则选择**最早进港**（编号 $i$ 最小）的那一个。\n\n## 输入格式\n\n第一行包含三个正整数 $n, W, L$，分别表示集装箱数量、重箱判定阈值和龙门吊单次最大载重。\n\n接下来 $n$ 行，第 $i$ 行包含一个字符 $c_i$、一个非负整数 $k_i$ 和一个正整数 $w_i$，彼此之间以单个空格分隔。\n\n## 输出格式\n\n第一行输出两个整数，分别表示总校验权重和总吊运次数，以单个空格分隔。\n\n第二行输出一个字符和一个整数，分别表示重点监控箱的最终编码字符及其十进制 ASCII 码值，以单个空格分隔。\n\n## 样例说明\n\n对于样例 1（$n=3, W=100, L=40$）：\n- 1 号箱：`'Y'` 后移 $3$ 位得 `'B'`；因 $100 \\ge 100$ 翻转为 `'b'`（ASCII 码 $98$），$V_1 = 98 \\times 100 = 9800$，吊运 $\\lceil 100/40 \\rceil = 3$ 次。\n- 2 号箱：`'z'` 后移 $26$ 位仍为 `'z'`；因 $80 < 100$ 不翻转（ASCII 码 $122$），$V_2 = 122 \\times 80 = 9760$，吊运 $\\lceil 80/40 \\rceil = 2$ 次。\n- 3 号箱：`'8'` 后移 $15$ 位得 `'3'`；因 $120 \\ge 100$ 翻转为互补数字 `'6'`（ASCII 码 $54$），$V_3 = 54 \\times 120 = 6480$，吊运 $\\lceil 120/40 \\rceil = 3$ 次。\n- 总校验权重为 $9800 + 9760 + 6480 = 26040$，总吊运次数为 $3 + 2 + 3 = 8$；单箱校验权重最大的是 1 号箱，输出 `b 98`。\n\n对于样例 2，1 号箱最终编码为 `'o'`（ASCII 码 $111$），$V_1 = 111 \\times 10^9$；2 号箱最终编码为 `'J'`（ASCII 码 $74$），$V_2 = 74 \\times 1.5 \\times 10^9 = 111 \\times 10^9$。两者并列最大，按最早进港原则输出 1 号箱的 `o 111`。\n\n## 数据范围\n\n| 子任务 | 分值 | $n$ | $k_i$ | $W, L, w_i$ |\n| :---: | :---: | :---: | :---: | :---: |\n| Subtask 1 | 30 | $1 \\le n \\le 100$ | $0 \\le k_i \\le 1000$ | $1 \\le W, L, w_i \\le 10^5$ |\n| Subtask 2 | 30 | $1 \\le n \\le 500$ | $0 \\le k_i \\le 10^9$ | $1 \\le W, L, w_i \\le 10^9$ |\n| Subtask 3 | 40 | $1 \\le n \\le 2000$ | $0 \\le k_i \\le 10^{12}$ | $1 \\le W, L, w_i \\le 2 \\times 10^9$ |\n\n所有测试数据均保证 $c_i$ 仅由大写字母 `'A'`–`'Z'`、小写字母 `'a'`–`'z'` 或数字字符 `'0'`–`'9'` 构成。",
+    "samples": [
+      {
+        "input": "3 100 40\nY 3 100\nz 26 80\n8 15 120\n",
+        "output": "26040 8\nb 98\n"
+      },
+      {
+        "input": "2 1000000000 1000000000\nA 1000000000000 1000000000\nj 0 1500000000\n",
+        "output": "222000000000 3\no 111\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "ASCII 数值取模与整数向上取整",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_02_var_types",
+          "p0_04_operators",
+          "p0_05_branching",
+          "p0_06_single_loop",
+          "p0_08_ascii_cast"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    long long heavy_limit = 0;\n    long long crane_cap = 0;\n    if (!(cin >> n >> heavy_limit >> crane_cap)) {\n        return 0;\n    }\n\n    long long total_checksum = 0;\n    long long total_lifts = 0;\n    long long best_val = -1;\n    char best_char = '0';\n\n    for (int i = 0; i < n; ++i) {\n        char raw_ch = '0';\n        long long shift_k = 0;\n        long long weight = 0;\n        cin >> raw_ch >> shift_k >> weight;\n\n        char shifted = raw_ch;\n        if (raw_ch >= 'A' && raw_ch <= 'Z') {\n            int offset = static_cast<int>((raw_ch - 'A' + shift_k % 26) % 26);\n            shifted = static_cast<char>('A' + offset);\n        } else if (raw_ch >= 'a' && raw_ch <= 'z') {\n            int offset = static_cast<int>((raw_ch - 'a' + shift_k % 26) % 26);\n            shifted = static_cast<char>('a' + offset);\n        } else {\n            int offset = static_cast<int>((raw_ch - '0' + shift_k % 10) % 10);\n            shifted = static_cast<char>('0' + offset);\n        }\n\n        char final_ch = shifted;\n        if (weight >= heavy_limit) {\n            if (shifted >= 'A' && shifted <= 'Z') {\n                final_ch = static_cast<char>(shifted - 'A' + 'a');\n            } else if (shifted >= 'a' && shifted <= 'z') {\n                final_ch = static_cast<char>(shifted - 'a' + 'A');\n            } else {\n                final_ch = static_cast<char>('0' + ('9' - shifted));\n            }\n        }\n\n        long long ascii_val = static_cast<long long>(static_cast<unsigned char>(final_ch));\n        long long cur_val = ascii_val * weight;\n        total_checksum += cur_val;\n        total_lifts += (weight + crane_cap - 1) / crane_cap;\n\n        if (cur_val > best_val) {\n            best_val = cur_val;\n            best_char = final_ch;\n        }\n    }\n\n    cout << total_checksum << ' ' << total_lifts << '\\n';\n    cout << best_char << ' ' << static_cast<int>(static_cast<unsigned char>(best_char)) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "本题依次处理 n 个相互独立的集装箱。每个集装箱需要完成四项操作：（1）判断字符属于大写字母、小写字母还是数字组，并将其组内循环后移 k 位；（2）若毛重 w >= W，按规则翻转大小写或数字互补；（3）用最终字符的十进制 ASCII 码乘以毛重累加总校验权重，并累加向上取整的吊运次数；（4）维护单箱校验权重最大值及其最早出现的字符。",
+          "brute_force_bottleneck": "若严格按题意用循环逐次后移字符 k 次，单箱耗时 O(k)。在子任务 2、3 中 k 最高可达 10^12，逐次模拟必然严重超时（TLE）；此外若用 32 位 int 存放 k、w+L-1、ASCII(c')*w 或总吊运次数，都会发生有符号整数溢出。",
+          "core_insight_walkthrough": "利用字符在 ASCII 表中连续编码的性质，将字符 c 先转为组内偏移量（如 c - 'A'），再对周期（字母为 26、数字为 10）取模：offset = (c - base + k % period) % period，即可在 O(1) 时间直接算出后移结果。重箱翻转同样通过 ASCII 差值 O(1) 完成：大小写通过加减 ('a' - 'A') 互转，数字通过 '0' + ('9' - d) 取互补。向上取整利用 64 位整数公式 (w + L - 1) / L 避免任何浮点误差，所有可能超 int 的中间量全部使用 long long 运算。",
+          "pitfalls": [
+            "k 可达 10^12，必须先用 long long 读入并先做 k % 26 或 k % 10，避免直接与 int 运算溢出。",
+            "w 与 L 最大可达 2e9，计算 (w + L - 1) / L 时 w + L - 1 可达 3.999e9，超过 32 位 int 上限，必须使用 long long。",
+            "ASCII(c') * w 最大可达 122 * 2e9 = 2.44e11，且当 L = 1 时总吊运次数可达 4e12，累加变量与乘法因子都必须是 long long。",
+            "并列最大单箱校验权重要求输出最早进港的集装箱，因此更新最大值时必须严格使用 cur_val > best_val，不能写成 >=。"
+          ],
+          "annotated_code_notes": "流式读取每个集装箱，无需数组即可 O(1) 空间完成：先按字符范围分类做模周期偏移，再在 weight >= heavy_limit 时做 ASCII 差值翻转；通过 static_cast<unsigned char> 安全转成非负 ASCII 码后提升为 long long 与 weight 相乘，并用 (weight + crane_cap - 1) / crane_cap 精确计算吊运次数。",
+          "pattern_mantra": "字符转偏移先取模，重箱翻转算差值；乘加取整全开 long long，并列取早用严大于。"
+        }
+      },
+      {
+        "approach_name": "标准字符库与字母表串映射加实数取整",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_03_seq_io",
+          "p0_05_branching",
+          "p0_06_single_loop",
+          "p0_08_ascii_cast",
+          "p0_10_math_funcs",
+          "p0_11_char_string_intro"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cctype>\n#include <cmath>\n#include <cstdio>\n#include <string>\n\nint main() {\n    int count = 0;\n    long long threshold = 0;\n    long long load_unit = 0;\n    if (std::scanf(\"%d %lld %lld\", &count, &threshold, &load_unit) != 3) {\n        return 0;\n    }\n\n    const std::string upper_seq = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\";\n    const std::string lower_seq = \"abcdefghijklmnopqrstuvwxyz\";\n    const std::string digit_seq = \"0123456789\";\n\n    long long sum_score = 0;\n    long long sum_trips = 0;\n    long long max_score = -1;\n    char top_code = '?';\n\n    int idx = 0;\n    while (idx < count) {\n        char ch = 0;\n        long long steps = 0;\n        long long mass = 0;\n        if (std::scanf(\" %c %lld %lld\", &ch, &steps, &mass) != 3) {\n            break;\n        }\n\n        unsigned char uch = static_cast<unsigned char>(ch);\n        bool is_heavy = (mass >= threshold);\n        char res_ch = ch;\n\n        if (std::isupper(uch)) {\n            std::size_t pos = upper_seq.find(ch);\n            std::size_t nxt = (pos + static_cast<std::size_t>(steps % 26)) % 26;\n            res_ch = is_heavy ? lower_seq[nxt] : upper_seq[nxt];\n        } else if (std::islower(uch)) {\n            std::size_t pos = lower_seq.find(ch);\n            std::size_t nxt = (pos + static_cast<std::size_t>(steps % 26)) % 26;\n            res_ch = is_heavy ? upper_seq[nxt] : lower_seq[nxt];\n        } else if (std::isdigit(uch)) {\n            std::size_t pos = digit_seq.find(ch);\n            std::size_t nxt = (pos + static_cast<std::size_t>(steps % 10)) % 10;\n            res_ch = is_heavy ? digit_seq[9 - nxt] : digit_seq[nxt];\n        }\n\n        int code_num = static_cast<int>(static_cast<unsigned char>(res_ch));\n        long long box_score = static_cast<long long>(code_num) * mass;\n        double ratio = static_cast<double>(mass) / static_cast<double>(load_unit);\n        long long trips = static_cast<long long>(std::ceil(ratio));\n\n        sum_score += box_score;\n        sum_trips += trips;\n\n        if (box_score > max_score) {\n            max_score = box_score;\n            top_code = res_ch;\n        }\n        ++idx;\n    }\n\n    int top_ascii = static_cast<int>(static_cast<unsigned char>(top_code));\n    std::printf(\"%lld %lld\\n%c %d\\n\", sum_score, sum_trips, top_code, top_ascii);\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将字符编码变换抽象为三个有序字符串环上的下标跳转，把重箱翻转与环上取值合并成一次查表，同时利用标准库 <cctype> 判定字符类别、利用 <cmath> 中的 ceil 完成吊运次数的类型转换计算。",
+          "brute_force_bottleneck": "手工写多层字符区间加减法容易在翻转数字或处理字符符号位时写错边界；直接模拟 k 次移动则无法在 1 秒内通过 k <= 10^12 的极限数据。",
+          "core_insight_walkthrough": "预先定义 upper_seq、lower_seq、digit_seq 三个基础字符串常量。使用 std::isupper / std::islower / std::isdigit 识别字符类型后，通过 string::find 找到字符在对应环中的下标 pos，算出 nxt = (pos + steps % period) % period。若为重箱，大写直接取 lower_seq[nxt]，小写直接取 upper_seq[nxt]，数字直接取 digit_seq[9 - nxt]，一步完成偏移与翻转。吊运次数方面，因 w、L 均不超过 2e9 且远小于 IEEE 754 double 的 53 位精确整数上限（约 9e15），将两者强转为 double 后调用 std::ceil 再转回 long long 可精确得到向上取整结果。",
+          "pitfalls": [
+            "使用 scanf 读取单个字符时必须写 \" %c\"（%c 前加空格），否则会误读上一行末尾残留的换行符。",
+            "调用 <cctype> 中的 isupper/islower/isdigit 时，参数应先转为 unsigned char，避免有符号 char 为负值时触发未定义行为。",
+            "必须先把 mass 和 load_unit 强转为 double 再相除，若先做整数除法 mass / load_unit 再传给 ceil，小数部分已提前截断会导致 WA。"
+          ],
+          "annotated_code_notes": "采用 scanf/printf 格式化输入输出与 while 循环逐箱处理：三个常量 string 直接承担字符定位与重箱对偶映射，static_cast<double>(mass) / static_cast<double>(load_unit) 配合 std::ceil 直观展示实数与整数间的显式类型转换。",
+          "pattern_mantra": "scanf 读字符前留空，三串查位一步翻；整转浮点再向上取整，强转无符号防越界。"
+        }
+      },
+      {
+        "approach_name": "逐次步进模拟暴力解",
+        "time_complexity": "O(n + sum(k_i))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_02_var_types",
+          "p0_05_branching",
+          "p0_08_ascii_cast",
+          "p0_09_nested_control"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    long long w_limit = 0;\n    long long cap = 0;\n    if (!(cin >> n >> w_limit >> cap)) {\n        return 0;\n    }\n\n    long long ans_weight = 0;\n    long long ans_lifts = 0;\n    long long peak_score = -1;\n    char peak_ch = 'A';\n\n    for (int box = 1; box <= n; ++box) {\n        char cur = 'A';\n        long long k = 0;\n        long long w = 0;\n        cin >> cur >> k >> w;\n\n        // 暴力逐步模拟每次同类字符后移，仅适用于 k 较小的子任务 1\n        long long rem = k;\n        while (rem > 0) {\n            if (cur >= 'A' && cur <= 'Z') {\n                if (cur == 'Z') {\n                    cur = 'A';\n                } else {\n                    cur = static_cast<char>(cur + 1);\n                }\n            } else if (cur >= 'a' && cur <= 'z') {\n                if (cur == 'z') {\n                    cur = 'a';\n                } else {\n                    cur = static_cast<char>(cur + 1);\n                }\n            } else {\n                if (cur == '9') {\n                    cur = '0';\n                } else {\n                    cur = static_cast<char>(cur + 1);\n                }\n            }\n            --rem;\n        }\n\n        if (w >= w_limit) {\n            if (cur >= 'A' && cur <= 'Z') {\n                cur = static_cast<char>(cur + 32);\n            } else if (cur >= 'a' && cur <= 'z') {\n                cur = static_cast<char>(cur - 32);\n            } else {\n                int digit = cur - '0';\n                cur = static_cast<char>('9' - digit);\n            }\n        }\n\n        long long code_val = static_cast<long long>(static_cast<unsigned char>(cur));\n        long long score = code_val * w;\n        ans_weight += score;\n        ans_lifts += (w / cap) + (w % cap == 0 ? 0LL : 1LL);\n\n        if (score > peak_score) {\n            peak_score = score;\n            peak_ch = cur;\n        }\n    }\n\n    cout << ans_weight << ' ' << ans_lifts << '\\n';\n    cout << peak_ch << ' ' << static_cast<int>(static_cast<unsigned char>(peak_ch)) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "作为考场保底暴力思路，完全按照题目文字描述对每个集装箱循环执行 k 次单步字符后移，随后按重箱条件用 ASCII 加减 32 或 '9' - digit 完成翻转，并统计总权重、总吊运次数与重点监控箱。",
+          "brute_force_bottleneck": "外层遍历 n 个集装箱，内层 while 循环的迭代次数等于 k_i，总时间复杂度为 O(n + sum(k_i))。子任务 1 中 n <= 100 且 k_i <= 1000，总步数不超过 10^5，可在毫秒级稳过 30 分；但在子任务 2、3 中单箱 k_i 达到 10^9 至 10^12，逐次步进会远远超过 1 秒时限而超时（TLE）。",
+          "core_insight_walkthrough": "先确保题意理解、重箱翻转、long long 防溢出及并列最大取早规则全部正确，用最直观的嵌套循环拿稳子任务 1 的 30 分部分分，再将内层 while(rem > 0) 替换为对周期 26/10 取模即可平滑升级到 O(n) 满分算法。",
+          "pitfalls": [
+            "尽管是部分分暴力解，仍建议全程使用 long long 累加权重和吊运次数，并注意判重条件为 w >= w_limit 而非严格大于。",
+            "单步回绕时三种字符组的终点分别是 'Z'->'A'、'z'->'a' 和 '9'->'0'，遗漏任意一组都会在边界点出错。"
+          ],
+          "annotated_code_notes": "外层 for 遍历 n 个集装箱，内层 while 逐次对 cur 执行加 1 与末尾回绕；吊运次数采用 (w / cap) + (w % cap == 0 ? 0LL : 1LL) 分支写法，便于与满分公式对拍验证。",
+          "pattern_mantra": "先写模拟稳拿分，三组回绕别漏判；看清周期再取模，暴力秒变满分账。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nUPPER = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\nLOWER = \"abcdefghijklmnopqrstuvwxyz\"\nDIGIT = \"0123456789\"\nALL_CHARS = UPPER + LOWER + DIGIT\n\n\ndef emit(n, W, L, rows):\n    out = [f\"{n} {W} {L}\"]\n    for c, k, w in rows:\n        out.append(f\"{c} {k} {w}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rng = random.Random(seed)\n\n    if mode == \"s1_min\":\n        emit(1, 1, 1, [(\"A\", 0, 1)])\n    elif mode == \"s1_edges\":\n        W, L = 50000, 1000\n        edge_chars = [\"A\", \"Z\", \"a\", \"z\", \"0\", \"9\"]\n        edge_ks = [0, 1, 9, 10, 25, 26, 27, 52, 999, 1000]\n        edge_ws = [1, 999, 1000, 1001, 49999, 50000, 50001, 100000]\n        rows = []\n        for idx in range(60):\n            c = edge_chars[idx % len(edge_chars)]\n            k = edge_ks[idx % len(edge_ks)]\n            w = edge_ws[idx % len(edge_ws)]\n            rows.append((c, k, w))\n        emit(len(rows), W, L, rows)\n    elif mode == \"s1_ties\":\n        W, L = 20000, 333\n        # Produce deliberate exact ties: earliest max is 'o'(111) at box 2, latest max is 'J'(74) at box 4\n        rows = [\n            (\"b\", 13, 60000),  # -> 'o' -> heavy -> 'O'(79), smaller\n            (\"A\", 14, 60000),  # -> 'O' -> heavy -> 'o'(111), V = 6660000 (first max!)\n            (\"O\", 0, 60000),   # -> 'O' -> heavy -> 'o'(111), V = 6660000 (tie #1)\n            (\"j\", 260, 90000), # -> 'j' -> heavy -> 'J'(74), V = 6660000 (latest max -> breaks >= bug!)\n        ]\n        for _ in range(46):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(0, 1000)\n            w = rng.randint(1, 50000)\n            rows.append((c, k, w))\n        emit(len(rows), W, L, rows)\n    elif mode == \"s1_rand\":\n        n, W, L = 100, rng.randint(20000, 80000), rng.randint(100, 5000)\n        rows = [(rng.choice(ALL_CHARS), rng.randint(0, 1000), rng.randint(1, 100000)) for _ in range(n)]\n        emit(n, W, L, rows)\n    elif mode == \"s2_overflow\":\n        n, W, L = 200, 500000000, 1234567\n        rows = []\n        for _ in range(n):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(500000000, 1000000000)\n            w = rng.randint(800000000, 1000000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s2_exact_div\":\n        n, W, L = 350, 600000000, 10000000\n        rows = []\n        for i in range(n):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(600000000, 1000000000)\n            q = rng.randint(1, 99)\n            delta = (i % 3) - 1\n            w = max(1, q * L + delta)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s2_all_heavy\":\n        n, W, L = 500, 100000000, 999999999\n        rows = []\n        for _ in range(n):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(700000000, 1000000000)\n            w = rng.randint(100000000, 1000000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s2_rand\":\n        n, W, L = 500, 500000000, 33333333\n        rows = []\n        for _ in range(n):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(500000000, 1000000000)\n            w = rng.randint(1, 1000000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s3_int_add_hack\":\n        n, W, L = 1000, 1500000000, 1999999999\n        rows = []\n        for i in range(n):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(500000000000, 1000000000000)\n            if i % 5 == 0:\n                w = 2000000000\n            elif i % 5 == 1:\n                w = 1999999999\n            elif i % 5 == 2:\n                w = 1999999998\n            else:\n                w = rng.randint(1500000000, 2000000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s3_all_max_tie\":\n        n, W, L = 2000, 1000000000, 1000000000\n        rows = []\n        # First 4 entries construct exact tie 111 * 10^9 = 74 * 1.5e9, plus an even larger later? No, keep tie at max!\n        # Wait: max possible here: 'z'(122) * 1.5e9 = 183e9; 'b'(98)*1.8e9 = 176.4e9.\n        # Construct exact tie: 'z'(122)*10^9 == 122e9, 'a'(97)..., or 'Z'(90)*2e9 = 180e9 and 'x'(120)*1.5e9 = 180e9!\n        rows.append((\"x\", 260000000000, 1000000000))  # smaller\n        rows.append((\"X\", 1000000000000 - 14, 1500000000))  # 'X'+0 -> 'X' -> heavy -> 'x'(120), V = 180e9 (winner!)\n        rows.append((\"z\", 0, 2000000000))  # 'z' -> heavy -> 'Z'(90), V = 180e9 (tie!)\n        for _ in range(n - 3):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(100000000000, 1000000000000)\n            w = rng.randint(1, 1400000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s3_zero_and_huge_k\":\n        n, W, L = 2000, 1000000001, 1\n        rows = []\n        for i in range(n):\n            c = ALL_CHARS[i % len(ALL_CHARS)]\n            if i % 4 == 0:\n                k = 0\n            elif i % 4 == 1:\n                k = 260 * rng.randint(1, 3000000000)\n            elif i % 4 == 2:\n                k = 1000000000000\n            else:\n                k = rng.randint(100000000000, 1000000000000)\n            w = rng.randint(1500000000, 2000000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    elif mode == \"s3_stress\":\n        n, W, L = 2000, 1000000000, 1732050807\n        rows = []\n        for _ in range(n):\n            c = rng.choice(ALL_CHARS)\n            k = rng.randint(0, 1000000000000)\n            w = rng.randint(1, 2000000000)\n            rows.append((c, k, w))\n        emit(n, W, L, rows)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_edges",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_ties",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_overflow",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_exact_div",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_all_heavy",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_rand",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_int_add_hack",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_all_max_tie",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_zero_and_huge_k",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_stress",
+              "304"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_P0_035",
+    "pid": "V7EXM_P0_035",
+    "slug": "v7exm_p0_035",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P0_035",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p0",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 0,
+    "node_code": "p0_11_char_string_intro",
+    "primary_kp": "p0_11_char_string_intro",
+    "node_links": [
+      {
+        "code": "p0_11_char_string_intro",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      }
+    ],
+    "title": "集装箱清单逆向还原",
+    "difficulty": 1,
+    "difficulty_rating": 794,
+    "cognitive_level": "T3",
+    "source_series": "oi_elite_mock",
+    "quality_tier": "S",
+    "tags": [
+      "GESP1-2仿真",
+      "基础结构",
+      "p0_11_char_string_intro"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某货运港口将待装船的一排集装箱按类型编号（大写英文字母 `'A'`–`'Z'`）排成原始清单字符串 $S$。为了减少无线通信传输量，发送端先对 $S$ 进行了游程压缩，生成压缩串 $T$：将连续相同的大写字母写成“该字母紧跟其正整数个数”的片段并依次拼接（例如 `AAB` 压缩为 `A2B1`，即使个数为 $1$ 也必须写出数字 `1`）。\n\n注意：由于调度系统可能将多个子清单直接拼接后再发送，压缩串 $T$ 中**允许相邻两段具有相同的大写字母**（例如 `B3B4` 展开后等价于连续 $7$ 个 `'B'`）。\n\n在实际装船时，码头采用“先进后出”的栈道式逆向装船工艺，因此装船完成后的序列 $R$ 恰好是原始清单 $S$ 的**完全逆序**（即 $S$ 的最后一个集装箱变为 $R$ 的第 $1$ 个集装箱，$S$ 的第 $1$ 个集装箱变为 $R$ 的最后一个集装箱）。\n\n此外，发送端在压缩之前曾对所有集装箱类型字母统一执行过“向后循环偏移 $d$ 位”的加密（`'A'` $\\to$ `'B'` $\\to \\dots \\to$ `'Z'` $\\to$ `'A'`）。现在接收端仅持有压缩串 $T$、查询位置 $P$ 与加密步数 $d$，请你直接对压缩串 $T$ 完成以下逆向还原与统计任务：\n\n1. 计算装船序列 $R$ 的总集装箱数量 $L$；\n2. 计算装船序列 $R$ 中**最长连续相同类型集装箱段**的长度 $M$（相邻同字母压缩段须合并后再统计）；\n3. 确定装船序列 $R$ 中第 $P$ 个位置（从 $1$ 开始计数）的集装箱类型字母 $R[P]$，并将其**逆向还原**（向前循环退回 $d$ 位，其中 `'A'` 向前退回 $1$ 位变为 `'Z'`），得到加密前的原始字母 $C_{\\text{orig}}$。\n\n## 输入格式\n\n第一行包含两个整数 $P$ 和 $d$，分别表示查询位置（在逆向装船序列 $R$ 中从 $1$ 开始计数）和加密偏移步数。\n\n第二行包含一个不含空格的非空字符串 $T$，表示压缩后的集装箱清单。保证 $T$ 由若干段 `<大写英文字母><正整数>` 顺序拼接而成，且每个正整数均不含前导零。\n\n## 输出格式\n\n第一行输出两个整数 $L$ 和 $M$，分别表示总集装箱数量和最长连续相同类型集装箱段的长度，以单个空格分隔。\n\n第二行输出两个大写英文字母 $R[P]$ 和 $C_{\\text{orig}}$，分别表示装船序列第 $P$ 位的当前字母和向前退回 $d$ 位后的原始字母，以单个空格分隔。\n\n## 样例说明\n\n对于样例 1（$P=4, d=2$，$T=\\text{A2B3B4C1}$）：\n- 将 $T$ 展开后原始清单 $S = \\text{AABBBBBBBC}$，总长度 $L = 2 + 3 + 4 + 1 = 10$；\n- 压缩串中相邻的 `B3` 与 `B4` 合并后共连续 $7$ 个 `'B'`，因此最长连续相同段长度 $M = 7$；\n- 逆向装船后序列 $R = \\text{CBBBBBBBAA}$，第 $4$ 个位置 $R[4] = \\text{'B'}$；\n- 将 `'B'` 向前退回 $2$ 位：`'B'` $\\to$ `'A'` $\\to$ `'Z'`，得到原始字母 `'Z'`。\n\n对于样例 2（$P=1000000001, d=10^{12}$，$T=\\text{Z1000000000A1000000000}$）：\n- 总长度 $L = 2 \\times 10^9$，最长连续段 $M = 10^9$；\n- 逆向装船序列 $R$ 前 $10^9$ 位均为 `'A'`，第 $10^9 + 1$ 位起为 `'Z'`，故 $R[P] = \\text{'Z'}$；\n- 因 $10^{12} \\bmod 26 = 14$，将 `'Z'` 向前退回 $14$ 位得到 `'L'`。\n\n## 数据范围\n\n设压缩串 $T$ 共包含 $m$ 个 `<大写字母><正整数>` 压缩段，各段数量为 $c_i$（$c_i \\ge 1$），总长度 $L = \\sum_{i=1}^{m} c_i$，且保证 $1 \\le P \\le L$。\n\n| 子任务 | 分值 | 压缩段数 $m$ | 单段数量 $c_i$ | 总长度 $L$ | 偏移步数 $d$ |\n| :---: | :---: | :---: | :---: | :---: | :---: |\n| Subtask 1 | 30 | $1 \\le m \\le 20$ | $1 \\le c_i \\le 5000$ | $L \\le 5000$ | $0 \\le d \\le 5000$ |\n| Subtask 2 | 30 | $1 \\le m \\le 200$ | $1 \\le c_i \\le 10^8$ | $L \\le 2 \\times 10^{10}$ | $0 \\le d \\le 5 \\times 10^9$ |\n| Subtask 3 | 40 | $1 \\le m \\le 500$ | $1 \\le c_i \\le 10^9$ | $L \\le 5 \\times 10^{11}$ | $0 \\le d \\le 10^{12}$ |",
+    "samples": [
+      {
+        "input": "4 2\nA2B3B4C1\n",
+        "output": "10 7\nB Z\n"
+      },
+      {
+        "input": "1000000001 1000000000000\nZ1000000000A1000000000\n",
+        "output": "2000000000 1000000000\nZ L\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正向双趟解析与逆向位置映射",
+        "time_complexity": "O(|T|)",
+        "space_complexity": "O(|T|)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_02_var_types",
+          "p0_04_operators",
+          "p0_06_single_loop",
+          "p0_08_ascii_cast",
+          "p0_11_char_string_intro"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long query_pos = 0;\n    long long shift_d = 0;\n    string encoded;\n    if (!(cin >> query_pos >> shift_d >> encoded)) {\n        return 0;\n    }\n\n    int len = static_cast<int>(encoded.size());\n    long long total_len = 0;\n    long long max_run = 0;\n    long long cur_run = 0;\n    char prev_ch = '\\0';\n\n    // 第一趟正向解析：求总长度 L 与合并相邻同字母后的最长连续段 M\n    int i = 0;\n    while (i < len) {\n        char letter = encoded[i];\n        ++i;\n        long long cnt = 0;\n        while (i < len && encoded[i] >= '0' && encoded[i] <= '9') {\n            cnt = cnt * 10 + (encoded[i] - '0');\n            ++i;\n        }\n        total_len += cnt;\n        if (letter == prev_ch) {\n            cur_run += cnt;\n        } else {\n            prev_ch = letter;\n            cur_run = cnt;\n        }\n        if (cur_run > max_run) {\n            max_run = cur_run;\n        }\n    }\n\n    // 逆向位置映射：R 中第 P 位等价于原串 S 中第 (L - P + 1) 位\n    long long forward_target = total_len - query_pos + 1;\n    long long prefix = 0;\n    char found_ch = 'A';\n\n    int j = 0;\n    while (j < len) {\n        char letter = encoded[j];\n        ++j;\n        long long cnt = 0;\n        while (j < len && encoded[j] >= '0' && encoded[j] <= '9') {\n            cnt = cnt * 10 + (encoded[j] - '0');\n            ++j;\n        }\n        prefix += cnt;\n        if (prefix >= forward_target) {\n            found_ch = letter;\n            break;\n        }\n    }\n\n    int step = static_cast<int>(shift_d % 26);\n    int orig_idx = (found_ch - 'A' - step + 26) % 26;\n    char orig_ch = static_cast<char>('A' + orig_idx);\n\n    cout << total_len << ' ' << max_run << '\\n';\n    cout << found_ch << ' ' << orig_ch << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定由若干 <大写字母><正整数> 拼接而成的压缩串 T，要求在不真正展开超大字符串的前提下，求出展开逆序后的总长度 L、合并相邻同字母后的最长连续段长度 M、逆序串第 P 位字母 R[P] 以及将 R[P] 向前循环退回 d 位后的原始字母。",
+          "brute_force_bottleneck": "展开后的总长度 L 最高可达 5e11，既不可能用 string 真正拼出原串（会严重超内存），也不能逐个集装箱循环计数或逐次退回 d 位（会严重超时）。",
+          "core_insight_walkthrough": "第一趟从左到右扫描 T：每遇到一个字母，就用内层循环连续读取其后所有数字字符，按 cnt = cnt * 10 + (ch - '0') 还原 64 位数量；累加得到总长度 L，同时维护上一个段的字母 prev_ch 与当前连续长度 cur_run，若当前字母等于 prev_ch 则 cur_run += cnt 实现无缝合并，否则重置 cur_run = cnt，并实时更新 max_run（注意串反转不改变连续相同段长度）。第二趟利用逆向位置映射：逆序串 R 的第 P 位正是原串 S 的第 L - P + 1 位，再次从左向右累加段长 prefix，第一个满足 prefix >= L - P + 1 的段即为答案字母。最后通过 (found_ch - 'A' - d % 26 + 26) % 26 避免 C++ 负数取模问题，O(1) 还原加密前字母。",
+          "pitfalls": [
+            "单段数量可达 10^9、总长度 L 可达 5e11，因此 cnt、total_len、cur_run、max_run、query_pos、shift_d 都必须使用 long long。",
+            "相邻两段可能是相同字母（如 B3B4），不能只拿单段 cnt 更新 max_run，必须用 prev_ch 追踪并累加连续相同字母长度。",
+            "C++ 中负数取模结果为负（如 ('A' - 'A' - 2) % 26 == -2），向前退位时必须先加 26 再取模：((c - 'A') - d % 26 + 26) % 26。"
+          ],
+          "annotated_code_notes": "全篇仅用基础 string 与标量变量实现双趟扫描：第一趟计算 total_len 与合并后的 max_run，随后通过 forward_target = total_len - query_pos + 1 将逆序查询转化为正向定位，第二趟扫描到 prefix >= forward_target 立即 break 输出。",
+          "pattern_mantra": "莫展长串读段数，同母相邻要合并；逆查第 P 转 L 减 P 加一，前移防负加二十六。"
+        }
+      },
+      {
+        "approach_name": "逆向单趟从右向左字符串解析",
+        "time_complexity": "O(|T|)",
+        "space_complexity": "O(|T|)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_03_seq_io",
+          "p0_05_branching",
+          "p0_08_ascii_cast",
+          "p0_09_nested_control",
+          "p0_11_char_string_intro"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cctype>\n#include <iostream>\n#include <string>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    long long target_p = 0;\n    long long back_shift = 0;\n    std::string packet;\n    if (!(std::cin >> target_p >> back_shift >> packet)) {\n        return 0;\n    }\n\n    long long acc_total = 0;\n    long long best_streak = 0;\n    long long streak = 0;\n    char last_type = 0;\n    char picked = 'A';\n    bool has_picked = false;\n\n    // 从右向左单趟逆向解析：直接按逆序序列 R 的真实顺序依次读取每一段\n    int pos = static_cast<int>(packet.size()) - 1;\n    while (pos >= 0) {\n        long long seg_cnt = 0;\n        long long place_val = 1;\n        while (pos >= 0 && std::isdigit(static_cast<unsigned char>(packet[pos]))) {\n            seg_cnt += static_cast<long long>(packet[pos] - '0') * place_val;\n            --pos;\n            if (pos >= 0 && std::isdigit(static_cast<unsigned char>(packet[pos]))) {\n                place_val *= 10;\n            }\n        }\n        if (pos < 0) {\n            break;\n        }\n        char cur_type = packet[pos];\n        --pos;\n\n        acc_total += seg_cnt;\n        if (!has_picked && acc_total >= target_p) {\n            picked = cur_type;\n            has_picked = true;\n        }\n\n        if (cur_type == last_type) {\n            streak += seg_cnt;\n        } else {\n            last_type = cur_type;\n            streak = seg_cnt;\n        }\n        if (streak > best_streak) {\n            best_streak = streak;\n        }\n    }\n\n    const std::string ring = \"ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ\";\n    int offset = static_cast<int>(back_shift % 26);\n    char restored = ring[static_cast<std::size_t>(26 + (picked - 'A') - offset)];\n\n    std::cout << acc_total << ' ' << best_streak << '\\n' << picked << ' ' << restored << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "既然装船序列 R 是原串 S 的完全逆序，那么压缩串 T 中从右向左的每一个 <字母><数量> 压缩段，天然就是 R 从左到右的真实顺序，因此可以尝试仅扫描一次字符串 T 就同时求出全部答案。",
+          "brute_force_bottleneck": "若习惯性地从左到右解析，不知道总长度 L 就无法确定 R 的第 P 位对应哪一段，至少需要两趟扫描；若将各段存入数组倒序遍历，又超出了无数组的基础阶段限制。",
+          "core_insight_walkthrough": "将扫描指针 pos 初始置于 packet.size() - 1 并向左移动：先读到一段连续的数字字符（从个位到最高位），用位权 place_val = 1, 10, 100, ... 累加出该段正整数数量 seg_cnt，紧接着左边的那一个字符便是该段的大写字母 cur_type。由于访问顺序与逆序序列 R 完全一致，累加 acc_total 后，首次出现 acc_total >= target_p 时的 cur_type 就是 R[P]；同时顺手合并相邻相同字母更新 best_streak，一遍扫描全部解决！向前退回 d 位时，构造双倍字母表字符串 ring（52 个字符），直接下标访问 ring[26 + (picked - 'A') - d % 26] 即可彻底避开负数取模。",
+          "pitfalls": [
+            "从右向左读数字时，10 位数（如 1000000000）的最高位权为 10^9，place_val 必须用 long long，并且最好仅在左侧仍为数字时才乘以 10，彻底杜绝高位溢出的隐患。",
+            "定位到 R[P] 后不可立即 break，因为仍需继续向左扫描完剩余压缩段，才能算出正确的总长度 L 和完整最长连续段 M，故应配合布尔标记 has_picked 记录首次命中。",
+            "倒序下标 pos 会减到 -1，因此下标变量必须使用有符号 int，绝不能使用无符号 size_t，否则减至 0 再减 1 会下溢成极大正数导致死循环或越界。"
+          ],
+          "annotated_code_notes": "利用单趟逆向指针 pos 从串尾扫至串首：内层 while 用 place_val 按十进制低位到高位拼出 seg_cnt，外层同步完成 acc_total、首次命中 has_picked 和相邻同字母 streak 合并，最后借助 52 字符双倍字母表完成无负数取模还原。",
+          "pattern_mantra": "从右往左顺 R 走，低位乘权还原数；命中打标莫早退，双倍字母表避负模。"
+        }
+      },
+      {
+        "approach_name": "逐件模拟展开计数与逐次逆移暴力解",
+        "time_complexity": "O(L + d)",
+        "space_complexity": "O(|T|)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_02_var_types",
+          "p0_05_branching",
+          "p0_08_ascii_cast",
+          "p0_09_nested_control",
+          "p0_11_char_string_intro"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long p = 0;\n    long long d = 0;\n    string t;\n    if (!(cin >> p >> d >> t)) {\n        return 0;\n    }\n\n    // 暴力逐箱模拟：按展开后的每个集装箱逐一计数、定位并逐次退回偏移，仅适用于子任务 1\n    int n = static_cast<int>(t.size());\n    long long total = 0;\n    long long longest = 0;\n    long long run_len = 0;\n    char last_ch = '\\0';\n\n    int idx = 0;\n    while (idx < n) {\n        char ch = t[idx];\n        ++idx;\n        long long cnt = 0;\n        while (idx < n && t[idx] >= '0' && t[idx] <= '9') {\n            cnt = cnt * 10 + (t[idx] - '0');\n            ++idx;\n        }\n        for (long long box = 0; box < cnt; ++box) {\n            ++total;\n            if (ch == last_ch) {\n                ++run_len;\n            } else {\n                last_ch = ch;\n                run_len = 1;\n            }\n            if (run_len > longest) {\n                longest = run_len;\n            }\n        }\n    }\n\n    long long rev_target = total - p + 1;\n    long long cursor = 0;\n    char ans_ch = 'A';\n    bool done = false;\n\n    idx = 0;\n    while (idx < n && !done) {\n        char ch = t[idx];\n        ++idx;\n        long long cnt = 0;\n        while (idx < n && t[idx] >= '0' && t[idx] <= '9') {\n            cnt = cnt * 10 + (t[idx] - '0');\n            ++idx;\n        }\n        for (long long box = 0; box < cnt; ++box) {\n            ++cursor;\n            if (cursor == rev_target) {\n                ans_ch = ch;\n                done = true;\n                break;\n            }\n        }\n    }\n\n    char orig = ans_ch;\n    for (long long step = 0; step < d; ++step) {\n        if (orig == 'A') {\n            orig = 'Z';\n        } else {\n            orig = static_cast<char>(orig - 1);\n        }\n    }\n\n    cout << total << ' ' << longest << '\\n';\n    cout << ans_ch << ' ' << orig << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "作为考场稳拿部分分的直接模拟思路，解析出每个 <字母><数量> 后，用内层循环按单个集装箱逐一推进长度与连续段统计，再逐一推进定位第 L - P + 1 个集装箱，最后循环 d 次将字母逐位向前退回。",
+          "brute_force_bottleneck": "时间复杂度为 O(L + d)。在子任务 1 中 L <= 5000、d <= 5000，总操作次数仅约 1.5e4 次，可在数毫秒内稳拿 30 分；但在子任务 2、3 中 L 与 d 达到 10^9 至 10^12 量级，逐箱模拟和逐次退位必然超时（TLE）。",
+          "core_insight_walkthrough": "相比直接把原串拼接进 std::string 导致大点爆内存，流式逐箱模拟仅占用 O(|T|) 空间且逻辑极其直观，能快速验证合并规则、逆序坐标 L - P + 1 与回绕方向；随后只需把按箱循环合并成整段加减 cnt，再把退位循环改成对 26 取模，即可直接进化为 O(|T|) 正解。",
+          "pitfalls": [
+            "若试图把展开后的字符串全部存入一个 std::string，大测试点会因申请数百 GB 内存直接运行错误（MLE/RE），流式计数可避免异常崩溃。",
+            "逐次向前退位时回绕边界是 'A' -> 'Z'，不要与向后加密时的 'Z' -> 'A' 写反。"
+          ],
+          "annotated_code_notes": "三段独立循环分别完成流式逐箱统计（求 total 与 longest）、流式逐箱定位（在 cursor == total - p + 1 时记录 ans_ch）以及逐次前移回绕（'A' 退回为 'Z'），结构清晰适合与满分算法对拍。",
+          "pattern_mantra": "逐箱计数稳三十分，流式模拟不爆内存；整段累加代内循环，偏移取模即满分。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nALPHA = \"ABCDEFGHIJKLMNOPQRSTUVWXYZ\"\n\n\ndef emit(p, d, segs):\n    t = \"\".join(f\"{ch}{cnt}\" for ch, cnt in segs)\n    sys.stdout.write(f\"{p} {d}\\n{t}\\n\")\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rng = random.Random(seed)\n\n    if mode == \"s1_min\":\n        emit(1, 0, [(\"A\", 1)])\n    elif mode == \"s1_merge_wrap\":\n        # Last segment is (\"A\", 1) -> R[1]='A', d=27 (mod 26 = 1) deterministically wraps 'A' -> 'Z'\n        segs = [(\"A\", 5), (\"A\", 7), (\"A\", 3), (\"B\", 2), (\"B\", 10), (\"B\", 9), (\"A\", 1)]\n        emit(1, 27, segs)\n    elif mode == \"s1_end_pos\":\n        segs = [(\"A\", 1), (\"M\", 123), (\"M\", 77), (\"K\", 1), (\"Q\", 456), (\"Z\", 1)]\n        total = sum(c for _, c in segs)\n        emit(total, 26, segs)\n    elif mode == \"s1_rand\":\n        segs = []\n        rem = 4800\n        for i in range(20):\n            if i > 0 and rng.random() < 0.35:\n                ch = segs[-1][0]\n            else:\n                ch = rng.choice(ALPHA)\n            max_c = max(1, rem - (19 - i))\n            cnt = rng.randint(1, min(max_c, 420))\n            segs.append((ch, cnt))\n            rem -= cnt\n        total = sum(c for _, c in segs)\n        emit(rng.randint(1, total), 4999, segs)\n    elif mode == \"s2_int_overflow\":\n        segs = []\n        for i in range(100):\n            ch = segs[-1][0] if (i > 0 and i % 5 == 0) else rng.choice(ALPHA)\n            cnt = rng.randint(40000000, 60000000)\n            segs.append((ch, cnt))\n        total = sum(c for _, c in segs)\n        emit(total // 2 + 12345, 3000000007, segs)\n    elif mode == \"s2_all_same\":\n        segs = [(\"A\", rng.randint(50000000, 100000000)) for _ in range(200)]\n        total = sum(c for _, c in segs)\n        emit(total, 4999999999, segs)\n    elif mode == \"s2_boundary_seam\":\n        segs = []\n        for i in range(180):\n            ch = ALPHA[i % 26]\n            cnt = rng.randint(30000000, 90000000)\n            segs.append((ch, cnt))\n        # Reverse order: segs[-1], segs[-2], ... Put P on exact end of segs[-50]\n        p = sum(c for _, c in segs[-50:])\n        emit(p, 4000000025, segs)\n    elif mode == \"s2_rand\":\n        segs = []\n        for i in range(200):\n            ch = segs[-1][0] if (i > 0 and rng.random() < 0.3) else rng.choice(ALPHA)\n            if i % 7 == 0:\n                cnt = rng.choice([1, 9, 10, 99, 100, 999999])\n            else:\n                cnt = rng.randint(10000000, 100000000)\n            segs.append((ch, cnt))\n        total = sum(c for _, c in segs)\n        emit(rng.randint(1, total), 4500000001, segs)\n    elif mode == \"s3_max_merge\":\n        # R[1]='A', d=10^12 (mod 26 = 14) deterministically wraps 'A' - 14 -> 'M'\n        segs = [(\"A\", 1000000000) for _ in range(500)]\n        emit(1, 1000000000000, segs)\n    elif mode == \"s3_ten_digit_cnt\":\n        segs = []\n        for i in range(400):\n            ch = ALPHA[(i * 7 + 3) % 26]\n            cnt = 1000000000 if (i % 2 == 0) else 1\n            segs.append((ch, cnt))\n        # Target exact length-1 segment segs[199]='S'(18); d=999999999985 (mod 26 = 25 > 18) deterministically wraps\n        p = sum(c for _, c in segs[199:])\n        emit(p, 999999999985, segs)\n    elif mode == \"s3_zero_d_huge_L\":\n        segs = []\n        for i in range(500):\n            ch = segs[-1][0] if (i > 0 and i % 4 == 0) else rng.choice(ALPHA)\n            cnt = rng.randint(500000000, 1000000000)\n            segs.append((ch, cnt))\n        total = sum(c for _, c in segs)\n        emit(total - 1, 0, segs)\n    elif mode == \"s3_stress\":\n        segs = []\n        for i in range(500):\n            ch = segs[-1][0] if (i > 0 and rng.random() < 0.35) else rng.choice(ALPHA)\n            pick = i % 6\n            if pick == 0:\n                cnt = rng.randint(1, 9)\n            elif pick == 1:\n                cnt = rng.randint(10, 9999)\n            elif pick == 2:\n                cnt = 1000000000\n            else:\n                cnt = rng.randint(100000000, 999999999)\n            segs.append((ch, cnt))\n        total = sum(c for _, c in segs)\n        emit(rng.randint(1, total), 999999999987, segs)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "s1_merge_wrap",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_end_pos",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_int_overflow",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_all_same",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_boundary_seam",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "s2_rand",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_max_merge",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_ten_digit_cnt",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_zero_d_huge_L",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_stress",
+              "304"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
