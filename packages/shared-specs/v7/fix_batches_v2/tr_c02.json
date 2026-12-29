@@ -1,0 +1,626 @@
+[
+  {
+    "id": "ddf1def4-7bcf-436c-a1c1-74a5d73b4a42",
+    "pid": "U16B01OC",
+    "code": "U16B01OC",
+    "slug": "tr-sanjie-153",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "枚举最小基准钻石 + 区间直接计数",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long k;\n    if (!(cin >> n >> k)) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    int ans = 0;\n    for (int i = 0; i < n; ++i) {\n        int cnt = 0;\n        long long lo = a[i];\n        long long hi = lo + k;\n        for (int j = 0; j < n; ++j) {\n            if (a[j] >= lo && a[j] <= hi) {\n                ++cnt;\n            }\n        }\n        ans = max(ans, cnt);\n    }\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 N 颗钻石的大小与最大允许差值 K，选出尽可能多的钻石使得集合内任意两颗钻石的大小差不超过 K，即满足 max - min <= K。",
+          "brute_force_bottleneck": "若直接枚举全部 2^N 个子集并检查极差，时间复杂度是指数级 O(N·2^N)，在 N <= 1000 时完全不可行；而本题若枚举值域 [1, 10000] 作为下界也能做，但受限于值域大小。",
+          "core_insight_walkthrough": "任何最优展示集合中必然存在一颗尺寸最小的钻石，将其大小记为 lo = a[i]。一旦确定最小值 lo，所有满足 lo <= a[j] <= lo + K 的钻石都可以无冲突地一起放进展示柜。因此只需枚举每颗钻石作为下界 lo，内层扫描全部钻石统计落入 [lo, lo + K] 的数量并取最大值即可，复杂度降至 O(N^2)。",
+          "pitfalls": "- 原题为 USACO 文件输入输出，线上评测需使用标准输入输出 cin/cout，不可残留 freopen。\n- 条件是「相差不超过 K」，因此包含端点 a[j] == a[i] 与 a[j] == a[i] + K（尤其注意 K = 0 且存在重复钻石的情况）。\n- 不可只检查 j >= i，因为输入未排序，较小的下标可能对应较大但仍在 [a[i], a[i] + K] 内的钻石。",
+          "annotated_code_notes": "读入 N、K 与数组 a 后，外层枚举第 i 颗钻石作为最小尺寸 lo，设定上界 hi = lo + K，内层遍历全部 j 累计满足 lo <= a[j] <= hi 的颗数并更新全局最大值 ans。",
+          "pattern_mantra": "极差约束定下界，枚举最小锁区间；闭域包含防零差，双重扫描稳过关。"
+        }
+      },
+      {
+        "approach_name": "排序 + 双指针滑动窗口",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long k;\n    if (!(cin >> n >> k)) return 0;\n    vector<long long> vals(n);\n    for (long long &x : vals) cin >> x;\n\n    sort(vals.begin(), vals.end());\n    int best = 0;\n    int left = 0;\n    for (int right = 0; right < n; ++right) {\n        while (vals[right] - vals[left] > k) {\n            ++left;\n        }\n        best = max(best, right - left + 1);\n    }\n    cout << best << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将钻石按大小升序排列后，任意满足极差 <= K 的合法子集在有序数组中必定对应一段连续子数组（因为夹在最小与最大之间的钻石放进来不会增大极差，只会让总数更优）。",
+          "brute_force_bottleneck": "枚举下界后每次从头遍历数组需要 O(N^2) 时间；当 N 扩大到 10^5 级别时，重复扫描区间内部元素会产生大量冗余计算。",
+          "core_insight_walkthrough": "先对数组升序排序，问题转化为求最长连续子段 [left, right] 使得 vals[right] - vals[left] <= K。由于序列单调不降，当右端点 right 向右移动时，满足条件的最左合法端点 left 也只会单调向右移动，不会回退。因此用双指针维护窗口，每个元素最多进出窗口各一次，扫描阶段仅需 O(N)，总复杂度 O(N log N)。",
+          "pitfalls": "- 滑动窗口中收缩左边界的条件必须用 while 而非 if，因为右端点一次跨步可能需要弹出多个左端元素。\n- 当 K = 0 时，vals[right] - vals[left] > 0 会将 left 推至与 vals[right] 相等的首个位置，window 长度 right - left + 1 至少为 1，不会越界。\n- 使用 long long 存储差值可兼容更大值域变式题。",
+          "annotated_code_notes": "对 vals 排序后维护左指针 left = 0，外层依次推进右指针 right，在 while 循环中右移 left 直至 vals[right] - vals[left] <= k，随后用 right - left + 1 更新最优答案 best。",
+          "pattern_mantra": "先排大小化连续，右扩左缩保单调；指针不退线性扫，对数排序最优解。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "55c2c929-2e37-4744-83ab-e7ea22353507",
+    "pid": "U16B02D",
+    "code": "U16B02D",
+    "slug": "tr-sanjie-143",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "流式逐板双面频次统计取极大累加",
+        "time_complexity": "O(N (L + Sigma))",
+        "space_complexity": "O(Sigma)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    array<int, 26> need{};\n    for (int i = 0; i < n; ++i) {\n        string front_word, back_word;\n        cin >> front_word >> back_word;\n        array<int, 26> c1{}, c2{};\n        for (char ch : front_word) ++c1[ch - 'a'];\n        for (char ch : back_word) ++c2[ch - 'a'];\n        for (int c = 0; c < 26; ++c) {\n            need[c] += max(c1[c], c2[c]);\n        }\n    }\n    for (int c = 0; c < 26; ++c) {\n        cout << need[c] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "有 N 块双面拼字板，每块两面各有一个小写单词。无论每块板哪面朝上，都要用木制字母方块拼出所有朝上的 N 个单词，求 26 个字母各自所需的最少方块数。",
+          "brute_force_bottleneck": "N 块板共有 2^N 种朝向组合，当 N = 100 时 2^100 是天文数字，不可能逐一枚举所有翻面方案来统计字母峰值。",
+          "core_insight_walkthrough": "26 个字母彼此独立互不影响。考察某一个固定字母 c，为了让该字母的总需求达到所有 2^N 种朝向中的最大值，只需让每一块板各自把「包含 c 较多」的那一面翻上来即可。因此第 i 块板对字母 c 的最坏需求恰好是 max(cnt1[c], cnt2[c])，将全部 N 块板累加即为答案。",
+          "pitfalls": "- 每处理完一块新拼字板，局部计数数组 c1、c2 必须重新清零，避免与上一块板的数据串扰。\n- 题目要求输出 26 行，即使某个字母从未出现也要输出 0。\n- 线上评测需使用标准输入输出，禁止使用 blocks.in / blocks.out 文件重定向。",
+          "annotated_code_notes": "边读入每块板的正反单词 front_word 和 back_word，边用长度为 26 的 array 统计两面各字母频次，再逐字母把 max(c1[c], c2[c]) 累加进总数组 need，最后按 a..z 逐行输出。",
+          "pattern_mantra": "字母独立拆维度，单板两面取较大；流式累加省空间，指数组合化线性。"
+        }
+      },
+      {
+        "approach_name": "离线按字母维度独立统计（std::count）",
+        "time_complexity": "O(Sigma * N * L)",
+        "space_complexity": "O(N * L)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<pair<string, string>> boards(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> boards[i].first >> boards[i].second;\n    }\n\n    for (char letter = 'a'; letter <= 'z'; ++letter) {\n        int total = 0;\n        for (const auto &card : boards) {\n            int cnt_a = static_cast<int>(count(card.first.begin(), card.first.end(), letter));\n            int cnt_b = static_cast<int>(count(card.second.begin(), card.second.end(), letter));\n            total += max(cnt_a, cnt_b);\n        }\n        cout << total << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "需要分别计算 'a' 到 'z' 每个字母在所有翻面方案中的最大同时出现次数，并按字母表顺序逐行输出。",
+          "brute_force_bottleneck": "枚举 2^N 种组合会超时；但在利用字母独立性后，因为 N <= 100 且单词长度 L <= 10，按字母维度离线扫描的总字符访问量仅为 26 * 100 * 20 ≈ 5×10^4，完全无性能压力。",
+          "core_insight_walkthrough": "先把全部 N 对单词存入 vector<pair<string, string>>，再以外层循环枚举目标字母 letter = 'a'..'z'。对当前字母，遍历每块板并用标准库 std::count 统计两面中 letter 的出现次数，取较大值累加到 total 后直接输出。该写法将「按字母独立最大化」的数学本质直接映射到代码外层循环，无需任何辅助计数数组。",
+          "pitfalls": "- std::count 返回类型为 ptrdiff_t（有符号整数），转 int 或统一用 ptrdiff_t 比较 max，避免不同类型导致 std::max 模板推导失败。\n- 内层变量 total 必须在每次枚举新字母时重置为 0。",
+          "annotated_code_notes": "先一次性读入所有拼字板 boards，外层从 'a' 到 'z' 逐字母遍历，内层调用 std::count 统计单板两面出现次数并取 max 累加，循环末尾即时打印该字母所需块数。",
+          "pattern_mantra": "离线存板按字查，标准计数代码雅；外层枚举廿六母，内层取大直输出。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7ceb638b-54bc-4560-acde-1c00a9455739",
+    "pid": "U16B02F",
+    "code": "U16B02F",
+    "slug": "tr-sanjie-144",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "枚举外部门入口 + 环状取模距离累加",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<long long> rooms(n);\n    for (int i = 0; i < n; ++i) cin >> rooms[i];\n\n    long long best = numeric_limits<long long>::max();\n    for (int start = 0; start < n; ++start) {\n        long long cost = 0;\n        for (int dist = 1; dist < n; ++dist) {\n            cost += rooms[(start + dist) % n] * dist;\n        }\n        best = min(best, cost);\n    }\n    cout << best << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "N 间房间围成顺时针圆环，房间 i 需容纳 r_i 头牛。选择一间房间解锁外部门让所有牛顺时针走到各自目标房间，求所有牛经过内部门总数的最小值。",
+          "brute_force_bottleneck": "共有 N 个外部门候选，若每次从起点实际一步步模拟每头牛行走，时间与总牛数乘 N 成正比；而将同一目标房间的牛打包计算，单个入口仅需 O(N) 时间，总复杂度 O(N^2)，对 N <= 1000 约 10^6 次运算，瞬间通过。",
+          "core_insight_walkthrough": "若解锁 0-indexed 房间 start 的外部门，则顺时针偏移 dist 步的房间编号为 (start + dist) % n，该房间内的全部 rooms[(start + dist) % n] 头牛每头都恰好经过 dist 扇内部门（起点自身 dist = 0 贡献为 0）。枚举所有入口 start，累加 rooms[(start + dist) % n] * dist 并取最小值即可。",
+          "pitfalls": "- 必须使用 0-indexed 配合 (start + dist) % n 实现环形绕回，若用 1-indexed 直接取模容易在编号 N 处出错。\n- 答案初始化需足够大（如 LLONG_MAX），使用 long long 累加可防止 N 或 r_i 增大时发生 32 位整数溢出。\n- 严禁保留原题 cbarn.in/cbarn.out 的 freopen 语句。",
+          "annotated_code_notes": "读入房间需求数组 rooms 后，外层枚举入口 start ∈ [0, n-1]，内层遍历顺时针步数 dist ∈ [1, n-1] 计算该方案的总步数 cost，并维护全局最小值 best。",
+          "pattern_mantra": "环形遍历巧取模，同房打包乘距离；枚举入口算总和，取小即得最优门。"
+        }
+      },
+      {
+        "approach_name": "环形入口旋转增量递推（O(N) 数学优化）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<long long> r(n);\n    long long sum_cows = 0;\n    long long cur_dist = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> r[i];\n        sum_cows += r[i];\n        cur_dist += static_cast<long long>(i) * r[i];\n    }\n\n    long long ans = cur_dist;\n    for (int door = 0; door + 1 < n; ++door) {\n        cur_dist += static_cast<long long>(n) * r[door] - sum_cows;\n        if (cur_dist < ans) ans = cur_dist;\n    }\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "要求在环形数组上找到最小旋转加权和 min_k Σ_{d=0}^{n-1} d · r[(k + d) mod n]。",
+          "brute_force_bottleneck": "朴素两重循环对每个入口从头累加需要 O(N^2) 时间；当入口顺时针移动一格时，绝大多数房间对应的距离只改变了 -1，重新求和浪费了大量重复工作。",
+          "core_insight_walkthrough": "记总牛数 S = Σ r[i]，解锁第 k 扇门的总距离为 F(k)。当入口从 k 顺时针移动到 k + 1 时：原入口房间 k 的牛从走 0 步变成绕环走 n - 1 步（每人增加 n - 1），而其余所有房间的牛都少走 1 步（每人减少 1）。因此变化量为 F(k+1) - F(k) = (n - 1)·r[k] - (S - r[k]) = n·r[k] - S！只需先算一次 F(0)，再用 O(1) 递推即可算出全部入口的总距离。",
+          "pitfalls": "- 递推式中的 n * r[door] 务必转成 long long 相乘，防止大尺寸数据下乘法溢出。\n- 循环只需执行 n - 1 次（door = 0..n-2）即可覆盖 F(1)..F(n-1)，与初始的 F(0) 共同构成全部 n 个入口。",
+          "annotated_code_notes": "读入阶段顺便统计总牛数 sum_cows 与入口 0 的初始代价 cur_dist；随后循环将入口从 door 推进到 door + 1，按 cur_dist += n * r[door] - sum_cows 更新并记录最小值 ans。",
+          "pattern_mantra": "入口顺移看增量，其余减一旧增圆；递推公式常数算，平方优化变线性。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "4e36d419-955d-4233-843c-4676372068f7",
+    "pid": "U16B03F",
+    "code": "U16B03F",
+    "slug": "tr-sanjie-154",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "去重候选分割线枚举 + 四象限直接计数",
+        "time_complexity": "O(N^3)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, b_limit;\n    if (!(cin >> n >> b_limit)) return 0;\n    vector<pair<int, int>> cows(n);\n    vector<int> cand_x, cand_y;\n    cand_x.reserve(n + 1);\n    cand_y.reserve(n + 1);\n    cand_x.push_back(0);\n    cand_y.push_back(0);\n    for (int i = 0; i < n; ++i) {\n        cin >> cows[i].first >> cows[i].second;\n        cand_x.push_back(cows[i].first + 1);\n        cand_y.push_back(cows[i].second + 1);\n    }\n    sort(cand_x.begin(), cand_x.end());\n    cand_x.erase(unique(cand_x.begin(), cand_x.end()), cand_x.end());\n    sort(cand_y.begin(), cand_y.end());\n    cand_y.erase(unique(cand_y.begin(), cand_y.end()), cand_y.end());\n\n    int ans = n;\n    for (int vx : cand_x) {\n        for (int hy : cand_y) {\n            int q1 = 0, q2 = 0, q3 = 0, q4 = 0;\n            for (const auto &p : cows) {\n                if (p.first < vx) {\n                    if (p.second < hy) ++q3;\n                    else ++q2;\n                } else {\n                    if (p.second < hy) ++q4;\n                    else ++q1;\n                }\n            }\n            int worst = max({q1, q2, q3, q4});\n            ans = min(ans, worst);\n        }\n    }\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "二维平面上有 N 头位于奇数坐标的奶牛，要求选一条偶数竖线 x = a 和一条偶数横线 y = b 将平面分为四个象限，使四个象限中奶牛数量的最大值 M 最小。",
+          "brute_force_bottleneck": "坐标上界 B 可达 10^6，若直接在 [0, B] 范围内枚举偶数 (a, b)，组合数高达 2.5×10^11，必然严重超时。",
+          "core_insight_walkthrough": "坐标值本身多大并不重要，真正决定象限归属的是分割线在奶牛坐标之间的相对次序。把竖线向左平移直到紧贴某头牛右侧（即 a = x_i + 1，或最左侧 a = 0）不会改变任何奶牛的左右归属；横线同理只需取 b = 0 或 y_i + 1。候选线数量从 B/2 骤降至不超过 N + 1，去重后两两枚举并统计四象限计数，复杂度 O(N^3)（N <= 100 时 <= 10^6 次运算）。",
+          "pitfalls": "- 第一行输入包含两个整数 N 和 B，即使算法不依赖 B 也必须把 B 读入，避免后续坐标错位。\n- 因为所有奶牛坐标都是正奇数，0 与 x_i + 1、y_i + 1 均严格为偶数，不会压到任何奶牛。\n- 若只枚举 x_i + 1，当某最优解需要一侧为空（或 N = 1）时需借助对称性；显式加入哨兵 0 可完整覆盖所有划分且无需依赖对称假设。",
+          "annotated_code_notes": "读入 N、B 和坐标后收集候选分割线 cand_x、cand_y 并排序去重，三重循环枚举 (vx, hy) 统计四个象限的奶牛数量，取四者最大值更新全局最小 ans。",
+          "pattern_mantra": "值域虽大点有限，贴边枚举去冗余；奇数加一必成偶，三层遍历稳取优。"
+        }
+      },
+      {
+        "approach_name": "坐标离散化 + 二维前缀和全枚举",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, b_limit;\n    if (!(cin >> n >> b_limit)) return 0;\n    vector<int> x(n), y(n), ux, uy;\n    ux.reserve(n);\n    uy.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> x[i] >> y[i];\n        ux.push_back(x[i]);\n        uy.push_back(y[i]);\n    }\n    sort(ux.begin(), ux.end());\n    ux.erase(unique(ux.begin(), ux.end()), ux.end());\n    sort(uy.begin(), uy.end());\n    uy.erase(unique(uy.begin(), uy.end()), uy.end());\n\n    int gx = static_cast<int>(ux.size());\n    int gy = static_cast<int>(uy.size());\n    vector<vector<int>> pref(gx + 1, vector<int>(gy + 1, 0));\n    for (int i = 0; i < n; ++i) {\n        int cx = static_cast<int>(lower_bound(ux.begin(), ux.end(), x[i]) - ux.begin()) + 1;\n        int cy = static_cast<int>(lower_bound(uy.begin(), uy.end(), y[i]) - uy.begin()) + 1;\n        ++pref[cx][cy];\n    }\n    for (int i = 1; i <= gx; ++i) {\n        for (int j = 1; j <= gy; ++j) {\n            pref[i][j] += pref[i - 1][j] + pref[i][j - 1] - pref[i - 1][j - 1];\n        }\n    }\n\n    int best = n;\n    for (int i = 0; i <= gx; ++i) {\n        for (int j = 0; j <= gy; ++j) {\n            int bl = pref[i][j];\n            int tl = pref[i][gy] - bl;\n            int br = pref[gx][j] - bl;\n            int tr = n - bl - tl - br;\n            best = min(best, max({bl, tl, br, tr}));\n        }\n    }\n    cout << best << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将稀疏的百万级奇数坐标压缩到紧凑网格，再快速查询任意十字分割线的四个区域奶牛数。",
+          "brute_force_bottleneck": "O(N^3) 解法每换一条分割线都要重新遍历全部 N 头牛，对相同前缀区域的奶牛反复计数。",
+          "core_insight_walkthrough": "先对 x、y 坐标分别排序去重做离散化，把所有奶牛映射到 1..gx 与 1..gy 的网格点中（gx, gy <= N）。相同 x 的奶牛映射到同一行，天然保证了分割线不会拆开同 x 的奶牛；相邻不同奇数之间必有偶数，故网格缝隙 i ∈ [0, gx]、j ∈ [0, gy] 与所有本质不同的合法偶数围栏一一对应。预处理二维前缀和 pref 后，任意分割点 (i, j) 的四象限牛数均可 O(1) 容斥算出，总时间降至 O(N^2)。",
+          "pitfalls": "- 离散化下标采用 1-indexed，以便二维前缀和边界 pref[0][*] 与 pref[*][0] 自然为 0，无需特判越界。\n- 枚举分割点 i、j 应包含 0 到 gx、0 到 gy，确保单侧全空的边界划分被覆盖。\n- 二维前缀和递推式别漏减 pref[i-1][j-1]。",
+          "annotated_code_notes": "用 sort + unique + lower_bound 完成两维坐标离散化并累加入 pref，执行标准二维前缀和递推后，双重循环 O(1) 计算左下 bl、左上 tl、右下 br、右上 tr 并取极小极大值。",
+          "pattern_mantra": "稀疏坐标离散化，二维前缀建网格；容斥常数查四区，立方直降变平方。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "12ab762f-16da-40cf-a07c-3826b66cc0b3",
+    "pid": "U16B03J",
+    "code": "U16B03J",
+    "slug": "tr-sanjie-145",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "二维偏移网格模拟 + 最近访问时间戳记录",
+        "time_complexity": "O(G^2 + T)",
+        "space_complexity": "O(G^2)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <cstring>\n#include <iostream>\nusing namespace std;\n\nconstexpr int OFFSET = 1005;\nconstexpr int GRID = 2015;\nint last_visit[GRID][GRID];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    memset(last_visit, -1, sizeof(last_visit));\n\n    int x = OFFSET, y = OFFSET;\n    int t = 0;\n    last_visit[x][y] = 0;\n    int ans = 1e9;\n\n    for (int i = 0; i < n; ++i) {\n        char dir;\n        int steps;\n        cin >> dir >> steps;\n        int dx = 0, dy = 0;\n        if (dir == 'N') dy = 1;\n        else if (dir == 'S') dy = -1;\n        else if (dir == 'E') dx = 1;\n        else if (dir == 'W') dx = -1;\n\n        for (int s = 0; s < steps; ++s) {\n            x += dx;\n            y += dy;\n            ++t;\n            if (last_visit[x][y] != -1) {\n                ans = min(ans, t - last_visit[x][y]);\n            }\n            last_visit[x][y] = t;\n        }\n    }\n\n    if (ans == static_cast<int>(1e9)) cout << -1 << '\\n';\n    else cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "农夫约翰在 t = 0 割掉起点的草，此后按 N 条方向与步数指令每秒移动一格并割草。要求草在割掉 x 秒后必已长出，使得他每次重访旧格时草都已恢复，求最大可能的 x（若无重访输出 -1）。",
+          "brute_force_bottleneck": "若记录整条轨迹数组并在每步回头扫描之前全部时刻判断是否来过同一坐标，需要 O(T^2) 时间；利用二维数组直接索引坐标即可 O(1) 查询上次访问时刻。",
+          "core_insight_walkthrough": "最多有 N <= 100 条指令、每条最多 S <= 10 步，因此总步数 T <= 1000，坐标相对于起点的偏移范围在 [-1000, +1000] 内。开辟 2015×2015 的二维数组 last_visit 并整体初始化为 -1，将原点平移至 (1005, 1005) 且置 last_visit[1005][1005] = 0。逐步模拟移动，若新格上次访问时间不为 -1，则间隔 t - last_visit[x][y] 是 x 的一个上界，更新全局最小值并刷新该格的最新访问时间。",
+          "pitfalls": "- 极易犯的致命错：若用 0 表示「未访问」且不记录起点 t = 0，当路径重新回到起点时会漏判这次重访！务必初始化为 -1 并将起点设为 0。\n- 数组偏移量需 >= 最大总步数 1000，网格边长需 > 2000，防止向西或向南走 1000 步导致负下标越界。\n- 若从未重访任何格子，ans 保持哨兵值，此时必须输出 -1。",
+          "annotated_code_notes": "用 memset 将全局数组 last_visit 填为 -1，起点设为 (1005, 1005) 且时间戳为 0；按指令拆分为单步向量 (dx, dy) 推进，每次重访取最小时间差并覆写最新时刻。",
+          "pattern_mantra": "原点平移防负标，负一初值判初到；起点零时莫漏记，重访取小得上界。"
+        }
+      },
+      {
+        "approach_name": "稀疏坐标平衡树映射（std::map）轨迹追踪",
+        "time_complexity": "O(T log T)",
+        "space_complexity": "O(T)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <map>\n#include <utility>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    map<pair<int, int>, int> seen;\n    int cx = 0, cy = 0, cur_time = 0;\n    seen[{cx, cy}] = 0;\n    int min_gap = -1;\n\n    while (n--) {\n        char d;\n        int len;\n        cin >> d >> len;\n        for (int k = 0; k < len; ++k) {\n            switch (d) {\n                case 'N': ++cy; break;\n                case 'S': --cy; break;\n                case 'E': ++cx; break;\n                case 'W': --cx; break;\n            }\n            ++cur_time;\n            auto it = seen.find({cx, cy});\n            if (it != seen.end()) {\n                int gap = cur_time - it->second;\n                if (min_gap == -1 || gap < min_gap) {\n                    min_gap = gap;\n                }\n            }\n            seen[{cx, cy}] = cur_time;\n        }\n    }\n\n    cout << min_gap << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在二维无限网格上按指令逐步移动，记录每次踏上已访问坐标时与上一次访问该坐标的时间差，求最小时间差。",
+          "brute_force_bottleneck": "二维数组法需要开辟 2015×2015 ≈ 16 MB 静态内存且必须手工推算坐标平移量，一旦步数规模扩大到 10^5 就无法直接开二维数组。",
+          "core_insight_walkthrough": "真正经过的不同格子数不超过总步数 T + 1 <= 1001，绝大多数网格都是空的。使用 std::map<pair<int, int>, int> 直接将真实有符号坐标 (cx, cy) 映射到最近一次割草的时刻，既不需要坐标偏移，又天然区分「未访问（find == end）」与「t = 0 访问过起点」。每次移动后查询并更新映射表，空间严格 O(T)，时间 O(T log T)。",
+          "pitfalls": "- 千万不要用 seen[{cx, cy}] 直接判非零，因为这既会漏判 t = 0 的起点，又会在查询时自动插入默认值 0；必须用 seen.find(...) != seen.end() 判定。\n- 重访同一格子多次时，只需要与最近一次访问时间作差，因此检查完毕后一定要将 seen[{cx, cy}] 更新为 cur_time。",
+          "annotated_code_notes": "初始化 seen[{0, 0}] = 0 与 min_gap = -1，逐步用 switch 更新 (cx, cy) 与 cur_time，借助 map::find 判重并维护最小间隔，结束后直接输出 min_gap。",
+          "pattern_mantra": "稀疏轨迹映射存，无需偏移免越界；查找判重防误插，最近时刻实时更。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "953d7b42-b1c7-4da8-93d7-0ab0e7fe167b",
+    "pid": "U16S02F",
+    "code": "U16S02F",
+    "slug": "tr-sanjie-155",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "按 x 排序 + 等坐标批量扫描线",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<pair<int, int>> pts(n);\n    vector<int> ys;\n    ys.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> pts[i].first >> pts[i].second;\n        ys.push_back(pts[i].second);\n    }\n    sort(pts.begin(), pts.end());\n    sort(ys.begin(), ys.end());\n    ys.erase(unique(ys.begin(), ys.end()), ys.end());\n\n    int ans = n;\n    for (int cut_y : ys) {\n        int ul = 0, ur = 0, bl = 0, br = 0;\n        for (const auto &p : pts) {\n            if (p.second > cut_y) ++ur;\n            else ++br;\n        }\n        ans = min(ans, max({ul, ur, bl, br}));\n        for (int i = 0; i < n; ) {\n            int j = i;\n            while (j < n && pts[j].first == pts[i].first) {\n                if (pts[j].second > cut_y) {\n                    --ur;\n                    ++ul;\n                } else {\n                    --br;\n                    ++bl;\n                }\n                ++j;\n            }\n            ans = min(ans, max({ul, ur, bl, br}));\n            i = j;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "与铜组版不同，本题规模增至 N <= 1000（输入第一行仅含 N，无 B），坐标仍为百万以内的正奇数。求最佳偶数竖线与偶数横线使四象限最大奶牛数最小。",
+          "brute_force_bottleneck": "铜组的 O(N^3) 暴力在 N = 1000 时需约 10^9 次操作，超过 1 秒时限；必须消去最内层重复统计四象限牛数的 O(N) 循环。",
+          "core_insight_walkthrough": "先将奶牛按 x 坐标升序排序，并提取去重后的所有 y 坐标。固定水平围栏紧贴某高度 cut_y 上方（即 y = cut_y + 1，区分 p.y <= cut_y 与 p.y > cut_y），初始将竖线放在所有奶牛最左侧，此时所有奶牛都在右侧（ur 与 br 已知，ul = bl = 0）。随后将竖线从左向右扫描，每跨过一组具有相同 x 坐标的奶牛，就批量把这组奶牛从右侧转移到左侧并 O(1) 更新四个象限计数，再更新答案。外层枚举 y 最多 N 次，内层扫描 O(N)，总复杂度 O(N^2)。",
+          "pitfalls": "- 致命细节：原旧标程在遍历每头牛时立刻更新 ans，若多头牛拥有相同的 x 坐标，这相当于把竖线插在同 x 的两头牛中间，违背了「竖线不穿过奶牛且所有同 x 的牛必在同侧」的约束！必须用 while 循环把相同 x 的整批奶牛一起移到左侧后，才能结算一次 ans。\n- 注意银组输入第一行只有 N，没有 B。\n- 仅枚举 cut_y ∈ ys 覆盖了除「下方全空」外的所有水平划分，而「下方全空」与「上方全空（cut_y = max_y）」关于上下对称，四象限最大值完全一致。",
+          "annotated_code_notes": "按 x 排序 pts 并去重 ys；外层枚举水平切分阈值 cut_y，先统计初始右侧上下人数，再通过分组双指针 [i, j) 同步将同 x 的所有点从右区迁至左区，每批结束后用 max({ul, ur, bl, br}) 更新 ans。",
+          "pattern_mantra": "固定横线扫竖线，增减常数省一层；同横坐标须成批，切莫拆散同列牛。"
+        }
+      },
+      {
+        "approach_name": "坐标离散化 + 扫描线 + 双树状数组单峰二分",
+        "time_complexity": "O(N log^2 N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct Fenwick {\n    int sz;\n    vector<int> tree;\n    explicit Fenwick(int n) : sz(n), tree(n + 1, 0) {}\n    void add(int idx, int delta) {\n        for (; idx <= sz; idx += idx & -idx) tree[idx] += delta;\n    }\n    int sum(int idx) const {\n        int res = 0;\n        for (; idx > 0; idx -= idx & -idx) res += tree[idx];\n        return res;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<pair<int, int>> cows(n);\n    vector<int> uy;\n    uy.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> cows[i].first >> cows[i].second;\n        uy.push_back(cows[i].second);\n    }\n    sort(uy.begin(), uy.end());\n    uy.erase(unique(uy.begin(), uy.end()), uy.end());\n    int m = static_cast<int>(uy.size());\n\n    sort(cows.begin(), cows.end());\n    vector<int> cy(n);\n    Fenwick left_bit(m), right_bit(m);\n    for (int i = 0; i < n; ++i) {\n        cy[i] = static_cast<int>(lower_bound(uy.begin(), uy.end(), cows[i].second) - uy.begin()) + 1;\n        right_bit.add(cy[i], 1);\n    }\n\n    auto query_min_m = [&](int tot_l, int tot_r) -> int {\n        int lo = 0, hi = m;\n        while (lo < hi) {\n            int mid = (lo + hi) >> 1;\n            int bl = left_bit.sum(mid);\n            int br = right_bit.sum(mid);\n            int bot = max(bl, br);\n            int top = max(tot_l - bl, tot_r - br);\n            if (bot >= top) hi = mid;\n            else lo = mid + 1;\n        }\n        auto eval_at = [&](int c) -> int {\n            int bl = left_bit.sum(c);\n            int br = right_bit.sum(c);\n            return max({bl, br, tot_l - bl, tot_r - br});\n        };\n        int best = eval_at(lo);\n        if (lo > 0) best = min(best, eval_at(lo - 1));\n        return best;\n    };\n\n    int ans = query_min_m(0, n);\n    int left_cnt = 0;\n    for (int i = 0; i < n; ) {\n        int j = i;\n        while (j < n && cows[j].first == cows[i].first) {\n            right_bit.add(cy[j], -1);\n            left_bit.add(cy[j], 1);\n            ++left_cnt;\n            ++j;\n        }\n        ans = min(ans, query_min_m(left_cnt, n - left_cnt));\n        i = j;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "当竖线位置固定时，如何在不遍历所有水平线的前提下，快速找到使四象限最大值最小的横线位置（该思路亦可直接通过 N = 10^5 的白金组加强版）。",
+          "brute_force_bottleneck": "O(N^2) 扫描线对每条竖线或每条横线仍需线性枚举另一维，在 N 更大时会遇到瓶颈。",
+          "core_insight_walkthrough": "先对 y 坐标离散化并用两棵树状数组 left_bit、right_bit 分别动态维护竖线左、右两侧各 y 高度的奶牛分布。当竖线固定、横线位置 c 从 0 向上移动到 m 时：下方两象限最大值 bot(c) = max(BL(c), BR(c)) 单调不降，而上方两象限最大值 top(c) = max(TL(c), TR(c)) 单调不增！两条一增一减曲线的包络最大值 max(bot(c), top(c)) 必在交点处取最小——即最小满足 bot(c) >= top(c) 的位置 c* 或其前驱 c* - 1。于是二分 c* 仅需 O(log^2 N)，整题总复杂度降至 O(N log^2 N)。",
+          "pitfalls": "- 必须同时检查交点 lo 和 lo - 1（当 lo > 0 时），因为离散阶梯函数上最优值可能在刚跨过交点之前或刚跨过之后取得。\n- 按 x 扫描推进时同样必须将所有 x 相同的奶牛成批从 right_bit 迁入 left_bit 后，再调用一次二分查询。\n- 树状数组下标 1..m，查询 c = 0 时 sum(0) 合法返回 0。",
+          "annotated_code_notes": "封装 Fenwick 结构体，初始化将全部奶牛离散化纵坐标加入 right_bit；按 x 分组迁移至 left_bit，每次通过 query_min_m 二分 bot >= top 临界点并比较 lo 与 lo - 1 更新 ans。",
+          "pattern_mantra": "一增一减求极大，极小必落交点旁；双树状组配二分，白金规模亦秒杀。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "e37a69e6-712a-4ed4-9810-0d541be61f5c",
+    "pid": "U17B01D",
+    "code": "U17B01D",
+    "slug": "tr-sanjie-146",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "分段折返位置模拟 + 区间命中判定",
+        "time_complexity": "O(log |x - y|)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <cstdlib>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long x, y;\n    if (!(cin >> x >> y)) return 0;\n\n    long long cur = x;\n    long long offset = 1;\n    long long total = 0;\n    while (true) {\n        long long nxt = x + offset;\n        long long lo = min(cur, nxt);\n        long long hi = max(cur, nxt);\n        if (y >= lo && y <= hi) {\n            total += llabs(y - cur);\n            break;\n        }\n        total += llabs(nxt - cur);\n        cur = nxt;\n        offset *= -2;\n    }\n    cout << total << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "农夫约翰在数轴位置 x，贝西在位置 y。约翰按目标点序列 x+1, x-2, x+4, x-8, ... 来回之字形行走，首次经过或到达 y 时立刻停止，求累计行走的总距离。",
+          "brute_force_bottleneck": "若按单位步长 1 逐格模拟移动，当 |x - y| 较大时步数最多达 9|x - y|；虽然本题范围 <= 1000 也能过，但按折返线段整段模拟不仅更简洁，复杂度更是对数级 O(log |x - y|)。",
+          "core_insight_walkthrough": "维护当前位置 cur 与本轮相对起点 x 的偏移量 offset（初值 1，每轮乘 -2）。每轮计划从 cur 直线走向 nxt = x + offset。只要判断目标 y 是否落在闭区间 [min(cur, nxt), max(cur, nxt)] 内：若命中，则只需加上最后一段 |y - cur| 即可结束；若未命中，则累加整段长度 |nxt - cur|，令 cur = nxt 并进入下一轮。",
+          "pitfalls": "- 不可忘记题目存在 x > y 的情况（向左走命中），统一用 [min(cur, nxt), max(cur, nxt)] 判断命中可同时兼容左右两个方向，也兼容 x == y 时直接返回 0。\n- 每轮目标是相对于初始起点 x 的偏移 x + offset，而非相对于当前位置 cur 的偏移。\n- 使用 long long 与 llabs 避免极端数据下偏移量翻倍溢出。",
+          "annotated_code_notes": "循环计算本轮端点 nxt = x + offset，检查 y 是否位于当前线段 [lo, hi] 内，命中则累加 llabs(y - cur) 跳出，否则累整段并令 offset *= -2。",
+          "pattern_mantra": "逐段模拟看区间，命中截断直接停；偏移恒以起点计，正负倍增对数行。"
+        }
+      },
+      {
+        "approach_name": "往返几何级数闭式公式（按奇偶轮次直接定位）",
+        "time_complexity": "O(log |x - y|)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <cstdlib>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long x, y;\n    if (!(cin >> x >> y)) return 0;\n\n    long long diff = y - x;\n    if (diff == 0) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    long long dist = llabs(diff);\n    int round_idx = (diff > 0) ? 0 : 1;\n    while ((1LL << round_idx) < dist) {\n        round_idx += 2;\n    }\n    long long ans = (1LL << (round_idx + 1)) - 2 + dist;\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将之字形路径分解为围绕起点 x 的若干次「无效往返」加上最后一次从 x 直奔 y 的单程，直接用数学闭式求出总路程。",
+          "brute_force_bottleneck": "逐段维护 cur、nxt 虽简洁，但隐藏了总距离与 2 的幂次之间的优美闭式规律。",
+          "core_insight_walkthrough": "设相对位移 diff = y - x，距离 dist = |diff|。第 k 轮（k = 0, 1, 2, ...）探索方向当 k 为偶时向右（可达 +2^k），k 为奇时向左（可达 -2^k）。因此约翰恰好在第 round_idx 轮找到贝西，其中 round_idx 是与 diff 符号匹配（diff > 0 取偶数，diff < 0 取奇数）且满足 2^k >= dist 的最小非负整数。而前 round_idx 轮（j = 0..round_idx-1）每轮都可以看作「从 x 走到折返点再折返回 x」的一次完整往返，长度 2 · 2^j，求和 Σ_{j=0}^{k-1} 2^{j+1} = 2^{k+1} - 2，最后从 x 单程走到 y 再加 dist，故总距离严格等于 2^{round_idx + 1} - 2 + dist！",
+          "pitfalls": "- 必须特判 diff == 0 输出 0，避免后续公式在 k = 0 时多算或逻辑混淆。\n- 1LL << round_idx 必须用 1LL（64 位移位），避免大位移导致 32 位 int 溢出。\n- 方向奇偶性别搞反：第 0 轮向右 (+1)，故 diff > 0 从 0 开始每次 +2；第 1 轮向左 (-2)，故 diff < 0 从 1 开始每次 +2。",
+          "annotated_code_notes": "计算 diff = y - x 与 dist = |diff|，按 diff 正负将 round_idx 设为 0 或 1，以步长 2 递增直至 (1LL << round_idx) >= dist，最后代入几何级数公式 (1LL << (round_idx + 1)) - 2 + dist 输出。",
+          "pattern_mantra": "未中轮次皆往返，几何级数巧求和；奇左偶右定终轮，幂减二再加直线。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "c19973f6-80c7-45b4-9558-4d689520ed4f",
+    "pid": "U17B02OC",
+    "code": "U17B02OC",
+    "slug": "tr-sanjie-156",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "逐列双层配对冲突枚举",
+        "time_complexity": "O(N^2 * M)",
+        "space_complexity": "O(N * M)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    vector<string> spotty(n), plain(n);\n    for (int i = 0; i < n; ++i) cin >> spotty[i];\n    for (int i = 0; i < n; ++i) cin >> plain[i];\n\n    int ans = 0;\n    for (int col = 0; col < m; ++col) {\n        bool disjoint = true;\n        for (int i = 0; i < n && disjoint; ++i) {\n            for (int j = 0; j < n; ++j) {\n                if (spotty[i][col] == plain[j][col]) {\n                    disjoint = false;\n                    break;\n                }\n            }\n        }\n        if (disjoint) ++ans;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 N 头斑点牛和 N 头普通牛长度为 M 的基因串（字符集 A/C/G/T）。若某个基因位点在两组牛中出现的字符集合完全不相交，则该位点可单独解释斑点。求满足条件的位点总数。",
+          "brute_force_bottleneck": "对每个位点两两配对检查斑点牛与普通牛是否出现相同碱基，复杂度为 O(N^2·M)。在本题 N, M <= 100 下最坏仅 10^6 次字符比较，且遇到第一个冲突即可提前剪枝跳出。",
+          "core_insight_walkthrough": "第 col 个位点能区分两类牛的充要条件是：不存在任意一头斑点牛 i 和一头普通牛 j，使得 spotty[i][col] == plain[j][col]。因此外层枚举列号 col = 0..M-1，内层双循环检验所有 (i, j) 配对，一旦发现相等立即置 disjoint = false 并退出循环；若全程无冲突则答案加一。",
+          "pitfalls": "- 内层 break 只能跳出最内层 j 循环，因此外层 i 循环条件要加上 && disjoint 才能做到真正提前终止。\n- 基因下标从 0 到 M - 1，共读入先 N 行斑点牛、后 N 行普通牛，勿颠倒顺序或把 N、M 写反。",
+          "annotated_code_notes": "分别用 vector<string> 存下两组牛基因，逐列用布尔标记 disjoint 配对扫描所有 (spotty[i][col], plain[j][col])，无交集时累加 ans。",
+          "pattern_mantra": "单独致斑无交集，按列配对查冲突；遇同即退早剪枝，全无重合记一位。"
+        }
+      },
+      {
+        "approach_name": "流式逐列位掩码状态压缩判交（O(NM)）",
+        "time_complexity": "O(N * M)",
+        "space_complexity": "O(M)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    vector<unsigned int> spot_mask(m, 0u), plain_mask(m, 0u);\n    string gene;\n    for (int i = 0; i < n; ++i) {\n        cin >> gene;\n        for (int c = 0; c < m; ++c) {\n            spot_mask[c] |= (1u << (gene[c] - 'A'));\n        }\n    }\n    for (int i = 0; i < n; ++i) {\n        cin >> gene;\n        for (int c = 0; c < m; ++c) {\n            plain_mask[c] |= (1u << (gene[c] - 'A'));\n        }\n    }\n\n    int valid_pos = 0;\n    for (int c = 0; c < m; ++c) {\n        if ((spot_mask[c] & plain_mask[c]) == 0u) {\n            ++valid_pos;\n        }\n    }\n    cout << valid_pos << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "判断每一列中斑点牛字符集合与普通牛字符集合是否交集为空，要求线性时间完成。",
+          "brute_force_bottleneck": "两两配对枚举同一列字符存在 O(N^2) 重复比对，因为字母表仅有 4 个大写字母（至多 26 个），根本没必要逐对比较牛与牛。",
+          "core_insight_walkthrough": "利用整数二进制位把每列出现过的字符集合压缩为一个 32 位无符号掩码：读入斑点牛时令 spot_mask[c] |= 1u << (gene[c] - 'A')，读入普通牛时同理更新 plain_mask[c]。集合不相交等价于按位与结果 (spot_mask[c] & plain_mask[c]) == 0。这样既将时间从 O(N^2·M) 降至最优线性 O(N·M)，又无需保存 2N 条基因串，空间降至 O(M)。",
+          "pitfalls": "- 按位与运算符 & 的优先级低于 ==，必须写括号 (spot_mask[c] & plain_mask[c]) == 0u。\n- 使用无符号整型 unsigned int 与 1u 左移，避免移位到符号位引发未定义行为。",
+          "annotated_code_notes": "维护两个长度为 M 的位掩码数组 spot_mask 和 plain_mask，流式读入两组基因并按位或登记出现的碱基，最后单次扫过 0..M-1 统计按位与为 0 的列数。",
+          "pattern_mantra": "字符集合压位图，按位或入流式录；判交只需一次与，时间空间双最优。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "dcf864b4-803b-4313-b10f-53cb0b955fed",
+    "pid": "U18B01OC",
+    "code": "U18B01OC",
+    "slug": "tr-sanjie-148",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "枚举 8 条三连线 + std::set 集合去重",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <set>\n#include <string>\n#include <utility>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string g[3];\n    for (int i = 0; i < 3; ++i) {\n        if (!(cin >> g[i])) return 0;\n    }\n\n    set<char> solo_winners;\n    set<pair<char, char>> team_winners;\n    auto inspect = [&](char a, char b, char c) {\n        set<char> uniq{a, b, c};\n        if (uniq.size() == 1) {\n            solo_winners.insert(*uniq.begin());\n        } else if (uniq.size() == 2) {\n            team_winners.insert({*uniq.begin(), *uniq.rbegin()});\n        }\n    };\n\n    for (int i = 0; i < 3; ++i) {\n        inspect(g[i][0], g[i][1], g[i][2]);\n        inspect(g[0][i], g[1][i], g[2][i]);\n    }\n    inspect(g[0][0], g[1][1], g[2][2]);\n    inspect(g[0][2], g[1][1], g[2][0]);\n\n    cout << solo_winners.size() << '\\n' << team_winners.size() << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "3×3 棋盘填满大写字母 A..Z。若某行、某列或某条对角线全部是同一头牛，则该牛单独获胜；若恰好由两头不同的牛共同占据（且两头牛均至少出现一次），则这两头牛组队获胜。统计不同单独获胜牛数与不同获胜双牛队伍数。",
+          "brute_force_bottleneck": "直接按行/列/对角线手写大量 if 分类讨论（如 a==b&&b!=c、a==c&&a!=b 等）极易漏情况，且同一头牛或同一支队伍在多条线上获胜时不能重复计次。",
+          "core_insight_walkthrough": "把任意一条三连线上的三个字符扔进 std::set<char> uniq 中：若 uniq.size() == 1，说明三格同字，唯一元素即为单牛胜者；若 uniq.size() == 2，说明三格恰好且必须由这两个不同字母组成，将其按升序二元组 {*uniq.begin(), *uniq.rbegin()} 放入双牛胜者集合。利用 set 自动有序且去重的特性，8 条线检查完直接输出两个集合的 size 即可。",
+          "pitfalls": "- 同一头牛或同一支队伍在多条线上同时获胜只能算 1 次，不能直接计数累加。\n- 双牛队伍是无序对（如 C 与 X、X 与 C 属于同一支队伍），借由 std::set 的 begin() < rbegin() 自动规范化顺序。\n- 别漏掉两条对角线中的副对角线 (0,2)-(1,1)-(2,0)。",
+          "annotated_code_notes": "读入 3 行棋盘后定义匿名函数 inspect，将 3 个字符插入局部集合 uniq 按大小 1 或 2 分别登记到 solo_winners 和 team_winners，依次传入 3 行、3 列和 2 条对角线后输出大小。",
+          "pattern_mantra": "八线三格入集合，大小为一单牛胜；大小为二双牛赢，集合去重不漏算。"
+        }
+      },
+      {
+        "approach_name": "反向枚举全部单牛与双牛组合逐一核验",
+        "time_complexity": "O(Sigma^2)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <array>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    array<string, 3> board;\n    for (int r = 0; r < 3; ++r) {\n        if (!(cin >> board[r])) return 0;\n    }\n\n    array<array<char, 3>, 8> lines = {{\n        {board[0][0], board[0][1], board[0][2]},\n        {board[1][0], board[1][1], board[1][2]},\n        {board[2][0], board[2][1], board[2][2]},\n        {board[0][0], board[1][0], board[2][0]},\n        {board[0][1], board[1][1], board[2][1]},\n        {board[0][2], board[1][2], board[2][2]},\n        {board[0][0], board[1][1], board[2][2]},\n        {board[0][2], board[1][1], board[2][0]}\n    }};\n\n    int single_cnt = 0;\n    for (char c = 'A'; c <= 'Z'; ++c) {\n        bool won = false;\n        for (const auto &ln : lines) {\n            if (ln[0] == c && ln[1] == c && ln[2] == c) {\n                won = true;\n                break;\n            }\n        }\n        if (won) ++single_cnt;\n    }\n\n    int pair_cnt = 0;\n    for (char c1 = 'A'; c1 <= 'Z'; ++c1) {\n        for (char c2 = static_cast<char>(c1 + 1); c2 <= 'Z'; ++c2) {\n            bool won = false;\n            for (const auto &ln : lines) {\n                bool has1 = false, has2 = false, bad = false;\n                for (char x : ln) {\n                    if (x == c1) has1 = true;\n                    else if (x == c2) has2 = true;\n                    else bad = true;\n                }\n                if (!bad && has1 && has2) {\n                    won = true;\n                    break;\n                }\n            }\n            if (won) ++pair_cnt;\n        }\n    }\n\n    cout << single_cnt << '\\n' << pair_cnt << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "由于一共只有 26 头奶牛（A..Z），单牛候选仅 26 个，无序双牛组合仅 C(26, 2) = 325 支，可以反过来逐个验证每头牛/每支队伍是否获胜。",
+          "brute_force_bottleneck": "按线统计需要借助集合去重；若初学阶段尚不熟悉 STL 集合容器，直接反向枚举合法选手集合是更直观且天然免去重的策略。",
+          "core_insight_walkthrough": "先将 3×3 棋盘的 8 条三连线预先抽取到固定数组 lines 中。第一阶段枚举每头牛 c ∈ ['A', 'Z']，只要存在至少一条线三格全为 c 就将 single_cnt 加一并 break；第二阶段枚举所有满足 c1 < c2 的有序对，检查是否存在一条线同时满足「不含第三种字符 (!bad)」「c1 至少出现一次 (has1)」「c2 至少出现一次 (has2)」，成立则 pair_cnt 加一并 break。",
+          "pitfalls": "- 双牛枚举必须限定 c2 从 c1 + 1 开始，保证每支双牛队伍只会被检查一次。\n- 判定双牛获胜时必须同时校验 has1 && has2，防止某一条全为 c1 的单牛胜利线被误算成 (c1, c2) 组队胜利！",
+          "annotated_code_notes": "把 8 条三连线存入 array<array<char, 3>, 8>，随后分别用一重循环验证 26 头单牛与两重循环验证 325 支双牛队伍，无需任何动态容器。",
+          "pattern_mantra": "正向去重若嫌繁，反向枚举天生净；双牛核验三条律，无杂且两皆现身。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7e7c208d-eac0-4ba9-9bb3-87f6674e3126",
+    "pid": "U18B02D",
+    "code": "U18B02D",
+    "slug": "tr-sanjie-149",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "一维差分数组 + 前缀和求时刻峰值",
+        "time_complexity": "O(N + T)",
+        "space_complexity": "O(T)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> s(n), t(n), b(n);\n    int max_t = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> s[i] >> t[i] >> b[i];\n        max_t = max(max_t, t[i]);\n    }\n\n    vector<int> diff(max_t + 3, 0);\n    for (int i = 0; i < n; ++i) {\n        diff[s[i]] += b[i];\n        diff[t[i] + 1] -= b[i];\n    }\n\n    int cur = 0, peak = 0;\n    for (int ts = 0; ts <= max_t + 1; ++ts) {\n        cur += diff[ts];\n        peak = max(peak, cur);\n    }\n    cout << peak << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "N 头奶牛各自在时间区间 [s_i, t_i] 内需要独占 b_i 个桶，所有 s_i、t_i 互不相同。当奶牛开始挤奶时总是取走编号最小的可用桶，求储藏室至少需准备多少个桶。",
+          "brute_force_bottleneck": "若严格模拟每个桶的编号借出与归还，既繁琐又没有必要；而对每头牛在 [s_i, t_i] 内逐时刻累加需 O(N·T) 时间，用差分可以把每头牛的区间修改降至 O(1)。",
+          "core_insight_walkthrough": "贪心取「编号最小的可用桶」意味着只要当前仍有空闲桶就不会启用新编号，只有当所有已启用桶都在使用中时才需要开启下一个新编号。因此所需总桶数严格等于整个时间轴上「同时被占用的桶数最大值」（峰值）。对每头牛执行一维差分：diff[s_i] += b_i，diff[t_i + 1] -= b_i，最后线性扫描做前缀和即可 O(N + T) 算出任意时刻的占用量峰值。",
+          "pitfalls": "- 差分右端点应写在 t_i + 1 处（闭区间 [s_i, t_i] 均被占用），因此数组长度至少要开到 max_t + 2 以上避免越界。\n- 动态按 max_t 分配差分数组比写死 1000 更稳健，即使测试数据最大时刻略超 1000 也能安全通过。",
+          "annotated_code_notes": "读入所有区间并记录最大结束时刻 max_t，分配长度为 max_t + 3 的差分数组 diff，O(1) 打上每头牛的起止标记，最后一次前缀和循环求出历史最大值 peak。",
+          "pattern_mantra": "编号最小贪心借，总数即看同时峰；区间叠加用差分，前缀扫过得峰值。"
+        }
+      },
+      {
+        "approach_name": "时间轴事件排序扫描线",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <tuple>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<tuple<int, int, int>> events;\n    events.reserve(2 * n);\n    for (int i = 0; i < n; ++i) {\n        int start_t, end_t, buckets;\n        cin >> start_t >> end_t >> buckets;\n        events.emplace_back(start_t, 0, buckets);\n        events.emplace_back(end_t, 1, -buckets);\n    }\n\n    sort(events.begin(), events.end());\n    int active = 0, ans = 0;\n    for (const auto &[time_pt, kind, delta] : events) {\n        active += delta;\n        if (active > ans) ans = active;\n    }\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将每头奶牛的挤奶过程抽象为「借桶」与「还桶」两个离散时间事件，按时间顺序追踪同时在用桶数的最高峰。",
+          "brute_force_bottleneck": "基于时间轴下标的差分数组依赖最大时间 T 的大小；若时间坐标扩大到 10^9，差分数组会因内存爆炸而失效。",
+          "core_insight_walkthrough": "把第 i 头牛拆成两个事件：(s_i, 0, +b_i) 表示开始借出 b_i 个桶，(t_i, 1, -b_i) 表示结束归还 b_i 个桶。将 2N 个事件按时间升序排序后依次扫描，动态维护当前占用的桶数 active += delta，每步更新历史峰值 ans。该方法完全摆脱时间值域 T 的限制，仅与奶牛数量 N 有关，复杂度 O(N log N)。",
+          "pitfalls": "- 虽然本题保证所有 s_i 与 t_i 互不相同，但在一般闭区间重叠问题中，令开始事件优先级 kind = 0、结束事件 kind = 1（同时间先借后还）能与闭区间 [s_i, t_i] 语义完全一致。\n- 别忘了还桶事件的变化量是负数 -buckets。",
+          "annotated_code_notes": "将每头牛拆为两个三元组事件存入 events，sort 按 (时间, 类型, 增量) 排序后顺序累加 active 并记录最大值 ans。",
+          "pattern_mantra": "区间拆作起止点，排序扫描算活跃；不惧时间值域广，对数线性通吃题。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "6a653802-aa2c-4973-97e6-7a664507cd87",
+    "pid": "Z2301",
+    "code": "Z2301",
+    "slug": "tr-tigaoyijie-43",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "二进制按位迭代快速幂",
+        "time_complexity": "O(log b)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long a, b, p;\n    if (!(cin >> a >> b >> p)) return 0;\n\n    long long res = 1 % p;\n    long long base = a % p;\n    while (b > 0) {\n        if (b & 1LL) {\n            res = res * base % p;\n        }\n        base = base * base % p;\n        b >>= 1;\n    }\n    cout << res << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定非负整数 a、b 与正整数 p（高达 10^9），计算 a^b mod p。",
+          "brute_force_bottleneck": "朴素循环连乘 b 次需要 O(b) 时间，当 b = 10^9 时会远超 1 秒时限；且原旧标程仅截取了函数片段缺少 main 函数，导致链接阶段编译失败。",
+          "core_insight_walkthrough": "将指数 b 写成二进制展开 b = Σ c_k · 2^k（c_k ∈ {0, 1}），则 a^b = Π_{c_k = 1} a^{2^k}。迭代维护当前权值 base = a^{2^k} mod p：每轮若 b 最低位为 1（b & 1）就把 base 乘入结果 res；随后 base 自乘取模得到下一位幂次，并将 b 右移一位。整个过程最多循环 ⌊log2 b⌋ + 1 <= 30 次，空间严格 O(1)。",
+          "pitfalls": "- 边界重灾区：当 b = 0 且 p = 1 时，任何数对 1 取模结果应为 0 而非 1！因此初值必须写成 res = 1 % p（或输出前再 % p）。\n- 乘法溢出：a, p <= 10^9，循环开始前必须先令 base = a % p 并全程使用 long long，使单次乘积不超过 (p - 1)^2 < 10^18，确保不溢出 64 位有符号整数。",
+          "annotated_code_notes": "读入 long long 类型的 a, b, p，初始化 res = 1 % p 与 base = a % p，通过 while (b > 0) 按位拆分指数完成迭代倍增取模并输出 res。",
+          "pattern_mantra": "指数拆成二进制，底数平方位右移；初值先模防模一，长整防爆稳对数。"
+        }
+      },
+      {
+        "approach_name": "分治递归折半快速幂",
+        "time_complexity": "O(log b)",
+        "space_complexity": "O(log b)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nlong long fast_pow_rec(long long base, long long exp, long long mod) {\n    if (exp == 0) return 1 % mod;\n    long long half = fast_pow_rec(base, exp / 2, mod);\n    long long sq = half * half % mod;\n    if (exp % 2 == 1) {\n        return sq * base % mod;\n    }\n    return sq;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long a, b, p;\n    if (!(cin >> a >> b >> p)) return 0;\n    cout << fast_pow_rec(a % p, b, p) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用幂运算的结合律与折半恒等式，以自顶向下的分治递归求解 a^b mod p。",
+          "brute_force_bottleneck": "逐次递推 a^b = a · a^{b-1} 递归深度高达 O(b)，既超时又爆栈。",
+          "core_insight_walkthrough": "依据恒等式：若 b 为偶数，a^b = (a^{b/2})^2；若 b 为奇数，a^b = (a^{b/2})^2 · a。每层递归仅将指数折半调用一次子问题 half = fast_pow_rec(base, exp / 2, mod)，再利用 half 计算平方并视奇偶补乘一次 base。递归深度至多 ⌈log2 b⌉ <= 31 层，时间与栈空间均为 O(log b)。",
+          "pitfalls": "- 千万不要写成 fast_pow_rec(base, exp/2, mod) * fast_pow_rec(base, exp/2, mod)，重复递归调用两次会把 O(log b) 退化成 O(b)！必须用局部变量 half 暂存结果。\n- 递归基 exp == 0 必须返回 1 % mod，确保 p = 1 时输出 0。\n- 调用前先传入 a % p，保证后续 sq * base 不会超出 long long 范围。",
+          "annotated_code_notes": "定义递归函数 fast_pow_rec，特判 exp == 0 返回 1 % mod，单次递归求得 half 后计算平方 sq，奇数时再乘 base 取模；主函数读入后传入 a % p 调用并输出结果。",
+          "pattern_mantra": "指数折半分治算，只调一次存半幂；偶平奇再补底数，递归三十步即达。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "8454a6a1-4993-4b56-b061-2255eea88ce4",
+    "pid": "Z2390",
+    "code": "Z2390",
+    "slug": "tr-tigaoyijie-124",
+    "checker_type": "default",
+    "repair_dirty_out": false,
+    "solutions": [
+      {
+        "approach_name": "迭代加深搜索 IDA*（对数估价 + GCD 与 NAF 上界剪枝）",
+        "time_complexity": "O(b^d)（剪枝后最坏 <= 200ms）",
+        "space_complexity": "O(d)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\nusing namespace std;\n\nint target_p;\nint max_val;\nint depth_lim;\n\nint compute_upper_bound(int p) {\n    if (p <= 1) return 0;\n    int bin_ops = (31 - __builtin_clz(p)) + __builtin_popcount(p) - 1;\n    int n = p, len = 0, nz = 0;\n    while (n > 0) {\n        if (n & 1) {\n            int d = 2 - (n & 3);\n            n -= d;\n            ++nz;\n        }\n        n >>= 1;\n        ++len;\n    }\n    int naf_ops = (len - 1) + (nz - 1);\n    return min(bin_ops, naf_ops);\n}\n\nbool ida_dfs(int a, int b, int step) {\n    if (a == target_p || b == target_p) return true;\n    int rem = depth_lim - step;\n    if (rem <= 0) return false;\n    if (a < target_p && (static_cast<long long>(a) << rem) < target_p) return false;\n    if (b > 0 && target_p % std::gcd(a, b) != 0) return false;\n    if (rem == 1) {\n        return (a + b == target_p) || (a - b == target_p) || (2 * a == target_p) || (2 * b == target_p);\n    }\n\n    int next_vals[4] = {2 * a, a + b, a - b, 2 * b};\n    for (int i = 0; i < 4; ++i) {\n        int c = next_vals[i];\n        if (c <= 0 || c > max_val) continue;\n        int na = a, nb = c;\n        if (na < nb) swap(na, nb);\n        if ((na != a || nb != b) && !(na > target_p && nb > target_p)) {\n            if (ida_dfs(na, nb, step + 1)) return true;\n        }\n        if (b > 0) {\n            na = c;\n            nb = b;\n            if (na < nb) swap(na, nb);\n            if ((na != a || nb != b) && !(na > target_p && nb > target_p)) {\n                if (ida_dfs(na, nb, step + 1)) return true;\n            }\n        }\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> target_p)) return 0;\n    if (target_p <= 1) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    max_val = target_p * 2;\n    int low_lim = 0;\n    while ((1 << low_lim) < target_p) ++low_lim;\n    int high_lim = compute_upper_bound(target_p);\n\n    for (depth_lim = low_lim; depth_lim < high_lim; ++depth_lim) {\n        if (ida_dfs(1, 0, 0)) {\n            cout << depth_lim << '\\n';\n            return 0;\n        }\n    }\n    cout << high_lim << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "只有两个工作变量，初始存放指数 (1, 0)（对应 x^1 与 x^0 = 1）。每次可将两变量相乘（指数相加：2a、a+b、2b）或相除（指数相减：a-b >= 0）并覆盖任意一个变量，求得到目标指数 P（1 <= P <= 20000）的最少操作数。本题内存限制仅 64 MB。",
+          "brute_force_bottleneck": "状态空间 (a, b) 可达 40000^2，直接二维 DP 或无启发 BFS 无论是时间还是 64 MB 内存都会爆掉；而纯 DFS 不限制深度会陷入无尽分支。原旧标程更是只截取了 4 行估价函数碎片导致编译错误。",
+          "core_insight_walkthrough": "采用迭代加深启发搜索 IDA*，几乎只占 O(d) 栈内存（d <= 18）：\n1. 对数估价剪枝：当前较大指数为 a < P，每步至多翻倍，若剩余 rem 步后仍有 a · 2^rem < P 则不可能达标，立刻剪枝。\n2. 整除不变量剪枝：任意加减与倍增操作都保持最大公约数 gcd(a, b) 的倍数性质，若 P % gcd(a, b) != 0 则永远无法凑出 P，直接剪枝。\n3. 终步 O(1) 判定与 NAF 构造上界：当 rem == 1 时直接校验 4 个候选结果是否命中 P；预先用二进制和有符号二进制（NAF，只需保留另一变量恒为 1）算出合法步数上界 high_lim，若 depth_lim < high_lim 均无解则直接返回 high_lim，免去最后一层最耗时的搜索。\n4. 状态规范化为 a >= b，限制单值 <= 2P 且不同时大于 P，并优先尝试 2a、a+b 等增长最快的分支。",
+          "pitfalls": "- P = 1 时初始状态 (1, 0) 已含目标，必须直接输出 0。\n- (a << rem) 中 a 需先强转为 long long，防止 a 较大时左移超过 32 位 int 上界溢出。\n- 当 b == 0 时不可对 std::gcd(a, b) 误判，且此时覆盖 a 得到 (c, 0) 严格劣于覆盖 b 得到 (c, a)，可直接跳过。\n- 严禁省略原题允许的减法 (a - b) 以及超出 P 的中间值（如 P = 31 需经由 32 - 1 = 31）。",
+          "annotated_code_notes": "compute_upper_bound 结合普通二进制与 NAF 给出紧致上界 high_lim；主函数从小到大迭代加深 depth_lim，ida_dfs 内依次执行倍增可达性剪枝、gcd 整除剪枝和 rem == 1 终步直判，内存开销仅数 KB。",
+          "pattern_mantra": "双寄乘除指数变，倍增估价卡下界；公因不整立剪枝，叠深零存搜最优。"
+        }
+      },
+      {
+        "approach_name": "二维桶队列 A*（紧凑开放寻址哈希 + 深度优先破平局）",
+        "time_complexity": "O(S)（剪枝与 NAF 上界下最坏 <= 100ms）",
+        "space_complexity": "O(S)（紧凑编码峰值 <= 22 MB，远低于 64 MB 限制）",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <numeric>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nstruct CompactHash {\n    vector<uint64_t> slots;\n    uint32_t mask = 0;\n    size_t count = 0;\n\n    void init(int bits = 12) {\n        slots.assign(1u << bits, 0ULL);\n        mask = (1u << bits) - 1u;\n        count = 0;\n    }\n\n    static uint32_t mix(uint32_t x) {\n        x ^= x >> 16;\n        x *= 0x7feb352du;\n        x ^= x >> 15;\n        x *= 0x846ca68bu;\n        x ^= x >> 16;\n        return x;\n    }\n\n    void grow() {\n        vector<uint64_t> prev = move(slots);\n        size_t sz = prev.size() * 2;\n        slots.assign(sz, 0ULL);\n        mask = static_cast<uint32_t>(sz - 1);\n        for (uint64_t entry : prev) {\n            if (entry == 0ULL) continue;\n            uint32_t k = static_cast<uint32_t>(entry & 0xFFFFFFFFULL);\n            uint32_t p = mix(k) & mask;\n            while (slots[p] != 0ULL) p = (p + 1u) & mask;\n            slots[p] = entry;\n        }\n    }\n\n    bool relax(uint32_t key, int dist) {\n        if ((count + 1) * 10 >= slots.size() * 7) grow();\n        uint32_t p = mix(key) & mask;\n        while (true) {\n            uint64_t cur = slots[p];\n            if (cur == 0ULL) {\n                slots[p] = (static_cast<uint64_t>(dist + 1) << 32) | key;\n                ++count;\n                return true;\n            }\n            if (static_cast<uint32_t>(cur & 0xFFFFFFFFULL) == key) {\n                int old_d = static_cast<int>(cur >> 32) - 1;\n                if (dist < old_d) {\n                    slots[p] = (static_cast<uint64_t>(dist + 1) << 32) | key;\n                    return true;\n                }\n                return false;\n            }\n            p = (p + 1u) & mask;\n        }\n    }\n\n    int query(uint32_t key) const {\n        uint32_t p = mix(key) & mask;\n        while (true) {\n            uint64_t cur = slots[p];\n            if (cur == 0ULL) return 1e9;\n            if (static_cast<uint32_t>(cur & 0xFFFFFFFFULL) == key) {\n                return static_cast<int>(cur >> 32) - 1;\n            }\n            p = (p + 1u) & mask;\n        }\n    }\n};\n\nint compute_upper(int p) {\n    int bin_lim = (31 - __builtin_clz(p)) + __builtin_popcount(p) - 1;\n    int x = p, width = 0, nonzero = 0;\n    while (x > 0) {\n        if (x & 1) {\n            int digit = 2 - (x & 3);\n            x -= digit;\n            ++nonzero;\n        }\n        x >>= 1;\n        ++width;\n    }\n    return min(bin_lim, (width - 1) + (nonzero - 1));\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int P;\n    if (!(cin >> P)) return 0;\n    if (P <= 1) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    int limit_val = P * 2;\n    int ans_cap = compute_upper(P);\n    vector<int> lg(P + 1, 0);\n    for (int i = 2; i <= P; ++i) lg[i] = lg[i >> 1] + 1;\n\n    auto heuristic = [&](int a, int b) -> int {\n        if (a == P || b == P) return 0;\n        if (a > P) return 1;\n        int k = lg[P / a];\n        return (a << k) < P ? k + 1 : k;\n    };\n\n    CompactHash dist_map;\n    dist_map.init(12);\n    vector<pair<uint16_t, uint16_t>> buckets[30][30];\n    int top_g[30];\n    fill(top_g, top_g + 30, -1);\n\n    auto enqueue = [&](int a, int b, int g) {\n        if (a < b) swap(a, b);\n        if (a <= 0 || a > limit_val) return;\n        if (a > P && b > P) return;\n        if (b > 0 && P % std::gcd(a, b) != 0) return;\n        int f = g + heuristic(a, b);\n        if (f >= ans_cap) return;\n        uint32_t key = (static_cast<uint32_t>(a) << 16) | static_cast<uint32_t>(b);\n        if (dist_map.relax(key, g)) {\n            buckets[f][g].push_back({static_cast<uint16_t>(a), static_cast<uint16_t>(b)});\n            if (g > top_g[f]) top_g[f] = g;\n        }\n    };\n\n    enqueue(1, 0, 0);\n    for (int f = 0; f < ans_cap; ++f) {\n        while (true) {\n            while (top_g[f] >= 0 && buckets[f][top_g[f]].empty()) --top_g[f];\n            if (top_g[f] < 0) break;\n            int g = top_g[f];\n            auto [au, bu] = buckets[f][g].back();\n            buckets[f][g].pop_back();\n            int a = au, b = bu;\n\n            uint32_t key = (static_cast<uint32_t>(a) << 16) | static_cast<uint32_t>(b);\n            if (dist_map.query(key) < g) continue;\n\n            int nexts[4] = {2 * a, a + b, a - b, 2 * b};\n            for (int c : nexts) {\n                if (c == P) {\n                    cout << g + 1 << '\\n';\n                    return 0;\n                }\n                if (c <= 0 || c > limit_val) continue;\n                enqueue(a, c, g + 1);\n                if (b > 0) enqueue(c, b, g + 1);\n            }\n        }\n        for (int g = 0; g <= f; ++g) {\n            buckets[f][g].clear();\n            buckets[f][g].shrink_to_fit();\n        }\n    }\n\n    cout << ans_cap << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用图最短路视角求解最少操作数：把每个规范化状态 (a, b)（a >= b）视为图上节点，操作视为权值为 1 的有向边，借助启发函数开展 A* 最短路搜索。",
+          "brute_force_bottleneck": "常规 A* 使用 std::priority_queue + std::set<pair<int,int>>，不仅有对数级堆与红黑树开销，红黑树每节点 48 字节以上，在 64 MB 内存限制下遇到高合数 P 极易 MLE 或 TLE（原旧题解代码还存在把 nx, ny 误插入判重集的 Bug）。",
+          "core_insight_walkthrough": "对经典 A* 实施三项工程与算法级优化：\n1. 二维桶队列替代二叉堆：因为估价总值 f = g + h 与步数 g 都是不超过 22 的小整数，开辟 buckets[f][g] 后，每次取最小 f 中「最大 g（最小 h）」的状态出队，既实现 O(1) 入队出队，又通过深度优先破平局直扑终点。\n2. 紧凑开放寻址哈希表：状态值域 <= 2P <= 40000 < 65536，(a, b) 可无损压进 32 位键，高 32 位存 dist + 1，单条记录仅占 8 字节，且每层 f 结束立即 shrink_to_fit 释放旧桶。\n3. 可采纳估价函数 h(a, b) = ⌈log2(P/a)⌉（a > P 时为 1），配合 NAF 构造上界 ans_cap 过滤所有 f >= ans_cap 的节点，生成 c == P 时立即返回 g + 1。",
+          "pitfalls": "- 同层 f 内可能产生 f' == f 且 g' = g + 1 的子节点，因此必须动态维护每层最高非空桶指针 top_g[f]，而不能用单调递减的 for 循环跳过新压入的更高 g 桶。\n- 开放寻址哈希表负载因子达到 0.7 时必须倍增扩容，否则满表会导致线性探测死循环。\n- 因为同一状态可能以更小 g 被再次松弛，出队后须核对 dist_map.query(key) < g 以跳过过期旧记录。",
+          "annotated_code_notes": "CompactHash 以单个 uint64_t 紧凑封装状态键与最短步数并支持自动扩容；主循环按 f 递增、同 f 下 g 递减的方式弹出状态，扩展 4 种运算并在命中 c == P 时立即输出 g + 1。",
+          "pattern_mantra": "小域估价桶代堆，同层深优直冲终；位压哈希省空间，早截上界稳快省。"
+        }
+      }
+    ]
+  }
+]

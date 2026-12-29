@@ -1,0 +1,708 @@
+[
+  {
+    "id": "1adeb3a9-e636-452d-994b-798d1d55c5b6",
+    "pid": "CF271A",
+    "code": "CF271A",
+    "slug": "qy-cf271a-3716",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "位掩码通用数位判重递增法",
+        "time_complexity": "O(D log10 Y)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_06_single_loop",
+          "p0_10_math_funcs"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nbool has_distinct_digits(long long x) {\n    int mask = 0;\n    while (x > 0) {\n        int d = static_cast<int>(x % 10);\n        if (mask & (1 << d)) return false;\n        mask |= (1 << d);\n        x /= 10;\n    }\n    return true;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long y;\n    if (!(cin >> y)) return 0;\n\n    ++y;\n    while (!has_distinct_digits(y)) {\n        ++y;\n    }\n    cout << y << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定正整数年份 $y$（$1000 \\le y \\le 9000$），求严格大于 $y$ 且十进制各位数字互不相同的最小整数。",
+          "brute_force_bottleneck": "直接写死四位数的千、百、十、个位并做 6 次两两比较虽能在 $y \\le 9000$ 范围内工作，但一旦边界扩展到 $y = 9876$（答案跃升为五位数 $10234$）就会因为硬编码四位拆解而失效；或者使用 `set<int>` 反复动态分配内存造成不必要的常数开销。",
+          "core_insight_walkthrough": "使用一个 10 位整型位掩码 `mask` 记录已经出现过的数字 $0 \\sim 9$：逐位取 `d = x % 10`，若 `mask & (1 << d)` 非零说明出现重复直接返回 `false`，否则置位并 `x /= 10`。从 `y + 1` 开始递增枚举，由于合法年份在 $[1000, 9000]$ 内非常稠密（最大间距仅为 $105$，出现在 $1098 \\to 1203$），总步数极小且天然支持任意位数的正整数。",
+          "pitfalls": "- 必须严格大于 y，因此循环前必须先执行 ++y，不能把本身各位不同的 y（如 2013）直接当作答案输出。\n- 不要硬编码四位数拆位，通用 while (x > 0) + 10 位掩码可在 y >= 9876 跨越到五位数 10234 时同样保持正确。\n- 每次检查新数字时 mask 必须重新清零，避免沿用上一次判定的旧状态。",
+          "annotated_code_notes": "定义 `has_distinct_digits(x)` 用位掩码在 $O(\\log_{10} x)$ 时间内判定各位是否互异。主函数读入 `y` 后先 `++y`，再以 `while (!has_distinct_digits(y)) ++y;` 找到首个满足条件的年份并输出。",
+          "pattern_mantra": "严格大于先加一，十位掩码判重轻；通用拆位不写死，跃位边界也稳赢。"
+        }
+      },
+      {
+        "approach_name": "数位贪心构造与进位去重法",
+        "time_complexity": "O(log10 Y)",
+        "space_complexity": "O(log10 Y)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_06_single_loop"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nstring next_distinct_year(long long y) {\n    string s = to_string(y + 1);\n    int len = static_cast<int>(s.size());\n\n    int used = 0;\n    int first_dup = -1;\n    for (int i = 0; i < len; ++i) {\n        int d = s[i] - '0';\n        if (used & (1 << d)) {\n            first_dup = i;\n            break;\n        }\n        used |= (1 << d);\n    }\n    if (first_dup == -1) return s;\n\n    for (int i = first_dup; i >= 0; --i) {\n        int prefix_mask = 0;\n        for (int j = 0; j < i; ++j) {\n            prefix_mask |= (1 << (s[j] - '0'));\n        }\n        int cur = s[i] - '0';\n        int nxt = -1;\n        for (int d = cur + 1; d <= 9; ++d) {\n            if (!(prefix_mask & (1 << d))) {\n                nxt = d;\n                break;\n            }\n        }\n        if (nxt != -1) {\n            s[i] = static_cast<char>('0' + nxt);\n            prefix_mask |= (1 << nxt);\n            for (int j = i + 1; j < len; ++j) {\n                for (int d = 0; d <= 9; ++d) {\n                    if (!(prefix_mask & (1 << d))) {\n                        s[j] = static_cast<char>('0' + d);\n                        prefix_mask |= (1 << d);\n                        break;\n                    }\n                }\n            }\n            return s;\n        }\n    }\n\n    // All same-length candidates exhausted: construct smallest distinct-digit number of length len + 1\n    static const string kSmallest = \"1023456789\";\n    return kSmallest.substr(0, static_cast<size_t>(len + 1));\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long y;\n    if (!(cin >> y)) return 0;\n\n    cout << next_distinct_year(y) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "要求找出不小于 $y + 1$ 且十进制各位数字均不相同的最小整数，不仅要解决 $y \\le 9000$，还希望在数字很大（如 $y \\le 10^9$）时直接构造出答案。",
+          "brute_force_bottleneck": "当 $y$ 放大到 $10^8$ 量级（例如 `110000000`）时，逐一加一枚举需要跳过千万级无效数字而超时，无法直接定位第一个合法数。",
+          "core_insight_walkthrough": "令字符串 $s$ 为 $y + 1$ 的十进制表示。若 $s$ 本身各位互异则直接返回；否则找到最左侧发生重复的下标 `first_dup`。由于所有更小的合法数至少要在 `0..first_dup` 某一位增大以打破重复，我们从 `i = first_dup` 向左回退，寻找第一个可以把 `s[i]` 替换为「大于原数字且未在前缀 `s[0..i-1]` 出现过的最小数字」的位置；一旦替换成功，后续位置 `i+1..len-1` 只需贪心按升序填入剩余未使用的最小数字即可保证字典序（即数值）全局最小！若连第 0 位也无法增大（如 `9876 -> 9877`），则直接构造长度为 `len + 1` 的最小各位互异数 `10234...`。",
+          "pitfalls": "- 回退修改第 i 位时，掩码必须仅统计严格在 i 之前的前缀 s[0..i-1]，切勿把 s[i] 及右侧旧数字误留在掩码中。\n- 在填充后缀 s[i+1..len-1] 时允许填入数字 0（因为高位已经非零），只需按 0..9 升序挑选未使用数字即可。\n- 当位数增加（len -> len + 1）时，最高位不能为 0，最小合法串固定为 \"1023456789\" 的前 len + 1 位。",
+          "annotated_code_notes": "将 `y + 1` 转为字符串 `s`，先扫描寻找首个重复位 `first_dup`。若存在冲突，从 `first_dup` 倒序尝试寻找可增大的最高保持前缀位 `i`：先重算 `prefix_mask`，选出最小可用 `nxt > s[i]` 写入后，顺序贪心填满后缀并立即返回；全部失败则返回进位后的最小串。",
+          "pattern_mantra": "首冲向左找增位，前缀不动后缀小；一次定位免穷举，十亿年份毫秒了。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "807d943f-f717-45fe-b5c5-1da6ba127bf1",
+    "pid": "CF492A",
+    "code": "CF492A",
+    "slug": "qy-cf492a-3754",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "逐层递推前缀和贪心模拟法",
+        "time_complexity": "O(n^(1/3))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) return 0;\n\n    long long layer_cubes = 0;\n    long long used = 0;\n    long long height = 0;\n\n    while (true) {\n        layer_cubes += height + 1;\n        if (used + layer_cubes > n) break;\n        used += layer_cubes;\n        ++height;\n    }\n\n    cout << height << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "共有 $n$（$1 \\le n \\le 10^4$）个立方体，第 $i$ 层恰好需要 $1 + 2 + \\dots + i$ 个立方体，求最多能完整搭建的金字塔层数 $h$。",
+          "brute_force_bottleneck": "如果对每一层都写一层内循环从 $1$ 加到 $i$ 再累加总和，时间复杂度会上升到 $O(h^2) = O(n^{2/3})$，在数据放大时显得冗余。",
+          "core_insight_walkthrough": "观察到第 $i$ 层所需立方体数 $L_i$ 满足简单递推 $L_i = L_{i-1} + i$，而前 $i$ 层总耗材满足 $S_i = S_{i-1} + L_i$。只需维护两个累加变量 `layer_cubes` 和 `used`，每次仅做两次加法即可判断下一层是否足够建造。由于 $S_h = \\frac{h(h+1)(h+2)}{6} = \\Theta(h^3)$，循环次数严格为 $O(n^{1/3})$，对 $n = 10^4$ 最多仅执行 39 次。",
+          "pitfalls": "- 必须在累加到 used 之前先判断是否超过 n，切勿先 ++height 再判断导致答案多算 1 层。\n- 使用 long long 存储 n、layer_cubes 与 used，避免题目数据扩展至 10^12 以上时发生 32 位 int 溢出。\n- n = 1 时第 1 层需 1 个立方体，刚好满足 used + 1 <= 1，答案应为 1，边界条件需用 <= 而非 <。",
+          "annotated_code_notes": "初始化 `layer_cubes = 0`、`used = 0`、`height = 0`。死循环中先计算下一层需求 `layer_cubes += height + 1`，若 `used + layer_cubes > n` 则立刻跳出；否则累加 `used` 并递增 `height`。最终输出 `height`。",
+          "pattern_mantra": "单层需求逐项加，总耗同步往前推；立方增长收敛快，常数空间一步达。"
+        }
+      },
+      {
+        "approach_name": "四面体数通项公式 + 无溢出二分答案法",
+        "time_complexity": "O(log n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\n// Safe check for h * (h + 1) * (h + 2) / 6 <= n without 64-bit overflow\nbool can_build(long long h, long long n) {\n    long long a = h;\n    long long b = h + 1;\n    long long c = h + 2;\n    if (a % 2 == 0) a /= 2;\n    else b /= 2;\n    if (a % 3 == 0) a /= 3;\n    else if (b % 3 == 0) b /= 3;\n    else c /= 3;\n\n    if (a > 0 && b > n / a) return false;\n    long long ab = a * b;\n    if (ab > 0 && c > n / ab) return false;\n    return ab * c <= n;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) return 0;\n\n    long long hi = 1;\n    while (can_build(hi, n)) {\n        hi *= 2;\n    }\n    long long lo = hi / 2;\n\n    while (lo < hi) {\n        long long mid = lo + (hi - lo + 1) / 2;\n        if (can_build(mid, n)) {\n            lo = mid;\n        } else {\n            hi = mid - 1;\n        }\n    }\n\n    cout << lo << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "求满足前 $h$ 层立方体总数 $T(h) = \\sum_{i=1}^h \\frac{i(i+1)}{2} \\le n$ 的最大非负整数 $h$。",
+          "brute_force_bottleneck": "当 $n$ 放宽至 $10^{18}$ 时，逐层模拟需要约 $1.8 \\times 10^6$ 次循环；而若直接写 `h * (h + 1) * (h + 2) / 6` 判断，由于 64 位有符号整数上限 $\\text{LLONG\\_MAX} \\approx 9.223 \\times 10^{18}$ 的立方根约为 $2,097,152$（$\\approx 2.1 \\times 10^6$），在 `h >= 2097152`（即 $h \\ge 2^{21} \\approx 2.1 \\times 10^6$）时分子乘积即会触发 64 位有符号整数溢出。",
+          "core_insight_walkthrough": "由组合恒等式（朱世杰恒等式 / 四面体数公式），$\\sum_{i=1}^h \\binom{i+1}{2} = \\binom{h+2}{3} = \\frac{h(h+1)(h+2)}{6}$。因为 $T(h)$ 关于 $h$ 严格单调递增，可先倍增确定可行上界 `hi`，再在 `[lo, hi]` 上执行二分答案。判定函数 `can_build(h, n)` 先对连续三整数 `h, h+1, h+2` 约去因子 $2$ 和 $3$，再用除法不等式 `b > n / a` 与 `c > n / (a * b)` 彻底杜绝任何乘法溢出，可在 $O(\\log n)$ 时间内精确求解任意 64 位整数 $n$。",
+          "pitfalls": "- 求最大可行值时的右偏二分必须使用 mid = lo + (hi - lo + 1) / 2，否则当 hi == lo + 1 且 mid 可行时会陷入死循环。\n- 三个连续整数必有一个被 2 整除、一个被 3 整除，先约分再做除法防溢出检验，可保证在任意平台上无需非标准 __int128 也能零溢出。\n- 除法防溢出检查前需确认分母 a > 0、ab > 0（当 h = 0 时 ab = 0，直接返回 0 <= n）。",
+          "annotated_code_notes": "编写无溢出判定 `can_build(h, n)` 检查四面体数是否不超过 `n`。主函数通过倍增找到首个不可行上界 `hi`，设 `lo = hi / 2`，再以右偏二分收缩出最大可行高度 `lo` 并输出。",
+          "pattern_mantra": "三角求和四面体，单调可二分数极；先约二三防溢出，十的十八瞬时毕。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "bf3c66c6-07aa-4f23-b09f-b9123ad3f417",
+    "pid": "CF673A",
+    "code": "CF673A",
+    "slug": "qy-cf673a-3782",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "逐分钟时间轴状态模拟法（桶标记）",
+        "time_complexity": "O(T + n)",
+        "space_complexity": "O(T)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    bool interesting[91] = {};\n    for (int i = 0; i < n; ++i) {\n        int t;\n        cin >> t;\n        if (t >= 1 && t <= 90) {\n            interesting[t] = true;\n        }\n    }\n\n    int boring_streak = 0;\n    for (int minute = 1; minute <= 90; ++minute) {\n        if (interesting[minute]) {\n            boring_streak = 0;\n        } else {\n            ++boring_streak;\n            if (boring_streak == 15) {\n                cout << minute << '\\n';\n                return 0;\n            }\n        }\n    }\n\n    cout << 90 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "比赛共 $90$ 分钟，给定 $n$ 个精彩分钟 $t_1, \\dots, t_n$。小熊从第 $1$ 分钟开始看球，只要连续出现 $15$ 分钟无聊时间就立即关掉电视，求总共观看的分钟数。",
+          "brute_force_bottleneck": "如果只计算输入数组相邻元素的差值却忘记处理「第 0 分钟到 $t_1$」以及「$t_n$ 到第 90 分钟」这两段首尾空窗期，就会在样例 2 或末尾超过 15 分钟无聊时直接 WA。",
+          "core_insight_walkthrough": "由于比赛总时长固定只有 $T = 90$ 分钟，最直接且零边界陷阱的方法是用布尔数组 `interesting[1..90]` 标记所有精彩分钟，然后逐分钟从 $1$ 模拟到 $90$：遇到精彩分钟就把连续无聊计数 `boring_streak` 清零，否则加 1；一旦 `boring_streak == 15` 说明刚好在第 `minute` 分钟结束时触发关机条件，立刻输出 `minute`；若平稳走到第 90 分钟仍未触发，则看完整场输出 `90`。该方法还天然兼容输入无序或有重复的极端情况。",
+          "pitfalls": "- 数组大小必须至少开 91（覆盖 1..90 闭区间下标）并全部零初始化。\n- 第 15 个连续无聊分钟看完后立即关机，此时已观看时长恰好等于当前分钟编号 minute，不需要再减 1。\n- 若第 76..90 分钟恰好是 15 分钟无聊（最后一个精彩分钟在 75），在 minute = 90 时触发 boring_streak == 15 输出 90，与看完整场结果一致。",
+          "annotated_code_notes": "读入所有精彩时刻标记进 `interesting[91]`。随后用 `for (minute = 1..90)` 维护 `boring_streak`，精彩则归零、无聊则自增，首次达到 15 时输出 `minute` 返回；循环自然结束则输出 `90`。",
+          "pattern_mantra": "总长九十范围小，桶标逐分最稳妥；首尾空窗全涵盖，无序重复也不错。"
+        }
+      },
+      {
+        "approach_name": "相邻精彩事件间隔单遍扫描法（O(1) 额外空间）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    int prev = 0;\n    for (int i = 0; i < n; ++i) {\n        int cur;\n        cin >> cur;\n        if (cur - prev > 15) {\n            cout << prev + 15 << '\\n';\n            return 0;\n        }\n        prev = cur;\n    }\n\n    cout << min(90, prev + 15) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "已知 $1 \\le t_1 < t_2 < \\dots < t_n \\le 90$ 严格递增，希望在不建时间轴数组的情况下，以 $O(n)$ 时间、$O(1)$ 空间直接确定关机时刻。",
+          "brute_force_bottleneck": "即使比赛总时长推广到 $T = 10^9$ 分钟，逐分钟模拟也会超时；必须直接利用事件点之间的差值跳跃求解。",
+          "core_insight_walkthrough": "记上一个精彩分钟为 `prev`（初始设虚拟精彩点 `prev = 0` 代表开赛前）。对于当前精彩分钟 `cur`，区间 `(prev, cur)` 内的连续无聊分钟数恰好为 `cur - prev - 1`。出现至少 $15$ 个连续无聊分钟等价于 `cur - prev - 1 >= 15`，即 `cur - prev > 15`！一旦发现首个满足 `cur - prev > 15` 的事件，关机时刻必定是 `prev + 15`（且由于 `cur <= 90`，必有 `prev + 15 < cur <= 90`）。若遍历完所有 $n$ 个点都未中途关机，则最后最多再坚持 $15$ 分钟但不能超过终场第 $90$ 分钟，答案即为 `min(90, prev + 15)`。",
+          "pitfalls": "- 判断条件是严格大于 cur - prev > 15（而不是 >= 15）：若 prev = 0, cur = 15，无聊分钟为 1..14 共 14 分钟，第 15 分钟本身是精彩的，不会关电视！\n- 遍历结束后不可直接输出 90，因为最后一段 [prev + 1, 90] 也可能出现连续 15 分钟无聊（如 prev = 70 时第 85 分钟关机），必须取 min(90, prev + 15)。\n- 本解法依赖输入 t 严格递增；若变式题未保证有序，需先排序再扫描。",
+          "annotated_code_notes": "维护单个变量 `prev = 0` 流式读入每个 `cur`：若 `cur - prev > 15` 则立刻输出 `prev + 15` 结束程序；否则更新 `prev = cur`。循环完毕输出 `min(90, prev + 15)`。",
+          "pattern_mantra": "差值超十五即关机，等于十五恰续命；终场别忘截九十，常数空间一线清。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "4ec1dc0b-e06d-4835-9436-7c45e3208114",
+    "pid": "CF710A",
+    "code": "CF710A",
+    "slug": "qy-cf710a-3793",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "八方向偏移量网格模拟法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <cctype>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string pos;\n    if (!(cin >> pos) || pos.size() < 2) return 0;\n\n    int col = tolower(static_cast<unsigned char>(pos[0])) - 'a';\n    int row = pos[1] - '1';\n\n    int moves = 0;\n    for (int dc = -1; dc <= 1; ++dc) {\n        for (int dr = -1; dr <= 1; ++dr) {\n            if (dc == 0 && dr == 0) continue;\n            int nc = col + dc;\n            int nr = row + dr;\n            if (nc >= 0 && nc < 8 && nr >= 0 && nr < 8) {\n                ++moves;\n            }\n        }\n    }\n\n    cout << moves << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定标准 $8 \\times 8$ 国际象棋棋盘上国王的坐标 `cd`（列 `a`~`h`，行 `1`~`8`），国王一步可向周围 8 个相邻格（横、竖、斜）移动且不能出界，求合法移动步数。",
+          "brute_force_bottleneck": "如果手写 8 条独立的 `if` 坐标越界判断或穷举 64 个格子的特判，代码冗长且极易漏掉某条对角线或写错边界。",
+          "core_insight_walkthrough": "将字母列与数字行映射到 `0..7` 的二维网格坐标 `(col, row)`。国王的所有候选位移恰好是笛卡尔积 `dc ∈ {-1, 0, 1}`、`dr ∈ {-1, 0, 1}` 去掉原点 `(0, 0)`。用两层极简循环枚举 8 个方向并检查 `0 <= nc < 8 && 0 <= nr < 8`，代码短小、不易出错且直接复用于后续所有网格 BFS/DFS 方向数组模板。",
+          "pitfalls": "- 必须跳过 dc == 0 && dr == 0（国王不能原地不动），否则答案会多算 1 步。\n- 使用 `tolower(static_cast<unsigned char>(pos[0]))` 兼容可能的大小写输入并避免 signed char 传入 cctype 导致的未定义行为。\n- 列坐标从 'a' 起算对应 0..7，行坐标从 '1'（字符 '1' 而非 '0'）起算对应 0..7。",
+          "annotated_code_notes": "读入坐标字符串 `pos` 解析为 0-based 的 `(col, row)`，双层循环枚举 `dc, dr ∈ [-1, 1]`，跳过 `(0, 0)` 后统计落在 `[0, 7] × [0, 7]` 内的邻格数量并输出。",
+          "pattern_mantra": "字符坐标转零基，八向偏移双重寻；跳开原点判越界，网格模板最安心。"
+        }
+      },
+      {
+        "approach_name": "无分支矩形邻域面积公式法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p0_10_math_funcs"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cctype>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string pos;\n    if (!(cin >> pos) || pos.size() < 2) return 0;\n\n    int col = tolower(static_cast<unsigned char>(pos[0])) - 'a';\n    int row = pos[1] - '1';\n\n    int col_span = min(7, col + 1) - max(0, col - 1) + 1;\n    int row_span = min(7, row + 1) - max(0, row - 1) + 1;\n\n    cout << col_span * row_span - 1 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在不遍历方向也不写分类讨论 `if-else` 的情况下，用闭式代数表达式直接计算国王在 $8 \\times 8$ 棋盘上的合法步数。",
+          "brute_force_bottleneck": "常见写法是统计靠边数量 `edge_cnt` 再分 0/1/2 三支返回 8/5/3，该写法在棋盘退化为 $1 \\times 8$ 或 $1 \\times 1$ 时会失效（因为一个格可以同时靠左右两条边）。",
+          "core_insight_walkthrough": "国王一步可达的格子（连同当前所在格本身）恰好是二维切比雪夫距离 $\\le 1$ 的矩形区域：$[\\max(0, c-1), \\min(7, c+1)] \\times [\\max(0, r-1), \\min(7, r+1)]$。该矩形内总格数为 `col_span * row_span`，减去国王自身所在的 $1$ 格即得精确合法步数 `col_span * row_span - 1`！当位于内部时 $3 \\times 3 - 1 = 8$，位于非角边上时 $2 \\times 3 - 1 = 5$，位于四角时 $2 \\times 2 - 1 = 3$，无需任何条件分支且可直接推广到任意 $R \\times C$ 棋盘及任意切比雪夫半径 $k$。",
+          "pitfalls": "- 区间长度公式为 右端点 - 左端点 + 1，漏掉 +1 会导致结果完全错误。\n- 最后必须减去 1 以扣除国王当前所站立的格子。\n- 同样注意将列字符先转小写再减 'a'，行字符减 '1'。",
+          "annotated_code_notes": "将输入坐标解析为 `col, row ∈ [0, 7]`，利用 `min/max` 截断求出列方向有效跨度 `col_span` 与行方向有效跨度 `row_span`，直接输出 `col_span * row_span - 1`。",
+          "pattern_mantra": "切氏邻域即矩形，行列截断求跨度；宽乘高再减去一，无分支通杀任意图。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "a42519cd-6d8f-43c6-b505-ec34d0e32299",
+    "pid": "CF750A",
+    "code": "CF750A",
+    "slug": "qy-cf750a-3823",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "贪心前缀时间累加法",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    int available = 240 - k;\n    int spent = 0;\n    int solved = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        int cost = 5 * i;\n        if (spent + cost <= available) {\n            spent += cost;\n            ++solved;\n        } else {\n            break;\n        }\n    }\n\n    cout << solved << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "比赛从 20:00 到 24:00 共 $240$ 分钟，共有 $n$（$1 \\le n \\le 10$）道题，第 $i$ 题耗时 $5i$ 分钟；去派对路上耗时 $k$（$1 \\le k \\le 240$）分钟，求准时或提前到达派对前提下最多能解的题数。",
+          "brute_force_bottleneck": "如果暴力枚举 $2^n$ 种选题子集来最大化题数，虽然 $n \\le 10$ 不会超时，但完全忽略了“优先选耗时最少的题”这一显而易见的贪心性质。",
+          "core_insight_walkthrough": "要想在固定时间预算 `available = 240 - k` 内解出尽可能多的题，贪心策略必然是按耗时从小到大依次做第 $1, 2, \\dots, x$ 题（因为任一包含更耗时题目的方案都可以替换为更靠前的未做题且总耗时更少）。顺序累加每题耗时 $5i$，一旦加入下一题会超过 `available` 立即停止即可。",
+          "pitfalls": "- 可能一题都来不及做（如 k = 236..240，available < 5），因此 solved 必须初始化为 0。\n- 恰好在 24:00 午夜到达派对是合法的，判断条件必须为 spent + cost <= available 而非严格小于。\n- 总比赛时长是 4 小时 = 240 分钟，切勿误算为 180 或 200 分钟。",
+          "annotated_code_notes": "计算可用解题时间 `available = 240 - k`，从 `i = 1` 到 `n` 依次尝试累加 `5 * i`，未超时则更新 `spent` 与 `solved`，超时即 `break`，最后输出 `solved`。",
+          "pattern_mantra": "耗时递增先挑易，前缀累加控预算；零题合法含等号，四时两百四莫忘。"
+        }
+      },
+      {
+        "approach_name": "等差数列求和 + 二分答案法",
+        "time_complexity": "O(log n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    long long available = 240 - k;\n    long long lo = 0, hi = n;\n\n    while (lo < hi) {\n        long long mid = lo + (hi - lo + 1) / 2;\n        long long need = 5LL * mid * (mid + 1) / 2;\n        if (need <= available) {\n            lo = mid;\n        } else {\n            hi = mid - 1;\n        }\n    }\n\n    cout << lo << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "用非循环累加的闭式耗时函数判定能否完成前 $x$ 题，并通过二分查找快速定位最大可行题数 $x \\in [0, n]$。",
+          "brute_force_bottleneck": "如果本题将比赛时长和题数 $n$ 放大到 $10^9$ 级别，逐题循环累加会超时；而若直接套用一元二次求根公式 $\\lfloor\\frac{-1+\\sqrt{1+8\\lfloor(240-k)/5\\rfloor}}{2}\\rfloor$，大数下又可能引入浮点开方误差。",
+          "core_insight_walkthrough": "解完前 $x$ 道题的总耗时为等差数列之和 $f(x) = \\sum_{i=1}^x 5i = \\frac{5x(x+1)}{2}$，该函数关于 $x$ 严格单调递增。因此可以在整数区间 `[0, n]` 上直接进行右偏二分答案：只需用纯整数运算判断 `5LL * mid * (mid + 1) / 2 <= available`，彻底免除浮点误差，且复杂度降至 $O(\\log n)$。",
+          "pitfalls": "- 二分区间左端点必须从 0 开始（可能 0 题），右端点为 n。\n- 求最大满足条件的 x 时中点取 mid = lo + (hi - lo + 1) / 2，更新方式为 lo = mid 或 hi = mid - 1，避免死循环。\n- 使用 long long 计算 5LL * mid * (mid + 1) / 2 防止扩展规模下的乘法溢出。",
+          "annotated_code_notes": "设可用时间 `available = 240 - k`，在 `[0, n]` 上右偏二分 `mid`，以 `5LL * mid * (mid + 1) / 2 <= available` 判定可行性并收缩区间，最终输出 `lo`。",
+          "pattern_mantra": "等差闭式单调增，整数二分无浮差；零到上限右偏缩，对数时间稳收官。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ff58a4dc-e860-49fd-a552-50a299777cda",
+    "pid": "CF796A",
+    "code": "CF796A",
+    "slug": "qy-cf796a-3834",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "单遍流式扫描取最小距离法（O(1) 空间）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <cstdlib>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k;\n    if (!(cin >> n >> m >> k)) return 0;\n\n    int best_steps = n + 1;\n    for (int i = 1; i <= n; ++i) {\n        int price;\n        cin >> price;\n        if (price > 0 && price <= k) {\n            best_steps = min(best_steps, abs(i - m));\n        }\n    }\n\n    cout << best_steps * 10 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "直线上有 $1 \\sim n$ 号共 $n$ 座房子，相邻间隔 $10$ 米，姑娘住在 $m$ 号。给定预算 $k$ 与每座房价 $a_i$（$a_i = 0$ 表示不可买），求可买且价格 $\\le k$ 的房子与 $m$ 号房的最小距离。",
+          "brute_force_bottleneck": "将所有房价读入数组后再分别向左、向右各扫描一次，或对所有可买房子排序取最近，均需额外的 $O(n)$ 存储甚至 $O(n \\log n)$ 排序开销。",
+          "core_insight_walkthrough": "每座房子 $i$ 是否合法仅取决于 `price > 0 && price <= k`，其与 $m$ 号房的间隔座数为 `|i - m|`。因此无需开辟任何数组，边读入第 $i$ 座房价边判断是否满足条件，直接维护最小座数差 `best_steps`，最后乘以每格间距 `10` 输出即可。",
+          "pitfalls": "- 必须同时检查 price > 0（0 表示已被购买，包括姑娘自己的 m 号房），否则会误选 a[m] = 0 输出 0！\n- 预算判定包含等于号 price <= k，花光所有钱是允许的。\n- 最后别忘记将下标距离 |i - m| 乘以 10 转换为米。",
+          "annotated_code_notes": "读入 `n, m, k`，初始化 `best_steps = n + 1`。循环 `i = 1..n` 流式读入 `price`，若 `price > 0 && price <= k` 则用 `abs(i - m)` 更新 `best_steps`。最终输出 `best_steps * 10`。",
+          "pattern_mantra": "非零且不超预算，流式扫过取最微；无需开组省空间，步数乘十即米归。"
+        }
+      },
+      {
+        "approach_name": "以目标点为中心双向同步扩张法（1D BFS 思想）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, k;\n    if (!(cin >> n >> m >> k)) return 0;\n\n    vector<int> price(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        cin >> price[i];\n    }\n\n    for (int dist = 1; m - dist >= 1 || m + dist <= n; ++dist) {\n        int left_idx = m - dist;\n        if (left_idx >= 1 && price[left_idx] > 0 && price[left_idx] <= k) {\n            cout << dist * 10 << '\\n';\n            return 0;\n        }\n        int right_idx = m + dist;\n        if (right_idx <= n && price[right_idx] > 0 && price[right_idx] <= k) {\n            cout << dist * 10 << '\\n';\n            return 0;\n        }\n    }\n\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从姑娘家 $m$ 出发，按距离从小到大（$10, 20, 30, \\dots$ 米）寻找第一座价格在 $(0, k]$ 内的可购房屋。",
+          "brute_force_bottleneck": "全表遍历必须扫描完全部 $n$ 座房子才能确定最小值；在可购房屋紧邻 $m$ 时，从两端或从头遍历做了大量不必要的比较。",
+          "core_insight_walkthrough": "本题本质是在一维数轴上以 $m$ 为源点寻找最近目标点（一维无权图 BFS）。按半径 `dist = 1, 2, ...` 从 $m$ 向左右同步扩张，每次仅探测 `m - dist` 与 `m + dist` 两个对称位置；由于距离严格递增，首次命中的合法房屋必定全局最近，直接输出 `dist * 10` 并提前终止！",
+          "pitfalls": "- 左右下标 m - dist 与 m + dist 访问数组前必须分别进行 >= 1 与 <= n 的合法越界检查。\n- 循环终止条件应为 m - dist >= 1 || m + dist <= n（使用逻辑或而非逻辑与），避免某一侧先撞墙时提前中断对另一侧的搜索。\n- 与解法 1 一样，必须校验 price[idx] > 0 && price[idx] <= k。",
+          "annotated_code_notes": "用 1-based `vector<int> price(n + 1)` 读入房价，半径 `dist` 从 1 递增，只要左或右仍在 `[1, n]` 内就分别检查 `m - dist` 和 `m + dist`，一旦找到可买房立刻输出 `dist * 10` 退出。",
+          "pattern_mantra": "一维宽搜中心扩，左右对称逐层探；首遇合法必最近，即刻截断免多看。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "78f58c90-670a-44e7-8f90-d1426fd605f2",
+    "pid": "CF837A",
+    "code": "CF837A",
+    "slug": "qy-cf837a-3894",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "按词流式读取统计法（免疫换行符与空白陷阱）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(L_max)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    int max_volume = 0;\n    string word;\n    while (cin >> word) {\n        int cur = 0;\n        for (char c : word) {\n            if (c >= 'A' && c <= 'Z') {\n                ++cur;\n            }\n        }\n        max_volume = max(max_volume, cur);\n    }\n\n    cout << max_volume << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "第一行给定文本长度 $n$（$1 \\le n \\le 200$），第二行是由空白分隔的若干仅含大小写英文字母的单词。定义单词音量为其中大写字母个数，求整段文本中所有单词音量的最大值。",
+          "brute_force_bottleneck": "常见的 `cin >> n; cin.ignore(); getline(cin, s);` 再仅按 `' '` 切分存在多处 I/O 与健壮性隐患：其一，无参 `cin.ignore()` 只跳过 1 字节，若第一行末尾存在尾随空格或 Windows `\\r\\n` 换行符会导致 `getline` 读入空串（输出 `0`）；其二，仅用 `c == ' '` 分隔时若出现制表符 `\\t` 会将多个单词粘连导致大写字母重复累加偏大；其三，直接将有符号 `char` 传入 `std::isupper` 存在未定义行为风险。",
+          "core_insight_walkthrough": "题目只需逐单词统计大写字母数并取最大值，完全不需要保留空格位置！读完长度 `n` 后直接用 `while (cin >> word)` 按空白符流式读取每个单词：`cin >> word` 会自动跳过任意数量的空格、制表符、`\\r` 与 `\\n`，天然免疫所有换行符/尾随空格陷阱，同时对每个字符直接用范围比较 `c >= 'A' && c <= 'Z'` 安全统计大写字母个数。",
+          "pitfalls": "- 绝对不要在 cin >> n 后仅写一个无参 cin.ignore() 就接 getline：遇到 CRLF (`\\r\\n`) 或行末多余空格会读入空行！\n- 不要直接把 signed char 传入 std::isupper(c)，优先写 c >= 'A' && c <= 'Z'（或强转为 unsigned char）杜绝未定义行为。\n- 全小写文本（如样例 2）的最大音量为 0，max_volume 必须初始化为 0。",
+          "annotated_code_notes": "读入 `n` 后，以 `while (cin >> word)` 依次提取每一个空白分隔的单词，内层循环统计 `'A' <= c && c <= 'Z'` 的个数并用 `max` 更新 `max_volume`，最后输出。",
+          "pattern_mantra": "按词流读避行坑，回车制表全自动；大写直判不越界，逐词取大零纰漏。"
+        }
+      },
+      {
+        "approach_name": "安全整行读取 + 空白字符状态机扫描法",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cctype>\n#include <iostream>\n#include <limits>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    cin.ignore(numeric_limits<streamsize>::max(), '\\n');\n\n    string line;\n    getline(cin, line);\n\n    int cur = 0;\n    int max_volume = 0;\n    for (char c : line) {\n        if (isspace(static_cast<unsigned char>(c))) {\n            max_volume = max(max_volume, cur);\n            cur = 0;\n        } else if (c >= 'A' && c <= 'Z') {\n            ++cur;\n        }\n    }\n    max_volume = max(max_volume, cur);\n\n    cout << max_volume << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "采用整行读入加单遍字符状态机的方式切分单词并统计最大大写字母数，彻底修复旧版 `getline` 写法中的跨平台换行符与分隔符隐患。",
+          "brute_force_bottleneck": "单用无参 `cin.ignore()` 无法吞掉 `\\r` 或数字后的尾随空格，且只用 `c == ' '` 判定分隔符无法兼容 `\\t` 等其他空白符。",
+          "core_insight_walkthrough": "在 `cin >> n` 后显式调用 `cin.ignore(numeric_limits<streamsize>::max(), '\\n')` 丢弃第一行直到换行符 `\\n` 的全部残留字符（同时干净吞掉 `\\r` 与行尾空格），再 `getline(cin, line)` 完整读入第二行。遍历时将任意空白符 `isspace(static_cast<unsigned char>(c))` 均视为单词边界结算并清零 `cur`，循环结束后再次对末尾最后一个单词执行结算。",
+          "pitfalls": "- cin.ignore 必须带完整参数 `numeric_limits<streamsize>::max(), '\\n'` 才能安全跨过 Windows CRLF 与尾随空格。\n- 调用 isspace 前必须强制转换为 unsigned char，防止负值 char 触发 UB。\n- 字符串末尾通常没有尾随空格，遍历结束后必须再执行一次 max_volume = max(max_volume, cur) 结算最后一个单词。",
+          "annotated_code_notes": "读入 `n` 后丢弃第一行残余内容并整行读入 `line`。线性扫描 `line`：遇空白符结算当前词并清零 `cur`，遇大写字母 `++cur`，循环外再结算一次末尾单词并输出。",
+          "pattern_mantra": "清行直至换行止，整行读入防残余；空白结算末补算，状态扫描稳如初。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "1579226f-01a2-4531-bdd3-4182e795079f",
+    "pid": "CF918A",
+    "code": "CF918A",
+    "slug": "qy-cf918a-3867",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "递推生成斐波那契数列直接染色法",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    string name(n, 'o');\n    int a = 1, b = 1;\n    while (b <= n) {\n        name[b - 1] = 'O';\n        int nxt = a + b;\n        a = b;\n        b = nxt;\n    }\n\n    cout << name << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定正整数 $n$（$1 \\le n \\le 1000$），输出长度为 $n$ 的字符串：第 $i$ 位（从 $1$ 开始计数）若 $i$ 是斐波那契数则为大写 `'O'`，否则为小写 `'o'`。",
+          "brute_force_bottleneck": "如果对每个位置 $i \\in [1, n]$ 都从头递推一遍斐波那契数列来判断是否等于 $i$，会做大量重复计算；若用无记忆化递归求 $f_k$ 更会指数级退化。",
+          "core_insight_walkthrough": "与其逐个下标判断是否为斐波那契数，不如逆向思维：先初始化全为小写 `'o'` 的长度为 $n$ 的结果串 `name`，再用滚动变量 `a = 1, b = 1` 仅递推不超过 $n$ 的斐波那契项（对 $n \\le 1000$ 仅需迭代 15 次，覆盖 $f_1 \\dots f_{16} = 987$ 的全部 15 个不同值），每生成一个 `b <= n` 就直接把 `name[b - 1]` 染成大写 `'O'`。输出阶段直接一次性打印整串即可。",
+          "pitfalls": "- 题目位置编号是 1-based（1..n），而 C++ string 下标是 0-based（0..n-1），染色时务必写 name[b - 1] = 'O'。\n- f1 = f2 = 1 重复出现，写成 while (b <= n) 并令初始 a = 1, b = 1，首次循环染 1，之后依次染 2, 3, 5, 8... 恰好不重不漏。\n- 注意区分大小写字母 'O' 与 'o'（不是数字 0）。",
+          "annotated_code_notes": "构造 `string name(n, 'o')`，用 `a = 1, b = 1` 滚动生成所有 `<= n` 的斐波那契数并将 `name[b - 1]` 改写为 `'O'`，最后输出 `name`。",
+          "pattern_mantra": "反客为主先铺底，滚动递推精准染；十六项内全覆盖，线性极简一次完。"
+        }
+      },
+      {
+        "approach_name": "Gessel 完全平方判别定理法（O(1) 额外空间）",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_10_math_funcs"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nbool is_perfect_square(long long v) {\n    if (v < 0) return false;\n    long long lo = 0, hi = 1;\n    while (hi * hi < v) hi *= 2;\n    while (lo < hi) {\n        long long mid = lo + (hi - lo) / 2;\n        if (mid * mid < v) lo = mid + 1;\n        else hi = mid;\n    }\n    return lo * lo == v;\n}\n\nbool is_fibonacci(long long x) {\n    long long base = 5LL * x * x;\n    return is_perfect_square(base + 4) || is_perfect_square(base - 4);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    for (int i = 1; i <= n; ++i) {\n        cout << (is_fibonacci(i) ? 'O' : 'o');\n    }\n    cout << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在完全不开任何数组或字符串缓冲区（严格 $O(1)$ 额外空间）的前提下，直接判定每个正整数 $i \\in [1, n]$ 是否属于斐波那契数列并流式输出字符。",
+          "brute_force_bottleneck": "逐位从头递推判断虽也是 $O(1)$ 空间，但每次查询仍需重新递推数列；而直接调用浮点 `sqrt` 判定完全平方数在数值放大后容易因精度丢失出现误判。",
+          "core_insight_walkthrough": "根据经典的 **Gessel 判别定理**（由 Binet 公式与 Cassini 恒等式导出）：一个正整数 $x$ 是斐波那契数，**当且仅当** $5x^2 + 4$ 或 $5x^2 - 4$ 中至少有一个是完全平方数！对 $1 \\le x \\le 1000$，$5x^2 + 4 \\le 5,000,004$，完全落在 `long long` 精确范围内；配合纯整数二分实现的 `is_perfect_square`，无需浮点开方也无需任何数组即可逐字符准确判定并输出。",
+          "pitfalls": "- 计算 5LL * x * x 时必须用 long long（当 x 较大时 5 * x * x 极易超出 int 范围）。\n- 判定完全平方数优先使用整数二分（或开方后显式验证 r * r == v），避免直接比较浮点 sqrt(v) == floor(sqrt(v))。\n- 本定理对所有正整数 x >= 1 严格充分必要（x = 1 时 5*1 - 4 = 1 = 1^2；x = 2 时 5*4 - 4 = 16 = 4^2；x = 3 时 5*9 + 4 = 49 = 7^2）。",
+          "annotated_code_notes": "编写纯整数二分 `is_perfect_square(v)` 与 `is_fibonacci(x)`（检验 `5x^2 ± 4` 是否为完全平方数），主循环 `i = 1..n` 逐个判定并流式输出 `'O'` 或 `'o'`。",
+          "pattern_mantra": "五方加减四判平，斐氏定理无须表；整数二分零浮差，常数空间流式了。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "2904767b-0fed-4f2f-87bd-169d1ca07757",
+    "pid": "CF931A",
+    "code": "CF931A",
+    "slug": "qy-cf931a-3868",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "凸函数对称均分闭式公式法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_10_math_funcs"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <cstdlib>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long a, b;\n    if (!(cin >> a >> b)) return 0;\n\n    long long d = llabs(a - b);\n    long long step_a = d / 2;\n    long long step_b = d - step_a;\n\n    long long ans = step_a * (step_a + 1) / 2 + step_b * (step_b + 1) / 2;\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "数轴上两人分别位于 $a$ 和 $b$（$1 \\le a, b \\le 1000, a \\ne b$），每人第 $i$ 步移动增加 $i$ 点疲乏度，求两人在同一点相遇时的最小总疲乏度。",
+          "brute_force_bottleneck": "若只让一个人走完全程 $|a - b|$ 步，总疲乏度约为 $d^2 / 2$，几乎是最优值的两倍；若逐点模拟或动态规划则小题大做。",
+          "core_insight_walkthrough": "记总距离 $d = |a - b|$。要使总疲乏度最小，两人必沿相向方向各走 $x$ 步与 $y$ 步且满足 $x + y = d$（任何折返或相遇点落在 $[\\min(a,b), \\max(a,b)]$ 外都会严格增加步数）。总疲乏度为 $F(x) = \\frac{x(x+1)}{2} + \\frac{(d-x)(d-x+1)}{2} = x^2 - dx + \\frac{d(d+1)}{2}$。这是一个开口向上的二次凸函数，对称轴恰好在 $x = d / 2$ 处！因此将总步数尽量平均分给两人——一人走 `d / 2` 步、另一人走 `d - d / 2` 步——即可在 $O(1)$ 时间内严格取得全局最小值。",
+          "pitfalls": "- a 和 b 的大小关系未给定（可能 a > b，如样例 2 中 101 和 99），必须取绝对值 llabs(a - b)。\n- 当距离 d 为奇数时不能写成 2 * (d/2)*(d/2 + 1)/2，必须让一人走 d/2 步、另一人走 d - d/2 步。\n- 使用 long long 存储距离与答案，防止数据扩展至 10^9 时 d * d 溢出 32 位 int。",
+          "annotated_code_notes": "读入 `long long a, b`，计算距离 `d = llabs(a - b)`，均分为 `step_a = d / 2` 与 `step_b = d - step_a`，代入等差求和公式相加输出。",
+          "pattern_mantra": "步费递增呈凸形，二次函数对称中；总距均分给两人，奇偶拆半一式通。"
+        }
+      },
+      {
+        "approach_name": "候选相遇点枚举极小化法",
+        "time_complexity": "O(|a - b|)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\nusing namespace std;\n\nlong long tri(long long k) {\n    return k * (k + 1) / 2;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long a, b;\n    if (!(cin >> a >> b)) return 0;\n\n    long long lo = min(a, b);\n    long long hi = max(a, b);\n    long long best = numeric_limits<long long>::max();\n\n    for (long long meet = lo; meet <= hi; ++meet) {\n        long long cost = tri(meet - lo) + tri(hi - meet);\n        best = min(best, cost);\n    }\n\n    cout << best << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "通过直接枚举数轴上所有可能的最优相遇坐标 `meet ∈ [min(a, b), max(a, b)]`，验证并求出两人的最小总疲乏度。",
+          "brute_force_bottleneck": "如果把候选相遇点扩大到整个坐标轴 $[1, 1000]$ 甚至两层枚举两人的步数 $(x, y)$，会引入大量不可能最优的冗余状态。",
+          "core_insight_walkthrough": "任何最优相遇点 `meet` 必定位于区间 `[min(a, b), max(a, b)]` 之内（否则两人同时向区间边界退回一步总步数严格更小）。一旦固定相遇点 `meet`，左人移动 `meet - lo` 步，疲乏度为三角数 `tri(meet - lo)`；右人移动 `hi - meet` 步，疲乏度为 `tri(hi - meet)`。因为 $|a - b| < 1000$，只需线性枚举区间内至多 $1000$ 个整点并取最小代价，即可直观验证中点最优性并快速通过全部数据。",
+          "pitfalls": "- 必须先用 lo = min(a, b), hi = max(a, b) 规范端点顺序，避免 a > b 时循环一次都不执行导致输出极大哨兵值。\n- 相遇点可以是 lo 或 hi 本身（例如 |a - b| = 1 时其中一人原地不动走 0 步），循环区间必须是闭区间 [lo, hi]。\n- best 初始化为 LLONG_MAX，切勿初始化为过小的常数如 10000（当 |a - b| = 999 时答案可达 250,000）。",
+          "annotated_code_notes": "定义三角数辅助函数 `tri(k) = k * (k + 1) / 2`。求得区间 `[lo, hi]` 后遍历每个整数相遇点 `meet`，计算总疲乏度并维护全局最小值 `best`。",
+          "pattern_mantra": "最优碰头落中间，线性枚点算双和；闭区端点勿漏掉，直觉稳解验凸模。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "a341c410-5f47-4d59-9b14-97d53492230a",
+    "pid": "CF938A",
+    "code": "CF938A",
+    "slug": "qy-cf938a-3870",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "单遍状态机压缩（位掩码元音判定）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\ninline bool is_vowel(char c) {\n    if (c < 'a' || c > 'z') return false;\n    constexpr int kVowelMask =\n        (1 << ('a' - 'a')) | (1 << ('e' - 'a')) | (1 << ('i' - 'a')) |\n        (1 << ('o' - 'a')) | (1 << ('u' - 'a')) | (1 << ('y' - 'a'));\n    return (kVowelMask & (1 << (c - 'a'))) != 0;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    string res;\n    res.reserve(s.size());\n    bool prev_vowel = false;\n\n    for (char c : s) {\n        bool cur_vowel = is_vowel(c);\n        if (cur_vowel && prev_vowel) {\n            continue;\n        }\n        res.push_back(c);\n        prev_vowel = cur_vowel;\n    }\n\n    cout << res << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 $n$（$1 \\le n \\le 100$）的小写字符串 $s$，规定 `a, e, i, o, u, y` 为元音。只要存在相邻两个元音，就删除其中最靠左的「前面紧挨着另一个元音的元音」（即最左侧连续元音对中的后一个），求最终结果。",
+          "brute_force_bottleneck": "如果未看清规则，误删连续元音对中的**前一个**元音（例如把 `weird` 删成 `wird` 而不是 `werd`），或者漏把字母 `y` 纳入元音集合，都会立刻 WA。",
+          "core_insight_walkthrough": "考察任意一段极长连续元音子串 $v_1 v_2 \\dots v_k$：第一步删去紧跟 $v_1$ 后的 $v_2$，剩下 $v_1 v_3 \\dots v_k$；随后不断删去紧跟 $v_1$ 后的下一个元音，直到整段只剩下**首个元音 $v_1$**！而辅音永远不会被删除也不会让不相邻的两段元音合并。因此整个迭代删除过程严格等价于：单遍从左到右扫描字符串，用布尔状态 `prev_vowel` 记录已保留结果的末尾是否为元音，若当前字符也是元音就直接跳过，否则保留。",
+          "pitfalls": "- 本题明确规定元音集合包含 6 个字母：a, e, i, o, u 以及 y！漏掉 y 是本题头号失分点。\n- 删除的是相邻元音对中的第二个（保留每个连续元音块的第一个），如 weird -> werd，切勿删反。\n- 若跳过当前元音，prev_vowel 仍为 true（保留串末尾依然是该块的首元音），只有遇到辅音时 prev_vowel 才变为 false。",
+          "annotated_code_notes": "利用编译期常量位掩码 `kVowelMask` 在 $O(1)$ 内判定 6 个元音字母。主循环维护 `prev_vowel` 扫描 `s`，仅当 `cur_vowel && prev_vowel` 时跳过，其余字符追加到 `res` 并更新状态，最后输出 `res`。",
+          "pattern_mantra": "六元含 y 切莫忘，连续元块留首元；单遍状态线性过，压缩等价效率全。"
+        }
+      },
+      {
+        "approach_name": "按题意逐步定位迭代删除模拟法",
+        "time_complexity": "O(n^2)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nbool is_vowel(char c) {\n    return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u' || c == 'y';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    while (true) {\n        int del_pos = -1;\n        for (int i = 1; i < static_cast<int>(s.size()); ++i) {\n            if (is_vowel(s[i - 1]) && is_vowel(s[i])) {\n                del_pos = i;\n                break;\n            }\n        }\n        if (del_pos == -1) break;\n        s.erase(static_cast<size_t>(del_pos), 1);\n    }\n\n    cout << s << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "严格忠实还原题面中文本编辑器的纠错步骤：每轮寻找最左端满足「本身是元音且前一位也是元音」的字符并将其原地删除，直到串中不存在相邻元音。",
+          "brute_force_bottleneck": "在一次 `for` 循环遍历中边遍历边执行 `s.erase(i, 1)` 而忘记回退索引 `i` 或重新检查，容易在出现三个以上连续元音（如 `aaeaa`）时跳过本该删除的字符。",
+          "core_insight_walkthrough": "因为字符串长度上限仅为 $n \\le 100$，每次删除使字符串长度严格减 $1$，最多执行 $n - 1$ 轮删除。外层用 `while (true)` 驱动，每轮从 `i = 1` 向右扫描找到首个满足 `is_vowel(s[i - 1]) && is_vowel(s[i])` 的位置 `del_pos`，调用 `s.erase(del_pos, 1)` 删除后立即进入下一轮；若整轮未找到则已完全合法，跳出输出即可。最坏时间 $O(n^2) \\le 10^4$ 次操作，既毫无边界漏删风险，又能作为线性贪心的对拍黄金基准。",
+          "pitfalls": "- 一定要删除位置 i（第二个元音）而非 i - 1（第一个元音），符合题面“在该元音之前还有另一个元音”。\n- 同样务必把 'y' 纳入 is_vowel 判定。\n- 每次 erase 后立刻 break 重新扫描（而非继续原循环自增 i），彻底杜绝相邻元素左移引发的漏判。",
+          "annotated_code_notes": "每轮从下标 1 扫描当前串 `s`，定位首个连续元音对的后一位置 `del_pos`；若找不到则终止，否则执行 `s.erase(del_pos, 1)` 进入下一轮，最终输出 `s`。",
+          "pattern_mantra": "每轮定位首冲突，删后重扫不漏格；小串模拟最忠实，天然校验线性策。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "098ff3a8-4d08-4419-92b5-4caa70e4bbb5",
+    "pid": "CF9A",
+    "code": "CF9A",
+    "slug": "qy-cf9a-3892",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "样本空间枚举 + 欧几里得最大公约数约分法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_10_math_funcs",
+          "p0_06_single_loop"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <numeric>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int y, w;\n    if (!(cin >> y >> w)) return 0;\n\n    int win = 0;\n    for (int d = 1; d <= 6; ++d) {\n        if (d >= y && d >= w) {\n            ++win;\n        }\n    }\n\n    int total = 6;\n    int g = gcd(win, total);\n    cout << (win / g) << '/' << (total / g) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "Yakko 与 Wakko 掷六面骰子分别得到 $Y, W \\in [1, 6]$。Dot 再掷一次，若点数不小于两人的最高分即获胜，要求以最简分数 `A/B` 形式输出 Dot 的获胜概率（概率为 $0$ 输出 `0/1`，为 $1$ 输出 `1/1`）。",
+          "brute_force_bottleneck": "容易在边界把「平手算 Dot 赢」误判为严格大于 `d > max(Y, W)`，导致样例 `4 2` 错算成 `2/6 = 1/3`；或在手写约分时只检查是否能被 2 或 3 整除而漏掉同时被 6 整除（如 `6/6` 没化简成 `1/1`）。",
+          "core_insight_walkthrough": "古典概型中，普通六面骰子的等可能样本空间为 $\\{1, 2, 3, 4, 5, 6\\}$ 共 6 个结果。直接枚举 Dot 的所有可能点数 $d \\in [1, 6]$，统计同时满足 `d >= y && d >= w` 的有利事件数 `win`。再调用 C++17 标准库 `<numeric>` 中的 `std::gcd(win, 6)` 同时约去分子分母的最大公约数即可：当 `win = 6` 时 `gcd(6, 6) = 6` 自动输出 `1/1`；即便扩展到 `win = 0`，`gcd(0, 6) = 6` 也会自动输出规范的 `0/1`！",
+          "pitfalls": "- 平局时两人让 Dot 获胜，条件必须是 d >= y && d >= w（包含等号），切勿写成严格大于。\n- 输出格式严格为 A/B 且中间无空格，分子分母必须互质（1/1 不可写成 6/6，1/2 不可写成 3/6）。\n- C++17 标准库的 std::gcd 位于 `<numeric>` 头文件，不要误以为在 `<algorithm>` 中。",
+          "annotated_code_notes": "枚举 $d = 1 \\dots 6$ 统计获胜点数个数 `win`，用 `g = gcd(win, 6)` 求最大公约数，输出 `(win / g) << '/' << (6 / g)`。",
+          "pattern_mantra": "古典概型穷六面，平手也算含等号；欧氏约分最简式，零一边界全包牢。"
+        }
+      },
+      {
+        "approach_name": "最大值映射静态查表法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_10_math_funcs"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int y, w;\n    if (!(cin >> y >> w)) return 0;\n\n    int mx = max(y, w);\n    if (mx <= 1) {\n        cout << \"1/1\\n\";\n    } else if (mx > 6) {\n        cout << \"0/1\\n\";\n    } else {\n        static const char* const kAns[7] = {\n            \"\", \"1/1\", \"5/6\", \"2/3\", \"1/2\", \"1/3\", \"1/6\"\n        };\n        cout << kAns[mx] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用获胜概率仅唯一依赖于 $\\max(Y, W) \\in \\{1, 2, 3, 4, 5, 6\\}$ 的性质，预计算所有可能的最简分数表直接 $O(1)$ 查表输出。",
+          "brute_force_bottleneck": "运行期反复做循环和取模约分虽然也是常数时间，但在结果空间仅有 6 种离散取值时，静态打表更加直观且零算术开销。",
+          "core_insight_walkthrough": "令 $m = \\max(Y, W)$，Dot 获胜所需点数集合为 $[m, 6]$，共有 $7 - m$ 种可能，概率为 $\\frac{7 - m}{6}$。把 $m = 1, 2, 3, 4, 5, 6$ 对应的最简分数逐一化简可得：`1/1, 5/6, 2/3, 1/2, 1/3, 1/6`。运行时仅需一次 `max(y, w)` 与一次常量数组下标索引即可直接输出，同时对 `mx <= 1` 与 `mx > 6` 做防御性边界处理。",
+          "pitfalls": "- 查表数组下标务必与 mx = max(y, w) 精确对齐：kAns[1] = \"1/1\" 对应 6/6，kAns[6] = \"1/6\" 对应 1/6，切勿写反顺序！\n- 访问静态表前先判断 mx 范围，防止异常输入引发数组越界。",
+          "annotated_code_notes": "计算 `mx = max(y, w)`，对越界值输出 `1/1` 或 `0/1`，其余直接输出预化简常量字符串表 `kAns[mx]`。",
+          "pattern_mantra": "双掷胜率看最大，六种结果早定型；静态查表零除模，下标对齐一击定。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "2dc4b480-8f4e-43dd-8834-cb0f3a6aeae9",
+    "pid": "CF1005B",
+    "code": "CF1005B",
+    "slug": "qy-cf1005b-3895",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "逆向双指针求最长公共后缀法",
+        "time_complexity": "O(N + M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s, t;\n    if (!(cin >> s >> t)) return 0;\n\n    int i = static_cast<int>(s.size()) - 1;\n    int j = static_cast<int>(t.size()) - 1;\n    int common = 0;\n\n    while (i >= 0 && j >= 0 && s[i] == t[j]) {\n        --i;\n        --j;\n        ++common;\n    }\n\n    int ans = static_cast<int>(s.size()) + static_cast<int>(t.size()) - 2 * common;\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定两个长度均在 $[1, 2 \\cdot 10^5]$ 之间的小写字符串 $s$ 和 $t$，每次可删除任一串最左侧字符，求使两串完全相等（允许同时变空）的最少操作次数。",
+          "brute_force_bottleneck": "若试图枚举 $s$ 删除多少字符、$t$ 删除多少字符再逐位比较剩余子串，时间复杂度高达 $O(N^2)$（$N = 2 \\cdot 10^5$ 时必然 TLE）。",
+          "core_insight_walkthrough": "由于只能从左端删除字符，两串最终剩下的公共部分必然是两者的一个**公共后缀**！设保留的公共后缀长度为 $w$，则需要从 $s$ 删去 $|s| - w$ 个前缀字符、从 $t$ 删去 $|t| - w$ 个前缀字符，总操作次数为 $(|s| - w) + (|t| - w) = |s| + |t| - 2w$。要使操作次数最少，等价于最大化公共后缀长度 $w$——即求 $s$ 与 $t$ 的**最长公共后缀（LCSuffix）**。使用逆向双指针 `i, j` 分别从两串末尾同时向左比对，遇到首个不同字符或任一指针越界即停止，比较过程严格 $O(\\min(N, M))$ 且额外空间 $O(1)$。",
+          "pitfalls": "- 指针 i, j 必须使用有符号整型 int（切勿用 size_t！），否则减到 0 后再 --i 会下溢成极大正数导致越界崩溃。\n- 当两串完全相等时 common == |s| == |t|，答案为 0；当末位字符不同时 common == 0，答案为 |s| + |t|（全删成空串），公式统一覆盖无需特判。\n- 字符串总长可达 4e5，关闭 cin/cout 同步保证输入读取高效。",
+          "annotated_code_notes": "读入 `s` 和 `t`，初始化逆向指针 `i = s.size() - 1`、`j = t.size() - 1`。循环在 `i >= 0 && j >= 0 && s[i] == t[j]` 时同步左移并累加 `common`，最终输出 `|s| + |t| - 2 * common`。",
+          "pattern_mantra": "删左必留公共尾，最少操作最长缀；有符指针从末退，两长之和减双倍。"
+        }
+      },
+      {
+        "approach_name": "字符串翻转 + 双模多项式哈希二分最长公共前缀法",
+        "time_complexity": "O(N + M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s, t;\n    if (!(cin >> s >> t)) return 0;\n\n    reverse(s.begin(), s.end());\n    reverse(t.begin(), t.end());\n\n    const int n = static_cast<int>(s.size());\n    const int m = static_cast<int>(t.size());\n    const int lim = min(n, m);\n\n    constexpr long long kMod1 = 1000000007LL;\n    constexpr long long kMod2 = 1000000009LL;\n    constexpr long long kBase1 = 911382323LL;\n    constexpr long long kBase2 = 972663749LL;\n\n    vector<long long> hs1(lim + 1, 0), hs2(lim + 1, 0);\n    vector<long long> ht1(lim + 1, 0), ht2(lim + 1, 0);\n\n    for (int i = 0; i < lim; ++i) {\n        int cs = (s[i] - 'a') + 1;\n        int ct = (t[i] - 'a') + 1;\n        hs1[i + 1] = (hs1[i] * kBase1 + cs) % kMod1;\n        hs2[i + 1] = (hs2[i] * kBase2 + cs) % kMod2;\n        ht1[i + 1] = (ht1[i] * kBase1 + ct) % kMod1;\n        ht2[i + 1] = (ht2[i] * kBase2 + ct) % kMod2;\n    }\n\n    int lo = 0, hi = lim;\n    while (lo < hi) {\n        int mid = lo + (hi - lo + 1) / 2;\n        if (hs1[mid] == ht1[mid] && hs2[mid] == ht2[mid]) {\n            lo = mid;\n        } else {\n            hi = mid - 1;\n        }\n    }\n\n    cout << (n + m - 2 * lo) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将「求两串最长公共后缀」转化为「翻转后求最长公共前缀（LCP）」，采用工业级双模前缀哈希 + 二分答案求解，该框架可直接迁移至多组子串 LCP 查询等进阶字符串题。",
+          "brute_force_bottleneck": "使用自然溢出 `unsigned long long` 或单模固定小底数（如 `base = 131`）哈希在构造数据下容易遭到哈希碰撞攻击；而在查询多对子串 LCP 时直接暴力双指针会退化到 $O(Q \\cdot N)$。",
+          "core_insight_walkthrough": "先将 $s$ 和 $t$ 原地翻转，原题的最长公共后缀长度恰好等于翻转后两串的最长公共前缀长度 `LCP`（且不超过 `lim = min(n, m)`）。因为「长度为 `len` 的前缀是否相等」具有完美单调性（若长度 `len` 相等则任意更短前缀也相等），预处理两套独立大素数模数与大底数的多项式前缀哈希数组 `hs1/hs2` 与 `ht1/ht2`（碰撞概率 $< 10^{-18}$），再在 `[0, lim]` 上执行右偏二分即可在 $O(\\log \\min(N, M))$ 查询时间内精确锁定最长匹配长度 `lo`，最终答案为 `n + m - 2 * lo`。",
+          "pitfalls": "- 字符映射为 (c - 'a') + 1（从 1 开始而非 0），避免前缀全是 'a' 时哈希值恒为 0 引发长度混淆。\n- 哈希乘法 kBase * hs[i] 最大可达 10^18 级别，必须在 long long 下进行且确保 Mod * Base 不溢出 64 位有符号整数（约 9.2e18；这里 10^9 * 9.7e8 < 10^18，完全安全！）。\n- 只需预处理到 lim = min(n, m) 即可，节省一半的时间与空间开销。",
+          "annotated_code_notes": "翻转 `s` 与 `t`，取 `lim = min(n, m)`。用两组独立大底数与大质数模数递推前 `lim` 位的前缀哈希，随后在 `[0, lim]` 上以右偏二分求最大满足双哈希同时相等的前缀长度 `lo`，输出 `n + m - 2 * lo`。",
+          "pattern_mantra": "串翻后缀变前缀，双模哈希防碰撞；前缀相等具单调，二分定位模板强。"
+        }
+      }
+    ]
+  }
+]

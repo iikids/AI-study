@@ -1,0 +1,1852 @@
+[
+  {
+    "queue_id": "PUB-0056",
+    "batch_id": "pub_003",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "source": "international_oi_usaco",
+    "sub_source": "loj_intl_oi",
+    "source_series": "loj",
+    "source_uid": "loj:2818",
+    "code": "LOJ2818",
+    "pid": "LOJ2818",
+    "slug": "loj2818",
+    "orig_title": "「eJOI2018」循环排序",
+    "title": "循环排序最少次数",
+    "url": "https://loj.ac/p/2818",
+    "target_phase": 3,
+    "node_code": "p3_01_dsu",
+    "primary_kp": "p3_01_dsu",
+    "secondary_kps": [
+      "p3_10_tarjan_scc_bcc",
+      "p2_07_greedy_models"
+    ],
+    "node_links": [
+      {
+        "code": "p3_01_dsu",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p3_10_tarjan_scc_bcc",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.65
+      },
+      {
+        "code": "p2_07_greedy_models",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 3,
+    "difficulty_rating": 1620,
+    "difficulty_tier": "A",
+    "quality_tier": "A",
+    "cognitive_level": "T3",
+    "dimension_weights": {
+      "impl": 0.2,
+      "model": 0.35,
+      "thinking": 0.3,
+      "opt": 0.1,
+      "theory": 0.05
+    },
+    "tags": [
+      "eJOI",
+      "LOJ",
+      "并查集",
+      "强连通分量",
+      "置换环",
+      "贪心"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n（注：本题为 eJOI 2018 Day 2 Problem F *Cycle Sort* 的**最少操作次数简化版**：为适配标准文本评测，本题无需输出具体每步轮换方案，仅需输出满足预算限制的最少操作次数。）\n\n给定一个长度为 $n$ 的正整数序列 $a_1, a_2, \\dots, a_n$ 以及一个总长度预算 $s$。\n\n你可以进行任意多次如下**循环移位操作**：\n- 选定 $k$ 个**互不相同**的下标 $i_1, i_2, \\dots, i_k$（$1 \\le i_j \\le n$，$k \\ge 1$）；\n- 同时将 $a_{i_1}$ 移动到下标 $i_2$ 处，将 $a_{i_2}$ 移动到下标 $i_3$ 处，$\\dots$，将 $a_{i_{k-1}}$ 移动到下标 $i_k$ 处，并将 $a_{i_k}$ 移动到下标 $i_1$ 处。\n\n换言之，本次操作将选定下标处的元素按环状顺序 $i_1 \\to i_2 \\to \\dots \\to i_k \\to i_1$ 轮换一位，本次操作消耗的预算为选定下标个数 $k$。\n\n例如，当 $n = 4$、$a = [10, 20, 30, 40]$ 时，若选定 $(i_1, i_2, i_3) = (2, 3, 4)$，操作完成后序列变为 $[10, 40, 20, 30]$，消耗预算 $3$。\n\n请你求出：在**所有操作选定下标个数之和不超过 $s$** 的前提下，将整个序列排序为**不降序列**（即 $a_1 \\le a_2 \\le \\dots \\le a_n$）所需的**最少操作次数 $q$**。若无论如何都无法在预算 $s$ 内完成排序，请输出 `-1`。\n\n## 输入格式\n\n第一行包含两个整数 $n, s$，分别表示序列长度与所有操作选定下标个数的总和上限。\n\n第二行包含 $n$ 个正整数 $a_1, a_2, \\dots, a_n$，表示初始序列。\n\n## 输出格式\n\n如果无解，输出一行 `-1`。\n\n否则输出一行一个非负整数 $q$，表示满足预算限制的最少操作次数。\n\n## 样例说明\n\n- **样例 1**：初始序列 $[3, 2, 3, 1, 1]$，目标有序序列 $[1, 1, 2, 3, 3]$。仅需 $1$ 次长度为 $5$ 的轮换 $1 \\to 4 \\to 2 \\to 3 \\to 5 \\to 1$ 即可一步排好序，总长度 $5 \\le 5$，故最少操作次数为 `1`。注意若分成 $1 \\to 4 \\to 1$ 与 $2 \\to 3 \\to 5 \\to 2$ 两次操作虽总长度也为 $5$，但操作次数并非最少。\n- **样例 2**：序列 $[2, 1, 4, 3]$ 中 $4$ 个位置均错位，任何排序方案选定下标总数至少为 $4 > s = 3$，无解，输出 `-1`。\n- **样例 3**：序列 $[2, 2]$ 本身已经不降，无需任何操作，输出 `0`。\n- **样例 4**：序列 $[6, 5, 4, 3, 2, 1]$ 共有 $3$ 个互不相交的对换环 $(1, 6), (2, 5), (3, 4)$。由于有 $9 - 6 = 3$ 的富余预算，可先执行长度为 $6$ 的大轮换 $1 \\to 6 \\to 2 \\to 5 \\to 3 \\to 4 \\to 1$ 将序列变为 $[3, 1, 2, 4, 5, 6]$，再执行长度为 $3$ 的轮换 $3 \\to 2 \\to 1 \\to 3$ 复原交界元素，总长度 $6 + 3 = 9 \\le 9$，将 $3$ 次操作压缩为 `2` 次。\n\n## 数据范围\n\n对于全部测试数据，$1 \\le n \\le 2 \\times 10^5$，$0 \\le s \\le 2 \\times 10^5$，$1 \\le a_i \\le 10^9$。\n\n- **Subtask 1（20 分）**：$1 \\le n \\le 6$，$0 \\le s \\le 10$；\n- **Subtask 2（30 分）**：$1 \\le n \\le 1000$，$0 \\le s \\le 2000$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "5 5\n3 2 3 1 1\n",
+        "output": "1\n"
+      },
+      {
+        "input": "4 3\n2 1 4 3\n",
+        "output": "-1\n"
+      },
+      {
+        "input": "2 0\n2 2\n",
+        "output": "0\n"
+      },
+      {
+        "input": "6 9\n6 5 4 3 2 1\n",
+        "output": "2\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "6"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(s, arr):\n    n = len(arr)\n    assert 1 <= n <= 200000 and 0 <= s <= 200000\n    assert all(1 <= x <= 10**9 for x in arr)\n    sys.stdout.write(f\"{n} {s}\\n\")\n    sys.stdout.write(\" \".join(map(str, arr)) + \"\\n\")\n\n\ndef main():\n    st = int(sys.argv[1])\n    cid = int(sys.argv[2])\n    rng = random.Random(281800 + st * 100 + cid)\n\n    if st == 1:\n        # Small cases (n <= 6, s <= 10) cross-verified by state-space BFS\n        cases = {\n            1: (0, [1]),                          # minimal boundary n=1, s=0 -> 0\n            2: (0, [2, 2]),                       # already sorted duplicates, s=0 -> 0\n            3: (3, [2, 1, 4, 3]),                 # m=4 > s=3 -> -1\n            4: (5, [3, 2, 3, 1, 1]),              # duplicates merge 2 naive cycles -> 1\n            5: (10, [2, 1, 4, 3, 5, 5]),          # c=2, d=6>=3 -> MUST stay 2 (kills c=2->1 bug)\n            6: (8, [2, 1, 4, 3, 6, 5]),           # c=3, d=2 -> cannot merge, q=3 (kills d=2 merge)\n            7: (9, [2, 1, 4, 3, 6, 5]),           # c=3, d=3 -> merge 3 into 2, q=2\n        }\n        s, arr = cases[cid]\n        emit(s, arr)\n    elif st == 2:\n        if cid == 1:\n            # 500 disjoint 2-cycles, partial merge: m=1000, c=500, s=1200 -> d=200 -> q=302\n            arr = []\n            for i in range(1, 1001, 2):\n                arr.extend([i + 1, i])\n            emit(1200, arr)\n        elif cid == 2:\n            # Heavy duplicates + fixed points, d=2 (exact no-merge boundary)\n            vals = [rng.randint(1, 35) * 10000000 for _ in range(1000)]\n            b = sorted(vals)\n            m = sum(1 for x, y in zip(vals, b) if x != y)\n            emit(min(2000, m + 2), vals)\n        elif cid == 3:\n            # Duplicates merging many naive cycles into exactly 2 value components, huge s=2000\n            half1 = [10 + (i % 11) for i in range(450)]\n            half2 = [100 + (i % 11) for i in range(450)]\n            rng.shuffle(half1)\n            rng.shuffle(half2)\n            arr = half1 + [50] * 100 + half2\n            emit(2000, arr)\n        else:\n            # Off-by-one impossible: s = m - 1\n            arr = [rng.randint(1, 200) for _ in range(1000)]\n            b = sorted(arr)\n            m = sum(1 for x, y in zip(arr, b) if x != y)\n            emit(m - 1, arr)\n    else:\n        if cid == 1:\n            # Full n=200000, m=200000 (exact 0 self-loops!), 2 disjoint value-cycle components, s=200000 -> q=2\n            block1 = []\n            for v in range(20):\n                block1.extend([((v + 1) % 20) + 1] * 5000)\n            block2 = []\n            for v in range(20):\n                block2.extend([999999980 + ((v + 1) % 20)] * 5000)\n            emit(200000, block1 + block2)\n        elif cid == 2:\n            # 2000 disjoint 2-cycles, full merge: m=4000, c=2000, s=6000 -> d=2000 >= c -> q=2\n            arr = []\n            for i in range(1, 4001, 2):\n                arr.extend([i + 1, i])\n            emit(6000, arr)\n        elif cid == 3:\n            # 2000 disjoint 2-cycles, exact no-merge boundary d=2: m=4000, c=2000, s=4002 -> q=2000\n            arr = []\n            for i in range(1, 4001, 2):\n                arr.extend([i + 1, i])\n            emit(4002, arr)\n        elif cid == 4:\n            # True ST3 partial merge (3 <= d < c) + heavy duplicate merging:\n            # 1000 value-disjoint blocks of 12 elements each (4 distinct values x 3 copies, 2 fixed + 10 mismatched)\n            # Total n=12000, m=10000, c=1000, s=10300 -> d=300 -> q = 1000 - 300 + 2 = 702!\n            # Kills: (1) if (c>=3 && d>=3) ans=2, (2) no_dup_merge, (3) no_cycle_merge!\n            arr = []\n            for blk in range(1000):\n                base = blk * 1000 + 1\n                v0, v1, v2, v3 = base, base + 1, base + 2, base + 3\n                # Sorted block: [v0,v0,v0, v1,v1,v1, v2,v2,v2, v3,v3,v3]\n                # Make positions 0,11 fixed (v0, v3), and 10 mismatched forming 1 value component via duplicates!\n                arr.extend([v0, v1, v2, v0, v2, v3, v0, v1, v3, v1, v2, v3])\n            emit(10300, arr)\n        elif cid == 5:\n            # Full n=200000, exact m=200000 mismatched, off-by-one budget s=199999 -> -1\n            arr = []\n            for blk in range(50):\n                arr.extend([((blk + 1) % 50) + 1] * 4000)\n            emit(199999, arr)\n        else:\n            # Large anti-degenerate-DSU & anti-recursive-Tarjan stack-overflow Hack (n=133000):\n            # Part A (45000 elems): single 45000-cycle right-shift -> DFS depth 45000 (kills rec Tarjan & DSU fy->fx)\n            # Part B (88000 elems): 44000 distinct values + 44000 copies of min -> kills DSU fx->fy!\n            # Exact c=2, m=133000, s=133000 -> q=2\n            part_a = [45000] + list(range(1, 45000))\n            part_b = list(range(50002, 94002)) + [50001] * 44000\n            emit(133000, part_a + part_b)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "值域离散化 + 并查集连通块计数与环合并公式",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(n log n)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_01_dsu",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nstruct DSU {\n    vector<int> parent;\n    vector<int> rnk;\n\n    explicit DSU(int n) : parent(n), rnk(n, 0) {\n        iota(parent.begin(), parent.end(), 0);\n    }\n\n    int find(int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n\n    void unite(int a, int b) {\n        a = find(a);\n        b = find(b);\n        if (a == b) return;\n        if (rnk[a] < rnk[b]) swap(a, b);\n        parent[b] = a;\n        if (rnk[a] == rnk[b]) ++rnk[a];\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, s;\n    if (!(cin >> n >> s)) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    vector<int> b = a;\n    sort(b.begin(), b.end());\n\n    vector<int> vals = b;\n    vals.erase(unique(vals.begin(), vals.end()), vals.end());\n    int uniq_cnt = static_cast<int>(vals.size());\n\n    DSU dsu(uniq_cnt);\n    vector<char> used(uniq_cnt, 0);\n    int mismatch = 0;\n\n    for (int i = 0; i < n; ++i) {\n        if (a[i] == b[i]) continue;\n        ++mismatch;\n        int u = static_cast<int>(lower_bound(vals.begin(), vals.end(), b[i]) - vals.begin());\n        int v = static_cast<int>(lower_bound(vals.begin(), vals.end(), a[i]) - vals.begin());\n        used[u] = 1;\n        used[v] = 1;\n        dsu.unite(u, v);\n    }\n\n    if (mismatch > s) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n    if (mismatch == 0) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    int comp = 0;\n    for (int i = 0; i < uniq_cnt; ++i) {\n        if (used[i] && dsu.find(i) == i) ++comp;\n    }\n\n    int extra = s - mismatch;\n    int ans = comp;\n    if (comp >= 3 && extra >= 3) {\n        int merged = min(comp, extra);\n        ans = comp - merged + 2;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "记将原序列排序后得到的目标序列为 b，所有满足 a[i] != b[i] 的错位下标集合大小为 m。每次长度为 k 的轮换相当于移动 k 个元素，故完成排序至少需要总长度 m。更关键的是：存在重复元素时，多个看似独立的置换环只要共享相同数值就能免费融合成单个欧拉回路；若有富余长度预算 d = s - m >= 3，还可用 2 次操作把多个互不相交的环打包合并。",
+          "brute_force_bottleneck": "直接搜索每一步选哪些下标做循环移位，状态数是 O(n!) 且单步转移达 O(sum C(n,k)(k-1)!)，在 n = 2e5 时完全不可行。哪怕先随便配对重复元素拆成置换环，也会因为忽略“同值环可零代价合并”而高估环数。",
+          "core_insight_walkthrough": "将原序列排序得 b 并对值域离散化。对每个错位下标 i（a[i] != b[i]），在值域图上用并查集连接节点 b[i] 与 a[i]（代表位置 i 期望值 b[i] 而当前持有值 a[i]）。因为 b 是 a 的重排且只删去了自环 a[i] == b[i]，值域有向多重图中每个非孤立顶点的入度必严格等于出度，故每个连通块都存在一条覆盖块内全部 m_j 条边的有向欧拉回路，恰可由 1 次长度为 m_j 的轮换直接排好序！记非孤立连通块数为 c：\n1. 若 m > s 则无解输出 -1；若 m == 0 则已有序输出 0；\n2. 否则不用额外预算时最少需 c 次操作（总长 m）；\n3. 若 c >= 3 且富余预算 d = s - m >= 3，任选 t = min(c, d) 个连通块，第 1 次操作把它们的欧拉回路首尾串成一条大环，第 2 次操作将 t 个交界点逆向轮换归位，额外花费长度 t 即可把 t 次操作压缩为 2 次，得到全局最优答案 q = c - t + 2；而 c <= 2 或 d <= 2 时由操作-下标二部图计数可证无法减少操作次数，故 q = c。",
+          "pitfalls": [
+            "必须先过滤所有已经就位的位置 a[i] == b[i]，切忌把自环也计入错位总数 m 或并查集活跃连通块 c。",
+            "当 c == 2 时，即使富余预算 d 再大，两次不交值域的连通块也不可能合并为 1 次操作（1 次操作只能产生单个强连通轮换），必须保持 q = 2 而不能误写成 max(1, c - d + 2)。",
+            "当 d == 2 时，合并 2 个环需要 2 次操作，净减少操作数为 2 - 2 = 0，因此只有同时满足 c >= 3 且 d >= 3 时才能执行合并压缩。",
+            "元素值域高达 10^9，并查集前必须先离散化（sort + unique + lower_bound）。"
+          ],
+          "annotated_code_notes": "先排序复制出 b 并离散化去重得 vals；遍历错位位置 a[i] != b[i] 统计 m、标记活跃值域节点并用带路径压缩与按秩合并的 DSU 连通；最后统计活跃根节点数 c 并套用环合并下界公式输出 q。",
+          "pattern_mantra": "错位连边看值域，入出相等欧拉闭；连通块数即基线，余三以上压成二。"
+        },
+        "analysis": {
+          "题意拆解": "记将原序列排序后得到的目标序列为 b，所有满足 a[i] != b[i] 的错位下标集合大小为 m。每次长度为 k 的轮换相当于移动 k 个元素，故完成排序至少需要总长度 m。更关键的是：存在重复元素时，多个看似独立的置换环只要共享相同数值就能免费融合成单个欧拉回路；若有富余长度预算 d = s - m >= 3，还可用 2 次操作把多个互不相交的环打包合并。",
+          "直观想法": "直接搜索每一步选哪些下标做循环移位，状态数是 O(n!) 且单步转移达 O(sum C(n,k)(k-1)!)，在 n = 2e5 时完全不可行。哪怕先随便配对重复元素拆成置换环，也会因为忽略“同值环可零代价合并”而高估环数。",
+          "解题思路": "将原序列排序得 b 并对值域离散化。对每个错位下标 i（a[i] != b[i]），在值域图上用并查集连接节点 b[i] 与 a[i]（代表位置 i 期望值 b[i] 而当前持有值 a[i]）。因为 b 是 a 的重排且只删去了自环 a[i] == b[i]，值域有向多重图中每个非孤立顶点的入度必严格等于出度，故每个连通块都存在一条覆盖块内全部 m_j 条边的有向欧拉回路，恰可由 1 次长度为 m_j 的轮换直接排好序！记非孤立连通块数为 c：\n1. 若 m > s 则无解输出 -1；若 m == 0 则已有序输出 0；\n2. 否则不用额外预算时最少需 c 次操作（总长 m）；\n3. 若 c >= 3 且富余预算 d = s - m >= 3，任选 t = min(c, d) 个连通块，第 1 次操作把它们的欧拉回路首尾串成一条大环，第 2 次操作将 t 个交界点逆向轮换归位，额外花费长度 t 即可把 t 次操作压缩为 2 次，得到全局最优答案 q = c - t + 2；而 c <= 2 或 d <= 2 时由操作-下标二部图计数可证无法减少操作次数，故 q = c。",
+          "避坑提醒": [
+            "必须先过滤所有已经就位的位置 a[i] == b[i]，切忌把自环也计入错位总数 m 或并查集活跃连通块 c。",
+            "当 c == 2 时，即使富余预算 d 再大，两次不交值域的连通块也不可能合并为 1 次操作（1 次操作只能产生单个强连通轮换），必须保持 q = 2 而不能误写成 max(1, c - d + 2)。",
+            "当 d == 2 时，合并 2 个环需要 2 次操作，净减少操作数为 2 - 2 = 0，因此只有同时满足 c >= 3 且 d >= 3 时才能执行合并压缩。",
+            "元素值域高达 10^9，并查集前必须先离散化（sort + unique + lower_bound）。"
+          ],
+          "代码注释": "先排序复制出 b 并离散化去重得 vals；遍历错位位置 a[i] != b[i] 统计 m、标记活跃值域节点并用带路径压缩与按秩合并的 DSU 连通；最后统计活跃根节点数 c 并套用环合并下界公式输出 q。",
+          "做题口诀": "错位连边看值域，入出相等欧拉闭；连通块数即基线，余三以上压成二。"
+        }
+      },
+      {
+        "approach_name": "值域有向多重图 + 迭代版 Tarjan 强连通分量缩点",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(n log n)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, s;\n    if (!(cin >> n >> s)) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    vector<int> target = a;\n    sort(target.begin(), target.end());\n\n    vector<int> dict = target;\n    dict.erase(unique(dict.begin(), dict.end()), dict.end());\n    int V = static_cast<int>(dict.size());\n\n    // Build directed value-mismatch multigraph: target[i] -> a[i]\n    vector<vector<int>> adj(V);\n    int bad_cnt = 0;\n    for (int i = 0; i < n; ++i) {\n        if (a[i] != target[i]) {\n            ++bad_cnt;\n            int from = static_cast<int>(lower_bound(dict.begin(), dict.end(), target[i]) - dict.begin());\n            int to = static_cast<int>(lower_bound(dict.begin(), dict.end(), a[i]) - dict.begin());\n            adj[from].push_back(to);\n        }\n    }\n\n    if (bad_cnt > s) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n    if (bad_cnt == 0) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    // Iterative Tarjan SCC to avoid deep recursion overflow\n    vector<int> dfn(V, 0), low(V, 0);\n    vector<char> on_stack(V, 0);\n    vector<int> tarjan_stk;\n    tarjan_stk.reserve(V);\n\n    struct Frame {\n        int node;\n        size_t edge_pos;\n    };\n    vector<Frame> call_stk;\n    call_stk.reserve(V);\n\n    int timer = 0;\n    int scc_count = 0;\n\n    for (int root = 0; root < V; ++root) {\n        if (adj[root].empty() || dfn[root] != 0) continue;\n        dfn[root] = low[root] = ++timer;\n        tarjan_stk.push_back(root);\n        on_stack[root] = 1;\n        call_stk.push_back({root, 0});\n\n        while (!call_stk.empty()) {\n            Frame& top = call_stk.back();\n            int u = top.node;\n            if (top.edge_pos < adj[u].size()) {\n                int w = adj[u][top.edge_pos++];\n                if (dfn[w] == 0) {\n                    dfn[w] = low[w] = ++timer;\n                    tarjan_stk.push_back(w);\n                    on_stack[w] = 1;\n                    call_stk.push_back({w, 0});\n                } else if (on_stack[w]) {\n                    low[u] = min(low[u], dfn[w]);\n                }\n            } else {\n                call_stk.pop_back();\n                if (!call_stk.empty()) {\n                    int par = call_stk.back().node;\n                    low[par] = min(low[par], low[u]);\n                }\n                if (low[u] == dfn[u]) {\n                    ++scc_count;\n                    while (true) {\n                        int x = tarjan_stk.back();\n                        tarjan_stk.pop_back();\n                        on_stack[x] = 0;\n                        if (x == u) break;\n                    }\n                }\n            }\n        }\n    }\n\n    int slack = s - bad_cnt;\n    int q = (scc_count >= 3 && slack >= 3) ? (scc_count - min(scc_count, slack) + 2) : scc_count;\n    cout << q << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "本题将排序转化为有向值域多重图上的边覆盖分解：每个错位位置 i 对应一条从期望值 b[i] 指向当前值 a[i] 的有向边，一次合法单环轮换对应图上一条有向闭迹。目标是在总边数增幅不超过 s - m 的条件下最小化闭迹条数。",
+          "brute_force_bottleneck": "若用无向图连通性直觉理解容易疑惑“有向边是否会拆成多个无法一次走完的单向分量”。引入有向图强连通分量（SCC）视角即可从定义上严格确认：在每个顶点入度等于出度的平衡有向图中，每个弱连通块恰好就是一个强连通分量。",
+          "core_insight_walkthrough": "对值域离散化后建立有向邻接表 adj[rank(b[i])].push_back(rank(a[i]))（仅加入 a[i] != b[i] 的错位边）。随后在所有出度非零的活跃节点上运行迭代版 Tarjan 算法求强连通分量个数 scc_count。由于每个活跃点满足 in_deg == out_deg，强连通分量数精确等于极小欧拉回路数 c。为避免 n = 2e5 时链状长环导致递归爆栈，采用显式调用栈模拟 Tarjan DFS 的 dfn/low 回溯更新。最后依据坏边数 bad_cnt 与预算差 slack = s - bad_cnt，在 scc_count >= 3 且 slack >= 3 时压缩 min(scc_count, slack) 个分量至 2 次操作。",
+          "pitfalls": [
+            "值域图规模可达 2e5 个顶点与 2e5 条边，若使用递归版 Tarjan 在极端单长环数据下容易在默认栈空间较小的评测环境爆栈，应改用显式栈迭代实现。",
+            "只应对 adj[u] 非空的活跃顶点发起 Tarjan 并计入 scc_count，孤立节点（只出现在已就位位置的值）不应计入分量数。",
+            "Tarjan 弹出一个强连通分量时必须同步清除 on_stack 标记，否则跨分量横叉边会错误拉低 low 值。"
+          ],
+          "annotated_code_notes": "构建离散化有向值域邻接表 adj 后，使用 call_stk 模拟函数帧（节点编号 + 当前边游标）与 tarjan_stk 维护强连通栈，线性时间求出全部活跃强连通分量数 scc_count，再套用预算合并公式得出最少操作次数。",
+          "pattern_mantra": "期望指向当前值，平衡有向皆强连；迭代塔扬防爆栈，分量合并看余钱。"
+        },
+        "analysis": {
+          "题意拆解": "本题将排序转化为有向值域多重图上的边覆盖分解：每个错位位置 i 对应一条从期望值 b[i] 指向当前值 a[i] 的有向边，一次合法单环轮换对应图上一条有向闭迹。目标是在总边数增幅不超过 s - m 的条件下最小化闭迹条数。",
+          "直观想法": "若用无向图连通性直觉理解容易疑惑“有向边是否会拆成多个无法一次走完的单向分量”。引入有向图强连通分量（SCC）视角即可从定义上严格确认：在每个顶点入度等于出度的平衡有向图中，每个弱连通块恰好就是一个强连通分量。",
+          "解题思路": "对值域离散化后建立有向邻接表 adj[rank(b[i])].push_back(rank(a[i]))（仅加入 a[i] != b[i] 的错位边）。随后在所有出度非零的活跃节点上运行迭代版 Tarjan 算法求强连通分量个数 scc_count。由于每个活跃点满足 in_deg == out_deg，强连通分量数精确等于极小欧拉回路数 c。为避免 n = 2e5 时链状长环导致递归爆栈，采用显式调用栈模拟 Tarjan DFS 的 dfn/low 回溯更新。最后依据坏边数 bad_cnt 与预算差 slack = s - bad_cnt，在 scc_count >= 3 且 slack >= 3 时压缩 min(scc_count, slack) 个分量至 2 次操作。",
+          "避坑提醒": [
+            "值域图规模可达 2e5 个顶点与 2e5 条边，若使用递归版 Tarjan 在极端单长环数据下容易在默认栈空间较小的评测环境爆栈，应改用显式栈迭代实现。",
+            "只应对 adj[u] 非空的活跃顶点发起 Tarjan 并计入 scc_count，孤立节点（只出现在已就位位置的值）不应计入分量数。",
+            "Tarjan 弹出一个强连通分量时必须同步清除 on_stack 标记，否则跨分量横叉边会错误拉低 low 值。"
+          ],
+          "代码注释": "构建离散化有向值域邻接表 adj 后，使用 call_stk 模拟函数帧（节点编号 + 当前边游标）与 tarjan_stk 维护强连通栈，线性时间求出全部活跃强连通分量数 scc_count，再套用预算合并公式得出最少操作次数。",
+          "做题口诀": "期望指向当前值，平衡有向皆强连；迭代塔扬防爆栈，分量合并看余钱。"
+        }
+      },
+      {
+        "approach_name": "置换初拆环 + 同值位置图 BFS 融环",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(n log n)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p2_07_greedy_models"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, s;\n    if (!(cin >> n >> s)) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    vector<int> b = a;\n    sort(b.begin(), b.end());\n\n    // Step 1: Collect mismatched indices and discretize their values\n    vector<int> pos_list;\n    pos_list.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        if (a[i] != b[i]) pos_list.push_back(i);\n    }\n\n    int m = static_cast<int>(pos_list.size());\n    if (m > s) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n    if (m == 0) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<int> vals;\n    vals.reserve(m);\n    for (int idx : pos_list) vals.push_back(b[idx]);\n    vals.erase(unique(vals.begin(), vals.end()), vals.end());\n    int num_vals = static_cast<int>(vals.size());\n\n    // Step 2: Bucket mismatched positions by target value b[idx] and build an arbitrary permutation p\n    vector<vector<int>> target_buckets(num_vals);\n    vector<int> rank_b(m), rank_a(m);\n    for (int id = 0; id < m; ++id) {\n        int idx = pos_list[id];\n        rank_b[id] = static_cast<int>(lower_bound(vals.begin(), vals.end(), b[idx]) - vals.begin());\n        rank_a[id] = static_cast<int>(lower_bound(vals.begin(), vals.end(), a[idx]) - vals.begin());\n        target_buckets[rank_b[id]].push_back(id);\n    }\n\n    vector<size_t> ptr(num_vals, 0);\n    vector<int> nxt(m);\n    for (int id = 0; id < m; ++id) {\n        int v = rank_a[id];\n        nxt[id] = target_buckets[v][ptr[v]++];\n    }\n\n    // Step 3: Decompose permutation nxt into initial disjoint cycles\n    vector<int> cyc_of(m, -1);\n    int init_cycles = 0;\n    for (int id = 0; id < m; ++id) {\n        if (cyc_of[id] != -1) continue;\n        int cur = id;\n        while (cyc_of[cur] == -1) {\n            cyc_of[cur] = init_cycles;\n            cur = nxt[cur];\n        }\n        ++init_cycles;\n    }\n\n    // Step 4: Merge initial cycles that share a duplicate target value via BFS\n    vector<vector<int>> cyc_adj(init_cycles);\n    for (int v = 0; v < num_vals; ++v) {\n        const auto& bucket = target_buckets[v];\n        if (bucket.size() <= 1) continue;\n        int base_c = cyc_of[bucket[0]];\n        for (size_t j = 1; j < bucket.size(); ++j) {\n            int other_c = cyc_of[bucket[j]];\n            if (other_c != base_c) {\n                cyc_adj[base_c].push_back(other_c);\n                cyc_adj[other_c].push_back(base_c);\n            }\n        }\n    }\n\n    vector<char> vis(init_cycles, 0);\n    queue<int> bfs_q;\n    int merged_components = 0;\n    for (int c = 0; c < init_cycles; ++c) {\n        if (vis[c]) continue;\n        ++merged_components;\n        vis[c] = 1;\n        bfs_q.push(c);\n        while (!bfs_q.empty()) {\n            int u = bfs_q.front();\n            bfs_q.pop();\n            for (int w : cyc_adj[u]) {\n                if (!vis[w]) {\n                    vis[w] = 1;\n                    bfs_q.push(w);\n                }\n            }\n        }\n    }\n\n    int rem = s - m;\n    int ops = merged_components;\n    if (merged_components >= 3 && rem >= 3) {\n        ops = merged_components - min(merged_components, rem) + 2;\n    }\n    cout << ops << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "若数组中元素互不相同，错位位置自然构成若干个互不相交的置换环；但当存在重复元素时，不同位置若期望同一个数值，其目标配对并不唯一。不同配对方式会产生不同的置换环数量，本题需要求出所有合法配对下的最少环数，再结合预算 s 做跨环合并。",
+          "brute_force_bottleneck": "枚举重复元素的全排列配对是指数级复杂度；而随意配对得到的一组初始置换环（如样例 1 中的 (1,4) 和 (2,3,5) 共 2 个环）往往不是最少的。关键在于发现：任意两个共享同一目标数值的置换环，都可以交换它们的入边而在零额外代价下合并成一个大环！",
+          "core_insight_walkthrough": "首先筛选全部 m 个错位下标并按目标值 b[idx] 分桶，给每个错位位置的当前值 a[idx] 任意配对一个尚未使用的同值目标位置，形成一个初始置换 nxt，沿指针遍历拆出 init_cycles 个初始置换环并记录每个错位位置所属环编号 cyc_of[id]。接着枚举每个值域桶 target_buckets[v]：若该桶包含多个错位位置，说明它们对应相同的目标数值，因此它们所在的初始置换环两两之间都可以无损融合——将桶内其余环与首个环连无向边，在“初始环图”上跑一次标准队列 BFS 统计连通块数 merged_components，即为能通过重配重复元素达到的最小环数 c！最后应用预算压缩公式求得答案。",
+          "pitfalls": [
+            "构造初始置换 nxt 时，必须只对错位位置（a[i] != b[i]）建桶配对；若混入已就位位置，会平白制造长度为 1 的自环并误增连通块数。",
+            "在每个值域桶内连边时，只需将桶内所有元素所属的环与桶首元素的环连边（星形连边），切勿两两建完全图，否则某值出现 10^5 次时边数会退化为 O(n^2) 导致 TLE/MLE。",
+            "当 merged_components <= 2 或剩余预算 rem <= 2 时不得执行环合并，直接输出 merged_components。"
+          ],
+          "annotated_code_notes": "分四步清晰推进：筛选错位点 -> 同值分桶任取一组初始置换 -> 指针追踪拆出初始环 -> 对同值桶星形建图后 BFS 合并等价环，最后结合预算余量计算最少操作次数。",
+          "pattern_mantra": "先任配对拆初环，同值分桶星连边；广搜融环求极小，预算富余再并团。"
+        },
+        "analysis": {
+          "题意拆解": "若数组中元素互不相同，错位位置自然构成若干个互不相交的置换环；但当存在重复元素时，不同位置若期望同一个数值，其目标配对并不唯一。不同配对方式会产生不同的置换环数量，本题需要求出所有合法配对下的最少环数，再结合预算 s 做跨环合并。",
+          "直观想法": "枚举重复元素的全排列配对是指数级复杂度；而随意配对得到的一组初始置换环（如样例 1 中的 (1,4) 和 (2,3,5) 共 2 个环）往往不是最少的。关键在于发现：任意两个共享同一目标数值的置换环，都可以交换它们的入边而在零额外代价下合并成一个大环！",
+          "解题思路": "首先筛选全部 m 个错位下标并按目标值 b[idx] 分桶，给每个错位位置的当前值 a[idx] 任意配对一个尚未使用的同值目标位置，形成一个初始置换 nxt，沿指针遍历拆出 init_cycles 个初始置换环并记录每个错位位置所属环编号 cyc_of[id]。接着枚举每个值域桶 target_buckets[v]：若该桶包含多个错位位置，说明它们对应相同的目标数值，因此它们所在的初始置换环两两之间都可以无损融合——将桶内其余环与首个环连无向边，在“初始环图”上跑一次标准队列 BFS 统计连通块数 merged_components，即为能通过重配重复元素达到的最小环数 c！最后应用预算压缩公式求得答案。",
+          "避坑提醒": [
+            "构造初始置换 nxt 时，必须只对错位位置（a[i] != b[i]）建桶配对；若混入已就位位置，会平白制造长度为 1 的自环并误增连通块数。",
+            "在每个值域桶内连边时，只需将桶内所有元素所属的环与桶首元素的环连边（星形连边），切勿两两建完全图，否则某值出现 10^5 次时边数会退化为 O(n^2) 导致 TLE/MLE。",
+            "当 merged_components <= 2 或剩余预算 rem <= 2 时不得执行环合并，直接输出 merged_components。"
+          ],
+          "代码注释": "分四步清晰推进：筛选错位点 -> 同值分桶任取一组初始置换 -> 指针追踪拆出初始环 -> 对同值桶星形建图后 BFS 合并等价环，最后结合预算余量计算最少操作次数。",
+          "做题口诀": "先任配对拆初环，同值分桶星连边；广搜融环求极小，预算富余再并团。"
+        }
+      },
+      {
+        "approach_name": "状态空间分层 DP 暴力枚举轮换（Subtask 1 部分分）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(n * n! * sum_{k=2}^n C(n,k)(k-1)!)",
+        "space_complexity": "O(n * n!)",
+        "complexity_time": "O(n * n! * sum_{k=2}^n C(n,k)(k-1)!)",
+        "complexity_space": "O(n * n!)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_08_dfs_backtrack"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <map>\n#include <vector>\nusing namespace std;\n\nint n_len, budget;\nvector<int> cur_arr, goal_arr;\nvector<char> chosen;\nvector<int> cycle_buf;\nmap<vector<int>, int> next_layer;\n\nvoid search_cycles(int start_pos, int base_cost) {\n    int k = static_cast<int>(cycle_buf.size());\n    if (k >= 2) {\n        int new_cost = base_cost + k;\n        if (new_cost <= budget) {\n            vector<int> shifted = cur_arr;\n            int tail_val = cur_arr[cycle_buf.back()];\n            for (int i = k - 1; i >= 1; --i) {\n                shifted[cycle_buf[i]] = cur_arr[cycle_buf[i - 1]];\n            }\n            shifted[cycle_buf[0]] = tail_val;\n            auto it = next_layer.find(shifted);\n            if (it == next_layer.end() || new_cost < it->second) {\n                next_layer[shifted] = new_cost;\n            }\n        }\n    }\n    if (base_cost + k + 1 > budget) return;\n    for (int nxt = start_pos + 1; nxt < n_len; ++nxt) {\n        if (!chosen[nxt]) {\n            chosen[nxt] = 1;\n            cycle_buf.push_back(nxt);\n            search_cycles(start_pos, base_cost);\n            cycle_buf.pop_back();\n            chosen[nxt] = 0;\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_len >> budget)) return 0;\n    vector<int> init_arr(n_len);\n    for (int i = 0; i < n_len; ++i) cin >> init_arr[i];\n\n    goal_arr = init_arr;\n    sort(goal_arr.begin(), goal_arr.end());\n    vector<int> comp = goal_arr;\n    comp.erase(unique(comp.begin(), comp.end()), comp.end());\n    for (int& x : init_arr) {\n        x = static_cast<int>(lower_bound(comp.begin(), comp.end(), x) - comp.begin());\n    }\n    for (int& x : goal_arr) {\n        x = static_cast<int>(lower_bound(comp.begin(), comp.end(), x) - comp.begin());\n    }\n\n    if (init_arr == goal_arr) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    chosen.assign(n_len, 0);\n    map<vector<int>, int> cur_layer;\n    cur_layer[init_arr] = 0;\n\n    for (int step = 1; step <= n_len; ++step) {\n        next_layer.clear();\n        for (const auto& kv : cur_layer) {\n            cur_arr = kv.first;\n            int cost = kv.second;\n            for (int st = 0; st < n_len; ++st) {\n                chosen[st] = 1;\n                cycle_buf.assign(1, st);\n                search_cycles(st, cost);\n                chosen[st] = 0;\n            }\n        }\n        auto it = next_layer.find(goal_arr);\n        if (it != next_layer.end() && it->second <= budget) {\n            cout << step << '\\n';\n            return 0;\n        }\n        cur_layer.swap(next_layer);\n        if (cur_layer.empty()) break;\n    }\n\n    cout << -1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在规模很小时，可以直接站在原题定义本身：把当前整个序列视作状态节点，每执行一次合法循环移位（选出 k >= 2 个互异下标按环轮换）视作一条权值为操作长度 k 的转移边，寻找到达有序目标态且累计花费不超过 s 的最少步数。",
+          "brute_force_bottleneck": "长度 n 的序列至多有 n! 种排列态，单个状态下长度 >= 2 的规范有向环总数高达 sum_{k=2..n} C(n,k)(k-1)!（n = 6 时为 409，n = 10 时已超百万），故仅适合在 Subtask 1（n <= 6, s <= 10）拿稳部分分并作为正解对拍的暴力标尺。",
+          "core_insight_walkthrough": "先对输入序列做保序离散化以缩小状态比较开销，若初态已有序直接输出 0。随后按操作次数 step = 1, 2, ..., n 分层进行状态空间 DP（或按步数推进的广搜）：用 map<vector<int>, int> 维护到达每个序列状态所需的最小累计轮换长度。从每个可达状态出发，枚举轮换中的最小下标 start_pos，再用 DFS 枚举所有大于 start_pos 的互异下标组成长度 k >= 2 且累计花费不超预算 s 的规范有向环（强制最小下标在环首避免同环重复枚举），生成新序列并松弛最小长度。首次在某层出现目标有序态且花费 <= s 时立即输出 step；若 n 步内仍未到达则输出 -1。",
+          "pitfalls": [
+            "枚举有向环时若不固定环首为最小下标，同一轮换会被重复枚举 k 次，严重拖慢搜索效率。",
+            "注意单次操作是 a[i_1] -> i_2 -> ... -> i_k -> i_1（顺向推入），写数组移位时要从后往前覆盖并用临时变量保存 tail_val = cur_arr[cycle.back()]，避免把原值覆盖丢失。",
+            "DFS 标记已选下标必须使用布尔数组而非 1 << nxt 位掩码，防止当评测运行到 n > 30 的高档子任务时发生移位未定义行为。"
+          ],
+          "annotated_code_notes": "离散化初态与终态后，按操作步数逐层扩展 map<vector<int>, int> 记录各排列的最小长度代价；内层用 DFS 枚举以 start_pos 为最小元素的规范有向环并实时按预算 s 剪枝。",
+          "pattern_mantra": "小模直搜排列态，步数分层记低费；最小下标定环首，暴力对拍验真伪。"
+        },
+        "analysis": {
+          "题意拆解": "在规模很小时，可以直接站在原题定义本身：把当前整个序列视作状态节点，每执行一次合法循环移位（选出 k >= 2 个互异下标按环轮换）视作一条权值为操作长度 k 的转移边，寻找到达有序目标态且累计花费不超过 s 的最少步数。",
+          "直观想法": "长度 n 的序列至多有 n! 种排列态，单个状态下长度 >= 2 的规范有向环总数高达 sum_{k=2..n} C(n,k)(k-1)!（n = 6 时为 409，n = 10 时已超百万），故仅适合在 Subtask 1（n <= 6, s <= 10）拿稳部分分并作为正解对拍的暴力标尺。",
+          "解题思路": "先对输入序列做保序离散化以缩小状态比较开销，若初态已有序直接输出 0。随后按操作次数 step = 1, 2, ..., n 分层进行状态空间 DP（或按步数推进的广搜）：用 map<vector<int>, int> 维护到达每个序列状态所需的最小累计轮换长度。从每个可达状态出发，枚举轮换中的最小下标 start_pos，再用 DFS 枚举所有大于 start_pos 的互异下标组成长度 k >= 2 且累计花费不超预算 s 的规范有向环（强制最小下标在环首避免同环重复枚举），生成新序列并松弛最小长度。首次在某层出现目标有序态且花费 <= s 时立即输出 step；若 n 步内仍未到达则输出 -1。",
+          "避坑提醒": [
+            "枚举有向环时若不固定环首为最小下标，同一轮换会被重复枚举 k 次，严重拖慢搜索效率。",
+            "注意单次操作是 a[i_1] -> i_2 -> ... -> i_k -> i_1（顺向推入），写数组移位时要从后往前覆盖并用临时变量保存 tail_val = cur_arr[cycle.back()]，避免把原值覆盖丢失。",
+            "DFS 标记已选下标必须使用布尔数组而非 1 << nxt 位掩码，防止当评测运行到 n > 30 的高档子任务时发生移位未定义行为。"
+          ],
+          "代码注释": "离散化初态与终态后，按操作步数逐层扩展 map<vector<int>, int> 记录各排列的最小长度代价；内层用 DFS 枚举以 start_pos 为最小元素的规范有向环并实时按预算 s 剪枝。",
+          "做题口诀": "小模直搜排列态，步数分层记低费；最小下标定环首，暴力对拍验真伪。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0057",
+    "batch_id": "pub_003",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_series": "atcoder",
+    "source_uid": "atcoder:abc182_e",
+    "code": "AT_ABC182_E",
+    "pid": "AT_ABC182_E",
+    "slug": "at_abc182_e",
+    "orig_title": "[ABC182 E] E. Akari",
+    "title": "方格灯泡照明",
+    "url": "https://atcoder.jp/contests/abc182/tasks/abc182_e",
+    "target_phase": 2,
+    "node_code": "p2_12_linear_dp",
+    "primary_kp": "p2_12_linear_dp",
+    "secondary_kps": [
+      "p2_04_binary_search",
+      "p2_09_bfs_shortest",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "node_links": [
+      {
+        "code": "p2_12_linear_dp",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_04_binary_search",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.65
+      },
+      {
+        "code": "p2_09_bfs_shortest",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.55
+      },
+      {
+        "code": "p1_10_complexity_prefix_two_ptr",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 2,
+    "difficulty_rating": 1340,
+    "difficulty_tier": "A",
+    "quality_tier": "A",
+    "cognitive_level": "T2",
+    "dimension_weights": {
+      "impl": 0.35,
+      "model": 0.25,
+      "thinking": 0.15,
+      "opt": 0.2,
+      "theory": 0.05
+    },
+    "tags": [
+      "AtCoder",
+      "ABC",
+      "线性DP",
+      "网格扫描",
+      "差分",
+      "二分查找",
+      "队列BFS"
+    ],
+    "time_limit_ms": 220,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n给定一个 $H$ 行 $W$ 列的方格网格，记第 $i$ 行第 $j$ 列的方格为 $(i, j)$（$1 \\le i \\le H$，$1 \\le j \\le W$）。\n\n网格中放置了 $N$ 个**灯泡**与 $M$ 个**障碍物**：\n- 第 $i$ 个灯泡位于方格 $(A_i, B_i)$；\n- 第 $j$ 个障碍物位于方格 $(C_j, D_j)$；\n- 任意一个方格内至多放置一个物体（即所有灯泡与障碍物的位置两两互不相同）。\n\n每个灯泡都会同时向上、下、左、右四个正方向发射光线。光线沿直线延伸，直到遇到网格边界或某个障碍物方格为止（障碍物本身不会被照亮，且会阻挡光线继续前进）。灯泡所在的方格自身也被视为被照亮。\n\n请你统计在所有**没有放置障碍物**的方格中，共有多少个方格能被至少一个灯泡照亮。\n\n## 输入格式\n\n第一行包含四个正整数 $H, W, N, M$，分别表示网格的行数、列数、灯泡数与障碍物数。\n\n接下来 $N$ 行，第 $i$ 行包含两个正整数 $A_i, B_i$，表示第 $i$ 个灯泡的坐标。\n\n接下来 $M$ 行，第 $j$ 行包含两个正整数 $C_j, D_j$，表示第 $j$ 个障碍物的坐标。\n\n## 输出格式\n\n输出一行一个整数，表示没有障碍物且至少被一个灯泡照亮的方格总数。\n\n## 样例说明\n\n- **样例 1**：$3 \\times 3$ 网格中 $(1, 1)$ 与 $(2, 3)$ 为灯泡，$(2, 2)$ 为障碍物。全部 $8$ 个非障碍方格中，除 $(3, 2)$ 被 $(2, 2)$ 挡住且第 $3$ 行无灯泡外，其余 `7` 个方格均被照亮。\n- **样例 2**：被照亮的 $8$ 个方格依次为 $(1,1), (1,2), (1,3), (1,4), (2,2), (3,3), (3,4), (4,4)$。\n- **样例 3**：$5$ 个灯泡位于主对角线上，除唯一的障碍物 $(4, 2)$ 外，其余全部 $25 - 1 = 24$ 个方格均被照亮。\n\n## 数据范围\n\n对于全部测试数据，$1 \\le H, W \\le 1500$，$1 \\le N \\le 5 \\times 10^5$，$1 \\le M \\le 10^5$，$1 \\le A_i, C_j \\le H$，$1 \\le B_i, D_j \\le W$，且全部 $N + M$ 个坐标互不相同。\n\n- **Subtask 1（20 分）**：$1 \\le H, W \\le 60$，$1 \\le N \\le 500$，$1 \\le M \\le 500$；\n- **Subtask 2（30 分）**：$1 \\le H, W \\le 1500$，$1 \\le N \\le 5000$，$1 \\le M \\le 5000$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "3 3 2 1\n1 1\n2 3\n2 2\n",
+        "output": "7\n"
+      },
+      {
+        "input": "4 4 3 3\n1 2\n1 3\n3 4\n2 3\n2 4\n3 2\n",
+        "output": "8\n"
+      },
+      {
+        "input": "5 5 5 1\n1 1\n2 2\n3 3\n4 4\n5 5\n4 2\n",
+        "output": "24\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(H, W, bulbs, blocks):\n    assert 1 <= H <= 1500 and 1 <= W <= 1500\n    assert 1 <= len(bulbs) <= 500000 and 1 <= len(blocks) <= 100000\n    sys.stdout.write(f\"{H} {W} {len(bulbs)} {len(blocks)}\\n\")\n    out = []\n    for r, c in bulbs:\n        out.append(f\"{r} {c}\")\n    for r, c in blocks:\n        out.append(f\"{r} {c}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    st = int(sys.argv[1])\n    cid = int(sys.argv[2])\n    rng = random.Random(182500 + st * 100 + cid)\n\n    if st == 1:\n        if cid == 1:\n            # 1x2 minimal edge case: 1 bulb, 1 block -> 1\n            emit(1, 2, [(1, 1)], [(1, 2)])\n        elif cid == 2:\n            # Dense cross-beam overlap & block isolation on 20x20\n            bulbs = [(1, 1), (1, 5), (5, 1), (10, 10), (10, 12), (12, 10), (20, 20)]\n            blocks = [(1, 3), (3, 1), (10, 11), (11, 10), (15, 15), (19, 20), (20, 19)]\n            emit(20, 20, bulbs, blocks)\n        elif cid == 3:\n            # 1x60 row with alternating segments\n            bulbs = [(1, 2), (1, 3), (1, 15), (1, 40), (1, 60)]\n            blocks = [(1, 5), (1, 10), (1, 25), (1, 50)]\n            emit(1, 60, bulbs, blocks)\n        else:\n            # Random 60x60\n            coords = [(r, c) for r in range(1, 61) for c in range(1, 61)]\n            rng.shuffle(coords)\n            emit(60, 60, coords[:300], coords[300:750])\n    elif st == 2:\n        if cid == 1:\n            # Sparse 1500x1500 anti-O(H*W*(H+W)) killer + cross-beam early-stop killer:\n            # Bulb (2,1) lights (2,2) horizontally; bulb (3,2) shoots up through (2,2) to (1,2)!\n            emit(1500, 1500, [(2, 1), (3, 2), (750, 750)], [(1, 1500), (1500, 1500)])\n        elif cid == 2:\n            # Compact striped walls + scattered bulbs on 1500x1500 (N <= 2000, M <= 2000)\n            blocks = [(r, c) for r in range(50, 1501, 50) for c in range(50, 1501, 50)]\n            blk_set = set(blocks)\n            bulbs = []\n            for r in range(1, 1501, 45):\n                for c in range(1, 1501, 45):\n                    if (r, c) not in blk_set:\n                        bulbs.append((r, c))\n            emit(1500, 1500, bulbs, blocks)\n        elif cid == 3:\n            # Single column 1500x1 with multiple bulbs per segment\n            bulbs = [(r, 1) for r in range(1, 1501) if r % 10 in (1, 2, 7)]\n            blocks = [(r, 1) for r in range(5, 1501, 10)]\n            emit(1500, 1, bulbs, blocks)\n        else:\n            # Single row 1x1500 with blocks at borders and middle\n            bulbs = [(1, c) for c in range(2, 1500, 9)]\n            blocks = [(1, 1), (1, 1500)] + [(1, c) for c in range(5, 1500, 18)]\n            emit(1, 1500, bulbs, blocks)\n    else:\n        if cid == 1:\n            # Sparse corner-blocked 1500x1500 (N=3, M=3) -> crushes O(H*W*(H+W)) in ST3\n            emit(1500, 1500, [(2, 1), (3, 2), (1, 1500)], [(2, 3), (750, 750), (1499, 1499)])\n        elif cid == 2:\n            # High-N sparse-obstacle anti-O(N*(H+W)) Hack: H=1500, W=1500, N=117882 (118x999), M=1!\n            # Compact ~224 KB zip while O(N*(H+W)) runs 233-342ms > 220ms TL (AC runs ~22-25ms!)\n            bulbs = [(r, c) for r in range(1, 119) for c in range(1, 1000)]\n            emit(1500, 1500, bulbs, [(1500, 1500)])\n        elif cid == 3:\n            # Fully random uniform 1500x1500 (N=700, M=700, ~6 KB compressed)\n            used = set()\n            bulbs = []\n            while len(bulbs) < 700:\n                p = (rng.randint(1, 1500), rng.randint(1, 1500))\n                if p not in used:\n                    used.add(p)\n                    bulbs.append(p)\n            blocks = []\n            while len(blocks) < 700:\n                p = (rng.randint(1, 1500), rng.randint(1, 1500))\n                if p not in used:\n                    used.add(p)\n                    blocks.append(p)\n            emit(1500, 1500, bulbs, blocks)\n        else:\n            # Diagonal barriers + cross-beam intersections (N=1000, M=1000, ~5 KB compressed)\n            blocks = []\n            for d in range(0, 1500, 450):\n                for i in range(1, 1501 - d, 4):\n                    blocks.append((i, i + d))\n            blk_set = set(blocks)\n            bulbs = []\n            for r in range(1, 1501, 48):\n                for c in range(1, 1501, 48):\n                    if (r, c) not in blk_set:\n                        bulbs.append((r, c))\n            emit(1500, 1500, bulbs, blocks)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "四方向网格线性状态递推（4 向布尔 DP）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(H * W + N + M)",
+        "space_complexity": "O(H * W)",
+        "complexity_time": "O(H * W + N + M)",
+        "complexity_space": "O(H * W)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_06_2d_array"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int H, W, N, M;\n    if (!(cin >> H >> W >> N >> M)) return 0;\n\n    // 0: empty, 1: bulb, 2: block\n    vector<uint8_t> grid(static_cast<size_t>(H) * W, 0);\n    vector<uint8_t> lit(static_cast<size_t>(H) * W, 0);\n\n    for (int i = 0; i < N; ++i) {\n        int r, c;\n        cin >> r >> c;\n        grid[(r - 1) * W + (c - 1)] = 1;\n    }\n    for (int i = 0; i < M; ++i) {\n        int r, c;\n        cin >> r >> c;\n        grid[(r - 1) * W + (c - 1)] = 2;\n    }\n\n    // Horizontal sweeps (left-to-right and right-to-left)\n    for (int r = 0; r < H; ++r) {\n        int row_off = r * W;\n        bool on = false;\n        for (int c = 0; c < W; ++c) {\n            uint8_t v = grid[row_off + c];\n            if (v == 1) on = true;\n            else if (v == 2) on = false;\n            if (on) lit[row_off + c] = 1;\n        }\n        on = false;\n        for (int c = W - 1; c >= 0; --c) {\n            uint8_t v = grid[row_off + c];\n            if (v == 1) on = true;\n            else if (v == 2) on = false;\n            if (on) lit[row_off + c] = 1;\n        }\n    }\n\n    // Vertical sweeps (top-to-bottom and bottom-to-top)\n    for (int c = 0; c < W; ++c) {\n        bool on = false;\n        for (int r = 0; r < H; ++r) {\n            uint8_t v = grid[r * W + c];\n            if (v == 1) on = true;\n            else if (v == 2) on = false;\n            if (on) lit[r * W + c] = 1;\n        }\n        on = false;\n        for (int r = H - 1; r >= 0; --r) {\n            uint8_t v = grid[r * W + c];\n            if (v == 1) on = true;\n            else if (v == 2) on = false;\n            if (on) lit[r * W + c] = 1;\n        }\n    }\n\n    int ans = 0;\n    for (uint8_t x : lit) ans += x;\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "一个非障碍方格 (r, c) 被照亮，当且仅当它沿左、右、上、下四个方向之一在遇到障碍物或网格边界之前存在至少一个灯泡。因为四个方向相互独立，可以分别判断每个方格是否被某一方向的光线照到，最后取逻辑并集计数。",
+          "brute_force_bottleneck": "若对每个灯泡都向四个方向逐格发射光线，当网格无障碍且 N 高达 5e5、H = W = 1500 时，同一行或同一列会被大量灯泡反复重复扫描，总复杂度高达 O(N(H + W)) ≈ 1.5e9，必然超时。",
+          "core_insight_walkthrough": "把“从灯泡发射光线”反转为“按行与按列做四趟线性状态传递”：先在 H * W 网格中标记每个位置为空格（0）、灯泡（1）或障碍物（2）。对每一行从左向右扫描，维护布尔开关 on：遇到灯泡置 on = true，遇到障碍物置 on = false，只要 on 为真就把当前格记为照亮；再从右向左同样扫一遍。随后对每一列分别自上而下、自下而上各扫一遍。每个方格总共只被访问常数次（4 次），时间复杂度严格 O(HW + N + M)，最后统计 lit 标记总数即可。",
+          "pitfalls": [
+            "同一行内若连续出现多个灯泡而无障碍，它们发出的光线高度重叠，切勿按灯泡累加后再简单相加，必须用去重标记 lit[r][c] = 1。",
+            "遇到障碍物时必须先将 on 置为 false 再判断是否点亮当前格，确保障碍物方格本身不会被计入答案。",
+            "使用一维扁平数组 vector<uint8_t>(H * W) 代替嵌套 vector<vector<int>>，可显著降低内存占用并提升缓存命中率。"
+          ],
+          "annotated_code_notes": "用 uint8_t 一维展平数组分别存储网格类型与照亮状态；先后执行行左->右、行右->左、列上->下、列下->上四趟线性扫描更新 lit，最后累加所有被点亮的格子。",
+          "pattern_mantra": "灯泡重扫费时间，不如整行整列推；遇灯点亮遇墙灭，四趟线性不重回。"
+        },
+        "analysis": {
+          "题意拆解": "一个非障碍方格 (r, c) 被照亮，当且仅当它沿左、右、上、下四个方向之一在遇到障碍物或网格边界之前存在至少一个灯泡。因为四个方向相互独立，可以分别判断每个方格是否被某一方向的光线照到，最后取逻辑并集计数。",
+          "直观想法": "若对每个灯泡都向四个方向逐格发射光线，当网格无障碍且 N 高达 5e5、H = W = 1500 时，同一行或同一列会被大量灯泡反复重复扫描，总复杂度高达 O(N(H + W)) ≈ 1.5e9，必然超时。",
+          "解题思路": "把“从灯泡发射光线”反转为“按行与按列做四趟线性状态传递”：先在 H * W 网格中标记每个位置为空格（0）、灯泡（1）或障碍物（2）。对每一行从左向右扫描，维护布尔开关 on：遇到灯泡置 on = true，遇到障碍物置 on = false，只要 on 为真就把当前格记为照亮；再从右向左同样扫一遍。随后对每一列分别自上而下、自下而上各扫一遍。每个方格总共只被访问常数次（4 次），时间复杂度严格 O(HW + N + M)，最后统计 lit 标记总数即可。",
+          "避坑提醒": [
+            "同一行内若连续出现多个灯泡而无障碍，它们发出的光线高度重叠，切勿按灯泡累加后再简单相加，必须用去重标记 lit[r][c] = 1。",
+            "遇到障碍物时必须先将 on 置为 false 再判断是否点亮当前格，确保障碍物方格本身不会被计入答案。",
+            "使用一维扁平数组 vector<uint8_t>(H * W) 代替嵌套 vector<vector<int>>，可显著降低内存占用并提升缓存命中率。"
+          ],
+          "代码注释": "用 uint8_t 一维展平数组分别存储网格类型与照亮状态；先后执行行左->右、行右->左、列上->下、列下->上四趟线性扫描更新 lit，最后累加所有被点亮的格子。",
+          "做题口诀": "灯泡重扫费时间，不如整行整列推；遇灯点亮遇墙灭，四趟线性不重回。"
+        }
+      },
+      {
+        "approach_name": "行列障碍二分定位 + 二维行列差分数组",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O((N + M) log M + H * W)",
+        "space_complexity": "O(H * W)",
+        "complexity_time": "O((N + M) log M + H * W)",
+        "complexity_space": "O(H * W)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_04_binary_search",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int H, W, N, M;\n    if (!(cin >> H >> W >> N >> M)) return 0;\n\n    vector<pair<int, int>> bulbs(N);\n    for (int i = 0; i < N; ++i) {\n        cin >> bulbs[i].first >> bulbs[i].second;\n    }\n\n    vector<vector<int>> row_blocks(H + 1), col_blocks(W + 1);\n    for (int r = 1; r <= H; ++r) {\n        row_blocks[r].push_back(0);\n        row_blocks[r].push_back(W + 1);\n    }\n    for (int c = 1; c <= W; ++c) {\n        col_blocks[c].push_back(0);\n        col_blocks[c].push_back(H + 1);\n    }\n    for (int i = 0; i < M; ++i) {\n        int r, c;\n        cin >> r >> c;\n        row_blocks[r].push_back(c);\n        col_blocks[c].push_back(r);\n    }\n    for (int r = 1; r <= H; ++r) sort(row_blocks[r].begin(), row_blocks[r].end());\n    for (int c = 1; c <= W; ++c) sort(col_blocks[c].begin(), col_blocks[c].end());\n\n    int stride = W + 2;\n    vector<int> h_diff(static_cast<size_t>(H + 2) * stride, 0);\n    vector<int> v_diff(static_cast<size_t>(H + 2) * stride, 0);\n\n    for (const auto& b : bulbs) {\n        int r = b.first;\n        int c = b.second;\n\n        auto it_r = upper_bound(row_blocks[r].begin(), row_blocks[r].end(), c);\n        int right_blk = *it_r;\n        int left_blk = *(it_r - 1);\n        ++h_diff[r * stride + (left_blk + 1)];\n        --h_diff[r * stride + right_blk];\n\n        auto it_c = upper_bound(col_blocks[c].begin(), col_blocks[c].end(), r);\n        int down_blk = *it_c;\n        int up_blk = *(it_c - 1);\n        ++v_diff[(up_blk + 1) * stride + c];\n        --v_diff[down_blk * stride + c];\n    }\n\n    vector<char> row_ok(static_cast<size_t>(H + 2) * stride, 0);\n    for (int r = 1; r <= H; ++r) {\n        int cur = 0;\n        int base = r * stride;\n        for (int c = 1; c <= W; ++c) {\n            cur += h_diff[base + c];\n            if (cur > 0) row_ok[base + c] = 1;\n        }\n    }\n\n    int total = 0;\n    for (int c = 1; c <= W; ++c) {\n        int cur = 0;\n        for (int r = 1; r <= H; ++r) {\n            cur += v_diff[r * stride + c];\n            if (cur > 0 || row_ok[r * stride + c]) {\n                ++total;\n            }\n        }\n    }\n\n    cout << total << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "任意一个灯泡 (r, c) 在第 r 行内照亮的恰好是“左侧最近障碍物与右侧最近障碍物之间的整个连续开区间”，在第 c 列内照亮的则是“上方最近障碍物与下方最近障碍物之间的连续开区间”。因此原问题等价于若干条行区间与列区间的并集大小。",
+          "brute_force_bottleneck": "若找到灯泡的照亮区间后逐格循环涂色，最坏仍退化为 O(N(H + W))。而结合二分查找最近障碍物与一维差分数组，可以将单个灯泡的区间标记代价压至 O(log M)。",
+          "core_insight_walkthrough": "为每一行维护该行所有障碍物的列号列表 row_blocks[r]（预先插入哨兵 0 与 W + 1），为每一列维护行号列表 col_blocks[c]（插入哨兵 0 与 H + 1），并各自排序。随后遍历全部 N 个灯泡 (r, c)：在 row_blocks[r] 中调用 upper_bound(c) 得到右侧最近障碍 right_blk，前一个元素即为左侧最近障碍 left_blk，对行差分数组执行 h_diff[r][left_blk + 1]++ 与 h_diff[r][right_blk]--；同理在 col_blocks[c] 中二分得到上下边界并对列差分数组做 O(1) 区间加 1。最后对每行、每列分别做一次前缀和还原，统计行覆盖数 > 0 或列覆盖数 > 0 的方格数。",
+          "pitfalls": [
+            "在每一行、每一列预先放入哨兵 0 和 W + 1（或 H + 1），可保证 upper_bound 永远不会越界且无需特判“一侧无障碍”的边界情况。",
+            "多个灯泡落在同一无障碍区间时，差分还原后的覆盖计数可能大于 1，只能用 cur > 0 判断是否照亮而不能直接把 cur 累加进答案。",
+            "差分数组右端点更新位置为 right_blk（最大可达 W + 1）和 down_blk（最大可达 H + 1），因此数组维度至少开到 (H + 2) * (W + 2)。"
+          ],
+          "annotated_code_notes": "先按行、列收集障碍物坐标并加入首尾哨兵排序；对每个灯泡用两次 upper_bound 定位横向与纵向无障碍区间并做 O(1) 差分打标；最后两趟前缀和合并横纵照亮布尔结果。",
+          "pattern_mantra": "首尾哨兵排障碍，二分夹出光明段；横纵差分打懒标，前缀一扫并集全。"
+        },
+        "analysis": {
+          "题意拆解": "任意一个灯泡 (r, c) 在第 r 行内照亮的恰好是“左侧最近障碍物与右侧最近障碍物之间的整个连续开区间”，在第 c 列内照亮的则是“上方最近障碍物与下方最近障碍物之间的连续开区间”。因此原问题等价于若干条行区间与列区间的并集大小。",
+          "直观想法": "若找到灯泡的照亮区间后逐格循环涂色，最坏仍退化为 O(N(H + W))。而结合二分查找最近障碍物与一维差分数组，可以将单个灯泡的区间标记代价压至 O(log M)。",
+          "解题思路": "为每一行维护该行所有障碍物的列号列表 row_blocks[r]（预先插入哨兵 0 与 W + 1），为每一列维护行号列表 col_blocks[c]（插入哨兵 0 与 H + 1），并各自排序。随后遍历全部 N 个灯泡 (r, c)：在 row_blocks[r] 中调用 upper_bound(c) 得到右侧最近障碍 right_blk，前一个元素即为左侧最近障碍 left_blk，对行差分数组执行 h_diff[r][left_blk + 1]++ 与 h_diff[r][right_blk]--；同理在 col_blocks[c] 中二分得到上下边界并对列差分数组做 O(1) 区间加 1。最后对每行、每列分别做一次前缀和还原，统计行覆盖数 > 0 或列覆盖数 > 0 的方格数。",
+          "避坑提醒": [
+            "在每一行、每一列预先放入哨兵 0 和 W + 1（或 H + 1），可保证 upper_bound 永远不会越界且无需特判“一侧无障碍”的边界情况。",
+            "多个灯泡落在同一无障碍区间时，差分还原后的覆盖计数可能大于 1，只能用 cur > 0 判断是否照亮而不能直接把 cur 累加进答案。",
+            "差分数组右端点更新位置为 right_blk（最大可达 W + 1）和 down_blk（最大可达 H + 1），因此数组维度至少开到 (H + 2) * (W + 2)。"
+          ],
+          "代码注释": "先按行、列收集障碍物坐标并加入首尾哨兵排序；对每个灯泡用两次 upper_bound 定位横向与纵向无障碍区间并做 O(1) 差分打标；最后两趟前缀和合并横纵照亮布尔结果。",
+          "做题口诀": "首尾哨兵排障碍，二分夹出光明段；横纵差分打懒标，前缀一扫并集全。"
+        }
+      },
+      {
+        "approach_name": "横纵轴向分离记忆化光线扩散（双轴 BFS 剪枝）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(H * W + N + M)",
+        "space_complexity": "O(H * W + N)",
+        "complexity_time": "O(H * W + N + M)",
+        "complexity_space": "O(H * W + N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p1_06_2d_array"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <queue>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int H, W, N, M;\n    if (!(cin >> H >> W >> N >> M)) return 0;\n\n    vector<pair<int, int>> bulbs(N);\n    for (int i = 0; i < N; ++i) {\n        cin >> bulbs[i].first >> bulbs[i].second;\n        --bulbs[i].first;\n        --bulbs[i].second;\n    }\n\n    size_t area = static_cast<size_t>(H) * W;\n    vector<uint8_t> blocked(area, 0);\n    for (int i = 0; i < M; ++i) {\n        int r, c;\n        cin >> r >> c;\n        blocked[(r - 1) * W + (c - 1)] = 1;\n    }\n\n    // Separate visited marks per axis: horizontal (axis 0) vs vertical (axis 1)\n    vector<uint8_t> vis_h(area, 0);\n    vector<uint8_t> vis_v(area, 0);\n\n    struct RayTask {\n        int r;\n        int c;\n        int axis; // 0 = horizontal, 1 = vertical\n    };\n    queue<RayTask> q;\n    for (const auto& b : bulbs) {\n        int id = b.first * W + b.second;\n        if (!vis_h[id]) {\n            vis_h[id] = 1;\n            q.push({b.first, b.second, 0});\n        }\n        if (!vis_v[id]) {\n            vis_v[id] = 1;\n            q.push({b.first, b.second, 1});\n        }\n    }\n\n    while (!q.empty()) {\n        RayTask cur = q.front();\n        q.pop();\n        if (cur.axis == 0) {\n            for (int dc : {-1, 1}) {\n                int nc = cur.c + dc;\n                while (nc >= 0 && nc < W) {\n                    int nid = cur.r * W + nc;\n                    if (blocked[nid] || vis_h[nid]) break;\n                    vis_h[nid] = 1;\n                    nc += dc;\n                }\n            }\n        } else {\n            for (int dr : {-1, 1}) {\n                int nr = cur.r + dr;\n                while (nr >= 0 && nr < H) {\n                    int nid = nr * W + cur.c;\n                    if (blocked[nid] || vis_v[nid]) break;\n                    vis_v[nid] = 1;\n                    nr += dr;\n                }\n            }\n        }\n    }\n\n    int ans = 0;\n    for (size_t i = 0; i < area; ++i) {\n        if (vis_h[i] || vis_v[i]) ++ans;\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "朴素逐灯泡发射光线之所以会超时，是因为同一条无障碍行段或列段上如果有大量灯泡，每个灯泡都会重复把整条线段再走一遍。如果能给走过的格子打上“已访问”剪枝标记，就能避免重复扫描——但关键陷阱在于：横向光线和纵向光线彼此正交，绝不能共用同一个访问标记！",
+          "brute_force_bottleneck": "若用单个布尔数组 lit[r][c] 做早停（遇到 lit == 1 就停），当纵向光线撞到此前被横向光线照亮的格子时会错误截断，导致漏照后方方格而 WA。而把访问标记拆分为横向 vis_h 与纵向 vis_v 两个独立维度后，就能同时做到 100% 正确与严格线性复杂度 O(HW + N + M)！",
+          "core_insight_walkthrough": "构造两个独立的访问数组 vis_h（是否已被横向光线覆盖）与 vis_v（是否已被纵向光线覆盖），并将所有灯泡按“横向传播任务 (r, c, axis=0)”与“纵向传播任务 (r, c, axis=1)”压入队列 q（压队时先用 vis_h / vis_v 去重，同一灯泡坐标只需入队各一次）。依次从队列取出任务：若是横向任务（axis=0），分别向左、右逐格延伸，遇到边界、障碍物或 vis_h == 1 即立刻停止，并把新经过的格子置 vis_h = 1；若是纵向任务（axis=1），分别向上、下逐格延伸，遇到边界、障碍物或 vis_v == 1 即立刻停止，并置 vis_v = 1。由于每个方格在横向和纵向上至多各被标记 1 次，总访问格数严格不超过 2HW，最后统计满足 vis_h[i] || vis_v[i] 的格子总数即可。",
+          "pitfalls": [
+            "千万不能把 vis_h 和 vis_v 合并成一个 vis 数组：横向已照亮的格子对纵向光线完全透明，绝不能阻挡纵向光线继续前进！",
+            "预先将全部灯泡坐标标记 vis_h = 1 并入队后，若同一无障碍行段上有多个灯泡 c_1 < c_2 < ... < c_k，每个灯泡向右延伸遇到下一个灯泡 c_{j+1} 的已标记格便会停止，而 c_{j+1} 自身也会出队继续向右扫描 [c_{j+1}+1, c_{j+2}-1]，从而确保整段无障碍区间内每个格子恰被访问一次且不遗漏。",
+            "务必使用一维展平的 uint8_t 数组存储 blocked、vis_h 与 vis_v，防止在 1500 x 1500 网格上因二维 vector 缓存抖动导致常数偏大。"
+          ],
+          "annotated_code_notes": "将每个灯泡拆成横向（axis=0）与纵向（axis=1）两个独立任务入队，分别在 vis_h 与 vis_v 上执行遇墙或遇已访即停的剪枝扩散，最后对双轴覆盖数组取并集计数。",
+          "pattern_mantra": "横纵双轴分标记，同向遇访立刻停；正交穿透互不挡，每格双访线性成。"
+        },
+        "analysis": {
+          "题意拆解": "朴素逐灯泡发射光线之所以会超时，是因为同一条无障碍行段或列段上如果有大量灯泡，每个灯泡都会重复把整条线段再走一遍。如果能给走过的格子打上“已访问”剪枝标记，就能避免重复扫描——但关键陷阱在于：横向光线和纵向光线彼此正交，绝不能共用同一个访问标记！",
+          "直观想法": "若用单个布尔数组 lit[r][c] 做早停（遇到 lit == 1 就停），当纵向光线撞到此前被横向光线照亮的格子时会错误截断，导致漏照后方方格而 WA。而把访问标记拆分为横向 vis_h 与纵向 vis_v 两个独立维度后，就能同时做到 100% 正确与严格线性复杂度 O(HW + N + M)！",
+          "解题思路": "构造两个独立的访问数组 vis_h（是否已被横向光线覆盖）与 vis_v（是否已被纵向光线覆盖），并将所有灯泡按“横向传播任务 (r, c, axis=0)”与“纵向传播任务 (r, c, axis=1)”压入队列 q（压队时先用 vis_h / vis_v 去重，同一灯泡坐标只需入队各一次）。依次从队列取出任务：若是横向任务（axis=0），分别向左、右逐格延伸，遇到边界、障碍物或 vis_h == 1 即立刻停止，并把新经过的格子置 vis_h = 1；若是纵向任务（axis=1），分别向上、下逐格延伸，遇到边界、障碍物或 vis_v == 1 即立刻停止，并置 vis_v = 1。由于每个方格在横向和纵向上至多各被标记 1 次，总访问格数严格不超过 2HW，最后统计满足 vis_h[i] || vis_v[i] 的格子总数即可。",
+          "避坑提醒": [
+            "千万不能把 vis_h 和 vis_v 合并成一个 vis 数组：横向已照亮的格子对纵向光线完全透明，绝不能阻挡纵向光线继续前进！",
+            "预先将全部灯泡坐标标记 vis_h = 1 并入队后，若同一无障碍行段上有多个灯泡 c_1 < c_2 < ... < c_k，每个灯泡向右延伸遇到下一个灯泡 c_{j+1} 的已标记格便会停止，而 c_{j+1} 自身也会出队继续向右扫描 [c_{j+1}+1, c_{j+2}-1]，从而确保整段无障碍区间内每个格子恰被访问一次且不遗漏。",
+            "务必使用一维展平的 uint8_t 数组存储 blocked、vis_h 与 vis_v，防止在 1500 x 1500 网格上因二维 vector 缓存抖动导致常数偏大。"
+          ],
+          "代码注释": "将每个灯泡拆成横向（axis=0）与纵向（axis=1）两个独立任务入队，分别在 vis_h 与 vis_v 上执行遇墙或遇已访即停的剪枝扩散，最后对双轴覆盖数组取并集计数。",
+          "做题口诀": "横纵双轴分标记，同向遇访立刻停；正交穿透互不挡，每格双访线性成。"
+        }
+      },
+      {
+        "approach_name": "逐格四向寻灯暴力判定（Subtask 1 部分分）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(H * W * (H + W))",
+        "space_complexity": "O(H * W)",
+        "complexity_time": "O(H * W * (H + W))",
+        "complexity_space": "O(H * W)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int H, W, N, M;\n    if (!(cin >> H >> W >> N >> M)) return 0;\n\n    // 0: empty, 1: bulb, 2: block\n    vector<uint8_t> board(static_cast<size_t>(H) * W, 0);\n    for (int i = 0; i < N; ++i) {\n        int r, c;\n        cin >> r >> c;\n        board[(r - 1) * W + (c - 1)] = 1;\n    }\n    for (int i = 0; i < M; ++i) {\n        int r, c;\n        cin >> r >> c;\n        board[(r - 1) * W + (c - 1)] = 2;\n    }\n\n    const int dr[4] = {-1, 1, 0, 0};\n    const int dc[4] = {0, 0, -1, 1};\n    int illuminated = 0;\n\n    for (int r = 0; r < H; ++r) {\n        for (int c = 0; c < W; ++c) {\n            uint8_t cur = board[r * W + c];\n            if (cur == 2) continue;\n            if (cur == 1) {\n                ++illuminated;\n                continue;\n            }\n            bool seen_bulb = false;\n            for (int d = 0; d < 4 && !seen_bulb; ++d) {\n                int nr = r + dr[d];\n                int nc = c + dc[d];\n                while (nr >= 0 && nr < H && nc >= 0 && nc < W) {\n                    uint8_t cell = board[nr * W + nc];\n                    if (cell == 2) break;\n                    if (cell == 1) {\n                        seen_bulb = true;\n                        break;\n                    }\n                    nr += dr[d];\n                    nc += dc[d];\n                }\n            }\n            if (seen_bulb) ++illuminated;\n        }\n    }\n\n    cout << illuminated << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "最朴素的判定思路直接对应题面定义：遍历网格中每一个非障碍方格 (r, c)，如果它本身不是灯泡，就分别向上、下、左、右四个方向逐格张望，看看是否在遇到障碍物或网格边界之前能看到至少一个灯泡。",
+          "brute_force_bottleneck": "在 Subtask 1（H, W <= 60）中，网格最多 3600 格，每格最多向四向查看 120 步，总运算量不到 5e5，毫秒级即可通过；但在大网格 Subtask 2/3（H = W = 1500）上，即便整个网格仅有 3 个灯泡，绝大多数空格都要沿四方向走满 3000 步才撞墙停下，总运算量高达 H * W * (H + W) ≈ 6.75e9，必然超时！",
+          "core_insight_walkthrough": "将灯泡标为 1、障碍物标为 2、空格标为 0 存入扁平数组 board。双重循环枚举每个方格 (r, c)：若是障碍物则跳过；若是灯泡则直接计数加 1；若是空格，则用方向数组 dr = {-1, 1, 0, 0}、dc = {0, 0, -1, 1} 沿四个方向逐格延伸，遇到障碍物（2）立刻换方向，遇到灯泡（1）则说明该格被照亮，置 seen_bulb = true 并提前结束检查。",
+          "pitfalls": [
+            "在空格沿某方向张望时，必须先判断 cell == 2（障碍物挡光）再判断 cell == 1（看到灯泡），避免越过障碍物误看后方的灯泡。",
+            "不要忘记灯泡所在的方格自身（cur == 1）也算被照亮，需直接计入答案。",
+            "该做法时间复杂度为 O(H * W * (H + W))，与灯泡数 N 反而呈负相关（灯泡越少越慢），仅能稳拿 Subtask 1 部分分，满分必须改用四向线性递推、二分差分或横纵分离记忆化光线扩散。"
+          ],
+          "annotated_code_notes": "建立网格状态数组后，双重循环遍历每个非障碍方格，对空格沿四方向数组逐格搜索是否能直视灯泡，找到即累加答案。",
+          "pattern_mantra": "逐格四向望灯光，遇墙即止见灯亮；立方暴力过小网，稀疏大图必超纲。"
+        },
+        "analysis": {
+          "题意拆解": "最朴素的判定思路直接对应题面定义：遍历网格中每一个非障碍方格 (r, c)，如果它本身不是灯泡，就分别向上、下、左、右四个方向逐格张望，看看是否在遇到障碍物或网格边界之前能看到至少一个灯泡。",
+          "直观想法": "在 Subtask 1（H, W <= 60）中，网格最多 3600 格，每格最多向四向查看 120 步，总运算量不到 5e5，毫秒级即可通过；但在大网格 Subtask 2/3（H = W = 1500）上，即便整个网格仅有 3 个灯泡，绝大多数空格都要沿四方向走满 3000 步才撞墙停下，总运算量高达 H * W * (H + W) ≈ 6.75e9，必然超时！",
+          "解题思路": "将灯泡标为 1、障碍物标为 2、空格标为 0 存入扁平数组 board。双重循环枚举每个方格 (r, c)：若是障碍物则跳过；若是灯泡则直接计数加 1；若是空格，则用方向数组 dr = {-1, 1, 0, 0}、dc = {0, 0, -1, 1} 沿四个方向逐格延伸，遇到障碍物（2）立刻换方向，遇到灯泡（1）则说明该格被照亮，置 seen_bulb = true 并提前结束检查。",
+          "避坑提醒": [
+            "在空格沿某方向张望时，必须先判断 cell == 2（障碍物挡光）再判断 cell == 1（看到灯泡），避免越过障碍物误看后方的灯泡。",
+            "不要忘记灯泡所在的方格自身（cur == 1）也算被照亮，需直接计入答案。",
+            "该做法时间复杂度为 O(H * W * (H + W))，与灯泡数 N 反而呈负相关（灯泡越少越慢），仅能稳拿 Subtask 1 部分分，满分必须改用四向线性递推、二分差分或横纵分离记忆化光线扩散。"
+          ],
+          "代码注释": "建立网格状态数组后，双重循环遍历每个非障碍方格，对空格沿四方向数组逐格搜索是否能直视灯泡，找到即累加答案。",
+          "做题口诀": "逐格四向望灯光，遇墙即止见灯亮；立方暴力过小网，稀疏大图必超纲。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0058",
+    "batch_id": "pub_003",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "source_series": "oi_elite_mock",
+    "source_uid": "elite_mock:public:V7PUB_P3_141",
+    "code": "V7PUB_P3_141",
+    "pid": "V7PUB_P3_141",
+    "slug": "v7pub_p3_141",
+    "orig_title": "[CSP-S联考] 跨海大桥承重·状态压缩 DP 与子集枚举优化（分层状态版 V7PUB-141）",
+    "title": "跨海大桥分批通行",
+    "url": "",
+    "target_phase": 3,
+    "node_code": "p3_13_bitmask_dp",
+    "primary_kp": "p3_13_bitmask_dp",
+    "secondary_kps": [
+      "p3_07_shortest_path",
+      "p2_01_struct_custom_sort"
+    ],
+    "node_links": [
+      {
+        "code": "p3_13_bitmask_dp",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p3_07_shortest_path",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.55
+      },
+      {
+        "code": "p2_01_struct_custom_sort",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.35
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "curated_spec",
+    "difficulty": 4,
+    "difficulty_rating": 1895,
+    "difficulty_tier": "A",
+    "quality_tier": "A",
+    "cognitive_level": "T4",
+    "dimension_weights": {
+      "impl": 0.25,
+      "model": 0.3,
+      "thinking": 0.25,
+      "opt": 0.15,
+      "theory": 0.05
+    },
+    "tags": [
+      "CSP-S联考",
+      "状态压缩DP",
+      "子集枚举",
+      "分层图Dijkstra",
+      "倍增"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某大型海上工程项目共有 $n$ 辆特种工程车（编号为 $1$ 到 $n$）需要依次分批驶过一座单向跨海大桥。\n\n第 $i$ 辆工程车具有两个属性：\n- 车辆总重 $w_i$；\n- 单独匀速通过大桥所需的通行时间 $t_i$。\n\n跨海大桥单次允许同时上桥的**最大承重上限为 $W$**。此外，受桥面共振与危化品隔离规范限制，有 $m$ 对存在安全冲突的车辆 $(u_j, v_j)$，每对冲突车辆**不能**被安排在同一批次中过桥。\n\n调度中心需要将全部 $n$ 辆车划分为**不超过 $K$ 个非空批次**（每辆车恰好属于一个批次），且每个批次 $S \\subseteq \\{1, 2, \\dots, n\\}$ 必须同时满足：\n1. 批次内所有车辆的总重不超过大桥承重上限，即 $\\sum_{i \\in S} w_i \\le W$；\n2. 批次 $S$ 内不包含任何一对给定的冲突车辆 $(u_j, v_j)$。\n\n同一批次的车辆同步编队过桥，该批次的通行耗时取决于批内最慢的车辆，即 $\\max_{i \\in S} t_i$；为了保障桥梁结构安全，必须等待当前批次完全驶离大桥后，下一批次才能发车。因此，总通行时间为所有批次的耗时之和。\n\n请你计算在**不超过 $K$ 个批次**的前提下，让全部 $n$ 辆车安全通过跨海大桥的**最小总通行时间**；如果不存在合法的分批方案，请输出 `-1`。\n\n## 输入格式\n\n第一行包含四个整数 $n, m, K, W$，分别表示工程车数量、冲突对数、允许的最大批次数以及大桥单批承重上限。\n\n接下来 $n$ 行，第 $i$ 行包含两个正整数 $w_i, t_i$，表示第 $i$ 辆车的重量与单独过桥时间。\n\n接下来 $m$ 行，第 $j$ 行包含两个正整数 $u_j, v_j$（$1 \\le u_j < v_j \\le n$），表示第 $u_j$ 辆车与第 $v_j$ 辆车不能安排在同一批次。保证输入的冲突对互不相同。\n\n## 输出格式\n\n输出一行一个整数：若存在合法分批方案，输出最小总通行时间；否则输出 `-1`。\n\n## 样例说明\n\n- **样例 1**：$4$ 辆车属性分别为 $(4, 100), (4, 100), (6, 1), (6, 1)$，承重上限 $W = 10$，最多允许 $K = 3$ 批且无冲突。若强行压缩为 $2$ 批，只能配成 $\\{1, 3\\}$ 与 $\\{2, 4\\}$，总耗时 $100 + 100 = 200$；而合理利用第 $3$ 批，分为 $\\{1, 2\\}, \\{3\\}, \\{4\\}$ 三批，总耗时仅为 $100 + 1 + 1 = 102$。\n- **样例 2**：与样例 1 车辆完全相同，但将批次数收紧为 $K = 2$，此时只能分为 $\\{1, 3\\}$ 与 $\\{2, 4\\}$ 两批，最小总耗时为 `200`。\n- **样例 3**：$3$ 辆车两两冲突（形成大小 $3$ 的团），至少需要 $3$ 个批次，无法在 $K = 2$ 批内完成，输出 `-1`。\n\n## 数据范围\n\n对于全部测试数据，$1 \\le n \\le 15$，$1 \\le K \\le n$，$0 \\le m \\le \\frac{n(n - 1)}{2}$，$1 \\le W \\le 10^9$，$1 \\le w_i \\le 10^9$，$1 \\le t_i \\le 10^9$。\n\n- **Subtask 1（20 分）**：$1 \\le n \\le 9$；\n- **Subtask 2（30 分）**：$1 \\le n \\le 15$，$m = 0$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "4 0 3 10\n4 100\n4 100\n6 1\n6 1\n",
+        "output": "102\n"
+      },
+      {
+        "input": "4 0 2 10\n4 100\n4 100\n6 1\n6 1\n",
+        "output": "200\n"
+      },
+      {
+        "input": "3 3 2 100\n10 5\n10 8\n10 9\n1 2\n2 3\n1 3\n",
+        "output": "-1\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "6"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(n, K, W, items, edges):\n    assert 1 <= n <= 15 and 1 <= K <= n and 1 <= W <= 10**9\n    assert len(items) == n\n    norm_edges = sorted({(min(u, v), max(u, v)) for u, v in edges if u != v})\n    sys.stdout.write(f\"{n} {len(norm_edges)} {K} {W}\\n\")\n    for w, t in items:\n        assert 1 <= w <= 10**9 and 1 <= t <= 10**9\n        sys.stdout.write(f\"{w} {t}\\n\")\n    for u, v in norm_edges:\n        sys.stdout.write(f\"{u} {v}\\n\")\n\n\ndef main():\n    st = int(sys.argv[1])\n    cid = int(sys.argv[2])\n    rng = random.Random(141000 + st * 100 + cid)\n\n    if st == 1:\n        if cid == 1:\n            # n=1 single vehicle exceeds W -> -1\n            emit(1, 1, 50, [(51, 100)], [])\n        elif cid == 2:\n            # K=1 feasible boundary (directly tests if (K == 1) valid path!)\n            emit(4, 1, 100, [(20, 35), (25, 80), (30, 50), (25, 40)], [])\n        elif cid == 3:\n            # Classic 3-batch beats 2-batch trap (K=3 -> 102)\n            emit(4, 3, 10, [(4, 100), (4, 100), (6, 1), (6, 1)], [])\n        elif cid == 4:\n            # Conflict triangle with K=2 -> -1\n            emit(4, 2, 100, [(10, 5), (10, 8), (10, 9), (10, 2)], [(1, 2), (2, 3), (1, 3)])\n        elif cid == 5:\n            # n=9 anti-greedy with conflicts & tight weights\n            items = [(35, 1000), (35, 950), (65, 10), (65, 12), (30, 800), (70, 5), (40, 500), (60, 8), (50, 300)]\n            edges = [(1, 5), (2, 7), (3, 4), (6, 8), (7, 9)]\n            emit(9, 6, 100, items, edges)\n        else:\n            # n=9 small anti-DFS + 64-bit overflow check (3 conflicting 10^9 vehicles -> ans > 3e9!)\n            items = [(15, 1 + i) for i in range(6)] + [(15, 10**9), (15, 10**9), (15, 10**9)]\n            emit(9, 9, 100, items, [(7, 8), (8, 9), (7, 9)])\n    elif st == 2:\n        # m = 0, n <= 15\n        if cid == 1:\n            # Anti-DFS Hack (m=0, n=15, K=15): slow vehicle placed last -> Bell_14 TLEs DFS!\n            items = [(15, 1 + (i % 3)) for i in range(14)] + [(15, 10**9)]\n            emit(15, 15, 100, items, [])\n        elif cid == 2:\n            # Multi-copy 3-batch-beats-2-batch trap at n=15, K=9, large 10^9 times (kills int overflow & min-batch greedy!)\n            items = []\n            for _ in range(5):\n                items.append((40, 10**9))\n            for _ in range(5):\n                items.append((60, 100))\n            for i in range(5):\n                items.append((25 + i * 3, 500000000 + i * 1000))\n            emit(15, 9, 100, items, [])\n        elif cid == 3:\n            # Impossible bin packing at n=15, K=4, W=100, w_i=30 (max 3 per batch -> max 12 < 15 -> -1)\n            items = [(30 + (i % 4), 10**8 + i * 10000) for i in range(15)]\n            emit(15, 4, 100, items, [])\n        else:\n            # Dense varied weights/times, n=15, K=15 (popcount(15)=4 max lifting steps)\n            items = [(20 + (i * 13) % 37, 10**8 + (i * 9973) % 10**7) for i in range(15)]\n            emit(15, 15, 110, items, [])\n    else:\n        # Full n <= 15 with conflicts\n        if cid == 1:\n            # Anti-DFS Hack with light conflicts (n=15, K=15, m=5) -> Bell tree TLEs DFS!\n            items = [(15, 1 + (i % 2)) for i in range(14)] + [(15, 10**9)]\n            edges = [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10)]\n            emit(15, 15, 100, items, edges)\n        elif cid == 2:\n            # Clique of size 7 with K=6 -> -1 (tests conflict + layer limit)\n            items = [(10, 1000 + i * 100) for i in range(15)]\n            edges = [(i, j) for i in range(1, 8) for j in range(i + 1, 8)]\n            emit(15, 6, 1000, items, edges)\n        elif cid == 3:\n            # Tight K=6 with medium conflict graph and 10^9 times (int overflow + conflict + weight)\n            items = [(22 + (i * 7) % 29, 700000000 + (i * 31337) % 300000000) for i in range(15)]\n            edges = []\n            for i in range(1, 16):\n                for j in range(i + 1, 16):\n                    if (i * 5 + j * 3) % 7 == 0:\n                        edges.append((i, j))\n            emit(15, 6, 115, items, edges)\n        elif cid == 4:\n            # K=10 with multi-copy 3-batch-beats-2-batch + conflicts (kills min-batches-first heuristic!)\n            items = [\n                (40, 900000000), (40, 900000000), (40, 850000000), (40, 850000000),\n                (60, 10), (60, 10), (60, 20), (60, 20),\n                (35, 700000000), (35, 700000000), (65, 15), (65, 15),\n                (50, 400000000), (50, 400000000), (50, 5),\n            ]\n            edges = [(1, 3), (2, 4), (5, 6), (9, 13), (10, 14)]\n            emit(15, 10, 100, items, edges)\n        elif cid == 5:\n            # K=11 with random moderate conflicts, varied weights, multi-tier times\n            items = [(rng.randint(18, 48), rng.choice([10**9, 5 * 10**8, 10**7, 10**5, 100])) for _ in range(15)]\n            edges = [(i, j) for i in range(1, 16) for j in range(i + 1, 16) if rng.random() < 0.22]\n            emit(15, 11, 120, items, edges)\n        else:\n            # Maximum conflict boundary: complete graph K_15 (m = 105 edges) with K=15 -> sum of all t_i\n            items = [(10 + i, 500000000 + i * 10000000) for i in range(15)]\n            edges = [(i, j) for i in range(1, 16) for j in range(i + 1, 16)]\n            emit(15, 15, 1000, items, edges)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "子集 Min-Plus 卷积倍增（二进制拆分批次数）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(3^n log K)",
+        "space_complexity": "O(2^n)",
+        "complexity_time": "O(3^n log K)",
+        "complexity_space": "O(2^n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_13_bitmask_dp"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic constexpr long long INF = (1LL << 60);\n\nvector<long long> min_plus_subset_conv(\n    const vector<long long>& lhs,\n    const vector<long long>& rhs,\n    bool symmetric\n) {\n    int sz = static_cast<int>(lhs.size());\n    vector<long long> res(sz, INF);\n    res[0] = 0;\n\n    for (int mask = 1; mask < sz; ++mask) {\n        long long best = INF;\n        if (symmetric) {\n            int lb = mask & -mask;\n            int rest = mask ^ lb;\n            for (int sub = rest; ; sub = (sub - 1) & rest) {\n                int part = sub | lb;\n                long long cand = lhs[part] + rhs[mask ^ part];\n                if (cand < best) best = cand;\n                if (sub == 0) break;\n            }\n        } else {\n            for (int part = mask; ; part = (part - 1) & mask) {\n                long long cand = lhs[part] + rhs[mask ^ part];\n                if (cand < best) best = cand;\n                if (part == 0) break;\n            }\n        }\n        res[mask] = best;\n    }\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, K;\n    long long W;\n    if (!(cin >> n >> m >> K >> W)) return 0;\n\n    vector<long long> w(n), t(n);\n    for (int i = 0; i < n; ++i) cin >> w[i] >> t[i];\n\n    vector<int> conflict_mask(n, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        --u;\n        --v;\n        conflict_mask[u] |= (1 << v);\n        conflict_mask[v] |= (1 << u);\n    }\n\n    int sz = 1 << n;\n    int full = sz - 1;\n    vector<long long> sum_w(sz, 0), max_t(sz, 0), base(sz, INF);\n    vector<uint8_t> valid(sz, 0);\n    valid[0] = 1;\n    base[0] = 0;\n\n    for (int mask = 1; mask <= full; ++mask) {\n        int lb = mask & -mask;\n        int bit = __builtin_ctz(lb);\n        int prev = mask ^ lb;\n        sum_w[mask] = sum_w[prev] + w[bit];\n        max_t[mask] = max(max_t[prev], t[bit]);\n        if (valid[prev] && sum_w[mask] <= W && (conflict_mask[bit] & prev) == 0) {\n            valid[mask] = 1;\n            base[mask] = max_t[mask];\n        }\n    }\n\n    if (K == 1) {\n        cout << (base[full] >= INF ? -1 : base[full]) << '\\n';\n        return 0;\n    }\n\n    // In-place O(2^n)-space binary lifting on Min-Plus subset convolution for K batches:\n    // accumulate all lower set bits of K into `acc`, then combine with the highest set bit in O(2^n)!\n    vector<long long> cur_pow = base;\n    vector<long long> acc;\n    bool has_acc = false;\n    int rem = K;\n    long long ans = INF;\n\n    while (rem > 0) {\n        if (rem == 1) {\n            if (!has_acc) {\n                ans = cur_pow[full];\n            } else {\n                for (int sub = 0; sub <= full; ++sub) {\n                    long long cand = acc[sub] + cur_pow[full ^ sub];\n                    if (cand < ans) ans = cand;\n                }\n            }\n            break;\n        }\n        if (rem & 1) {\n            if (!has_acc) {\n                acc = cur_pow;\n                has_acc = true;\n            } else {\n                acc = min_plus_subset_conv(acc, cur_pow, false);\n            }\n        }\n        rem >>= 1;\n        cur_pow = min_plus_subset_conv(cur_pow, cur_pow, true);\n    }\n\n    cout << (ans >= INF ? -1 : ans) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "我们需要把 n <= 15 辆车划分进不超过 K 个合法子集（每批总重 <= W 且无冲突对），使各批内部最大过桥时间之和最小。注意样例 1 揭示了核心陷阱：批次数更少并不一定耗时更短，因此不能像电梯载人那样优先最小化批次数，必须把批次数 k 纳入分层状态。",
+          "brute_force_bottleneck": "直接回溯枚举集合划分是指数级的贝尔数 O(B_n)（n = 15 时 B_15 ≈ 1.38e9），即便加上最优性剪枝，在慢车放末尾的反例上也会超时。朴素分层子集状压 DP 需要逐层卷积 K - 1 次，复杂度 O(K * 3^n)；利用 Min-Plus 子集卷积的结合律做二进制倍增，可进一步压缩到 O(3^n log K)！",
+          "core_insight_walkthrough": "第一步，在 O(2^n) 内利用 lowbit 递推预处理每个子集 mask 的总重 sum_w[mask]、最大时间 max_t[mask] 与合法性 valid[mask]（要求去最低位后子集 valid[prev] 为真、sum_w[mask] <= W 且 bit 与 prev 无冲突边）。构造单批基础表 base[0] = 0、非空合法批 base[mask] = max_t[mask]、非法批为 INF。\n第二步，定义两个状态表的 Min-Plus 子集卷积 (A * B)[mask] = min_{sub ⊆ mask}(A[sub] + B[mask ^ sub])。由于 base[0] = 0，卷积 k 次恰好表示“用不超过 k 个合法批次覆盖 mask 的最小总耗时”，且该运算满足结合律！\n第三步，对批次数 K 做原地二进制快速幂倍增：仅维护当前幂次表 cur_pow 与低位累积表 acc 两个长度为 2^n 的数组（严格 O(2^n) 空间）。自卷积 cur_pow * cur_pow 时因为对称性只需强制左半包含 lowbit(mask)，枚举量减半至 3^n / 2；当循环推进到 K 的最高二进制位（rem == 1）时，若低位未曾累积则直接取 cur_pow[full]，否则仅在全集 full 上做一次 O(2^n) 收尾合并即可！",
+          "pitfalls": [
+            "总通行时间最大可达 n * max(t_i) = 1.5e10，远超 32 位整型上限，所有 DP 表、权重和与 INF 必须使用 long long（如 1LL << 60），同时避免 INF + INF 溢出。",
+            "务必令 base[0] = 0，才能使“恰好 k 次卷积”自动涵盖“使用不超过 k 个批次”的全部方案（允许空批占位），切勿漏掉空子集转移。",
+            "当 K == 1 时可能没有任何拆分乘法，应直接判断 base[full] 是否小于 INF；若单车重量 w_i > W，valid[1 << i] 自动为假，最终返回 -1。"
+          ],
+          "annotated_code_notes": "先用 lowbit 线性预处理 valid/sum_w/max_t 构造 1 批代价表 base；再封装支持对称减半的子集 Min-Plus 卷积函数，仅用 acc 与 cur_pow 两个 O(2^n) 数组做原地快速幂倍增，最高位特判 O(2^n) 收尾求 full。",
+          "pattern_mantra": "子集合法低位推，空集置零容少批；分层卷积具结合，倍增快速降维击。"
+        },
+        "analysis": {
+          "题意拆解": "我们需要把 n <= 15 辆车划分进不超过 K 个合法子集（每批总重 <= W 且无冲突对），使各批内部最大过桥时间之和最小。注意样例 1 揭示了核心陷阱：批次数更少并不一定耗时更短，因此不能像电梯载人那样优先最小化批次数，必须把批次数 k 纳入分层状态。",
+          "直观想法": "直接回溯枚举集合划分是指数级的贝尔数 O(B_n)（n = 15 时 B_15 ≈ 1.38e9），即便加上最优性剪枝，在慢车放末尾的反例上也会超时。朴素分层子集状压 DP 需要逐层卷积 K - 1 次，复杂度 O(K * 3^n)；利用 Min-Plus 子集卷积的结合律做二进制倍增，可进一步压缩到 O(3^n log K)！",
+          "解题思路": "第一步，在 O(2^n) 内利用 lowbit 递推预处理每个子集 mask 的总重 sum_w[mask]、最大时间 max_t[mask] 与合法性 valid[mask]（要求去最低位后子集 valid[prev] 为真、sum_w[mask] <= W 且 bit 与 prev 无冲突边）。构造单批基础表 base[0] = 0、非空合法批 base[mask] = max_t[mask]、非法批为 INF。\n第二步，定义两个状态表的 Min-Plus 子集卷积 (A * B)[mask] = min_{sub ⊆ mask}(A[sub] + B[mask ^ sub])。由于 base[0] = 0，卷积 k 次恰好表示“用不超过 k 个合法批次覆盖 mask 的最小总耗时”，且该运算满足结合律！\n第三步，对批次数 K 做原地二进制快速幂倍增：仅维护当前幂次表 cur_pow 与低位累积表 acc 两个长度为 2^n 的数组（严格 O(2^n) 空间）。自卷积 cur_pow * cur_pow 时因为对称性只需强制左半包含 lowbit(mask)，枚举量减半至 3^n / 2；当循环推进到 K 的最高二进制位（rem == 1）时，若低位未曾累积则直接取 cur_pow[full]，否则仅在全集 full 上做一次 O(2^n) 收尾合并即可！",
+          "避坑提醒": [
+            "总通行时间最大可达 n * max(t_i) = 1.5e10，远超 32 位整型上限，所有 DP 表、权重和与 INF 必须使用 long long（如 1LL << 60），同时避免 INF + INF 溢出。",
+            "务必令 base[0] = 0，才能使“恰好 k 次卷积”自动涵盖“使用不超过 k 个批次”的全部方案（允许空批占位），切勿漏掉空子集转移。",
+            "当 K == 1 时可能没有任何拆分乘法，应直接判断 base[full] 是否小于 INF；若单车重量 w_i > W，valid[1 << i] 自动为假，最终返回 -1。"
+          ],
+          "代码注释": "先用 lowbit 线性预处理 valid/sum_w/max_t 构造 1 批代价表 base；再封装支持对称减半的子集 Min-Plus 卷积函数，仅用 acc 与 cur_pow 两个 O(2^n) 数组做原地快速幂倍增，最高位特判 O(2^n) 收尾求 full。",
+          "做题口诀": "子集合法低位推，空集置零容少批；分层卷积具结合，倍增快速降维击。"
+        }
+      },
+      {
+        "approach_name": "耗时降序重排 + 最低位主元分层状压 DP",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(K * 3^n / 2)",
+        "space_complexity": "O(2^n)",
+        "complexity_time": "O(K * 3^n / 2)",
+        "complexity_space": "O(2^n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_13_bitmask_dp",
+          "p2_01_struct_custom_sort"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nstatic constexpr long long INF = (1LL << 60);\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, K;\n    long long W;\n    if (!(cin >> n >> m >> K >> W)) return 0;\n\n    vector<long long> raw_w(n), raw_t(n);\n    for (int i = 0; i < n; ++i) cin >> raw_w[i] >> raw_t[i];\n\n    vector<pair<int, int>> raw_edges(m);\n    for (int i = 0; i < m; ++i) {\n        cin >> raw_edges[i].first >> raw_edges[i].second;\n        --raw_edges[i].first;\n        --raw_edges[i].second;\n    }\n\n    // Sort vehicles by crossing time descending so ctz(mask) always gives max time\n    vector<int> order(n);\n    iota(order.begin(), order.end(), 0);\n    sort(order.begin(), order.end(), [&](int a, int b) {\n        return raw_t[a] > raw_t[b];\n    });\n\n    vector<int> new_id(n);\n    vector<long long> w(n), t(n);\n    for (int i = 0; i < n; ++i) {\n        new_id[order[i]] = i;\n        w[i] = raw_w[order[i]];\n        t[i] = raw_t[order[i]];\n    }\n\n    vector<int> bad(n, 0);\n    for (const auto& e : raw_edges) {\n        int u = new_id[e.first];\n        int v = new_id[e.second];\n        bad[u] |= (1 << v);\n        bad[v] |= (1 << u);\n    }\n\n    int sz = 1 << n;\n    int full = sz - 1;\n    vector<long long> sum_w(sz, 0);\n    vector<uint8_t> ok(sz, 0);\n    ok[0] = 1;\n\n    for (int mask = 1; mask <= full; ++mask) {\n        int lb = mask & -mask;\n        int bit = __builtin_ctz(lb);\n        int prev = mask ^ lb;\n        sum_w[mask] = sum_w[prev] + w[bit];\n        if (ok[prev] && sum_w[mask] <= W && (bad[bit] & prev) == 0) {\n            ok[mask] = 1;\n        }\n    }\n\n    vector<long long> dp(sz, INF), ndp(sz, INF);\n    dp[0] = 0;\n    for (int mask = 1; mask <= full; ++mask) {\n        if (ok[mask]) dp[mask] = t[__builtin_ctz(mask)];\n    }\n\n    if (K == 1) {\n        cout << (dp[full] >= INF ? -1 : dp[full]) << '\\n';\n        return 0;\n    }\n\n    for (int layer = 2; layer < K; ++layer) {\n        ndp = dp;\n        for (int mask = 1; mask <= full; ++mask) {\n            int lb = mask & -mask;\n            long long batch_cost = t[__builtin_ctz(lb)];\n            int rest = mask ^ lb;\n            long long best = ndp[mask];\n            for (int sub = rest; ; sub = (sub - 1) & rest) {\n                int batch = sub | lb;\n                if (ok[batch]) {\n                    long long cand = dp[mask ^ batch] + batch_cost;\n                    if (cand < best) best = cand;\n                }\n                if (sub == 0) break;\n            }\n            ndp[mask] = best;\n        }\n        dp.swap(ndp);\n    }\n\n    // Final layer K: only query full mask\n    long long ans = dp[full];\n    int lb = full & -full;\n    long long t0 = t[0];\n    int rest = full ^ lb;\n    for (int sub = rest; ; sub = (sub - 1) & rest) {\n        int batch = sub | lb;\n        if (ok[batch]) {\n            long long cand = dp[full ^ batch] + t0;\n            if (cand < ans) ans = cand;\n        }\n        if (sub == 0) break;\n    }\n\n    cout << (ans >= INF ? -1 : ans) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每个合法批次的通行耗时由批内最慢车辆决定，且各批次的发车先后顺序不影响总时间。如果提前将车辆按过桥时间从大到小排序，那么任何非空批次中下标最小的车辆（即二进制最低位 ctz(batch)）就必然是该批最慢的车！",
+          "brute_force_bottleneck": "朴素分层子集 DP 枚举 mask 的全部子集 sub，不仅重复考虑了同一划分的不同批次排列顺序，而且每层需要完整的 3^n 次转移。引入“按 t_i 降序 + 强制当前新批次包含 mask 的最低位主元”后，每层转移量直接砍半为 (3^n - 1) / 2，且最后一轮只需算全集 full。",
+          "core_insight_walkthrough": "先记录原编号顺序并将车辆按 t_i 降序重排，同步映射所有冲突边到新编号空间，再用 lowbit 在 O(2^n) 内预处理每个子集的承重与冲突合法性 ok[mask]。因为批次无序，对任意已覆盖集合 mask，包含其最低位主元 lb = mask & -mask 的那个批次唯一确定且耗时恒等于 t[ctz(lb)]！用滚动一维数组 dp[mask] 表示不超过 layer 批覆盖 mask 的最小耗时：第 1 层直接由 ok[mask] 初始化；第 2 到 K - 1 层对每个 mask 只枚举 rest = mask ^ lb 的子集 sub，令 batch = sub | lb，若 ok[batch] 则用 dp[mask ^ batch] + t[ctz(lb)] 更新 ndp[mask]；第 K 层只需对 full 执行一次 O(2^(n-1)) 子集枚举即可得解。",
+          "pitfalls": [
+            "按 t_i 降序重排车辆后，务必把所有冲突边 (u, v) 映射到新编号 new_id[u]、new_id[v]，切不可直接沿用原始输入编号建 bad 掩码！",
+            "每层滚动开始前需令 ndp = dp（继承更少批数的最优值），确保结果对应“不超过 K 批”而非“强制恰好 K 批”。",
+            "子集枚举循环写成 for (int sub = rest; ; sub = (sub - 1) & rest) { ... if (sub == 0) break; }，防止遗漏 sub = 0（即单车成批 batch = lb）的情况。"
+          ],
+          "annotated_code_notes": "按耗时降序重排并映射冲突边，预处理子集合法表 ok；滚动推进 2..K-1 层分层状压 DP，每次固定最低位主元消重减半并直接取 t[ctz(lb)] 作为批耗时，末层单独结算全集。",
+          "pattern_mantra": "耗时降序重编号，最低位元锁慢车；滚动分层固主元，子集枚举半工折。"
+        },
+        "analysis": {
+          "题意拆解": "每个合法批次的通行耗时由批内最慢车辆决定，且各批次的发车先后顺序不影响总时间。如果提前将车辆按过桥时间从大到小排序，那么任何非空批次中下标最小的车辆（即二进制最低位 ctz(batch)）就必然是该批最慢的车！",
+          "直观想法": "朴素分层子集 DP 枚举 mask 的全部子集 sub，不仅重复考虑了同一划分的不同批次排列顺序，而且每层需要完整的 3^n 次转移。引入“按 t_i 降序 + 强制当前新批次包含 mask 的最低位主元”后，每层转移量直接砍半为 (3^n - 1) / 2，且最后一轮只需算全集 full。",
+          "解题思路": "先记录原编号顺序并将车辆按 t_i 降序重排，同步映射所有冲突边到新编号空间，再用 lowbit 在 O(2^n) 内预处理每个子集的承重与冲突合法性 ok[mask]。因为批次无序，对任意已覆盖集合 mask，包含其最低位主元 lb = mask & -mask 的那个批次唯一确定且耗时恒等于 t[ctz(lb)]！用滚动一维数组 dp[mask] 表示不超过 layer 批覆盖 mask 的最小耗时：第 1 层直接由 ok[mask] 初始化；第 2 到 K - 1 层对每个 mask 只枚举 rest = mask ^ lb 的子集 sub，令 batch = sub | lb，若 ok[batch] 则用 dp[mask ^ batch] + t[ctz(lb)] 更新 ndp[mask]；第 K 层只需对 full 执行一次 O(2^(n-1)) 子集枚举即可得解。",
+          "避坑提醒": [
+            "按 t_i 降序重排车辆后，务必把所有冲突边 (u, v) 映射到新编号 new_id[u]、new_id[v]，切不可直接沿用原始输入编号建 bad 掩码！",
+            "每层滚动开始前需令 ndp = dp（继承更少批数的最优值），确保结果对应“不超过 K 批”而非“强制恰好 K 批”。",
+            "子集枚举循环写成 for (int sub = rest; ; sub = (sub - 1) & rest) { ... if (sub == 0) break; }，防止遗漏 sub = 0（即单车成批 batch = lb）的情况。"
+          ],
+          "代码注释": "按耗时降序重排并映射冲突边，预处理子集合法表 ok；滚动推进 2..K-1 层分层状压 DP，每次固定最低位主元消重减半并直接取 t[ctz(lb)] 作为批耗时，末层单独结算全集。",
+          "做题口诀": "耗时降序重编号，最低位元锁慢车；滚动分层固主元，子集枚举半工折。"
+        }
+      },
+      {
+        "approach_name": "分层状态图 Dijkstra 最短路 + 批数帕累托剪枝",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(K * 3^n log(K * 2^n))",
+        "space_complexity": "O(K * 2^n)",
+        "complexity_time": "O(K * 3^n log(K * 2^n))",
+        "complexity_space": "O(K * 2^n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p3_13_bitmask_dp"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <queue>\n#include <vector>\nusing namespace std;\n\nstatic constexpr long long INF = (1LL << 60);\n\nstruct Node {\n    long long dist;\n    int batches;\n    int mask;\n\n    bool operator>(const Node& other) const {\n        if (dist != other.dist) return dist > other.dist;\n        return batches > other.batches;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, K;\n    long long W;\n    if (!(cin >> n >> m >> K >> W)) return 0;\n\n    vector<long long> weight(n), speed(n);\n    for (int i = 0; i < n; ++i) cin >> weight[i] >> speed[i];\n\n    vector<int> forbid(n, 0);\n    for (int i = 0; i < m; ++i) {\n        int a, b;\n        cin >> a >> b;\n        --a;\n        --b;\n        forbid[a] |= (1 << b);\n        forbid[b] |= (1 << a);\n    }\n\n    for (int i = 0; i < n; ++i) {\n        if (weight[i] > W) {\n            cout << -1 << '\\n';\n            return 0;\n        }\n    }\n\n    int total_masks = 1 << n;\n    int full = total_masks - 1;\n    vector<long long> w_sum(total_masks, 0), t_max(total_masks, 0);\n    vector<uint8_t> feasible(total_masks, 0);\n    feasible[0] = 1;\n\n    for (int s = 1; s <= full; ++s) {\n        int lb = s & -s;\n        int idx = __builtin_ctz(lb);\n        int pre = s ^ lb;\n        w_sum[s] = w_sum[pre] + weight[idx];\n        t_max[s] = max(t_max[pre], speed[idx]);\n        if (feasible[pre] && w_sum[s] <= W && (forbid[idx] & pre) == 0) {\n            feasible[s] = 1;\n        }\n    }\n\n    // Layered state-space Dijkstra with Pareto batch-count dominance pruning\n    vector<long long> dist(static_cast<size_t>(K + 1) * total_masks, INF);\n    vector<int> min_batches(total_masks, K + 1);\n    priority_queue<Node, vector<Node>, greater<Node>> pq;\n\n    dist[0] = 0;\n    pq.push({0, 0, 0});\n    long long answer = -1;\n\n    while (!pq.empty()) {\n        Node cur = pq.top();\n        pq.pop();\n\n        size_t cur_idx = static_cast<size_t>(cur.batches) * total_masks + cur.mask;\n        if (cur.dist != dist[cur_idx]) continue;\n        if (cur.batches >= min_batches[cur.mask]) continue;\n        min_batches[cur.mask] = cur.batches;\n\n        if (cur.mask == full) {\n            answer = cur.dist;\n            break;\n        }\n        if (cur.batches == K) continue;\n\n        int rem = full ^ cur.mask;\n        int pivot_bit = rem & -rem;\n        int next_k = cur.batches + 1;\n\n        if (next_k == K) {\n            if (feasible[rem]) {\n                long long nd = cur.dist + t_max[rem];\n                size_t nxt_idx = static_cast<size_t>(next_k) * total_masks + full;\n                if (nd < dist[nxt_idx]) {\n                    dist[nxt_idx] = nd;\n                    pq.push({nd, next_k, full});\n                }\n            }\n            continue;\n        }\n\n        int free_bits = rem ^ pivot_bit;\n        for (int sub = free_bits; ; sub = (sub - 1) & free_bits) {\n            int batch = sub | pivot_bit;\n            if (feasible[batch]) {\n                int next_mask = cur.mask | batch;\n                if (next_k < min_batches[next_mask]) {\n                    long long nd = cur.dist + t_max[batch];\n                    size_t nxt_idx = static_cast<size_t>(next_k) * total_masks + next_mask;\n                    if (nd < dist[nxt_idx]) {\n                        dist[nxt_idx] = nd;\n                        pq.push({nd, next_k, next_mask});\n                    }\n                }\n            }\n            if (sub == 0) break;\n        }\n    }\n\n    cout << answer << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从图论最短路视角重新审视分层状压：把“已过桥车辆集合 mask 与已用批次数 batches”打包成一个状态节点 (batches, mask)，每次从未过桥集合 rem = full ^ mask 中选出一批合法车辆 batch 发出，相当于连出一条权值为 max_{i in batch} t_i 的有向边指向 (batches + 1, mask | batch)。题目即求从 (0, 0) 到任意 (k <= K, full) 的最短路！",
+          "brute_force_bottleneck": "虽然全状态图有 V = (K + 1) * 2^n 个节点、至多 E = O(K * 3^n) 条主元锚定转移边（使用标准二叉堆 priority_queue 的最坏复杂度上界为 O(E log V) = O(K * 3^n log(K * 2^n))），但由于全部边权均为正整数 t_max[batch] > 0，Dijkstra 优先队列首次弹出 mask == full 时即已是全局最优解，叠加帕累托剪枝后实际展开状态极少、运行反而最快！",
+          "core_insight_walkthrough": "首先检验是否存在单车超重 w_i > W（直接 -1），再用 lowbit 预处理所有子集的合法性 feasible[s] 与最大耗时 t_max[s]。在分层状态图上运行小根堆 Dijkstra，优先按累计耗时 dist 升序弹出节点（耗时相同时优先弹出 batches 更小的状态）。关键剪枝有两重：\n1. **帕累托层数支配剪枝**：维护每个 mask 历史上弹出过的最小批次数 min_batches[mask]。因为 Dijkstra 按 dist 非降序弹出，若当前弹出节点的 batches >= min_batches[mask]，说明此前已有“耗时更小且批数更少”的严格更优方案到达过同一 mask，直接跳过！\n2. **主元锚定消重**：展开 (batches, mask) 时，令 rem = full ^ mask，强制下一批次必须包含 rem 的最低位 pivot_bit，消除批次排列对称性；且当 batches + 1 == K 时剩余车辆必须一次性打包（只需检查 feasible[rem]）。",
+          "pitfalls": [
+            "优先队列比较器在 dist 相等时必须让 batches 更小的排在前面，才能保证同一 dist 下先更新更优的 min_batches[mask]，避免误剪合法更少批数的状态。",
+            "不能用普通的单维 vis[mask] 替代 min_batches[mask]：如样例 1 所示，更多批次可能换来更小总耗时，因此即使某个 mask 已被大 k 较早弹出，后续遇到更小 k 且更大 dist 的路径时仍可能对最终 K 限制产生唯一可行解。",
+            "压维存储 dist[k * 2^n + mask] 时，索引乘法应使用 size_t 防止潜在溢出，空间仅 (16 * 32768) * 8B ≈ 4 MB。"
+          ],
+          "annotated_code_notes": "预处理子集合法表与最大耗时后，建立分层状态优先队列 Dijkstra；结合主元锚定转移、末层打包特判与 min_batches 帕累托剪枝，首次弹出全集即立刻终止输出。",
+          "pattern_mantra": "状态分层建正图，堆顶出队即最优；批数帕累托剪枝，主元锚定去重游。"
+        },
+        "analysis": {
+          "题意拆解": "从图论最短路视角重新审视分层状压：把“已过桥车辆集合 mask 与已用批次数 batches”打包成一个状态节点 (batches, mask)，每次从未过桥集合 rem = full ^ mask 中选出一批合法车辆 batch 发出，相当于连出一条权值为 max_{i in batch} t_i 的有向边指向 (batches + 1, mask | batch)。题目即求从 (0, 0) 到任意 (k <= K, full) 的最短路！",
+          "直观想法": "虽然全状态图有 V = (K + 1) * 2^n 个节点、至多 E = O(K * 3^n) 条主元锚定转移边（使用标准二叉堆 priority_queue 的最坏复杂度上界为 O(E log V) = O(K * 3^n log(K * 2^n))），但由于全部边权均为正整数 t_max[batch] > 0，Dijkstra 优先队列首次弹出 mask == full 时即已是全局最优解，叠加帕累托剪枝后实际展开状态极少、运行反而最快！",
+          "解题思路": "首先检验是否存在单车超重 w_i > W（直接 -1），再用 lowbit 预处理所有子集的合法性 feasible[s] 与最大耗时 t_max[s]。在分层状态图上运行小根堆 Dijkstra，优先按累计耗时 dist 升序弹出节点（耗时相同时优先弹出 batches 更小的状态）。关键剪枝有两重：\n1. **帕累托层数支配剪枝**：维护每个 mask 历史上弹出过的最小批次数 min_batches[mask]。因为 Dijkstra 按 dist 非降序弹出，若当前弹出节点的 batches >= min_batches[mask]，说明此前已有“耗时更小且批数更少”的严格更优方案到达过同一 mask，直接跳过！\n2. **主元锚定消重**：展开 (batches, mask) 时，令 rem = full ^ mask，强制下一批次必须包含 rem 的最低位 pivot_bit，消除批次排列对称性；且当 batches + 1 == K 时剩余车辆必须一次性打包（只需检查 feasible[rem]）。",
+          "避坑提醒": [
+            "优先队列比较器在 dist 相等时必须让 batches 更小的排在前面，才能保证同一 dist 下先更新更优的 min_batches[mask]，避免误剪合法更少批数的状态。",
+            "不能用普通的单维 vis[mask] 替代 min_batches[mask]：如样例 1 所示，更多批次可能换来更小总耗时，因此即使某个 mask 已被大 k 较早弹出，后续遇到更小 k 且更大 dist 的路径时仍可能对最终 K 限制产生唯一可行解。",
+            "压维存储 dist[k * 2^n + mask] 时，索引乘法应使用 size_t 防止潜在溢出，空间仅 (16 * 32768) * 8B ≈ 4 MB。"
+          ],
+          "代码注释": "预处理子集合法表与最大耗时后，建立分层状态优先队列 Dijkstra；结合主元锚定转移、末层打包特判与 min_batches 帕累托剪枝，首次弹出全集即立刻终止输出。",
+          "做题口诀": "状态分层建正图，堆顶出队即最优；批数帕累托剪枝，主元锚定去重游。"
+        }
+      },
+      {
+        "approach_name": "回溯枚举集合划分（贝尔数级 DFS，Subtask 1 部分分）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(B_n * n)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(B_n * n)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nstatic constexpr long long INF = (1LL << 60);\n\nint n_cars, m_edges, max_k;\nlong long cap_w;\nlong long car_w[20], car_t[20];\nbool clash[20][20];\nlong long grp_w[20], grp_max_t[20];\nint grp_bits[20];\nlong long best_time = INF;\n\nvoid backtrack(int idx, int grp_cnt, long long acc_time) {\n    if (acc_time >= best_time) return;\n    if (idx == n_cars) {\n        best_time = acc_time;\n        return;\n    }\n\n    // Place vehicle idx into an existing batch\n    for (int g = 0; g < grp_cnt; ++g) {\n        if (grp_w[g] + car_w[idx] > cap_w) continue;\n        bool bad_pair = false;\n        for (int j = 0; j < idx; ++j) {\n            if ((grp_bits[g] & (1 << j)) && clash[idx][j]) {\n                bad_pair = true;\n                break;\n            }\n        }\n        if (bad_pair) continue;\n\n        long long prev_max = grp_max_t[g];\n        long long next_max = max(prev_max, car_t[idx]);\n        grp_w[g] += car_w[idx];\n        grp_max_t[g] = next_max;\n        grp_bits[g] |= (1 << idx);\n\n        backtrack(idx + 1, grp_cnt, acc_time + (next_max - prev_max));\n\n        grp_bits[g] ^= (1 << idx);\n        grp_max_t[g] = prev_max;\n        grp_w[g] -= car_w[idx];\n    }\n\n    // Open a new batch for vehicle idx\n    if (grp_cnt < max_k && car_w[idx] <= cap_w) {\n        grp_w[grp_cnt] = car_w[idx];\n        grp_max_t[grp_cnt] = car_t[idx];\n        grp_bits[grp_cnt] = (1 << idx);\n\n        backtrack(idx + 1, grp_cnt + 1, acc_time + car_t[idx]);\n\n        grp_w[grp_cnt] = 0;\n        grp_max_t[grp_cnt] = 0;\n        grp_bits[grp_cnt] = 0;\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_cars >> m_edges >> max_k >> cap_w)) return 0;\n    for (int i = 0; i < n_cars; ++i) cin >> car_w[i] >> car_t[i];\n    for (int i = 0; i < m_edges; ++i) {\n        int u, v;\n        cin >> u >> v;\n        --u;\n        --v;\n        clash[u][v] = clash[v][u] = true;\n    }\n\n    backtrack(0, 0, 0);\n    cout << (best_time >= INF ? -1 : best_time) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "最直观的想法是不做状态压缩，直接按车辆编号 0 到 n - 1 依次决策：把第 idx 辆车塞入当前已经开设的某一个批次中，或者新开一个批次（不超过 K 个）。",
+          "brute_force_bottleneck": "将 n 个无标号集合划分成若干非空子集的方案数是贝尔数 B_n（n = 9 时 B_9 = 21147，毫秒级通过；但 n = 15 时 B_15 ≈ 1.38e9）。即便加上当前总耗时 >= best_time 的最优性剪枝，只要把耗时最大的慢车放在输入末尾，前 14 辆车的所有划分支路都会因当前耗时远小于 best_time 而无法剪枝，必然在 Subtask 2/3 超时。",
+          "core_insight_walkthrough": "维护每个已开批次的当前总重 grp_w[g]、当前最慢耗时 grp_max_t[g] 以及包含车辆的位掩码 grp_bits[g]。递归到第 idx 辆车时：\n1. 若当前累计耗时 acc_time >= best_time 立即剪枝返回；\n2. 若 idx == n，更新全局答案 best_time；\n3. 依次尝试将第 idx 辆车加入已开设的第 g 个批次（需满足承重不超 W 且与批内已有车辆均无冲突），增量更新该批最大耗时并递归；\n4. 若当前批数 grp_cnt < K 且单车重量 <= W，则新开一个批次放入第 idx 辆车并递归（按顺序开设新批天然消除了批次编号置换重复）。",
+          "pitfalls": [
+            "单辆车新开批次前必须检查 car_w[idx] <= cap_w，否则在存在超重车时会错误得出合法方案。",
+            "回溯恢复现场时，必须将 grp_w[g]、grp_max_t[g]、grp_bits[g] 全部完整还原，切忌漏清位掩码导致冲突误判。",
+            "此解法在 Subtask 1（n <= 9）可稳拿 20 分并验证正解，但在 n = 15 时受限于贝尔数指数爆炸必须改用状压 DP。"
+          ],
+          "annotated_code_notes": "按车辆编号顺序回溯枚举集合划分：逐一尝试并入已有合法批次或新开批次，同时用增量耗时维护最优性剪枝，在小规模下直接求得精确解。",
+          "pattern_mantra": "逐车入旧或开新，顺次建组免重排；贝尔爆炸止九车，大数还得状压来。"
+        },
+        "analysis": {
+          "题意拆解": "最直观的想法是不做状态压缩，直接按车辆编号 0 到 n - 1 依次决策：把第 idx 辆车塞入当前已经开设的某一个批次中，或者新开一个批次（不超过 K 个）。",
+          "直观想法": "将 n 个无标号集合划分成若干非空子集的方案数是贝尔数 B_n（n = 9 时 B_9 = 21147，毫秒级通过；但 n = 15 时 B_15 ≈ 1.38e9）。即便加上当前总耗时 >= best_time 的最优性剪枝，只要把耗时最大的慢车放在输入末尾，前 14 辆车的所有划分支路都会因当前耗时远小于 best_time 而无法剪枝，必然在 Subtask 2/3 超时。",
+          "解题思路": "维护每个已开批次的当前总重 grp_w[g]、当前最慢耗时 grp_max_t[g] 以及包含车辆的位掩码 grp_bits[g]。递归到第 idx 辆车时：\n1. 若当前累计耗时 acc_time >= best_time 立即剪枝返回；\n2. 若 idx == n，更新全局答案 best_time；\n3. 依次尝试将第 idx 辆车加入已开设的第 g 个批次（需满足承重不超 W 且与批内已有车辆均无冲突），增量更新该批最大耗时并递归；\n4. 若当前批数 grp_cnt < K 且单车重量 <= W，则新开一个批次放入第 idx 辆车并递归（按顺序开设新批天然消除了批次编号置换重复）。",
+          "避坑提醒": [
+            "单辆车新开批次前必须检查 car_w[idx] <= cap_w，否则在存在超重车时会错误得出合法方案。",
+            "回溯恢复现场时，必须将 grp_w[g]、grp_max_t[g]、grp_bits[g] 全部完整还原，切忌漏清位掩码导致冲突误判。",
+            "此解法在 Subtask 1（n <= 9）可稳拿 20 分并验证正解，但在 n = 15 时受限于贝尔数指数爆炸必须改用状压 DP。"
+          ],
+          "代码注释": "按车辆编号顺序回溯枚举集合划分：逐一尝试并入已有合法批次或新开批次，同时用增量耗时维护最优性剪枝，在小规模下直接求得精确解。",
+          "做题口诀": "逐车入旧或开新，顺次建组免重排；贝尔爆炸止九车，大数还得状压来。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0059",
+    "batch_id": "pub_003",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "source": "atcoder",
+    "sub_source": "atcoder_agc",
+    "source_series": "atcoder",
+    "source_uid": "atcoder:agc034_b",
+    "code": "AT_AGC034_B",
+    "pid": "AT_AGC034_B",
+    "slug": "at_agc034_b",
+    "orig_title": "[AGC034 B] B. ABC",
+    "title": "三字母子串替换",
+    "url": "https://atcoder.jp/contests/agc034/tasks/agc034_b",
+    "target_phase": 3,
+    "node_code": "p2_07_greedy_models",
+    "primary_kp": "p2_07_greedy_models",
+    "secondary_kps": [
+      "p2_06_divide_merge",
+      "p2_02_stl_containers"
+    ],
+    "node_links": [
+      {
+        "code": "p2_07_greedy_models",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_06_divide_merge",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.65
+      },
+      {
+        "code": "p2_02_stl_containers",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.45
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 3,
+    "difficulty_rating": 1666,
+    "difficulty_tier": "A",
+    "quality_tier": "A",
+    "cognitive_level": "T3",
+    "dimension_weights": {
+      "impl": 0.15,
+      "model": 0.35,
+      "thinking": 0.35,
+      "opt": 0.1,
+      "theory": 0.05
+    },
+    "tags": [
+      "AtCoder",
+      "AGC",
+      "贪心",
+      "操作不变量",
+      "逆序对",
+      "游程压缩栈"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个仅由大写字母 `A`、`B`、`C` 组成的字符串 $s$。\n\n你可以不断对字符串 $s$ 执行以下操作：\n- 选择 $s$ 中任意一个内容为 `ABC` 的连续子串，并将其替换为 `BCA`。\n\n请你计算最多可以执行多少次这样的操作。\n\n## 输入格式\n\n输入仅一行，包含一个由大写字母 `A`、`B`、`C` 组成的字符串 $s$。\n\n## 输出格式\n\n输出一行一个整数，表示最多能够执行的操作次数。\n\n## 样例说明\n\n- **样例 1**：可以依次执行 $3$ 次操作：`ABCABC` $\\to$ `BCAABC` $\\to$ `BCABCA` $\\to$ `BCBCAA`，之后不再包含子串 `ABC`，最大操作次数为 `3`。\n- **样例 2**：字符串 `C` 不含任何 `ABC` 子串，操作次数为 `0`。\n- **样例 3**：将不重叠的 `BC` 整体视为一个模块后，每个 `BC` 最多跨过其左侧同段内的所有 `A`，累计最多执行 `6` 次操作。\n\n## 数据范围\n\n对于全部测试数据，$1 \\le |s| \\le 2 \\times 10^5$，且 $s$ 中每个字符均为 `A`、`B`、`C` 之一。\n\n- **Subtask 1（20 分）**：$1 \\le |s| \\le 200$；\n- **Subtask 2（30 分）**：$1 \\le |s| \\le 15000$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "ABCABC\n",
+        "output": "3\n"
+      },
+      {
+        "input": "C\n",
+        "output": "0\n"
+      },
+      {
+        "input": "ABCACCBABCBCAABCB\n",
+        "output": "6\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(s):\n    assert 1 <= len(s) <= 200000 and set(s) <= {\"A\", \"B\", \"C\"}\n    sys.stdout.write(s + \"\\n\")\n\n\ndef main():\n    st = int(sys.argv[1])\n    cid = int(sys.argv[2])\n    rng = random.Random(340200 + st * 100 + cid)\n\n    if st == 1:\n        if cid == 1:\n            emit(\"A\")\n        elif cid == 2:\n            # Wall traps: ABBC (0), ACBC (0), AABCBBCAAABC (2+3? no: AABC->2, B wall, BC, A*3, BC -> 3 -> 5)\n            emit(\"ABBCACBC\" + \"AABCBBCAAABC\")\n        elif cid == 3:\n            # Max ops for n <= 200: 66 A's + 66 BC's -> 4356 ops\n            emit(\"A\" * 66 + \"BC\" * 66)\n        else:\n            # Random dense A/BC/wall string of length 200\n            tokens = [\"A\", \"A\", \"BC\", \"BC\", \"B\", \"C\"]\n            s = \"\"\n            while len(s) < 200:\n                t = rng.choice(tokens)\n                if len(s) + len(t) <= 200:\n                    s += t\n                else:\n                    s += \"A\"\n            emit(s)\n    elif st == 2:\n        if cid == 1:\n            # Anti-O(n^2)/O(n^3) brute hack: 5000 A's + 5000 BC's -> 2.5e7 ops\n            emit(\"A\" * 5000 + \"BC\" * 5000)\n        elif cid == 2:\n            # Repeated ABC * 5000 -> 12,497,500 ops\n            emit(\"ABC\" * 5000)\n        elif cid == 3:\n            # Multi-segment with B-walls and C-walls separating large blocks\n            seg1 = \"A\" * 1500 + \"BC\" * 1500\n            seg2 = \"A\" * 1200 + \"BC\" * 1200\n            seg3 = \"ABC\" * 1500\n            emit(seg1 + \"B\" + seg2 + \"C\" + seg3 + \"BB\" + \"A\" * 500 + \"BC\" * 400)\n        else:\n            # Random dense string length 15000\n            parts = []\n            tot = 0\n            while tot < 14998:\n                r = rng.random()\n                if r < 0.44:\n                    parts.append(\"A\")\n                    tot += 1\n                elif r < 0.88:\n                    parts.append(\"BC\")\n                    tot += 2\n                elif r < 0.94:\n                    parts.append(\"B\")\n                    tot += 1\n                else:\n                    parts.append(\"C\")\n                    tot += 1\n            emit(\"\".join(parts))\n    else:\n        if cid == 1:\n            # Extreme 64-bit overflow hack: 66666 A's + 66667 BC's -> 4,444,422,222 (> 2^32!)\n            emit(\"A\" * 66666 + \"BC\" * 66667)\n        elif cid == 2:\n            # Repeated (ABC)*66666 -> 2,222,188,890 (> 2^31-1!)\n            emit(\"ABC\" * 66666)\n        elif cid == 3:\n            # Wall traps separating huge blocks (length = 195002 <= 200000; kills missing wall reset)\n            s = (\n                \"A\" * 30000 + \"B\" + \"BC\" * 30000\n                + \"A\" * 20000 + \"C\" + \"BC\" * 20000\n                + \"A\" * 15000 + \"BC\" * 15000\n            )\n            emit(s)\n        else:\n            # Random dense A/BC/wall string of length 120000 (~35 KB compressed)\n            parts = []\n            tot = 0\n            while tot < 119998:\n                r = rng.random()\n                if r < 0.45:\n                    parts.append(\"A\")\n                    tot += 1\n                elif r < 0.90:\n                    parts.append(\"BC\")\n                    tot += 2\n                elif r < 0.95:\n                    parts.append(\"B\")\n                    tot += 1\n                else:\n                    parts.append(\"C\")\n                    tot += 1\n            emit(\"\".join(parts))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "虚拟字符缩块（BC -> D）+ 线性前缀 A 计数",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(n)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n\n    long long ans = 0;\n    long long prefix_a = 0;\n    size_t n = s.size();\n\n    for (size_t i = 0; i < n; ++i) {\n        if (s[i] == 'A') {\n            ++prefix_a;\n        } else if (s[i] == 'B' && i + 1 < n && s[i + 1] == 'C') {\n            ans += prefix_a;\n            ++i;\n        } else {\n            prefix_a = 0;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每次操作把相邻的 `ABC` 变成 `BCA`，本质上是让紧贴在一起的二元组 `BC` 整体向左跨越一个字符 `A`（即 `A` + `BC` -> `BC` + `A`）。需要判断操作能否凭空制造或破坏新的 `BC`，并求出最大操作次数。",
+          "brute_force_bottleneck": "若每次在字符串里暴力搜索 `ABC` 并原地替换，在 `AA...ABCBC...BC` 这种串上最多可执行约 (|s|/3)^2 ≈ 4.4e9 次操作，单次模拟即远超时间限制，必须寻找操作不变量直接计数。",
+          "core_insight_walkthrough": "把每一个连续的 `BC` 缩成单个虚拟字符 `D`。检验操作 `X ABC Y -> X BCA Y` 的边界可知：操作前后 `BC` 既不会与左侧字符 `X` 或右侧字符 `Y` 拼出新 `BC`，也不会被拆碎——`BC` 的数量与完整性是严格不变量！因此任何既不是 `A` 也不是 `BC` 一部分的落单 `B` 或 `C` 都像一堵不可逾越的“墙”，将原串分割成若干相互独立的仅含 `A` 与 `D` 的区间。在每个独立区间内，每次操作把一个相邻的 `AD` 变为 `DA`，严格消去 1 对 `(A, D)` 逆序对，直至变成 `DD...DAA...A`。故无论按什么顺序操作，总操作数恒等于每段内每个 `D` 左侧的 `A` 数量之和！一趟线性扫描即可 O(n) 解决。",
+          "pitfalls": [
+            "最大操作数出现在前 1/3 全为 `A`、后 2/3 全为 `BC` 时，答案高达 66666 * 66667 ≈ 4.44e9，超过 32 位有符号甚至无符号整型上限，必须使用 long long！",
+            "遇到落单的 `B`（后一位不是 `C`，如 `ABBC` 中的第一个 `B`）或落单的 `C` 时，必须立刻将当前段的前缀 `A` 计数器 prefix_a 清零。",
+            "匹配到 `BC` 时，循环下标 i 需要额外自增 1 以跳过已消耗的 `C`，避免把 `BC` 中的 `C` 误判为阻断墙把 prefix_a 清零！"
+          ],
+          "annotated_code_notes": "线性遍历字符串维护当前无墙段内累积的 prefix_a：遇 `A` 加一；遇 `BC` 则累加 prefix_a 至 ans 并跳过下一字符 `C`；遇其余落单 `B` 或 `C` 立即清零 prefix_a。",
+          "pattern_mantra": "合体必西成整体，左跨字母不生灭；落单字符筑高墙，段内累阿即答案。"
+        },
+        "analysis": {
+          "题意拆解": "每次操作把相邻的 `ABC` 变成 `BCA`，本质上是让紧贴在一起的二元组 `BC` 整体向左跨越一个字符 `A`（即 `A` + `BC` -> `BC` + `A`）。需要判断操作能否凭空制造或破坏新的 `BC`，并求出最大操作次数。",
+          "直观想法": "若每次在字符串里暴力搜索 `ABC` 并原地替换，在 `AA...ABCBC...BC` 这种串上最多可执行约 (|s|/3)^2 ≈ 4.4e9 次操作，单次模拟即远超时间限制，必须寻找操作不变量直接计数。",
+          "解题思路": "把每一个连续的 `BC` 缩成单个虚拟字符 `D`。检验操作 `X ABC Y -> X BCA Y` 的边界可知：操作前后 `BC` 既不会与左侧字符 `X` 或右侧字符 `Y` 拼出新 `BC`，也不会被拆碎——`BC` 的数量与完整性是严格不变量！因此任何既不是 `A` 也不是 `BC` 一部分的落单 `B` 或 `C` 都像一堵不可逾越的“墙”，将原串分割成若干相互独立的仅含 `A` 与 `D` 的区间。在每个独立区间内，每次操作把一个相邻的 `AD` 变为 `DA`，严格消去 1 对 `(A, D)` 逆序对，直至变成 `DD...DAA...A`。故无论按什么顺序操作，总操作数恒等于每段内每个 `D` 左侧的 `A` 数量之和！一趟线性扫描即可 O(n) 解决。",
+          "避坑提醒": [
+            "最大操作数出现在前 1/3 全为 `A`、后 2/3 全为 `BC` 时，答案高达 66666 * 66667 ≈ 4.44e9，超过 32 位有符号甚至无符号整型上限，必须使用 long long！",
+            "遇到落单的 `B`（后一位不是 `C`，如 `ABBC` 中的第一个 `B`）或落单的 `C` 时，必须立刻将当前段的前缀 `A` 计数器 prefix_a 清零。",
+            "匹配到 `BC` 时，循环下标 i 需要额外自增 1 以跳过已消耗的 `C`，避免把 `BC` 中的 `C` 误判为阻断墙把 prefix_a 清零！"
+          ],
+          "代码注释": "线性遍历字符串维护当前无墙段内累积的 prefix_a：遇 `A` 加一；遇 `BC` 则累加 prefix_a 至 ans 并跳过下一字符 `C`；遇其余落单 `B` 或 `C` 立即清零 prefix_a。",
+          "做题口诀": "合体必西成整体，左跨字母不生灭；落单字符筑高墙，段内累阿即答案。"
+        }
+      },
+      {
+        "approach_name": "阻断墙分段 + 归并排序逆序对建模",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(n log n)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_06_divide_merge"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nlong long count_inversions(vector<int>& arr, vector<int>& tmp, int l, int r) {\n    if (r - l <= 1) return 0;\n    int mid = l + (r - l) / 2;\n    long long inv = count_inversions(arr, tmp, l, mid) + count_inversions(arr, tmp, mid, r);\n\n    int i = l, j = mid, k = l;\n    while (i < mid && j < r) {\n        if (arr[i] <= arr[j]) {\n            tmp[k++] = arr[i++];\n        } else {\n            // arr[i] == 1 ('A') and arr[j] == 0 ('BC') -> mid - i inversions\n            inv += (mid - i);\n            tmp[k++] = arr[j++];\n        }\n    }\n    while (i < mid) tmp[k++] = arr[i++];\n    while (j < r) tmp[k++] = arr[j++];\n    for (int p = l; p < r; ++p) arr[p] = tmp[p];\n    return inv;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n\n    long long total_ops = 0;\n    vector<int> seg;\n    vector<int> scratch;\n    seg.reserve(s.size());\n\n    auto flush_segment = [&]() {\n        if (seg.size() >= 2) {\n            scratch.resize(seg.size());\n            total_ops += count_inversions(seg, scratch, 0, static_cast<int>(seg.size()));\n        }\n        seg.clear();\n    };\n\n    size_t n = s.size();\n    for (size_t i = 0; i < n; ) {\n        if (s[i] == 'A') {\n            seg.push_back(1);\n            ++i;\n        } else if (s[i] == 'B' && i + 1 < n && s[i + 1] == 'C') {\n            seg.push_back(0);\n            i += 2;\n        } else {\n            flush_segment();\n            ++i;\n        }\n    }\n    flush_segment();\n\n    cout << total_ops << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "通过把 `BC` 整体编码为数字 `0`、把 `A` 编码为数字 `1`，一次合法操作 `ABC -> BCA` 就精确等价于相邻逆序对 `(1, 0)` 的一次冒泡交换 `(1, 0) -> (0, 1)`。题目由此彻底归约为经典的“分段逆序对总数”问题。",
+          "brute_force_bottleneck": "冒泡排序交换的次数恒等于初始序列的逆序对数，因此无需纠结“应该先换左边还是先换右边”——任何合法操作顺序最终停机时的步数都完全相同，且可用分治归并排序在 O(n log n) 内严谨求得。",
+          "core_insight_walkthrough": "顺序扫描原串构造各独立段的 0/1 数组 seg：遇到 `A` 压入 `1`；遇到连续的 `BC` 压入 `0` 并步进 2 位；遇到落单 `B` 或 `C`（墙）时结算当前段并清空 seg。对每个长度至少为 2 的独立 0/1 段调用经典归并排序 count_inversions(seg, 0, len)：在合并有序左右半段时，每当右半段的 `0` 小于左半段的 `1`，左半段剩余全部 mid - i 个元素均构成逆序对，累加 mid - i 至 total_ops。遍历结束后别忘了结算末尾最后一段。",
+          "pitfalls": [
+            "原串末尾若没有墙字符，循环结束后必须在外部额外调用一次 flush_segment()，否则会遗漏最后一段的贡献。",
+            "归并计数中单段逆序对数可达 4.44e9，count_inversions 的返回值与 total_ops 均必须使用 long long。",
+            "合并时相等元素必须先取左半段（arr[i] <= arr[j]），否则相等元素也会被误算为逆序对。"
+          ],
+          "annotated_code_notes": "将原串按落单 `B`/`C` 墙拆分成多个仅含 `1`(`A`) 与 `0`(`BC`) 的独立序列，逐段调用标准分治归并排序统计严格逆序对数并累加。",
+          "pattern_mantra": "字母编一必西零，换串等价冒泡行；遇墙分段归并算，逆序总数步数定。"
+        },
+        "analysis": {
+          "题意拆解": "通过把 `BC` 整体编码为数字 `0`、把 `A` 编码为数字 `1`，一次合法操作 `ABC -> BCA` 就精确等价于相邻逆序对 `(1, 0)` 的一次冒泡交换 `(1, 0) -> (0, 1)`。题目由此彻底归约为经典的“分段逆序对总数”问题。",
+          "直观想法": "冒泡排序交换的次数恒等于初始序列的逆序对数，因此无需纠结“应该先换左边还是先换右边”——任何合法操作顺序最终停机时的步数都完全相同，且可用分治归并排序在 O(n log n) 内严谨求得。",
+          "解题思路": "顺序扫描原串构造各独立段的 0/1 数组 seg：遇到 `A` 压入 `1`；遇到连续的 `BC` 压入 `0` 并步进 2 位；遇到落单 `B` 或 `C`（墙）时结算当前段并清空 seg。对每个长度至少为 2 的独立 0/1 段调用经典归并排序 count_inversions(seg, 0, len)：在合并有序左右半段时，每当右半段的 `0` 小于左半段的 `1`，左半段剩余全部 mid - i 个元素均构成逆序对，累加 mid - i 至 total_ops。遍历结束后别忘了结算末尾最后一段。",
+          "避坑提醒": [
+            "原串末尾若没有墙字符，循环结束后必须在外部额外调用一次 flush_segment()，否则会遗漏最后一段的贡献。",
+            "归并计数中单段逆序对数可达 4.44e9，count_inversions 的返回值与 total_ops 均必须使用 long long。",
+            "合并时相等元素必须先取左半段（arr[i] <= arr[j]），否则相等元素也会被误算为逆序对。"
+          ],
+          "代码注释": "将原串按落单 `B`/`C` 墙拆分成多个仅含 `1`(`A`) 与 `0`(`BC`) 的独立序列，逐段调用标准分治归并排序统计严格逆序对数并累加。",
+          "做题口诀": "字母编一必西零，换串等价冒泡行；遇墙分段归并算，逆序总数步数定。"
+        }
+      },
+      {
+        "approach_name": "游程压缩栈（RLE Stack）直接模拟归约",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(n)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstruct Run {\n    char ch;\n    long long cnt;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n\n    vector<Run> st;\n    st.reserve(s.size());\n    long long ops = 0;\n\n    auto push_run = [&](char c, long long k) {\n        if (!st.empty() && st.back().ch == c) {\n            st.back().cnt += k;\n        } else {\n            st.push_back({c, k});\n        }\n    };\n\n    for (char ch : s) {\n        if (ch == 'C' && st.size() >= 2 &&\n            st.back().ch == 'B' && st.back().cnt == 1 &&\n            st[st.size() - 2].ch == 'A') {\n            long long a_cnt = st[st.size() - 2].cnt;\n            ops += a_cnt;\n            st.pop_back(); // pop ('B', 1)\n            st.pop_back(); // pop ('A', a_cnt)\n            // Replace A^k BC with BC A^k\n            push_run('B', 1);\n            push_run('C', 1);\n            push_run('A', a_cnt);\n        } else {\n            push_run(ch, 1);\n        }\n    }\n\n    cout << ops << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "如果不做预先字符替换，能否直接用栈模拟整个 `ABC -> BCA` 的化简过程？关键在于发现连续的 k 个 `A` 遇到紧随其后的 `BC` 时，会一口气执行 k 次替换把 `A^k BC` 变成 `BC A^k`！",
+          "brute_force_bottleneck": "逐字符压栈并在栈顶反复弹出 `ABC` 再压回 `BCA` 的朴素模拟，在 `A^k BC` 上会把整段 `A` 弹出再重压 O(k) 次，最坏退化为 O(n^2)。若改用游程压缩栈（Run-Length Encoded Stack），将相邻相同字符合并为 `(ch, cnt)` 一项，则 `A^k BC -> BC A^k` 只需 O(1) 次弹栈压栈！",
+          "core_insight_walkthrough": "维护游程栈 st，保证栈中相邻两项的字符 ch 永远不同。从左向右逐个读取字符 ch：\n- 当读入 `C`，且栈顶恰为 `('B', 1)`、次栈顶为 `('A', k)` 时，说明刚刚凑出 `A^k BC`！此时 `BC` 将连续向左跨越全部 k 个 `A`（累计 ops += k），弹出 `('B', 1)` 与 `('A', k)`，依次压入 `'B'`、`'C'` 与 `('A', k)`（push_run 自动与下方同字符合并）。\n- 值得注意的是：因为次栈顶 `('A', k)` 下面绝不可能是 `'A'`，新落位在左侧的 `'B'`、`'C'` 绝不可能向左触发连锁新 `ABC`，只需把 `('A', k)` 留回栈顶等待后续 `BC` 即可！\n- 其余情况直接调用 push_run(ch, 1) 合并压栈。全程每个输入字符至多引发常数次栈操作，总时间严格 O(n)。",
+          "pitfalls": [
+            "触发归约的条件必须是栈顶 `('B', 1)` 计数严格等于 1（`st.back().cnt == 1`）：若栈顶是 `('B', 2)`（对应 `ABBC`），多余的 `B` 隔开了 `A` 与 `BC`，绝不能触发替换！",
+            "游程段长度 cnt 与总操作数 ops 均应使用 long long 防止大串溢出。",
+            "弹出 `('B', 1)` 和 `('A', k)` 后，按 `B`、`C`、`A^k` 顺序依次通过 push_run 压回，可自动保持相邻项字符互异的不变式。"
+          ],
+          "annotated_code_notes": "用游程压缩栈直接在线模拟 `A^k BC -> BC A^k` 的整块归约：通过 push_run 合并相邻同字符，每次读到 `C` 检查栈顶是否为 `('A', k) + ('B', 1)` 并 O(1) 完成整块跨位与计数。",
+          "pattern_mantra": "同字合并游程栈，遇西验顶阿单贝；整块左跨常数步，直接模拟也线性。"
+        },
+        "analysis": {
+          "题意拆解": "如果不做预先字符替换，能否直接用栈模拟整个 `ABC -> BCA` 的化简过程？关键在于发现连续的 k 个 `A` 遇到紧随其后的 `BC` 时，会一口气执行 k 次替换把 `A^k BC` 变成 `BC A^k`！",
+          "直观想法": "逐字符压栈并在栈顶反复弹出 `ABC` 再压回 `BCA` 的朴素模拟，在 `A^k BC` 上会把整段 `A` 弹出再重压 O(k) 次，最坏退化为 O(n^2)。若改用游程压缩栈（Run-Length Encoded Stack），将相邻相同字符合并为 `(ch, cnt)` 一项，则 `A^k BC -> BC A^k` 只需 O(1) 次弹栈压栈！",
+          "解题思路": "维护游程栈 st，保证栈中相邻两项的字符 ch 永远不同。从左向右逐个读取字符 ch：\n- 当读入 `C`，且栈顶恰为 `('B', 1)`、次栈顶为 `('A', k)` 时，说明刚刚凑出 `A^k BC`！此时 `BC` 将连续向左跨越全部 k 个 `A`（累计 ops += k），弹出 `('B', 1)` 与 `('A', k)`，依次压入 `'B'`、`'C'` 与 `('A', k)`（push_run 自动与下方同字符合并）。\n- 值得注意的是：因为次栈顶 `('A', k)` 下面绝不可能是 `'A'`，新落位在左侧的 `'B'`、`'C'` 绝不可能向左触发连锁新 `ABC`，只需把 `('A', k)` 留回栈顶等待后续 `BC` 即可！\n- 其余情况直接调用 push_run(ch, 1) 合并压栈。全程每个输入字符至多引发常数次栈操作，总时间严格 O(n)。",
+          "避坑提醒": [
+            "触发归约的条件必须是栈顶 `('B', 1)` 计数严格等于 1（`st.back().cnt == 1`）：若栈顶是 `('B', 2)`（对应 `ABBC`），多余的 `B` 隔开了 `A` 与 `BC`，绝不能触发替换！",
+            "游程段长度 cnt 与总操作数 ops 均应使用 long long 防止大串溢出。",
+            "弹出 `('B', 1)` 和 `('A', k)` 后，按 `B`、`C`、`A^k` 顺序依次通过 push_run 压回，可自动保持相邻项字符互异的不变式。"
+          ],
+          "代码注释": "用游程压缩栈直接在线模拟 `A^k BC -> BC A^k` 的整块归约：通过 push_run 合并相邻同字符，每次读到 `C` 检查栈顶是否为 `('A', k) + ('B', 1)` 并 O(1) 完成整块跨位与计数。",
+          "做题口诀": "同字合并游程栈，遇西验顶阿单贝；整块左跨常数步，直接模拟也线性。"
+        }
+      },
+      {
+        "approach_name": "暴力循环查找并原地替换模拟（Subtask 1 部分分）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(n^3)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(n^3)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n\n    long long ops = 0;\n    while (true) {\n        size_t pos = s.find(\"ABC\");\n        if (pos == string::npos) break;\n        s[pos] = 'B';\n        s[pos + 1] = 'C';\n        s[pos + 2] = 'A';\n        ++ops;\n    }\n\n    cout << ops << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由于题目允许任意顺序选择 `ABC` 替换为 `BCA`（且已被证明总步数与选择顺序无关），最朴素的暴力做法就是反复在字符串中查找子串 `ABC` 并原地改成 `BCA`，直到找不到为止。",
+          "brute_force_bottleneck": "当 |s| <= 200（Subtask 1）时，最多只有 66 * 66 = 4356 次操作，每次 `s.find(\"ABC\")` 扫描不超过 200 个字符，总运算量不足 10^6，毫秒级即可通过；但在 Subtask 2（|s| = 15000）中操作数达 2.5e7、每次查找扫描数千字符，总耗时超过 10^11 次比较，必定超时。",
+          "core_insight_walkthrough": "写一个 while 循环，每轮调用 `s.find(\"ABC\")` 定位最靠左的 `ABC` 起始下标 pos；若返回 `string::npos` 说明已无可操作子串，退出循环输出计数器 ops；否则原地改写 `s[pos] = 'B', s[pos+1] = 'C', s[pos+2] = 'A'` 并令 ops 加 1。",
+          "pitfalls": [
+            "虽然在 Subtask 1 答案不超过 4400，仍应把 ops 声明为 long long 保持良好习惯。",
+            "该做法时间复杂度最坏达 O(|s|^3)，仅适用于 Subtask 1 拿分与小数据对拍验证，无法通过中大规模数据。"
+          ],
+          "annotated_code_notes": "死循环调用 std::string::find 查找子串 `ABC` 并原地覆写为 `BCA`，统计总替换次数。",
+          "pattern_mantra": "暴搜子串原地换，简明无脑验小点；立方量级难过万，善用缩块方满分。"
+        },
+        "analysis": {
+          "题意拆解": "由于题目允许任意顺序选择 `ABC` 替换为 `BCA`（且已被证明总步数与选择顺序无关），最朴素的暴力做法就是反复在字符串中查找子串 `ABC` 并原地改成 `BCA`，直到找不到为止。",
+          "直观想法": "当 |s| <= 200（Subtask 1）时，最多只有 66 * 66 = 4356 次操作，每次 `s.find(\"ABC\")` 扫描不超过 200 个字符，总运算量不足 10^6，毫秒级即可通过；但在 Subtask 2（|s| = 15000）中操作数达 2.5e7、每次查找扫描数千字符，总耗时超过 10^11 次比较，必定超时。",
+          "解题思路": "写一个 while 循环，每轮调用 `s.find(\"ABC\")` 定位最靠左的 `ABC` 起始下标 pos；若返回 `string::npos` 说明已无可操作子串，退出循环输出计数器 ops；否则原地改写 `s[pos] = 'B', s[pos+1] = 'C', s[pos+2] = 'A'` 并令 ops 加 1。",
+          "避坑提醒": [
+            "虽然在 Subtask 1 答案不超过 4400，仍应把 ops 声明为 long long 保持良好习惯。",
+            "该做法时间复杂度最坏达 O(|s|^3)，仅适用于 Subtask 1 拿分与小数据对拍验证，无法通过中大规模数据。"
+          ],
+          "代码注释": "死循环调用 std::string::find 查找子串 `ABC` 并原地覆写为 `BCA`，统计总替换次数。",
+          "做题口诀": "暴搜子串原地换，简明无脑验小点；立方量级难过万，善用缩块方满分。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0060",
+    "batch_id": "pub_003",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "source": "international_oi_usaco",
+    "sub_source": "ojuz_joi",
+    "source_series": "ojuz",
+    "source_uid": "ojuz:JOI18_art",
+    "code": "OJUZ_JOI18_ART",
+    "pid": "OJUZ_JOI18_ART",
+    "slug": "ojuz_joi18_art",
+    "orig_title": "[JOI18_art] Art Exhibition",
+    "title": "美术展览",
+    "url": "https://oj.uz/problem/view/JOI18_art",
+    "target_phase": 3,
+    "node_code": "p2_12_linear_dp",
+    "primary_kp": "p2_12_linear_dp",
+    "secondary_kps": [
+      "p2_01_struct_custom_sort",
+      "p1_10_complexity_prefix_two_ptr",
+      "p3_05_segment_tree_core"
+    ],
+    "node_links": [
+      {
+        "code": "p2_12_linear_dp",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_01_struct_custom_sort",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.65
+      },
+      {
+        "code": "p1_10_complexity_prefix_two_ptr",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      },
+      {
+        "code": "p3_05_segment_tree_core",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 3,
+    "difficulty_rating": 1624,
+    "difficulty_tier": "S",
+    "quality_tier": "S",
+    "cognitive_level": "T3",
+    "dimension_weights": {
+      "impl": 0.2,
+      "model": 0.3,
+      "thinking": 0.3,
+      "opt": 0.15,
+      "theory": 0.05
+    },
+    "tags": [
+      "JOI",
+      "排序",
+      "前缀和",
+      "线性DP",
+      "最大子段和",
+      "线段树"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\nJOI 共和国即将举办一场盛大的美术展览。全国各地共有 $N$ 件候选美术品（编号为 $1$ 到 $N$），其中第 $i$ 件美术品的**尺寸**为 $A_i$、**艺术价值**为 $B_i$。\n\n展厅空间足够宽敞，你可以从中挑选**至少一件**美术品参展（允许全部选出）。为了兼顾展品视觉尺度的协调性与整体艺术价值，评委会制定了如下评分标准：\n- 记所选参展美术品中的最大尺寸为 $A_{\\max}$，最小尺寸为 $A_{\\min}$；\n- 记所选参展美术品的总艺术价值为 $S = \\sum B_i$；\n- 该参展方案的综合得分为：\n  $$S - (A_{\\max} - A_{\\min})$$\n\n请你编写程序，计算所有合法参展方案中综合得分 $S - (A_{\\max} - A_{\\min})$ 的**最大值**。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示候选美术品的数量。\n\n接下来 $N$ 行，第 $i$ 行包含两个正整数 $A_i, B_i$，分别表示第 $i$ 件美术品的尺寸与艺术价值。\n\n## 输出格式\n\n输出一行一个整数，表示综合得分 $S - (A_{\\max} - A_{\\min})$ 的最大值。\n\n## 样例说明\n\n- **样例 1**：选择第 $1$ 件 $(2, 3)$ 与第 $3$ 件 $(4, 5)$ 美术品，总价值 $S = 3 + 5 = 8$，尺寸极差 $A_{\\max} - A_{\\min} = 4 - 2 = 2$，综合得分为 $8 - 2 = 6$。可以证明不存在得分更高的选法。\n- **样例 2**：按尺寸排序后挑选尺寸在 $[4, 5]$ 范围内的第 $1, 5, 6$ 件美术品，总价值 $1 + 2 + 3 = 6$、极差 $5 - 4 = 1$ 得 $5$；若挑选尺寸在 $[1, 5]$ 范围内的第 $2, 1, 5, 6$ 件美术品，总价值 $5 + 1 + 2 + 3 = 11$、极差 $5 - 1 = 4$，综合得分为 $11 - 4 = 7$，为全局最优。\n- **样例 3**：尺寸和总价值均超过 $32$ 位有符号整型上限，需要使用 $64$ 位整数运算，最大得分为 `4232545716`。\n\n## 数据范围\n\n对于全部测试数据，$2 \\le N \\le 5 \\times 10^5$，$1 \\le A_i \\le 10^{15}$，$1 \\le B_i \\le 10^9$。\n\n- **Subtask 1（20 分）**：$2 \\le N \\le 16$；\n- **Subtask 2（30 分）**：$2 \\le N \\le 5000$；\n- **Subtask 3（50 分）**：无特殊限制。",
+    "samples": [
+      {
+        "input": "3\n2 3\n11 2\n4 5\n",
+        "output": "6\n"
+      },
+      {
+        "input": "6\n4 1\n1 5\n10 3\n9 1\n4 2\n5 3\n",
+        "output": "7\n"
+      },
+      {
+        "input": "15\n1543361732 260774320\n2089759661 257198921\n1555665663 389548466\n4133306295 296394520\n2596448427 301103944\n1701413087 274491541\n2347488426 912791996\n2133012079 444074242\n2659886224 656957044\n1345396764 259870638\n2671164286 233246973\n2791812672 585862344\n2996614635 91065315\n971304780 488995617\n1523452673 988137562\n",
+        "output": "4232545716\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(items):\n    n = len(items)\n    assert 2 <= n <= 500000\n    sys.stdout.write(f\"{n}\\n\")\n    out = []\n    for a, b in items:\n        assert 1 <= a <= 10**15 and 1 <= b <= 10**9\n        out.append(f\"{a} {b}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    st = int(sys.argv[1])\n    cid = int(sys.argv[2])\n    rng = random.Random(20180200 + st * 100 + cid)\n\n    if st == 1:\n        if cid == 1:\n            # N=2 single artwork strictly better than taking both (huge gap)\n            emit([(1, 10**9), (10**15, 500000000)])\n        elif cid == 2:\n            # Duplicate A_i ties + unsorted order\n            emit([(50, 10), (50, 20), (50, 30), (10, 15), (100, 12), (50, 40)])\n        elif cid == 3:\n            # Multi-element interior range optimal (skipping extreme endpoints)\n            emit([\n                (1, 5), (1000, 20), (1005, 18), (1009, 25), (1012, 15),\n                (5000, 10), (10000, 40), (10010, 35), (50000, 20)\n            ])\n        else:\n            # Random N=16\n            items = [(rng.randint(1, 10**6), rng.randint(1, 500000)) for _ in range(16)]\n            emit(items)\n    elif st == 2:\n        if cid == 1:\n            # Unsorted random N=200 with 10^15 scale\n            items = [(rng.randint(1, 10**12), rng.randint(1, 10**9)) for _ in range(200)]\n            emit(items)\n        elif cid == 2:\n            # All equal A_i = 10^15, B_i = 10^9 -> tests 64-bit sum (3e12) & duplicate A_i\n            emit([(10**15, 10**9) for _ in range(3000)])\n        elif cid == 3:\n            # Tight multi-cluster traps with varied local optima (N=750)\n            items = []\n            for cluster in range(25):\n                base_a = 10**12 + cluster * 10**10\n                for j in range(30):\n                    items.append((base_a + rng.randint(0, 2 * 10**8), rng.randint(1, 10**8)))\n            rng.shuffle(items)\n            emit(items)\n        else:\n            # Alternating huge-gap single-element optimal trap in ST2 (N=750, kills require_len_ge_2!)\n            items = []\n            for i in range(750):\n                b_val = 10**9 if i == 432 else 100000 + (i % 97)\n                items.append((1 + i * 2 * 10**11, b_val))\n            rng.shuffle(items)\n            emit(items)\n    else:\n        if cid == 1:\n            # Full declared upper bound N=500000! Period-25 huge-value blocks near 10^15\n            # Compresses tightly (~38 KB) while testing full N=5e5 array bounds & 64-bit sum (> 4e14)!\n            levels = [(9 * 10**14 + k * 2 * 10**9, 900000000 + (k % 15) * 3000000) for k in range(25)]\n            items = [levels[24 - (i % 25)] for i in range(500000)]\n            emit(items)\n        elif cid == 2:\n            # N=45000 with 150 distinct duplicate A_i clusters near 10^15 (kills naive unique/no-tie bugs)\n            items = []\n            for k in range(150):\n                a_val = 10**15 - k * 3 * 10**11\n                b_val = 500000000 + (k % 10) * 50000000\n                for _ in range(300):\n                    items.append((a_val, b_val))\n            emit(items)\n        elif cid == 3:\n            # N=40000 huge-gap single-element optimal (200 levels spaced by 5e12 + 1 isolated 10^9 artwork)\n            levels = [(1 + k * 5 * 10**12, 1000 + (k % 20)) for k in range(200)]\n            items = [levels[199 - (i % 200)] for i in range(39999)]\n            items.insert(19876, (5 * 10**14 + 2 * 10**12, 10**9))\n            emit(items)\n        else:\n            # Anti-O(uniqA^2) Hack: N=68000 ALL DISTINCT A_i (reversed arithmetic progression)!\n            # Compresses to ~154 KB while crushing O(uniqA^2) in ~1315ms > 1000ms TL!\n            m = 68000\n            items = [(2 * (m - i) + 1, 4 if i % 3 == 0 else 1) for i in range(m)]\n            emit(items)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "按尺寸排序 + 拆项前缀最值线性扫描",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N log N)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_01_struct_custom_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct Artwork {\n    long long size;\n    long long value;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<Artwork> art(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> art[i].size >> art[i].value;\n    }\n\n    sort(art.begin(), art.end(), [](const Artwork& a, const Artwork& b) {\n        return a.size < b.size;\n    });\n\n    long long pref = 0;\n    long long min_left = -(art[0].size); // P_0 - A_1\n    long long ans = art[0].value;\n\n    for (int i = 0; i < n; ++i) {\n        // Consider choosing artwork i as the left endpoint l = i: g(l) = P_{l-1} - A_l\n        long long g_cur = pref - art[i].size;\n        if (g_cur < min_left) min_left = g_cur;\n\n        pref += art[i].value;\n        long long score = (pref - art[i].size) - min_left;\n        if (score > ans) ans = score;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求从 N 件美术品中挑出一个非空子集最大化 sum(B_i) - (A_max - A_min)。观察核心单调性：由于所有美术品的艺术价值 B_i 严格为正，一旦确定了所选集合的最小尺寸展品与最大尺寸展品，把尺寸介于两者之间的所有候选展品全部一并选上，既不会增大极差 A_max - A_min，又能严格增加总价值 S！",
+          "brute_force_bottleneck": "若暴力枚举所有 2^N - 1 个非空子集，仅能通过 N <= 16；即使排序后知道最优解必为连续区间，枚举所有左右端点 (l, r) 也需要 O(N^2)，在 N = 5e5 时超时。将目标式按左右端点拆项分离后，即可线性扫描维护历史最优左端点。",
+          "core_insight_walkthrough": "先将所有美术品按尺寸 A_i 升序排列（相同尺寸之间任意排列，因为最优连续区间总会贪心地把同尺寸正价值展品一并纳入）。记前缀价值和 P_k = sum_{j=1..k} B_j（P_0 = 0）。对于任意连续非空区间 [l, r]（1 <= l <= r <= N），其综合得分为：\n(P_r - P_{l-1}) - (A_r - A_l) = (P_r - A_r) - (P_{l-1} - A_l)。\n固定右端点 r 时，只需让左端点贡献 g(l) = P_{l-1} - A_l 尽可能小！于是从左到右扫描 r = 1..N：先用当前的 P_{r-1} - A_r 更新历史最小值 min_left（确保覆盖仅选第 r 件单展品的 l = r 情形），再把 B_r 累加进 pref，用 (pref - A_r) - min_left 更新全局最大值 ans。总时间复杂度 O(N log N)（瓶颈仅在排序）。",
+          "pitfalls": [
+            "A_i 高达 10^15、前缀价值和 P_r 最高可达 5e14，min_left 可能低至 -10^15，全部变量与结构体成员必须使用 64 位整型 long long。",
+            "务必在把 B_i 加进前缀和 pref 之前先更新 min_left = min(min_left, pref - A_i)，这样才对应 P_{l-1} - A_l 且正确涵盖单元素区间 [i, i]（得分恰好为 B_i）；若写成先加 B_i 再更新 min_left，则会丢失左端点自身的艺术价值 B_l。",
+            "扫描时不要把答案更新限制在 l < r（即强制至少选两件展品）：当任意两件展品尺寸差都极大时，最优解恰好是只选单件最大价值展品。"
+          ],
+          "annotated_code_notes": "按尺寸 A 升序排序后，一趟扫描动态维护前缀价值和 pref 以及最小左端项 min_left = min(P_{l-1} - A_l)，每步用 (P_r - A_r) - min_left 刷新最优解。",
+          "pattern_mantra": "正值夹间全收入，排完尺寸变区间；前缀拆项分左右，边扫边留左极小。"
+        },
+        "analysis": {
+          "题意拆解": "题目要求从 N 件美术品中挑出一个非空子集最大化 sum(B_i) - (A_max - A_min)。观察核心单调性：由于所有美术品的艺术价值 B_i 严格为正，一旦确定了所选集合的最小尺寸展品与最大尺寸展品，把尺寸介于两者之间的所有候选展品全部一并选上，既不会增大极差 A_max - A_min，又能严格增加总价值 S！",
+          "直观想法": "若暴力枚举所有 2^N - 1 个非空子集，仅能通过 N <= 16；即使排序后知道最优解必为连续区间，枚举所有左右端点 (l, r) 也需要 O(N^2)，在 N = 5e5 时超时。将目标式按左右端点拆项分离后，即可线性扫描维护历史最优左端点。",
+          "解题思路": "先将所有美术品按尺寸 A_i 升序排列（相同尺寸之间任意排列，因为最优连续区间总会贪心地把同尺寸正价值展品一并纳入）。记前缀价值和 P_k = sum_{j=1..k} B_j（P_0 = 0）。对于任意连续非空区间 [l, r]（1 <= l <= r <= N），其综合得分为：\n(P_r - P_{l-1}) - (A_r - A_l) = (P_r - A_r) - (P_{l-1} - A_l)。\n固定右端点 r 时，只需让左端点贡献 g(l) = P_{l-1} - A_l 尽可能小！于是从左到右扫描 r = 1..N：先用当前的 P_{r-1} - A_r 更新历史最小值 min_left（确保覆盖仅选第 r 件单展品的 l = r 情形），再把 B_r 累加进 pref，用 (pref - A_r) - min_left 更新全局最大值 ans。总时间复杂度 O(N log N)（瓶颈仅在排序）。",
+          "避坑提醒": [
+            "A_i 高达 10^15、前缀价值和 P_r 最高可达 5e14，min_left 可能低至 -10^15，全部变量与结构体成员必须使用 64 位整型 long long。",
+            "务必在把 B_i 加进前缀和 pref 之前先更新 min_left = min(min_left, pref - A_i)，这样才对应 P_{l-1} - A_l 且正确涵盖单元素区间 [i, i]（得分恰好为 B_i）；若写成先加 B_i 再更新 min_left，则会丢失左端点自身的艺术价值 B_l。",
+            "扫描时不要把答案更新限制在 l < r（即强制至少选两件展品）：当任意两件展品尺寸差都极大时，最优解恰好是只选单件最大价值展品。"
+          ],
+          "代码注释": "按尺寸 A 升序排序后，一趟扫描动态维护前缀价值和 pref 以及最小左端项 min_left = min(P_{l-1} - A_l)，每步用 (P_r - A_r) - min_left 刷新最优解。",
+          "做题口诀": "正值夹间全收入，排完尺寸变区间；前缀拆项分左右，边扫边留左极小。"
+        }
+      },
+      {
+        "approach_name": "相邻尺寸差裂项转化最大子段和 DP（Kadane 算法）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N log N)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_01_struct_custom_sort"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<pair<long long, long long>> items(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> items[i].first >> items[i].second;\n    }\n\n    sort(items.begin(), items.end());\n\n    // dp[i]: maximum score of a non-empty contiguous subarray ending at index i\n    vector<long long> dp(n);\n    dp[0] = items[0].second;\n    long long best = dp[0];\n\n    for (int i = 1; i < n; ++i) {\n        long long gap = items[i].first - items[i - 1].first;\n        long long extend = dp[i - 1] + items[i].second - gap;\n        dp[i] = max(items[i].second, extend);\n        if (dp[i] > best) best = dp[i];\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "按尺寸排序并证明最优解必为连续子段后，可以把目标函数 S - (A_max - A_min) 改写为相邻元素裂项和：A_r - A_l = sum_{k=l+1..r} (A_k - A_{k-1})。因此连续区间 [l, r] 的得分等于区间内全部 B_i 之和减去区间内所有相邻尺寸差之和！",
+          "brute_force_bottleneck": "无需显式构造前缀和并拆项，直接把“每向右延伸一步需要额外扣除相邻尺寸间隙 gap = A_i - A_{i-1}”看作带边权的连续子段收益，就能套用经典的线性最大子段和 DP（Kadane 算法）一步推出答案。",
+          "core_insight_walkthrough": "按尺寸 A_i 升序排序后，定义状态 dp[i] 表示以第 i 件美术品作为右端点的非空连续参展区间的最大综合得分。边界条件为 dp[0] = B_0（仅选第 0 件时极差为 0）。对于 i >= 1，考虑两种决策：\n1. 另起炉灶，仅选第 i 件作为新区间起点，得分为 B_i；\n2. 接在以 i - 1 结尾的最优区间之后，总价值增加 B_i，尺寸极差增大 gap = A_i - A_{i-1}，故得分为 dp[i - 1] + B_i - (A_i - A_{i-1})。\n取两者较大值即得转移方程 dp[i] = max(B_i, dp[i - 1] + B_i - (A_i - A_{i-1}))，全局答案即为 max_{0 <= i < N} dp[i]。",
+          "pitfalls": [
+            "相邻差值 gap = A_i - A_{i-1} 在尺寸跨度很大时可达 10^15，所有 dp 状态与 gap 必须使用 long long。",
+            "全局最大值 best 应初始化为 dp[0]（而非 0），虽本题 B_i >= 1 保证答案恒正，但初始化为首项是最规范的 Kadane 写法。",
+            "当多件展品尺寸相同时，gap = 0 且 B_i > 0，DP 会自动连续累加上所有同尺寸展品，天然无惧相等键值。"
+          ],
+          "annotated_code_notes": "排序后建立一维数组 dp[i] 执行带相邻间隙惩罚的 Kadane 线性递推，每步在“单选当前展品”与“接续前一段并扣除相邻尺寸差”之间取最大，同时更新全局答案。",
+          "pattern_mantra": "极差裂作相邻距，延伸扣隙单选起；卡丹递推一线过，无须前缀更清晰。"
+        },
+        "analysis": {
+          "题意拆解": "按尺寸排序并证明最优解必为连续子段后，可以把目标函数 S - (A_max - A_min) 改写为相邻元素裂项和：A_r - A_l = sum_{k=l+1..r} (A_k - A_{k-1})。因此连续区间 [l, r] 的得分等于区间内全部 B_i 之和减去区间内所有相邻尺寸差之和！",
+          "直观想法": "无需显式构造前缀和并拆项，直接把“每向右延伸一步需要额外扣除相邻尺寸间隙 gap = A_i - A_{i-1}”看作带边权的连续子段收益，就能套用经典的线性最大子段和 DP（Kadane 算法）一步推出答案。",
+          "解题思路": "按尺寸 A_i 升序排序后，定义状态 dp[i] 表示以第 i 件美术品作为右端点的非空连续参展区间的最大综合得分。边界条件为 dp[0] = B_0（仅选第 0 件时极差为 0）。对于 i >= 1，考虑两种决策：\n1. 另起炉灶，仅选第 i 件作为新区间起点，得分为 B_i；\n2. 接在以 i - 1 结尾的最优区间之后，总价值增加 B_i，尺寸极差增大 gap = A_i - A_{i-1}，故得分为 dp[i - 1] + B_i - (A_i - A_{i-1})。\n取两者较大值即得转移方程 dp[i] = max(B_i, dp[i - 1] + B_i - (A_i - A_{i-1}))，全局答案即为 max_{0 <= i < N} dp[i]。",
+          "避坑提醒": [
+            "相邻差值 gap = A_i - A_{i-1} 在尺寸跨度很大时可达 10^15，所有 dp 状态与 gap 必须使用 long long。",
+            "全局最大值 best 应初始化为 dp[0]（而非 0），虽本题 B_i >= 1 保证答案恒正，但初始化为首项是最规范的 Kadane 写法。",
+            "当多件展品尺寸相同时，gap = 0 且 B_i > 0，DP 会自动连续累加上所有同尺寸展品，天然无惧相等键值。"
+          ],
+          "代码注释": "排序后建立一维数组 dp[i] 执行带相邻间隙惩罚的 Kadane 线性递推，每步在“单选当前展品”与“接续前一段并扣除相邻尺寸差”之间取最大，同时更新全局答案。",
+          "做题口诀": "极差裂作相邻距，延伸扣隙单选起；卡丹递推一线过，无须前缀更清晰。"
+        }
+      },
+      {
+        "approach_name": "线段树维护带极差惩罚的区间最大子段和",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N log N)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p2_01_struct_custom_sort"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct SegNode {\n    long long sum_b;\n    long long min_a;\n    long long max_a;\n    long long best_pref;\n    long long best_suff;\n    long long best_ans;\n};\n\nstatic SegNode merge_node(const SegNode& L, const SegNode& R) {\n    long long gap = R.min_a - L.max_a;\n    long long left_full = L.sum_b - (L.max_a - L.min_a);\n    long long right_full = R.sum_b - (R.max_a - R.min_a);\n\n    SegNode res;\n    res.sum_b = L.sum_b + R.sum_b;\n    res.min_a = L.min_a;\n    res.max_a = R.max_a;\n    res.best_pref = max(L.best_pref, left_full - gap + R.best_pref);\n    res.best_suff = max(R.best_suff, right_full - gap + L.best_suff);\n    res.best_ans = max({L.best_ans, R.best_ans, L.best_suff + R.best_pref - gap});\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<pair<long long, long long>> arr(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> arr[i].first >> arr[i].second;\n    }\n    sort(arr.begin(), arr.end());\n\n    // Recursive segment tree build over [0, n - 1]\n    vector<SegNode> tree(4 * n + 4);\n    auto build = [&](auto&& self, int id, int l, int r) -> void {\n        if (l == r) {\n            long long a = arr[l].first;\n            long long b = arr[l].second;\n            tree[id] = {b, a, a, b, b, b};\n            return;\n        }\n        int mid = l + (r - l) / 2;\n        self(self, id << 1, l, mid);\n        self(self, id << 1 | 1, mid + 1, r);\n        tree[id] = merge_node(tree[id << 1], tree[id << 1 | 1]);\n    };\n\n    build(build, 1, 0, n - 1);\n    cout << tree[1].best_ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "沿用裂项观点，区间 [l, r] 的得分等价于“点权 B_i 之和减去相邻边权 (A_{i+1} - A_i) 之和”。这与经典区间最大子段和（GSS1）具有完全一致的可结合幺半群结构，因此不仅能一次性静态求解，还可用线段树在 O(log N) 内支持单点修改或任意区间查询！",
+          "brute_force_bottleneck": "单纯前缀最值或 Kadane 线性 DP 难以应对“动态修改某件展品价值或查询某个尺寸段内最优方案”的扩展需求；而通过在线段树节点中维护区间总价值、端点尺寸及最优前后缀与子段答案，即可用严格分治合并思想直接求出全区间最优解。",
+          "core_insight_walkthrough": "先将展品按尺寸 A 升序排列，对下标区间 [L, R] 建立线段树。每个节点维护 6 个信息：总价值 sum_b、左端最小尺寸 min_a = A_L、右端最大尺寸 max_a = A_R、包含左端点的最优前缀得分 best_pref、包含右端点的最优后缀得分 best_suff 以及区间内全局最优子段得分 best_ans。\n合并左子区间 u（[L, M]）与右子区间 v（[M+1, R]）时，跨越中点的衔接间隙为 gap = v.min_a - u.max_a：\n- 选满左区间再向右延伸的前缀得分精确等于 (u.sum_b - (u.max_a - u.min_a)) - gap + v.best_pref（中点尺寸 A_M 与 A_{M+1} 完美抵消！）；\n- 选满右区间再向左延伸的后缀得分对称计算；\n- 跨中点最优子段得分为 u.best_suff + v.best_pref - gap，与左右子区间内部最优取三者最大即得合并后的 best_ans。建树完成后输出根节点 tree[1].best_ans。",
+          "pitfalls": [
+            "注意区分 left_full（整段左区间的净得分 u.sum_b - (u.max_a - u.min_a)）与 u.sum_b：合并 best_pref 时必须扣除左区间自身的尺寸跨度，否则会漏减左端极差导致答案偏大！",
+            "线段树节点数组需开足 4 * N 大小（N = 5e5 时约 2e6 节点、占约 96 MB，完全在 256 MB 限制内），所有字段均须用 long long。",
+            "叶子节点 [l, l] 对应单件展品，min_a = max_a = A_l，sum_b = best_pref = best_suff = best_ans = B_l。"
+          ],
+          "annotated_code_notes": "排序后定义六元组 SegNode 及精准裂项抵消合并函数 merge_node，递归建树合并全部区间，最终直接读取根节点维护的全局最优得分 tree[1].best_ans。",
+          "pattern_mantra": "点权加值边扣差，六元节点线段树；跨中拼合消界距，静算动修两相宜。"
+        },
+        "analysis": {
+          "题意拆解": "沿用裂项观点，区间 [l, r] 的得分等价于“点权 B_i 之和减去相邻边权 (A_{i+1} - A_i) 之和”。这与经典区间最大子段和（GSS1）具有完全一致的可结合幺半群结构，因此不仅能一次性静态求解，还可用线段树在 O(log N) 内支持单点修改或任意区间查询！",
+          "直观想法": "单纯前缀最值或 Kadane 线性 DP 难以应对“动态修改某件展品价值或查询某个尺寸段内最优方案”的扩展需求；而通过在线段树节点中维护区间总价值、端点尺寸及最优前后缀与子段答案，即可用严格分治合并思想直接求出全区间最优解。",
+          "解题思路": "先将展品按尺寸 A 升序排列，对下标区间 [L, R] 建立线段树。每个节点维护 6 个信息：总价值 sum_b、左端最小尺寸 min_a = A_L、右端最大尺寸 max_a = A_R、包含左端点的最优前缀得分 best_pref、包含右端点的最优后缀得分 best_suff 以及区间内全局最优子段得分 best_ans。\n合并左子区间 u（[L, M]）与右子区间 v（[M+1, R]）时，跨越中点的衔接间隙为 gap = v.min_a - u.max_a：\n- 选满左区间再向右延伸的前缀得分精确等于 (u.sum_b - (u.max_a - u.min_a)) - gap + v.best_pref（中点尺寸 A_M 与 A_{M+1} 完美抵消！）；\n- 选满右区间再向左延伸的后缀得分对称计算；\n- 跨中点最优子段得分为 u.best_suff + v.best_pref - gap，与左右子区间内部最优取三者最大即得合并后的 best_ans。建树完成后输出根节点 tree[1].best_ans。",
+          "避坑提醒": [
+            "注意区分 left_full（整段左区间的净得分 u.sum_b - (u.max_a - u.min_a)）与 u.sum_b：合并 best_pref 时必须扣除左区间自身的尺寸跨度，否则会漏减左端极差导致答案偏大！",
+            "线段树节点数组需开足 4 * N 大小（N = 5e5 时约 2e6 节点、占约 96 MB，完全在 256 MB 限制内），所有字段均须用 long long。",
+            "叶子节点 [l, l] 对应单件展品，min_a = max_a = A_l，sum_b = best_pref = best_suff = best_ans = B_l。"
+          ],
+          "代码注释": "排序后定义六元组 SegNode 及精准裂项抵消合并函数 merge_node，递归建树合并全部区间，最终直接读取根节点维护的全局最优得分 tree[1].best_ans。",
+          "做题口诀": "点权加值边扣差，六元节点线段树；跨中拼合消界距，静算动修两相宜。"
+        }
+      },
+      {
+        "approach_name": "深度优先子集暴力枚举（Subtask 1 部分分）",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(2^N)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(2^N)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <limits>\n#include <vector>\nusing namespace std;\n\nint total_n;\nvector<long long> sz_arr, val_arr;\nlong long global_best = numeric_limits<long long>::min();\n\nvoid dfs_subset(int idx, bool picked, long long sum_v, long long min_a, long long max_a) {\n    if (idx == total_n) {\n        if (picked) {\n            long long score = sum_v - (max_a - min_a);\n            if (score > global_best) global_best = score;\n        }\n        return;\n    }\n    // Option 1: skip idx\n    dfs_subset(idx + 1, picked, sum_v, min_a, max_a);\n    // Option 2: pick idx\n    if (!picked) {\n        dfs_subset(idx + 1, true, val_arr[idx], sz_arr[idx], sz_arr[idx]);\n    } else {\n        dfs_subset(\n            idx + 1,\n            true,\n            sum_v + val_arr[idx],\n            min(min_a, sz_arr[idx]),\n            max(max_a, sz_arr[idx])\n        );\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> total_n)) return 0;\n    sz_arr.resize(total_n);\n    val_arr.resize(total_n);\n    for (int i = 0; i < total_n; ++i) {\n        cin >> sz_arr[i] >> val_arr[i];\n    }\n\n    dfs_subset(0, false, 0, 0, 0);\n    cout << global_best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "若暂未发现“排序后必选连续区间”的贪心性质，最直接的思路就是严格按照题意，暴力枚举 2^N - 1 个非空美术品子集，直接维护每个子集的价值总和、最小尺寸与最大尺寸来计算得分。",
+          "brute_force_bottleneck": "共有 2^N 个子集，在 Subtask 1（N <= 16）中仅有 65536 个叶节点，毫秒级即可算完并用于验证正解正确性；但当 N >= 30 乃至 Subtask 2 的 N = 5000 时，指数级搜索空间会瞬间超时。",
+          "core_insight_walkthrough": "编写递归函数 dfs_subset(idx, picked, sum_v, min_a, max_a)，对第 idx 件美术品分“不选”和“选入”两个分支展开：当首次选入展品时将 min_a 与 max_a 同时设为 sz_arr[idx]，后续选入则用 min/max 动态更新极值并累加 val_arr[idx]。递归到达叶节点 idx == N 时，若 picked 为真（至少选了一件），用 sum_v - (max_a - min_a) 更新全局答案 global_best。",
+          "pitfalls": [
+            "题目要求至少选择一件美术品，必须在叶节点检查 picked == true，避免把空集（得分 0）误算为合法方案。",
+            "务必采用递归分支枚举子集而非 `for (mask = 1; mask < (1ULL << n); ++mask)`，否则评测机运行到 Subtask 2（N >= 64）时会因移位位数超限触发未定义行为。",
+            "所有价值和与尺寸差均须使用 long long，防止在 10^15 规模的 Subtask 1 边界数据上发生溢出。"
+          ],
+          "annotated_code_notes": "递归分选或不选两种决策遍历全部非空展品子集，实时维护已选集合的总价值与最大/最小尺寸，在叶节点刷新全局最优得分。",
+          "pattern_mantra": "二岔深搜穷子集，实时维护最值差；十六以内稳拿分，大图还得排序抓。"
+        },
+        "analysis": {
+          "题意拆解": "若暂未发现“排序后必选连续区间”的贪心性质，最直接的思路就是严格按照题意，暴力枚举 2^N - 1 个非空美术品子集，直接维护每个子集的价值总和、最小尺寸与最大尺寸来计算得分。",
+          "直观想法": "共有 2^N 个子集，在 Subtask 1（N <= 16）中仅有 65536 个叶节点，毫秒级即可算完并用于验证正解正确性；但当 N >= 30 乃至 Subtask 2 的 N = 5000 时，指数级搜索空间会瞬间超时。",
+          "解题思路": "编写递归函数 dfs_subset(idx, picked, sum_v, min_a, max_a)，对第 idx 件美术品分“不选”和“选入”两个分支展开：当首次选入展品时将 min_a 与 max_a 同时设为 sz_arr[idx]，后续选入则用 min/max 动态更新极值并累加 val_arr[idx]。递归到达叶节点 idx == N 时，若 picked 为真（至少选了一件），用 sum_v - (max_a - min_a) 更新全局答案 global_best。",
+          "避坑提醒": [
+            "题目要求至少选择一件美术品，必须在叶节点检查 picked == true，避免把空集（得分 0）误算为合法方案。",
+            "务必采用递归分支枚举子集而非 `for (mask = 1; mask < (1ULL << n); ++mask)`，否则评测机运行到 Subtask 2（N >= 64）时会因移位位数超限触发未定义行为。",
+            "所有价值和与尺寸差均须使用 long long，防止在 10^15 规模的 Subtask 1 边界数据上发生溢出。"
+          ],
+          "代码注释": "递归分选或不选两种决策遍历全部非空展品子集，实时维护已选集合的总价值与最大/最小尺寸，在叶节点刷新全局最优得分。",
+          "做题口诀": "二岔深搜穷子集，实时维护最值差；十六以内稳拿分，大图还得排序抓。"
+        }
+      }
+    ]
+  }
+]
