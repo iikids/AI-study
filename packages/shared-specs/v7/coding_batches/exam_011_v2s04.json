@@ -1,0 +1,505 @@
+[
+  {
+    "queue_id": "EXAM-0207",
+    "batch_id": "exam_011",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_uid": "atcoder:abc024_b",
+    "code": "AT_ABC024_B",
+    "pid": "AT_ABC024_B",
+    "slug": "at-abc024-b",
+    "title": "自动感应门",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_kps": [
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty_rating": 1057,
+    "difficulty_calibration_basis": "AtCoder ABC Kenkoooo IRT d=365 -> OI 1057",
+    "difficulty_tier": "S",
+    "tags": [
+      "模拟",
+      "区间合并",
+      "差分",
+      "模考隔离池"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某大型超市的入口安装了一扇智能自动感应门。每当有顾客经过感应门前时，门会自动打开，并在接下来的 $T$ 秒内持续保持开启状态，随后自动关闭。\n\n如果在感应门尚未关闭（仍处于开启状态）时，又有新的顾客经过门前，则感应门的关闭时刻会顺延，改为从这位新顾客经过的时刻起再保持开启 $T$ 秒。\n\n今天共有 $N$ 位顾客先后经过了这扇自动感应门。第 $i$ 位顾客经过的时刻为超市开店后的第 $A_i$ 秒（满足 $A_1 \\le A_2 \\le \\dots \\le A_N$）。具体而言，若第 $i$ 位顾客在时刻 $A_i$ 经过，则他会保证门在时间区间 $[A_i, A_i + T)$ 内处于开启状态。\n\n请你计算今天这扇自动感应门累计处于开启状态的总秒数。\n\n## 输入格式\n\n第一行包含两个整数 $N$ 和 $T$，分别表示今天经过感应门的顾客人数以及单次触发后门保持开启的时长（秒）。\n\n接下来 $N$ 行，第 $i$ 行包含一个整数 $A_i$，表示第 $i$ 位顾客经过感应门的时刻。保证输入时刻按非递减顺序给出，即 $A_1 \\le A_2 \\le \\dots \\le A_N$。\n\n## 输出格式\n\n输出一行一个整数，表示今天自动感应门累计开启的总秒数。\n\n## 数据范围\n\n- 对于 $30\\%$ 的数据（Subtask 1）：$1 \\le N \\le 1000$，$1 \\le T \\le 100$，$1 \\le A_i \\le 5000$。\n- 对于 $60\\%$ 的数据（Subtask 1–2）：$1 \\le N \\le 10^5$，$1 \\le T \\le 100$，$1 \\le A_i \\le 10^6$。\n- 对于 $100\\%$ 的数据（Subtask 1–3）：$1 \\le N \\le 10^5$，$1 \\le T \\le 10^5$，$1 \\le A_i \\le 10^6$，且 $A_1 \\le A_2 \\le \\dots \\le A_N$。\n\n## 样例说明\n\n对于样例 1，门在时间区间 $[20, 30)$、$[100, 115)$、$[217, 227)$、$[314, 324)$ 内处于开启状态，各段时长分别为 $10, 15, 10, 10$ 秒，合计 $45$ 秒。\n\n对于样例 2，顾客在第 $1, 2, \\dots, 10$ 秒连续经过，门从第 $1$ 秒一直开到第 $20$ 秒才关闭，总时长为 $20 - 1 = 19$ 秒。",
+    "samples": [
+      {
+        "input": "5 10\n20\n100\n105\n217\n314\n",
+        "output": "45\n"
+      },
+      {
+        "input": "10 10\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n",
+        "output": "19\n"
+      },
+      {
+        "input": "10 100000\n3\n31\n314\n3141\n31415\n314159\n400000\n410000\n500000\n777777\n",
+        "output": "517253\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "在线区间合并与状态维护法",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nstruct OpenSegment {\n    long long start_time;\n    long long close_time;\n};\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    long long duration = 0;\n    if (!(std::cin >> n >> duration)) {\n        return 0;\n    }\n\n    long long first_arrival = 0;\n    std::cin >> first_arrival;\n    OpenSegment active{first_arrival, first_arrival + duration};\n    long long total_open = 0;\n\n    for (int i = 1; i < n; ++i) {\n        long long arrival = 0;\n        std::cin >> arrival;\n        if (arrival <= active.close_time) {\n            long long next_close = arrival + duration;\n            if (next_close > active.close_time) {\n                active.close_time = next_close;\n            }\n        } else {\n            total_open += active.close_time - active.start_time;\n            active.start_time = arrival;\n            active.close_time = arrival + duration;\n        }\n    }\n\n    total_open += active.close_time - active.start_time;\n    std::cout << total_open << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "每位在时刻 A_i 经过的顾客都会让感应门在左闭右开区间 [A_i, A_i + T) 内处于开启状态，且所有顾客到达时刻已经按非递减顺序排列。题目本质上是求这 N 个等长有序区间的并集总长度。",
+          "brute_force_bottleneck": "若逐秒遍历整个时间轴 [A_1, A_N + T) 并检查当前秒是否被某位顾客覆盖，时间复杂度高达 O(N * (max A + T))，在 N = 10^5、A_i = 10^6 时约需 10^11 次运算，必然超时。",
+          "core_insight_walkthrough": "由于到达时刻有序，只需维护当前正在连续开启的一段区间 [start_time, close_time)。读入下一位顾客的到达时刻 arrival：若 arrival <= close_time，说明新区间与当前开启区间相接或重叠，直接将关闭时刻顺延至 max(close_time, arrival + T)；若 arrival > close_time，说明门曾彻底关闭，先结算旧区间长度 close_time - start_time，再开启新区间 [arrival, arrival + T)。遍历结束后别忘了结算最后一段仍开启的区间。",
+          "pitfalls": [
+            "边界相接处理：arrival == close_time 时两段区间 [L, M) 与 [M, R) 首尾相接，合并或分段结算结果等价，但区间长度必须是 close_time - start_time，切勿误写成 +1。",
+            "漏算最后一段：循环只在遇到新断点时结算上一段，结束循环后必须补加最后一段 active.close_time - active.start_time。",
+            "养成使用 64 位整数 long long 累加总时长的习惯，避免数据范围扩大时发生溢出。"
+          ],
+          "annotated_code_notes": "用结构体 OpenSegment 封装当前开启段的起点 start_time 与终点 close_time，边读入边更新，完全不需要开数组，空间复杂度降至 O(1)。",
+          "pattern_mantra": "有序区间求并长，维护当前左右端；相交就延右边界，断开结算再重开，收尾别忘补末段。"
+        }
+      },
+      {
+        "approach_name": "差分数组区间覆盖与前缀和法",
+        "time_complexity": "O(N + max A + T)",
+        "space_complexity": "O(N + max A + T)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    int duration = 0;\n    if (!(std::cin >> n >> duration)) {\n        return 0;\n    }\n\n    std::vector<int> arrivals(static_cast<size_t>(n));\n    int min_time = 1000000000;\n    int max_time = 0;\n    for (int i = 0; i < n; ++i) {\n        std::cin >> arrivals[static_cast<size_t>(i)];\n        if (arrivals[static_cast<size_t>(i)] < min_time) {\n            min_time = arrivals[static_cast<size_t>(i)];\n        }\n        if (arrivals[static_cast<size_t>(i)] > max_time) {\n            max_time = arrivals[static_cast<size_t>(i)];\n        }\n    }\n\n    int timeline_end = max_time + duration;\n    std::vector<int> diff(static_cast<size_t>(timeline_end + 2), 0);\n    for (int t : arrivals) {\n        ++diff[static_cast<size_t>(t)];\n        --diff[static_cast<size_t>(t + duration)];\n    }\n\n    int open_votes = 0;\n    long long answer = 0;\n    for (int sec = min_time; sec < timeline_end; ++sec) {\n        open_votes += diff[static_cast<size_t>(sec)];\n        if (open_votes > 0) {\n            ++answer;\n        }\n    }\n\n    std::cout << answer << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将连续时间离散化为每一秒 [t, t+1)。每位顾客相当于对时间区间 [A_i, A_i + T - 1] 执行一次“开启标记 +1”，最终需要统计时间轴上有多少个整数秒的覆盖次数严格大于 0。",
+          "brute_force_bottleneck": "如果对每位顾客都循环 T 次把区间内每一秒逐一标记，在 N = 10^5、T = 10^5 时修改次数高达 N * T = 10^10，在通用场景下会严重超时。",
+          "core_insight_walkthrough": "注意到最大时刻 max A + T <= 1.1 * 10^6，时间轴值域非常紧凑，非常适合使用一维差分数组。对于区间 [A_i, A_i + T)，只需执行 O(1) 的两次单点修改：diff[A_i] += 1，diff[A_i + T] -= 1。全部处理完毕后，从 min_time 扫描到 max_time + T - 1，用前缀和 open_votes 还原每一秒同时生效的顾客数，只要 open_votes > 0 就将答案加 1。该方法甚至不依赖输入有序。",
+          "pitfalls": [
+            "数组上界必须开到 max A + T + 1（可达 1.1 * 10^6 以上），如果只开 10^6 会发生越界访问导致 RE。",
+            "左闭右开区间的右端点撤回位置是 A_i + T，而不是 A_i + T + 1；扫描终点应为 sec < max_time + T。",
+            "不要在每个区间上直接写赋值 1，必须做差分加减并在扫描时判断前缀和 > 0。"
+          ],
+          "annotated_code_notes": "先读入全部到达时刻确定时间轴范围 [min_time, max_time + T]，再分配精确大小的 diff 数组，两次线性扫描即可得出覆盖秒数。",
+          "pattern_mantra": "值域紧凑多区间，头加一尾减一；前缀还原看正数，有序无序全通吃。"
+        }
+      },
+      {
+        "approach_name": "相邻到达间隔贡献累加法",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    long long stay = 0;\n    if (!(std::cin >> n >> stay)) {\n        return 0;\n    }\n\n    std::vector<long long> times(static_cast<size_t>(n));\n    for (int idx = 0; idx < n; ++idx) {\n        std::cin >> times[static_cast<size_t>(idx)];\n    }\n\n    long long opened_seconds = stay;\n    for (int idx = 0; idx + 1 < n; ++idx) {\n        long long delta = times[static_cast<size_t>(idx + 1)] - times[static_cast<size_t>(idx)];\n        opened_seconds += std::min<long long>(delta, stay);\n    }\n\n    std::cout << opened_seconds << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "考虑每位顾客“独立贡献”了多少不与后人重复的开门秒数：第 i 位顾客在 A_i 到达，下一位顾客在 A_{i+1} 到达，二者相隔 delta = A_{i+1} - A_i 秒。",
+          "brute_force_bottleneck": "暴力模拟每秒开关会重复检查大量重叠区间或空闲区间，忽略了所有顾客的开门时长完全相同且均为 T 这一结构特征。",
+          "core_insight_walkthrough": "将总开门时间按顾客到达时刻切分到相邻两人的时间缝隙中：对于第 i 位顾客（1 <= i < N），若 delta = A_{i+1} - A_i < T，则他在下一位顾客到来前只独自撑起了 delta 秒，剩余部分由下一位顾客接管；若 delta >= T，则他完整贡献了 T 秒后门就关闭。因此第 i 位顾客的净贡献恰好是 min(A_{i+1} - A_i, T)。最后一位顾客身后无人接管，恒贡献完整 T 秒。",
+          "pitfalls": [
+            "切勿漏掉最后一位顾客必然贡献的 T 秒（尤其是 N = 1 时循环执行 0 次，直接输出 T）。",
+            "使用 std::min 时务必保证两个参数类型一致（如显式 std::min<long long>(delta, stay)），避免在 64 位 Linux 下因类型不匹配导致编译失败。",
+            "若两名顾客同一秒到达（delta = 0），min(0, T) = 0 依然完全正确，无需特判。"
+          ],
+          "annotated_code_notes": "初始化 opened_seconds = stay 表示最后一位顾客的贡献，再单层循环累加相邻间隔与 stay 的较小值，逻辑极简且不易出错。",
+          "pattern_mantra": "等长续命看间隔，前人贡献取小值；末位无人来接棒，直接加上完整 T。"
+        }
+      },
+      {
+        "approach_name": "逐秒枚举暴力判定法（部分分）",
+        "time_complexity": "O(N * (max A + T))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    int duration = 0;\n    if (!(std::cin >> n >> duration)) {\n        return 0;\n    }\n\n    std::vector<int> pass_time(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        std::cin >> pass_time[static_cast<size_t>(i)];\n    }\n\n    int start_sec = pass_time.front();\n    int end_sec = pass_time.back() + duration;\n    long long count = 0;\n\n    for (int sec = start_sec; sec < end_sec; ++sec) {\n        bool is_open = false;\n        for (int i = 0; i < n; ++i) {\n            if (pass_time[static_cast<size_t>(i)] <= sec &&\n                sec < pass_time[static_cast<size_t>(i)] + duration) {\n                is_open = true;\n                break;\n            }\n        }\n        if (is_open) {\n            ++count;\n        }\n    }\n\n    std::cout << count << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "直接按照题面含义翻译：门最早在 A_1 秒打开，最晚在 A_N + T 秒关闭，因此只需要枚举 [A_1, A_N + T) 内的每一秒，判断这一秒是否存在某位顾客使门保持开启。",
+          "brute_force_bottleneck": "内层循环对每一秒都要扫描最多 N 位顾客，在 Subtask 1（N <= 1000, A_i <= 5000）时总运算量不超过 5.1 * 10^6，可轻松通过；但在 Subtask 2–3（N = 10^5, A_i = 10^6）存在大段空闲时间时，运算量飙升至 10^10 以上导致严重超时。",
+          "core_insight_walkthrough": "先用数组 pass_time 存下所有到达时刻，外层从 pass_time.front() 枚举到 pass_time.back() + duration - 1，内层一旦找到满足 pass_time[i] <= sec < pass_time[i] + duration 的顾客就立即标记 is_open = true 并 break，累计开启秒数。适合在考场上先稳拿 Subtask 1 部分分或作为对拍暴力程序。",
+          "pitfalls": [
+            "判定条件必须是左闭右开 pass_time[i] <= sec && sec < pass_time[i] + duration，不能把 < 写成 <=，否则每人会多算 1 秒。",
+            "切勿盲目以为加了 break 就能过大数据：当时间轴存在长段无人空闲期时，内层每次都会跑满 N 次。"
+          ],
+          "annotated_code_notes": "双层循环直接模拟题面定义，作为暴力对拍标尺与 Subtask 1 稳妥骗分实现。",
+          "pattern_mantra": "先写暴力验题意，左闭右开别多一；小点稳拿基础分，再想线性做优化。"
+        }
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(n, t, arr):\n    arr.sort()\n    out = [f\"{n} {t}\"]\n    out.extend(str(x) for x in arr)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(202602400 + cid * 97)\n\n    if cid == 1:\n        # Subtask 1: minimum boundary N=1, T=1\n        emit(1, 1, [1])\n    elif cid == 2:\n        # Subtask 1: all identical arrival times\n        emit(200, 50, [500] * 200)\n    elif cid == 3:\n        # Subtask 1: exact boundary touching [10,20), [20,30), ...\n        arr = [10 * i for i in range(1, 501)]\n        emit(500, 10, arr)\n    elif cid == 4:\n        # Subtask 1: random mixed overlaps & gaps, max Subtask 1 scale\n        arr = [rng.randint(1, 5000) for _ in range(1000)]\n        emit(1000, 73, arr)\n    elif cid == 5:\n        # Subtask 2: continuous dense overlaps (step 40 < T=100, N=25000, max_a ~ 10^6)\n        arr = [1 + i * 40 for i in range(25000)]\n        emit(len(arr), 100, arr)\n    elif cid == 6:\n        # Subtask 2: dense front cluster + huge dead zone + 1000000 (kills O(NV))\n        arr = [1 + (i // 2) for i in range(49999)] + [1000000]\n        emit(len(arr), 100, arr)\n    elif cid == 7:\n        # Subtask 2: max N=100000, T=100, 20 blocks with wide dead zones (compact in ZIP!)\n        arr = []\n        for b in range(20):\n            base = 1 + b * 48000\n            for j in range(5000):\n                arr.append(base + (j // 5))\n        emit(len(arr), 100, arr)\n    elif cid == 8:\n        # Subtask 2: T=1 minimum duration with duplicates and wide gaps\n        arr = [1 + (i // 4) * 5 for i in range(39999)] + [999999]\n        emit(len(arr), 1, arr)\n    elif cid == 9:\n        # Subtask 3: max T=100000, N=50000, two ends with huge empty middle & A_i=10^6\n        arr = [1 + (i // 2) for i in range(25000)] + [950000 + (i // 2) * 2 for i in range(25000)]\n        emit(len(arr), 100000, arr)\n    elif cid == 10:\n        # Subtask 3: max N=100000, max T=100000, A_1=1 and 99999 at 1000000\n        arr = [1] + [1000000] * 99999\n        emit(len(arr), 100000, arr)\n    elif cid == 11:\n        # Subtask 3: off-by-1 touching & near-touching intervals at large T (N=45001)\n        t = 50000\n        arr = []\n        cur = 10\n        steps = [t - 1, t, t + 1, 0, t // 2, t + 2, t - 2, t]\n        for i in range(18):\n            for _ in range(2500):\n                arr.append(cur)\n            nxt = cur + steps[i % len(steps)]\n            if nxt <= 1000000:\n                cur = nxt\n        arr.append(1000000)\n        emit(len(arr), t, arr)\n    else:\n        # Subtask 3: N=60000, T=37219, multi-burst structured stress with wide gaps\n        t = 37219\n        arr = []\n        anchors = [5, 18000, 120000, 157219, 157220, 400000, 437218, 820000, 999990]\n        per = 60000 // len(anchors)\n        for a in anchors:\n            for j in range(per):\n                val = min(1000000, a + (j // 20))\n                arr.append(val)\n        while len(arr) < 60000:\n            arr.append(1000000)\n        emit(len(arr), t, arr)\n\n\nif __name__ == \"__main__\":\n    main()"
+  },
+  {
+    "queue_id": "EXAM-0208",
+    "batch_id": "exam_011",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_062",
+    "code": "V7EXM_P1_062",
+    "pid": "V7EXM_P1_062",
+    "slug": "v7exm-p1-062",
+    "title": "生态湿地水系协同监测",
+    "target_phase": 1,
+    "node_code": "p1_02_bitwise_ops",
+    "primary_kp": "p1_02_bitwise_ops",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "curated_spec",
+    "difficulty_rating": 908,
+    "difficulty_calibration_basis": "国内名校联考 GESP3-4仿真 原创改编规格 (Phase 1, p1_02_bitwise_ops) -> OI 908",
+    "difficulty_tier": "S",
+    "tags": [
+      "GESP3-4仿真",
+      "思维建模",
+      "位运算",
+      "桶计数",
+      "模考隔离池"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n在一片大型生态湿地水系中，沿河道分布着 $N$ 座水文监测站，编号依次为 $1$ 到 $N$。每座监测站配备有 $16$ 个独立的生态传感通道，会实时上报一个非负整数状态码 $a_i$（$0 \\le a_i < 2^{16}$）。将 $a_i$ 写成 $16$ 位二进制数时，从低位到高位第 $k$ 位（$0 \\le k \\le 15$）为 $1$ 表示第 $k$ 项生态指标处于激活状态，为 $0$ 表示未激活。\n\n为了评估湿地水系的联动稳定性，科研团队给定两个目标状态掩码 $X$ 与 $Y$（$0 \\le X, Y < 2^{16}$），并定义：任意两座编号不同的监测站 $(i, j)$（满足 $1 \\le i < j \\le N$）能够组成一对**双条件协同站对**，当且仅当它们的状态码同时满足以下两个位运算条件：\n\n1. **共性基线一致**：两座监测站共同激活的生态指标集合恰好等于 $Y$，即 $(a_i \\mathbin{\\&} a_j) = Y$；\n2. **互补差异匹配**：两座监测站恰有一侧激活的差异生态指标集合恰好等于 $X$，即 $(a_i \\oplus a_j) = X$。\n\n其中，$\\&$ 表示按位与运算，$\\oplus$ 表示按位异或运算。\n\n请你计算这 $N$ 座监测站中，一共能组成多少对双条件协同站对。\n\n## 输入格式\n\n第一行包含三个非负整数 $N, X, Y$，分别表示监测站数量、差异协同掩码与共性基线掩码。\n\n第二行包含 $N$ 个非负整数 $a_1, a_2, \\dots, a_N$，依次表示每座监测站上报的状态码。\n\n## 输出格式\n\n输出一行一个整数，表示满足条件的双条件协同站对总数。\n\n## 数据范围\n\n- 对于 $30\\%$ 的数据（Subtask 1）：$1 \\le N \\le 2000$，$0 \\le a_i, X, Y < 2^{16}$。\n- 对于 $60\\%$ 的数据（Subtask 1–2）：$1 \\le N \\le 2 \\times 10^5$，$0 \\le a_i, X, Y < 2^{16}$，且 Subtask 2 满足 $X = 0$ 或 $Y = 0$。\n- 对于 $100\\%$ 的数据（Subtask 1–3）：$1 \\le N \\le 2 \\times 10^5$，$0 \\le a_i, X, Y < 2^{16}$。\n\n## 样例说明\n\n- 样例 1 中，$X = 6 = (0110)_2$，$Y = 9 = (1001)_2$。符合条件的站对为 $(1, 2)$（状态码 $11, 13$）、$(2, 5)$（状态码 $13, 11$）和 $(3, 4)$（状态码 $9, 15$），共 $3$ 对。注意站对 $(6, 7)$（状态码 $8, 14$）虽然满足 $8 \\oplus 14 = 6$，但 $8 \\mathbin{\\&} 14 = 8 \\ne 9$，因此不计入。\n- 样例 2 中，$X = 0$ 且 $Y = 12$，只有两座状态码同为 $12$ 的站点可以配对，共有 $4$ 座状态码为 $12$ 的站点，可组成 $\\binom{4}{2} = 6$ 对。\n- 样例 3 中，$X = 5 = (0101)_2$ 与 $Y = 3 = (0011)_2$ 在第 $0$ 位同为 $1$，任何一对数都不可能在同一二进制位上既“按位与为 $1$”又“按位异或为 $1$”，故答案为 $0$。",
+    "samples": [
+      {
+        "input": "7 6 9\n11 13 9 15 11 8 14\n",
+        "output": "3\n"
+      },
+      {
+        "input": "5 0 12\n12 4 12 12 12\n",
+        "output": "6\n"
+      },
+      {
+        "input": "4 5 3\n3 6 5 7\n",
+        "output": "0\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "异或反推配对与在线桶计数法",
+        "time_complexity": "O(N + V)",
+        "space_complexity": "O(V)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    int xor_mask = 0;\n    int and_mask = 0;\n    if (!(std::cin >> n >> xor_mask >> and_mask)) {\n        return 0;\n    }\n\n    if ((xor_mask & and_mask) != 0) {\n        std::cout << 0 << '\\n';\n        return 0;\n    }\n\n    std::vector<int> seen(65536, 0);\n    long long pairs = 0;\n    for (int i = 0; i < n; ++i) {\n        int cur = 0;\n        std::cin >> cur;\n        int partner = cur ^ xor_mask;\n        if ((cur & partner) == and_mask) {\n            pairs += seen[static_cast<size_t>(partner)];\n        }\n        ++seen[static_cast<size_t>(cur)];\n    }\n\n    std::cout << pairs << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在长度为 N 的非负整数序列中，统计满足 i < j 且同时成立 (a_i & a_j) == Y、(a_i ^ a_j) == X 的无序对数，值域为 16 位无符号整数范围 [0, 65535]。",
+          "brute_force_bottleneck": "两层循环枚举所有 (i, j) 配对需要检查约 N^2 / 2 次，当 N = 2 * 10^5 时运算量达到 2 * 10^10，在 1 秒时限内必然超时。",
+          "core_insight_walkthrough": "先做按位矛盾判空：在同一二进制位上，按位与为 1 要求两数该位同为 1，此时按位异或必为 0；因此只要 (X & Y) != 0，答案必然为 0。其次利用异或的自反性：若 cur ^ partner == X，则合法配对目标唯一确定为 partner = cur ^ X！于是只需再验证 (cur & partner) == Y 是否成立。从左到右在线扫描数组，维护桶数组 seen[v] 记录此前各状态码的出现次数：先累加 seen[partner]，再执行 ++seen[cur]，天然保证了 i < j 且自动正确处理 X = 0（自身同类配对）的边界情形。",
+          "pitfalls": [
+            "答案上限为 N * (N - 1) / 2，在 N = 2 * 10^5 时可达 1.99999 * 10^10，必须使用 64 位整数 long long 存答案，用 int 会溢出。",
+            "位运算优先级低于比较运算符 ==，写法必须是 (cur & partner) == and_mask，切勿漏掉外层括号写成 cur & partner == and_mask。",
+            "必须“先查桶累加、后把自己入桶”，否则当 X = 0 时会把元素与自身误算为一对。"
+          ],
+          "annotated_code_notes": "值域仅有 65536，直接用定长 std::vector<int> seen(65536, 0) 做 O(1) 桶查表，无需任何高阶关联容器，桶初始化 O(V) 配合单趟扫描 O(N)，总时间 O(N + V) 即可完成。",
+          "pattern_mantra": "与异同位必冲突，异或反推定唯一；先查前桶再入桶，顺序自配全无忧。"
+        }
+      },
+      {
+        "approach_name": "按位结构分解与子集枚举配对法",
+        "time_complexity": "O(N + 2^{popcount(X)})",
+        "space_complexity": "O(V)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_03_array_string",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n\nint freq[65536];\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    int diff_mask = 0;\n    int base_mask = 0;\n    if (!(std::cin >> n >> diff_mask >> base_mask)) {\n        return 0;\n    }\n\n    for (int i = 0; i < n; ++i) {\n        int val = 0;\n        std::cin >> val;\n        ++freq[val];\n    }\n\n    if ((diff_mask & base_mask) != 0) {\n        std::cout << 0 << '\\n';\n        return 0;\n    }\n\n    if (diff_mask == 0) {\n        long long cnt = freq[base_mask];\n        std::cout << cnt * (cnt - 1) / 2 << '\\n';\n        return 0;\n    }\n\n    long long total_pairs = 0;\n    for (int sub = diff_mask;; sub = (sub - 1) & diff_mask) {\n        int u = base_mask | sub;\n        int v = base_mask | (diff_mask ^ sub);\n        if (u < v) {\n            total_pairs += static_cast<long long>(freq[u]) * freq[v];\n        }\n        if (sub == 0) {\n            break;\n        }\n    }\n\n    std::cout << total_pairs << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从二进制每一位的视角拆解双条件约束，直接刻画所有可能参与配对的合法状态码集合，并在值域频次桶上统计总对数。",
+          "brute_force_bottleneck": "直接在原序列上枚举下标对会受限于 N = 2 * 10^5 的规模，而不同数值最多只有 2^16 = 65536 种，且真正能参与配对的数值仅限于满足特定位结构的子集。",
+          "core_insight_walkthrough": "当 (X & Y) == 0 时，把 16 个二进制位划分为三类：（1）Y 为 1 的位：两数必须同为 1；（2）X 与 Y 均为 0 的位：两数必须同为 0；（3）X 为 1 的位：两数必须互补，一个取 1 另一个取 0。因此所有合法状态码都可以唯一表示为 u = Y | sub（其中 sub 是 X 的二进制子集），其唯一互补搭档为 v = Y | (X ^ sub)。统计完所有数的出现次数 freq 后，特判 X == 0 输出 C(freq[Y], 2)；否则用经典位运算技巧 sub = (sub - 1) & X 枚举 X 的所有子集，仅在 u < v 时累加 freq[u] * freq[v]，确保每对互补值只计一次。",
+          "pitfalls": [
+            "子集枚举循环在 sub == 0 时必须及时 break，否则 (0 - 1) & X 会重新回到 X 导致死循环。",
+            "乘法 freq[u] * freq[v] 两个因子最高可达 10^5，必须先转为 long long 再相乘，避免先溢出 int 再赋值。",
+            "X == 0 时 u == v，u < v 不会触发，必须单独用组合数 cnt * (cnt - 1) / 2 计算。"
+          ],
+          "annotated_code_notes": "先用全局频次数组 freq[65536] 统计输入分布，再利用 sub = (sub - 1) & diff_mask 只访问 X 的有效子集，最多枚举 2^16 次即可得到精确结果。",
+          "pattern_mantra": "三位分治定结构，共一全零差互补；子集技巧减一与，钦定大小不重算。"
+        }
+      },
+      {
+        "approach_name": "掩码合法性筛选与排序双指针求和法",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    int x = 0;\n    int y = 0;\n    if (!(std::cin >> n >> x >> y)) {\n        return 0;\n    }\n\n    if ((x & y) != 0) {\n        std::cout << 0 << '\\n';\n        return 0;\n    }\n\n    const int fixed_bits = (~x) & 65535;\n    std::vector<int> candidates;\n    candidates.reserve(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        int state = 0;\n        std::cin >> state;\n        if ((state & fixed_bits) == y) {\n            candidates.push_back(state);\n        }\n    }\n\n    std::sort(candidates.begin(), candidates.end());\n\n    const int target_sum = x + 2 * y;\n    long long answer = 0;\n    int left = 0;\n    int right = static_cast<int>(candidates.size()) - 1;\n\n    while (left < right) {\n        int cur_sum = candidates[static_cast<size_t>(left)] + candidates[static_cast<size_t>(right)];\n        if (cur_sum < target_sum) {\n            ++left;\n        } else if (cur_sum > target_sum) {\n            --right;\n        } else if (candidates[static_cast<size_t>(left)] == candidates[static_cast<size_t>(right)]) {\n            long long len = static_cast<long long>(right - left + 1);\n            answer += len * (len - 1) / 2;\n            break;\n        } else {\n            int lv = candidates[static_cast<size_t>(left)];\n            int rv = candidates[static_cast<size_t>(right)];\n            long long cnt_l = 0;\n            long long cnt_r = 0;\n            while (left <= right && candidates[static_cast<size_t>(left)] == lv) {\n                ++cnt_l;\n                ++left;\n            }\n            while (left <= right && candidates[static_cast<size_t>(right)] == rv) {\n                ++cnt_r;\n                --right;\n            }\n            answer += cnt_l * cnt_r;\n        }\n    }\n\n    std::cout << answer << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖小值域桶数组，而是通过位运算恒等式把双条件位运算配对问题等价转化为“合法候选集合上的两数定和统计问题”。",
+          "brute_force_bottleneck": "若不利用位运算恒等式，难以借助排序和单调性优化配对查找；而直接套用 u + v = X + 2Y 却不筛选非 X 位，又会混入因进位凑出相同和值的伪解。",
+          "core_insight_walkthrough": "先筛出所有非 X 比特位恰好等于 Y 的合法候选数，即满足 (state & ((~X) & 65535)) == Y 的元素（记为 s_i + Y，其中 s_i 为 X 的子集）。根据恒等式 u + v = (u ^ v) + 2(u & v)，合法配对必满足 u + v = X + 2Y，即 s_1 + s_2 = X。关键证明：当 s_1、s_2 都是 X 的子集时，若二者存在公共 1 位，则最低公共 1 位处因无低位进位必使 s_1 + s_2 该位为 0，与 X 该位为 1 矛盾！因此筛选后的任意两数满足 u + v == X + 2Y 充要于 (u & v) == Y 且 (u ^ v) == X。对筛选后的数组排序，使用相向双指针统计和为 X + 2Y 的对数，遇到重复元素段按乘法原理/组合数一次性统计。",
+          "pitfalls": [
+            "绝不能省略前置筛选 (state & fixed_bits) == Y，否则存在非合法数通过进位凑出 u + v == X + 2Y 导致 WA。",
+            "按位取反 ~X 会把高 16 位也翻转成 1，必须与 65535 做按位与截断到有效 16 位（或直接检验 (state & (state ^ X)) == Y）。",
+            "双指针遇到 candidates[left] == candidates[right] 时，区间内全部元素相等，直接加 len * (len - 1) / 2 后 break，切勿继续按两端相乘。"
+          ],
+          "annotated_code_notes": "该方法空间仅与 N 有关（O(N)），哪怕未来值域扩大到 30 位或 60 位整数也能直接复用，体现了位运算性质与双指针模型的深度结合。",
+          "pattern_mantra": "先筛固定非差位，和等于异加二与；子集无进必互补，排序双针数重复。"
+        }
+      },
+      {
+        "approach_name": "双重循环直接暴力验证法（部分分）",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    int x = 0;\n    int y = 0;\n    if (!(std::cin >> n >> x >> y)) {\n        return 0;\n    }\n\n    std::vector<int> a(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        std::cin >> a[static_cast<size_t>(i)];\n    }\n\n    long long ans = 0;\n    for (int i = 0; i < n; ++i) {\n        int ai = a[static_cast<size_t>(i)];\n        for (int j = i + 1; j < n; ++j) {\n            int aj = a[static_cast<size_t>(j)];\n            if ((ai & aj) == y && (ai ^ aj) == x) {\n                ++ans;\n            }\n        }\n    }\n\n    std::cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "直接按照题面要求枚举所有下标对 (i, j)（0 <= i < j < N），逐对检验按位与是否等于 Y 且按位异或是否等于 X。",
+          "brute_force_bottleneck": "内层循环执行次数约为 N * (N - 1) / 2：对于 Subtask 1（N <= 2000）仅需约 2 * 10^6 次运算，数毫秒内即可稳过；但对于 Subtask 2–3（N <= 2 * 10^5），需执行约 2 * 10^10 次运算，必然超时。",
+          "core_insight_walkthrough": "将 N 个状态码读入数组 a，用外层 i 与内层 j = i + 1 枚举全部无序站对，若 (a[i] & a[j]) == Y 且 (a[i] ^ a[j]) == X 则将计数器 ans 加 1。写法直观零思维门槛，既是考场保底拿分方案，也是检验位运算优化解正确性的最佳对拍基准。",
+          "pitfalls": [
+            "内层循环必须从 j = i + 1 开始，避免重复统计 (i, j) 与 (j, i) 以及把同一座站点与自身配对。",
+            "切记给 (ai & aj) 和 (ai ^ aj) 加上括号，C++ 中 == 的优先级高于 & 和 ^。"
+          ],
+          "annotated_code_notes": "最直接的 O(N^2) 枚举模板，用于稳拿 Subtask 1 部分分及本地对拍验证。",
+          "pattern_mantra": "双层枚举 j 从 i+1，位运记得加括号；小点稳拿基础分，对拍护航防翻车。"
+        }
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(n, x, y, arr):\n    sys.stdout.write(f\"{n} {x} {y}\\n\" + \" \".join(str(v) for v in arr) + \"\\n\")\n\n\ndef submasks_of(mask, limit=64):\n    res = []\n    sub = mask\n    while True:\n        res.append(sub)\n        if sub == 0 or len(res) >= limit:\n            break\n        sub = (sub - 1) & mask\n    return res\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(202606200 + cid * 131)\n\n    if cid == 1:\n        # Subtask 1: minimum boundary N=1\n        emit(1, 0, 0, [0])\n    elif cid == 2:\n        # Subtask 1: impossible conflict X & Y != 0 with decoys\n        x, y = 0x5555, 0x3333\n        pool = [x, y, x ^ y, x | y, x & y, 0, 65535, 12345]\n        arr = [rng.choice(pool) for _ in range(500)]\n        emit(len(arr), x, y, arr)\n    elif cid == 3:\n        # Subtask 1: X=0 self-pair check with decoys\n        x, y = 0, 43690\n        pool = [y, y, y, y ^ 1, y ^ 2, 0, 65535, y & 65534]\n        arr = [rng.choice(pool) for _ in range(1500)]\n        emit(len(arr), x, y, arr)\n    elif cid == 4:\n        # Subtask 1: N=2000 full dual-condition + XOR-only & sum-only decoys\n        x = 0b0000101101010011\n        y = 0b0000010010101100\n        subs = submasks_of(x, 32)\n        valid = [y | s for s in subs] + [y | (x ^ s) for s in subs]\n        # Decoys: XOR==x with wrong AND, and true sum-only decoy (sum==x+2y, AND==0 != y)\n        decoys = [\n            0,\n            x,\n            (y ^ 0b1000000000000000),\n            (y ^ 0b1000000000000000) ^ x,\n            y - 1,\n            x + 2 * y - (y - 1),\n        ]\n        arr = [rng.choice(valid) if i % 4 != 0 else rng.choice(decoys) for i in range(2000)]\n        emit(len(arr), x, y, arr)\n    elif cid == 5:\n        # Subtask 2: N=200000, X=0, Y=65535 (tests long long overflow ~2e10 & compact ZIP)\n        emit(200000, 0, 65535, [65535] * 200000)\n    elif cid == 6:\n        # Subtask 2: N=200000, X=0, Y=0, mixed zeros and powers of 2\n        n = 200000\n        pat = [0, 1, 0, 2, 0, 4, 0, 0, 8, 0]\n        arr = [pat[i % len(pat)] for i in range(n)]\n        emit(n, 0, 0, arr)\n    elif cid == 7:\n        # Subtask 2: N=200000, X=65535, Y=0 (full 16-bit X, complementary masks)\n        n = 200000\n        seeds = [0, 1, 3, 7, 15, 255, 1023, 4095, 21845, 13107, 3855, 61680]\n        pat = []\n        for s in seeds:\n            pat.append(s)\n            pat.append(65535 ^ s)\n        arr = [pat[(i * 7 + (i // 24)) % len(pat)] for i in range(n)]\n        emit(n, 65535, 0, arr)\n    elif cid == 8:\n        # Subtask 2: N=180000, Y=0, X=0b1100110011001100 with valid submasks & paired XOR-only decoys\n        n = 180000\n        x = 0b1100110011001100\n        subs = submasks_of(x, 16)\n        pat = []\n        for s in subs[:8]:\n            pat.append(s)\n            pat.append(x ^ s)\n            pat.append(s | 1)          # paired XOR-only decoy: (s|1) ^ ((x^s)|1) == x\n            pat.append((x ^ s) | 1)    # but (s|1) & ((x^s)|1) == 1 != 0 (= Y)\n        arr = [pat[(i * 5 + (i // 31)) % len(pat)] for i in range(n)]\n        emit(n, x, 0, arr)\n    elif cid == 9:\n        # Subtask 3: N=200000, X|Y == 65535, huge pair count > 2^31 with X > 0\n        n = 200000\n        x = 0b1010101010101010\n        y = 0b0101010101010101\n        pat = [y, y | x, y | 2, y | (x ^ 2), y, y | x]\n        arr = [pat[(i * 3 + (i // 17)) % len(pat)] for i in range(n)]\n        emit(n, x, y, arr)\n    elif cid == 10:\n        # Subtask 3: N=200000, heavy XOR-only & sum-only decoys (kills incomplete checks!)\n        n = 200000\n        x = 0b0000111100001111\n        y = 0b0011000000110000\n        target_sum = x + 2 * y\n        pat = [\n            y,\n            y | x,\n            y | 0x000F,\n            y | 0x0F00,\n            y | 0x0005,\n            y | (x ^ 0x0005),\n            # XOR-only decoys (a ^ b == x, but bit 14 set so a & b != y)\n            (y | 0x4000),\n            (y | 0x4000) ^ x,\n            # Sum-only decoys (u + v == x + 2y, but invalid fixed bits)\n            y - 1,\n            target_sum - (y - 1),\n            y + 0x1000,\n            target_sum - (y + 0x1000),\n        ]\n        arr = [pat[(i * 11 + (i // 29)) % len(pat)] for i in range(n)]\n        emit(n, x, y, arr)\n    elif cid == 11:\n        # Subtask 3: N=160000, all 256 submasks of X=0xFF00 with Y=0x00FF\n        n = 160000\n        x = 0xFF00\n        y = 0x00FF\n        arr = []\n        for i in range(n):\n            k = (i * 37 + (i // 257)) & 255\n            if i % 9 == 0:\n                arr.append((k << 8) | (y ^ 1))  # missing one Y bit\n            else:\n                arr.append((k << 8) | y)\n        emit(n, x, y, arr)\n    else:\n        # Subtask 3: N=200000, all 3 bit roles (X-only, Y-only, and forbidden 0-bits!)\n        n = 200000\n        x = 0b0110100101101001  # 8 bits\n        y = 0b1001010000000110  # 5 bits; remaining 3 zero-bits: 0b0000001010010000\n        zero_bits = [0b0000000000010000, 0b0000000010000000, 0b0000001000000000]\n        subs = submasks_of(x, 32)\n        pat = []\n        for idx, s in enumerate(subs):\n            u = y | s\n            v = y | (x ^ s)\n            pat.append(u)\n            pat.append(v)\n            if idx % 3 == 0:\n                zb = zero_bits[(idx // 3) % len(zero_bits)]\n                pat.append(u | zb)\n                pat.append((u | zb) ^ x)\n        arr = [pat[(i * 13 + (i // 43)) % len(pat)] for i in range(n)]\n        emit(n, x, y, arr)\n\n\nif __name__ == \"__main__\":\n    main()"
+  }
+]

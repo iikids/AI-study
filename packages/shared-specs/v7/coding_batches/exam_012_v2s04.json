@@ -1,0 +1,545 @@
+[
+  {
+    "queue_id": "EXAM-0227",
+    "batch_id": "exam_012",
+    "code": "V7CCF_P1_043",
+    "pid": "V7CCF_P1_043",
+    "slug": "v7ccf-p1-043",
+    "source_uid": "ccf_adapt:exam_ccf_adapt:V7CCF_P1_043",
+    "source": "ccf_icpc",
+    "sub_source": "ccf_gesp_adapted",
+    "source_series": "ccf_gesp",
+    "url": "",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 1,
+    "node_code": "p1_03_array_string",
+    "primary_kp": "p1_03_array_string",
+    "secondary_kps": [
+      "p1_10_complexity_prefix_two_ptr",
+      "p1_05_simulation"
+    ],
+    "node_links": [
+      {
+        "code": "p1_03_array_string",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p1_10_complexity_prefix_two_ptr",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      },
+      {
+        "code": "p1_05_simulation",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "difficulty": 2,
+    "difficulty_rating": 1125,
+    "difficulty_calibration_basis": "CCF GESP/CSP 同源改编 CCF-GESP3-4同源 原创改编规格 (Phase 1, p1_03_array_string) -> OI 1125",
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.4,
+      "model": 0.25,
+      "thinking": 0.15,
+      "opt": 0.15,
+      "theory": 0.05
+    },
+    "tags": [
+      "CCF-GESP3-4同源",
+      "字符串解析",
+      "一维数组",
+      "区间合并",
+      "差分与前缀和"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "快递驿站货架区间合并",
+    "content_md": "## 题目描述\n\n某快递驿站拥有一排按顺序编号的智能取件格口，编号为从 $1$ 到 $M$ 的连续正整数。\n\n在上午的分拣时段，驿站终端一共记录了 $N$ 条格口占用日志。每条日志对应某一家快递公司（由前缀代号标识），共有两种书写格式：\n\n1. `<前缀>:<编号>`（例如 `SF:15`），表示该快递公司占用了编号为 $x$ 的单个格口，即区间 $[x, x]$；\n2. `<前缀>:<端点一>-<端点二>`（例如 `SF:3-10`），表示该快递公司占用了这两个端点之间的所有连续格口。由于分拣员扫码时可能从右向左反向扫描，若 `<端点一>` 大于 `<端点二>`（例如 `SF:14-12`），则实际占用区间为 $[\\min(l, r), \\max(l, r)]$（即 $[12, 14]$）。\n\n现在驿站管理员需要针对指定快递公司前缀 $T$ 进行货架整理：\n- 仅保留**前缀与 $T$ 完全相同**的日志记录（例如当 $T = \\texttt{EMS}$ 时，`EMSA`、`EM` 均不算匹配）；\n- 将所有匹配日志占用的格口取并集后，把**重叠或相邻**的连续占用格口合并为若干个互不相邻的极大连续占用段 $[L_1, R_1], [L_2, R_2], \\dots, [L_k, R_k]$（即对于任意相邻两段均满足 $R_i + 1 < L_{i+1}$）。例如 $[3, 6]$ 与 $[7, 10]$ 相邻，合并为 $[3, 10]$。\n\n请你计算并输出：\n1. 合并后的连续占用段数量 $k$、被占用的格口总数 `total`，以及最长连续占用段的长度 `max_len`；\n2. 最长连续占用段的起止编号 `best_L` 和 `best_R`。若存在多个长度并列最长的连续占用段，请输出**起始编号最小**的那一段；若没有任何格口被公司 $T$ 占用（即 $k = 0$），则两行分别输出 `0 0 0` 和 `0 0`。\n\n## 输入格式\n\n第一行包含两个正整数 $N, M$ 和一个仅由大写英文字母组成的字符串 $T$（$1 \\le |T| \\le 5$），分别表示日志条数、格口总数与目标快递公司前缀，三者之间以单个空格分隔。\n\n接下来 $N$ 行，每行一个不含空格的字符串，表示一条格口占用日志。保证前缀仅由 $1 \\sim 5$ 个大写英文字母组成，所有出现的格口编号均为 $[1, M]$ 范围内的正整数。\n\n## 输出格式\n\n输出共两行：\n- 第一行输出三个非负整数 $k$、`total`、`max_len`，以单个空格分隔；\n- 第二行输出两个非负整数 `best_L`、`best_R`，以单个空格分隔。\n\n## 样例解释\n\n- **样例 1**：目标前缀为 `SF`。匹配日志共 $5$ 条，解析后的区间依次为 $[3, 6]$、$[7, 10]$、$[15, 15]$、$[12, 14]$（由 `14-12` 规范化得到）与 $[4, 5]$。合并重叠与相邻区间后得到 $[3, 10]$（长度 $8$）和 $[12, 15]$（长度 $4$），共 $2$ 段、总占用 $12$ 个格口，最长段为 $[3, 10]$。\n- **样例 2**：目标前缀为 `EMS`。`EMSA:1-15` 与 `EM:1-10` 前缀不完全相等故被忽略；有效区间为 $[9, 11]$、$[2, 4]$、$[9, 11]$，合并后得到 $[2, 4]$ 与 $[9, 11]$，长度均为 $3$，按规则取起始编号更小的 $[2, 4]$。\n- **样例 3**：没有任何日志的前缀恰好等于 `YT`，因此输出 `0 0 0` 与 `0 0`。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le N \\le 300$，$1 \\le M \\le 2\\,000$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 2\\,000$，$1 \\le M \\le 50\\,000$；\n- **Subtask 3（40 分）**：$1 \\le N \\le 15\\,000$，$1 \\le M \\le 1\\,000\\,000$；\n- 对于所有测试数据，保证 $1 \\le |T| \\le 5$，每条日志格式合法且所有格口编号均在 $[1, M]$ 内。",
+    "samples": [
+      {
+        "input": "6 20 SF\nSF:3-6\nJD:1-20\nSF:7-10\nSF:15\nSF:14-12\nSF:4-5\n",
+        "output": "2 12 8\n3 10\n"
+      },
+      {
+        "input": "5 15 EMS\nEMSA:1-15\nEM:1-10\nEMS:9-11\nEMS:2-4\nEMS:11-9\n",
+        "output": "2 6 3\n2 4\n"
+      },
+      {
+        "input": "3 10 YT\nYTO:1-5\nZTO:2-8\nY:3\n",
+        "output": "0 0 0\n0 0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\n\ndef emit(m, target, lines):\n    print(f\"{len(lines)} {m} {target}\")\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\nif subtask == 1:\n    if case_idx == 1:\n        emit(1, \"A\", [\"A:1\"])\n    elif case_idx == 2:\n        decoys = [\"SFA\", \"S\", \"XSF\", \"SFB\", \"FS\", \"SFXY\"]\n        rng = random.Random(10102)\n        lines = []\n        for i in range(25):\n            p = decoys[i % len(decoys)]\n            a = rng.randint(1, 500)\n            b = rng.randint(1, 500)\n            lines.append(f\"{p}:{a}\" if i % 3 == 0 else f\"{p}:{a}-{b}\")\n        emit(500, \"SF\", lines)\n    elif case_idx == 3:\n        rng = random.Random(10103)\n        lines = []\n        cur = 1\n        while cur <= 500:\n            nxt = min(500, cur + rng.randint(2, 9))\n            if rng.randint(0, 1) == 0:\n                lines.append(f\"JD:{nxt}-{cur}\")\n            else:\n                lines.append(f\"JD:{cur}-{nxt}\")\n            cur = nxt + 1\n        lines.append(\"JDA:1-500\")\n        rng.shuffle(lines)\n        emit(500, \"JD\", lines)\n    else:\n        rng = random.Random(10104)\n        lines = [\n            \"EMS:100-180\",\n            \"EMS:181-250\",\n            \"EMS:900-1050\",\n            \"EMS:1500-1350\",\n            \"EMSA:1-2000\",\n            \"EM:1-2000\",\n        ]\n        while len(lines) < 300:\n            if rng.random() < 0.25:\n                p = rng.choice([\"EM\", \"EMSA\", \"ZTO\", \"YTO\"])\n                lines.append(f\"{p}:{rng.randint(1, 2000)}-{rng.randint(1, 2000)}\")\n            else:\n                a = rng.randint(300, 850)\n                if rng.random() < 0.3:\n                    lines.append(f\"EMS:{a}\")\n                else:\n                    b = min(850, a + rng.randint(0, 15))\n                    if rng.random() < 0.5:\n                        a, b = b, a\n                    lines.append(f\"EMS:{a}-{b}\")\n        rng.shuffle(lines)\n        emit(2000, \"EMS\", lines)\n\nelif subtask == 2:\n    if case_idx == 1:\n        rng = random.Random(10201)\n        lines = [\"SF:1\", \"SF:2-100\", \"SF:10000-9901\", \"SF:5000-5100\"]\n        while len(lines) < 800:\n            a = rng.randint(1, 10000)\n            b = min(10000, a + rng.randint(0, 30))\n            if rng.random() < 0.4:\n                a, b = b, a\n            p = \"SF\" if rng.random() < 0.8 else rng.choice([\"SFA\", \"S\", \"YD\"])\n            lines.append(f\"{p}:{a}\" if a == b else f\"{p}:{a}-{b}\")\n        emit(10000, \"SF\", lines)\n    elif case_idx == 2:\n        rng = random.Random(10202)\n        lines = []\n        for _ in range(1500):\n            a = rng.randint(1, 30000)\n            b = min(30000, a + rng.randint(1, 60))\n            if rng.random() < 0.5:\n                a, b = b, a\n            p = \"ZTO\" if rng.random() < 0.85 else rng.choice([\"ZT\", \"ZTOA\", \"STO\"])\n            lines.append(f\"{p}:{a}-{b}\")\n        emit(30000, \"ZTO\", lines)\n    elif case_idx == 3:\n        rng = random.Random(10203)\n        lines = [\"YTO:2000-2499\", \"YTO:20499-20000\", \"YTO:45000-45499\"]\n        for i in range(1, 1998):\n            pos = 3000 + i * 8\n            if pos <= 19000:\n                lines.append(f\"YTO:{pos}\" if i % 2 == 0 else f\"YTO:{pos}-{pos + 3}\")\n            else:\n                lines.append(f\"YT:{rng.randint(1, 50000)}-{rng.randint(1, 50000)}\")\n        rng.shuffle(lines)\n        emit(50000, \"YTO\", lines)\n    else:\n        rng = random.Random(10204)\n        decoys = [\"A\", \"AB\", \"ABCD\", \"XABC\", \"ABCZ\", \"BAC\"]\n        lines = []\n        for i in range(2000):\n            if i % 2 == 0:\n                p = decoys[i % len(decoys)]\n                lines.append(f\"{p}:{rng.randint(1, 50000)}-{rng.randint(1, 50000)}\")\n            else:\n                a = rng.randint(1, 50000)\n                b = min(50000, a + rng.randint(0, 120))\n                if rng.random() < 0.5:\n                    a, b = b, a\n                lines.append(f\"ABC:{a}\" if i % 10 == 1 else f\"ABC:{a}-{b}\")\n        emit(50000, \"ABC\", lines)\n\nelse:\n    if case_idx == 1:\n        # Anti-O(NM) & anti-bounding-box hack: span [1, 1000000] with 14998 records in [999500, 1000000] -> ~1.5*10^10 checks\n        lines = []\n        for i in range(14998):\n            a = 999500 + (i % 401)\n            b = a + (i % 100)\n            if b > 1000000:\n                b = 1000000\n            if i % 3 == 0:\n                lines.append(f\"SF:{b}-{a}\")\n            elif i % 5 == 0:\n                lines.append(f\"SF:{a}\")\n            else:\n                lines.append(f\"SF:{a}-{b}\")\n        lines.append(\"SF:1\")\n        lines.append(\"SF:1000000\")\n        emit(1000000, \"SF\", lines)\n    elif case_idx == 2:\n        # Chained adjacent segments forming two equal-length mega blocks of 400000\n        lines = []\n        for i in range(4000):\n            l = 1 + i * 100\n            r = l + 99\n            lines.append(f\"JD:{r}-{l}\" if i % 2 == 0 else f\"JD:{l}-{r}\")\n        for i in range(4000):\n            l = 500001 + i * 100\n            r = l + 99\n            lines.append(f\"JD:{l}-{r}\")\n        for i in range(2000):\n            lines.append(f\"JDX:{1 + i * 10}-{1000000 - i}\")\n        emit(1000000, \"JD\", lines)\n    elif case_idx == 3:\n        rng = random.Random(10303)\n        lines = []\n        for i in range(6000):\n            base = (i * 157) % 990000 + 1\n            span = (i * 37) % 400\n            a, b = base, min(1000000, base + span)\n            if i % 4 == 0:\n                a, b = b, a\n            if i % 7 == 0:\n                lines.append(f\"EMS:{a}\")\n            elif i % 6 == 0:\n                p = \"EM\" if i % 12 == 0 else \"EMSA\"\n                lines.append(f\"{p}:{a}-{b}\")\n            else:\n                lines.append(f\"EMS:{a}-{b}\")\n        emit(1000000, \"EMS\", lines)\n    else:\n        # Anti-O(NM) & tie-breaking hack: 14994 small middle intervals first, big/boundary intervals last -> ~1.5*10^10 checks\n        lines = []\n        for i in range(14994):\n            a = 450000 + (i % 450)\n            b = a + (i % 50)\n            if i % 2 == 0:\n                lines.append(f\"STO:{b}-{a}\")\n            else:\n                lines.append(f\"STO:{a}-{b}\")\n        lines.extend([\n            \"STO:100000-299999\",\n            \"STO:799999-600000\",\n            \"STO:1-1\",\n            \"STO:1000000\",\n            \"STOA:1-1000000\",\n            \"ST:1-1000000\",\n        ])\n        emit(1000000, \"STO\", lines)\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "一维差分数组与前缀和状态机合并",
+        "time_complexity": "O(sum|S_i| + M)",
+        "space_complexity": "O(M)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic int parse_int(const string &s, int pos, int end_pos) {\n    int val = 0;\n    for (int i = pos; i < end_pos; ++i) {\n        val = val * 10 + (s[i] - '0');\n    }\n    return val;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    string target;\n    if (!(cin >> n >> m >> target)) return 0;\n\n    vector<int> diff(m + 2, 0);\n    for (int i = 0; i < n; ++i) {\n        string rec;\n        cin >> rec;\n        size_t colon = rec.find(':');\n        if (colon == string::npos) continue;\n        if (rec.compare(0, colon, target) != 0) continue;\n\n        int start_pos = static_cast<int>(colon) + 1;\n        int len = static_cast<int>(rec.size());\n        size_t dash = rec.find('-', colon + 1);\n        int l = 0, r = 0;\n        if (dash == string::npos) {\n            l = parse_int(rec, start_pos, len);\n            r = l;\n        } else {\n            int dash_pos = static_cast<int>(dash);\n            l = parse_int(rec, start_pos, dash_pos);\n            r = parse_int(rec, dash_pos + 1, len);\n            if (l > r) {\n                int tmp = l;\n                l = r;\n                r = tmp;\n            }\n        }\n        diff[l] += 1;\n        diff[r + 1] -= 1;\n    }\n\n    int seg_cnt = 0;\n    int total_slots = 0;\n    int max_len = 0;\n    int best_l = 0, best_r = 0;\n\n    int cov = 0;\n    int cur_l = 0;\n    bool active = false;\n    for (int x = 1; x <= m + 1; ++x) {\n        cov += diff[x];\n        if (cov > 0) {\n            if (!active) {\n                active = true;\n                cur_l = x;\n            }\n        } else if (active) {\n            int cur_r = x - 1;\n            int cur_len = cur_r - cur_l + 1;\n            ++seg_cnt;\n            total_slots += cur_len;\n            if (cur_len > max_len) {\n                max_len = cur_len;\n                best_l = cur_l;\n                best_r = cur_r;\n            }\n            active = false;\n        }\n    }\n\n    cout << seg_cnt << ' ' << total_slots << ' ' << max_len << '\\n';\n    cout << best_l << ' ' << best_r << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目由两部分组成：一是格式化的字符串日志过滤与解析（识别冒号前的精确前缀、区分单格口与区间格式、规范化反向扫码的左右端点）；二是在值域 [1, M] 上对若干离散闭区间求并集并合并相邻段，统计段数、总覆盖格口数及字典序/起点最优的最长连续段。",
+          "brute_force_bottleneck": "若把有效区间直接存下后对每个格口 x 逐一检查是否被某区间覆盖，时间复杂度为 O(NM)；当 N=15000、M=1000000 时运算量可达 1.5 * 10^10，必然超时。若每读入一个区间就逐格赋值标记，最坏同样是 O(NM)。",
+          "core_insight_walkthrough": "因为格口编号范围 M <= 10^6 较小，可用一维差分数组 diff[1..M+1] 维护每个格口被覆盖的次数：每解析出一条合法区间 [l, r]，只需 O(1) 执行 diff[l]++ 与 diff[r+1]--。所有日志处理完毕后，从 1 扫描到 M+1 累加前缀和 cov：只要 cov > 0 即说明当前格口被占用，天然将重叠与相邻（例如 [3,6] 与 [7,10]）的格口连成同一连续段；当 cov 从正数回落到 0 时结算一段，同时更新总段数、总格口数及最长段起止位置。",
+          "pitfalls": [
+            "前缀匹配必须完全相等：不能用 rec.find(target) == 0，否则 target='EMS' 时会误把 'EMSA:1-5' 算作匹配，应使用 rec.compare(0, colon, target) == 0。",
+            "反向扫码区间需规范化：当 l > r（如 'SF:14-12'）时必须先交换为 [12, 14] 再写入差分数组，否则差分标记错位。",
+            "右端点边界与末尾结算：diff 数组必须开到 M + 2 以安全写入 diff[r + 1]；循环扫到 M + 1 可自动结算贴到最右端 M 的连续段。",
+            "并列最长段取起点最小：从左到右扫描时，仅在严格大于 cur_len > max_len 时才更新 best_l 与 best_r。"
+          ],
+          "annotated_code_notes": "parse_int 手写子串转整数避免频繁构造临时 string；rec.find(':') 与 rec.find('-', colon + 1) 精准定位分隔符；主循环扫描 1..M+1，利用 active 布尔状态机在进入段时记录 cur_l、离开段时一次性完成统计。",
+          "pattern_mantra": "冒号截前缀，减号辨区间；逆序先交换，差分一扫全。"
+        }
+      },
+      {
+        "approach_name": "指针单遍解析与左端点最远右界桶合并",
+        "time_complexity": "O(sum|S_i| + M)",
+        "space_complexity": "O(M)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_08_pointer_ref",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic bool decode_record(const string &line, const string &want, int &out_l, int &out_r) {\n    const char *p = line.c_str();\n    const char *w = want.c_str();\n    while (*p != '\\0' && *p != ':' && *w != '\\0') {\n        if (*p != *w) return false;\n        ++p;\n        ++w;\n    }\n    if (*p != ':' || *w != '\\0') return false;\n    ++p;\n\n    int a = 0;\n    while (*p >= '0' && *p <= '9') {\n        a = a * 10 + (*p - '0');\n        ++p;\n    }\n    if (*p == '-') {\n        ++p;\n        int b = 0;\n        while (*p >= '0' && *p <= '9') {\n            b = b * 10 + (*p - '0');\n            ++p;\n        }\n        out_l = (a <= b) ? a : b;\n        out_r = (a <= b) ? b : a;\n    } else {\n        out_l = a;\n        out_r = a;\n    }\n    return true;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    string want;\n    if (!(cin >> n >> m >> want)) return 0;\n\n    vector<int> far_right(m + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        string line;\n        cin >> line;\n        int l = 0, r = 0;\n        if (!decode_record(line, want, l, r)) continue;\n        if (r > far_right[l]) far_right[l] = r;\n    }\n\n    int blocks = 0;\n    int occupied = 0;\n    int longest = 0;\n    int ans_l = 0, ans_r = 0;\n\n    int seg_l = 0, seg_r = 0;\n    for (int pos = 1; pos <= m; ++pos) {\n        int reach = far_right[pos];\n        if (reach == 0) continue;\n        if (seg_r == 0) {\n            seg_l = pos;\n            seg_r = reach;\n        } else if (pos <= seg_r + 1) {\n            if (reach > seg_r) seg_r = reach;\n        } else {\n            int span = seg_r - seg_l + 1;\n            ++blocks;\n            occupied += span;\n            if (span > longest) {\n                longest = span;\n                ans_l = seg_l;\n                ans_r = seg_r;\n            }\n            seg_l = pos;\n            seg_r = reach;\n        }\n    }\n    if (seg_r > 0) {\n        int span = seg_r - seg_l + 1;\n        ++blocks;\n        occupied += span;\n        if (span > longest) {\n            longest = span;\n            ans_l = seg_l;\n            ans_r = seg_r;\n        }\n    }\n\n    cout << blocks << ' ' << occupied << ' ' << longest << '\\n';\n    cout << ans_l << ' ' << ans_r << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在完成日志筛选与端点规范化后，本质问题是将若干闭区间 [l_i, r_i] 按左端点有序合并（重叠或相邻即 l_2 <= r_1 + 1 时合并）。",
+          "brute_force_bottleneck": "常规区间合并需要对区间结构体排序，若使用基础排序则是 O(N^2)，而 Phase 1 阶段并不依赖高阶容器或复杂排序；同时逐格枚举会因 M 高达 10^6 而超时。",
+          "core_insight_walkthrough": "利用值域 M <= 10^6 的特性，建立一维桶数组 far_right[1..M]：对于起点相同的所有区间，只需要保留最大的右端点即可，因为较短的区间完全被较长区间包含。解析日志时用字符指针单遍同步校验前缀并读取数字，更新 far_right[l] = max(far_right[l], r)。随后 pos 从 1 到 M 顺序扫描相当于天然完成了按左端点的桶排序：维护当前合并段 [seg_l, seg_r]，遇到非空桶且 pos <= seg_r + 1 时向右扩展 seg_r，否则结算旧段并开启新段，无需差分数组也无需任何排序。",
+          "pitfalls": [
+            "指针比对前缀时必须同时验证 *p == ':' 且 *w == '\\0'，防止目标前缀是日志前缀的真前缀或真子串。",
+            "合并条件是 pos <= seg_r + 1 而非 pos <= seg_r，因为离散整数格口 [3, 6] 与 [7, 10] 是无缝相邻的。",
+            "循环结束后若 seg_r > 0，务必补做一次末尾段结算，否则最后一段（也是可能最长的一段）会漏算。"
+          ],
+          "annotated_code_notes": "decode_record 直接用 const char* 指针遍历字符串实现零拷贝解析；far_right[pos] == 0 表示无区间以 pos 为左端点可直接跳过；循环外补结算收尾，逻辑清晰且不依赖差分区间计数。",
+          "pattern_mantra": "同起留最远，桶扫自带序；相邻加一并，末尾别忘收。"
+        }
+      },
+      {
+        "approach_name": "区间数组存储与逐格存在性暴力枚举",
+        "time_complexity": "O(sum|S_i| + N * M)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    string key;\n    if (!(cin >> n >> m >> key)) return 0;\n\n    vector<int> lefts;\n    vector<int> rights;\n    lefts.reserve(n);\n    rights.reserve(n);\n\n    for (int i = 0; i < n; ++i) {\n        string token;\n        cin >> token;\n        string prefix;\n        int idx = 0;\n        int sz = static_cast<int>(token.size());\n        while (idx < sz && token[idx] != ':') {\n            prefix.push_back(token[idx]);\n            ++idx;\n        }\n        if (prefix != key || idx >= sz) continue;\n        ++idx;\n\n        int first_num = 0;\n        while (idx < sz && token[idx] != '-') {\n            first_num = first_num * 10 + (token[idx] - '0');\n            ++idx;\n        }\n        int second_num = first_num;\n        if (idx < sz && token[idx] == '-') {\n            ++idx;\n            second_num = 0;\n            while (idx < sz) {\n                second_num = second_num * 10 + (token[idx] - '0');\n                ++idx;\n            }\n        }\n        if (first_num > second_num) {\n            int swap_v = first_num;\n            first_num = second_num;\n            second_num = swap_v;\n        }\n        lefts.push_back(first_num);\n        rights.push_back(second_num);\n    }\n\n    int cnt = static_cast<int>(lefts.size());\n    int seg_num = 0;\n    int sum_len = 0;\n    int best_len = 0;\n    int out_l = 0, out_r = 0;\n\n    int start_pos = -1;\n    for (int slot = 1; slot <= m + 1; ++slot) {\n        bool hit = false;\n        if (slot <= m) {\n            for (int j = 0; j < cnt; ++j) {\n                if (lefts[j] <= slot && slot <= rights[j]) {\n                    hit = true;\n                    break;\n                }\n            }\n        }\n        if (hit) {\n            if (start_pos == -1) start_pos = slot;\n        } else if (start_pos != -1) {\n            int end_pos = slot - 1;\n            int length = end_pos - start_pos + 1;\n            ++seg_num;\n            sum_len += length;\n            if (length > best_len) {\n                best_len = length;\n                out_l = start_pos;\n                out_r = end_pos;\n            }\n            start_pos = -1;\n        }\n    }\n\n    cout << seg_num << ' ' << sum_len << ' ' << best_len << '\\n';\n    cout << out_l << ' ' << out_r << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将所有前缀匹配的日志逐字符解析为左右端点并存入平行数组 lefts[]、rights[]，随后直接按定义检查每个格口 1..M 是否被至少一个区间覆盖。",
+          "brute_force_bottleneck": "对每个格口 slot 都要线性遍历全部 cnt 个已存区间判断 lefts[j] <= slot <= rights[j]，总时间复杂度 O(N * M)。在 Subtask 1（N <= 300, M <= 2000）中最多仅 6 * 10^5 次判断可秒过；但在 Subtask 3（N = 15000, M = 1000000）且大量格口未被覆盖时，内层循环无法提前跳出，运算量可达 1.5 * 10^10，必然超时。",
+          "core_insight_walkthrough": "该暴力解胜在空间仅为 O(N) 且实现直觉：只需将所有合法区间记录下来，外层枚举格口编号 slot = 1..M+1（将 M+1 视为虚拟空格口以统一触发段尾结算），内层枚举全部区间判定覆盖状态，利用 start_pos 记录当前连续被覆盖段的起点，即可稳拿 Subtask 1 的 30 分，并为进一步优化为差分或桶合并提供可靠对拍基准。",
+          "pitfalls": [
+            "单格口格式没有 '-'，解析完第一个数字后需默认令 second_num = first_num，避免漏掉单格口记录。",
+            "遇到反向区间时仍要先交换 first_num 与 second_num，否则 lefts[j] <= slot <= rights[j] 恒为假。",
+            "若所有日志均不匹配（cnt == 0），需保证输出 0 0 0 与 0 0 而不发生越界。"
+          ],
+          "annotated_code_notes": "逐字符拆分 prefix 与数字，语义最直观；外层循环多跑一位到 m + 1 并在 slot <= m 时才检测覆盖，使贴近右边界的连续段也能统一进入 else 分支完成结算。",
+          "pattern_mantra": "区间存数组，逐格判覆盖；小点稳拿分，大点待差分。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0228",
+    "batch_id": "exam_012",
+    "code": "V7EXM_P1_085",
+    "pid": "V7EXM_P1_085",
+    "slug": "v7exm-p1-085",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_085",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "source_series": "oi_elite_mock",
+    "url": "",
+    "pool": "exam_reserved",
+    "exam_reserved": true,
+    "usage_pools": [
+      "exam_reserved"
+    ],
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_09_bigint_basic_sort"
+    ],
+    "node_links": [
+      {
+        "code": "p1_05_simulation",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p1_03_array_string",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p1_09_bigint_basic_sort",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      }
+    ],
+    "difficulty": 2,
+    "difficulty_rating": 1032,
+    "difficulty_calibration_basis": "国内名校联考 GESP3-4仿真 原创改编规格 (Phase 1, p1_05_simulation) -> OI 1032",
+    "cognitive_level": "T2",
+    "quality_tier": "S",
+    "difficulty_tier": "S",
+    "dimension_weights": {
+      "impl": 0.4,
+      "model": 0.3,
+      "thinking": 0.15,
+      "opt": 0.1,
+      "theory": 0.05
+    },
+    "tags": [
+      "GESP3-4仿真",
+      "精细模拟",
+      "状态维护",
+      "字典序",
+      "基础排序"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "智能农田轮灌状态模拟",
+    "content_md": "## 题目描述\n\n某现代示范农田建有 $N$ 个独立的智能灌溉区，每个灌溉区都有一个互不相同的纯小写字母区名 $S_i$，以及当前所需的补水总量 $a_i$（单位：升）。\n\n农田中央蓄水池目前共储有 $W$ 升水。智能轮灌系统按照**区名字典序从小到大**的顺序循环巡检并执行轮灌：\n- 每一轮中，系统按区名字典序升序依次检查所有**尚未浇满**（剩余需水量严格大于 $0$）的灌溉区；\n- 每到达一个尚未浇满的灌溉区，若蓄水池内仍有水，则向该区注入恰好 $1$ 升水（该区剩余需水量减 $1$，蓄水池余水减 $1$）；若该区剩余需水量降至 $0$，则此后各轮不再访问该区；\n- 当蓄水池余水耗尽（变为 $0$），或所有 $N$ 个灌溉区都已浇满时，本轮灌溉立即结束。\n\n请你精确模拟上述灌溉过程并统计结束后的农田状态：\n1. 已完全浇满的灌溉区数量 `full_cnt` 与蓄水池最终剩余水量 `rem_W`；\n2. 最后一个获得注水的灌溉区区名 `last_name`（若初始 $W = 0$ 导致没有任何区域获得注水，则输出 `NONE`）；\n3. 在所有**仍未浇满**的灌溉区中，剩余需水量最大的灌溉区区名 `max_name` 及其剩余需水量 `max_rem`。若存在多个剩余需水量并列最大的区域，请输出**区名字典序最小**的那个；若所有灌溉区均已浇满，则输出 `ALL_DONE 0`。\n\n## 输入格式\n\n第一行包含两个整数 $N, W$，分别表示灌溉区数量与蓄水池初始储水量。\n\n接下来 $N$ 行，每行包含一个仅由小写英文字母组成的字符串 $S_i$（$1 \\le |S_i| \\le 12$）和一个正整数 $a_i$，表示第 $i$ 个灌溉区的区名与初始需水量，保证所有 $S_i$ 互不相同。\n\n## 输出格式\n\n输出共三行：\n- 第一行输出两个整数 `full_cnt` 和 `rem_W`，以单个空格分隔；\n- 第二行输出一个字符串 `last_name`；\n- 第三行输出一个字符串和一个整数，表示 `max_name` 与 `max_rem`（若全部浇满则输出 `ALL_DONE 0`）。\n\n## 样例解释\n\n- **样例 1**：按字典序排班为 `apple(2)`、`banana(2)`、`cherry(3)`。第 $1$ 轮依次各注水 $1$ 升，消耗 $3$ 升水后剩余需水量分别为 $1, 1, 2$，水池余 $1$ 升；第 $2$ 轮为 `apple` 注水 $1$ 升后水池耗尽，`apple` 恰好浇满。因此浇满 $1$ 个区、余水 $0$、最后注水区为 `apple`，剩余需水量最大的是 `cherry`（还需 $2$ 升）。\n- **样例 2**：按字典序排班为 `east(1)`、`north(4)`、`south(2)`、`west(4)`。第 $1$ 轮消耗 $4$ 升，`east` 浇满；第 $2$ 轮为 `north`、`south`、`west` 各注水 $1$ 升共消耗 $3$ 升，`south` 浇满且水池刚好耗尽，最后注水区为 `west`。未浇满的 `north` 与 `west` 均还需 $2$ 升，取字典序更小的 `north`。\n- **样例 3**：三区总需水量为 $13 \\le 20$，全部浇满后水池余水 $7$ 升。第 $5$ 轮中仅剩 `bean` 与 `rice` 未满，按字典序依次注水，最后一个获得注水的是 `rice`，第三行输出 `ALL_DONE 0`。\n\n## 数据范围\n\n- **Subtask 1（30 分）**：$1 \\le N \\le 100$，$0 \\le W \\le 50\\,000$，$1 \\le a_i \\le 1\\,000$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 500$，$0 \\le W \\le 10^9$，$1 \\le a_i \\le 10^8$；\n- **Subtask 3（40 分）**：$1 \\le N \\le 1\\,500$，$0 \\le W \\le 10^{14}$，$1 \\le a_i \\le 10^9$；\n- 对于所有测试数据，保证 $1 \\le |S_i| \\le 12$，所有 $S_i$ 仅含小写英文字母且互不相同。",
+    "samples": [
+      {
+        "input": "3 4\ncherry 3\napple 2\nbanana 2\n",
+        "output": "1 0\napple\ncherry 2\n"
+      },
+      {
+        "input": "4 7\nwest 4\neast 1\nnorth 4\nsouth 2\n",
+        "output": "2 0\nwest\nnorth 2\n"
+      },
+      {
+        "input": "3 20\ncorn 3\nbean 5\nrice 5\n",
+        "output": "3 7\nrice\nALL_DONE 0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsubtask = int(sys.argv[1])\ncase_idx = int(sys.argv[2])\n\ndef emit(w, items):\n    print(f\"{len(items)} {w}\")\n    sys.stdout.write(\"\\n\".join(f\"{name} {val}\" for name, val in items) + \"\\n\")\n\ndef make_name(idx, prefix=\"p\"):\n    s = []\n    x = idx\n    for _ in range(4):\n        s.append(chr(ord(\"a\") + (x % 26)))\n        x //= 26\n    return prefix + \"\".join(reversed(s))\n\nif subtask == 1:\n    if case_idx == 1:\n        emit(10, [(\"onlyzone\", 7)])\n    elif case_idx == 2:\n        emit(0, [(\"gamma\", 3), (\"beta\", 8), (\"alpha\", 8), (\"delta\", 5), (\"omega\", 8)])\n    elif case_idx == 3:\n        # Exact round completion where globally lex-largest plots finished earlier\n        rng = random.Random(20103)\n        items = []\n        for i in range(50):\n            name = make_name(i, \"fld\")\n            if i < 20:\n                val = 300 + (i % 5) * 20\n            elif i < 35:\n                val = 150\n            else:\n                val = 50 + (i % 10)\n            items.append((name, val))\n        # Water needed to reach base = 150:\n        w = sum(min(v, 150) for _, v in items)\n        rng.shuffle(items)\n        emit(w, items)\n    else:\n        rng = random.Random(20104)\n        items = [(make_name(i, \"plot\"), rng.randint(1, 1000)) for i in range(100)]\n        rng.shuffle(items)\n        emit(47321, items)\n\nelif subtask == 2:\n    if case_idx == 1:\n        # Single-plot long-tail hack: 499 tiny plots in [1, 20] + 1 plot at 10^8 -> 5*10^10 checks for unit-by-unit brute force\n        rng = random.Random(20201)\n        items = []\n        for i in range(500):\n            v = 100000000 if i == 250 else 1 + (i % 20)\n            items.append((make_name(i, \"area\"), v))\n        total = sum(v for _, v in items)\n        rng.shuffle(items)\n        emit(total - 7, items)\n    elif case_idx == 2:\n        # Two long-tail plots + staircase demands, W <= 10^9\n        rng = random.Random(20202)\n        items = []\n        for i in range(500):\n            if i == 100:\n                v = 90000000\n            elif i == 350:\n                v = 90000000\n            else:\n                v = 1 + (i * 17) % 1000\n            items.append((make_name(i, \"sec\"), v))\n        total = sum(v for _, v in items)\n        rng.shuffle(items)\n        emit(total - 5000000, items)\n    elif case_idx == 3:\n        # Exact total drain: W == sum(a_i) <= 10^9\n        rng = random.Random(20203)\n        items = [(make_name(i, \"farm\"), rng.randint(100000, 1800000)) for i in range(500)]\n        total = sum(v for _, v in items)\n        rng.shuffle(items)\n        emit(total, items)\n    else:\n        # Exactly 1 unit short of finishing all plots\n        rng = random.Random(20204)\n        items = [(make_name(i, \"crop\"), rng.randint(50000, 1500000)) for i in range(500)]\n        items[0] = (items[0][0], 1900000)\n        items[1] = (items[1][0], 1900000)\n        total = sum(v for _, v in items)\n        rng.shuffle(items)\n        emit(total - 1, items)\n\nelse:\n    if case_idx == 1:\n        rng = random.Random(20301)\n        items = [(make_name(i, \"zone\"), rng.randint(1, 1000000000)) for i in range(1500)]\n        rng.shuffle(items)\n        emit(420000000000, items)\n    elif case_idx == 2:\n        # Exact round boundary at base = 500000000 with shared-prefix names\n        rng = random.Random(20302)\n        items = []\n        for i in range(1500):\n            name = make_name(i, \"samep\")\n            if i < 600:\n                val = 700000000 + (i % 7) * 10000000\n            elif i < 1000:\n                val = 500000000\n            else:\n                val = 100000000 + (i * 12345) % 300000000\n            items.append((name, val))\n        w = sum(min(v, 500000000) for _, v in items)\n        items.reverse()\n        emit(w, items)\n    elif case_idx == 3:\n        # Massive surplus W = 10^14, ties at max demand 10^9\n        rng = random.Random(20303)\n        items = []\n        for i in range(1500):\n            val = 1000000000 if i % 15 == 0 else rng.randint(1, 999999999)\n            items.append((make_name(i, \"grid\"), val))\n        rng.shuffle(items)\n        emit(100000000000000, items)\n    else:\n        # Partial final round finishing exactly 250 plots + 500 tied max_rem\n        rng = random.Random(20304)\n        items = []\n        for i in range(1500):\n            name = make_name(i, \"tile\")\n            if i < 500:\n                val = 400000001\n            elif i < 1000:\n                val = 999999999\n            else:\n                val = 100000000 + (i % 100) * 1000000\n            items.append((name, val))\n        base = 400000000\n        w = sum(min(v, base) for _, v in items) + 250\n        rng.shuffle(items)\n        emit(w, items)\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "字典序插入排序与最小余量整轮跳跃模拟",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long water;\n    if (!(cin >> n >> water)) return 0;\n\n    vector<string> names(n);\n    vector<long long> rem(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> names[i] >> rem[i];\n    }\n\n    for (int i = 1; i < n; ++i) {\n        string cur_name = names[i];\n        long long cur_rem = rem[i];\n        int j = i - 1;\n        while (j >= 0 && names[j] > cur_name) {\n            names[j + 1] = names[j];\n            rem[j + 1] = rem[j];\n            --j;\n        }\n        names[j + 1] = cur_name;\n        rem[j + 1] = cur_rem;\n    }\n\n    int alive = n;\n    int last_pos = -1;\n    while (water > 0 && alive > 0) {\n        long long min_rem = -1;\n        for (int i = 0; i < n; ++i) {\n            if (rem[i] > 0 && (min_rem == -1 || rem[i] < min_rem)) {\n                min_rem = rem[i];\n            }\n        }\n        long long full_rounds = water / alive;\n        if (full_rounds > min_rem) full_rounds = min_rem;\n\n        if (full_rounds > 0) {\n            water -= full_rounds * alive;\n            for (int i = 0; i < n; ++i) {\n                if (rem[i] > 0) {\n                    rem[i] -= full_rounds;\n                    last_pos = i;\n                    if (rem[i] == 0) --alive;\n                }\n            }\n        } else {\n            for (int i = 0; i < n && water > 0; ++i) {\n                if (rem[i] > 0) {\n                    --rem[i];\n                    --water;\n                    last_pos = i;\n                    if (rem[i] == 0) --alive;\n                }\n            }\n            break;\n        }\n    }\n\n    int finished = n - alive;\n    cout << finished << ' ' << water << '\\n';\n    if (last_pos == -1) {\n        cout << \"NONE\\n\";\n    } else {\n        cout << names[last_pos] << '\\n';\n    }\n\n    long long best_rem = 0;\n    int best_idx = -1;\n    for (int i = 0; i < n; ++i) {\n        if (rem[i] > best_rem) {\n            best_rem = rem[i];\n            best_idx = i;\n        }\n    }\n    if (best_idx == -1) {\n        cout << \"ALL_DONE 0\\n\";\n    } else {\n        cout << names[best_idx] << ' ' << best_rem << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "N 个灌溉区按区名字典序循环每次各注水 1 升，直到蓄水池耗尽或全部浇满。需要精确维护浇满数量、水池余水、最后一个获水区名，以及剩余需水量最大且字典序最小的未满区。",
+          "brute_force_bottleneck": "虽然 N <= 1500 很小，但水池水量 W 高达 10^14、单区需水量高达 10^9，若逐升模拟注水，时间复杂度与 W 成正比，必然严重超时。",
+          "core_insight_walkthrough": "先用基础插入排序将所有灌溉区按区名字典序排好序。观察发现：只要当前还有 alive 个未浇满的区，且最小正余量为 min_rem，那么接下来的 full_rounds = min(min_rem, water / alive) 整轮内，存活集合完全不变！我们可以一步将所有存活区剩余需水量减去 full_rounds、水池减去 full_rounds * alive，并记录该批存活区中字典序最靠后的那个作为 last_pos。每执行一次满批跳跃至少有 1 个区彻底浇满（alive 严格减少），因此外层跳跃最多执行 N + 1 轮；当 water < alive 时，再按字典序逐区执行最后不足一轮的零头注水即可。",
+          "pitfalls": [
+            "水量 W 最大为 10^14，rem、water 及 full_rounds * alive 均必须使用 64 位整数 long long。",
+            "整轮跳跃结束时，最后获水区应是本轮内最后一个仍然存活（扣减前 rem[i] > 0）的区，而不是全表最后一个区。",
+            "初始 W = 0 时 while 循环一次不进，last_pos 保持 -1，需正确输出 NONE；全部浇满时 best_idx 保持 -1，需输出 ALL_DONE 0。",
+            "数组已按区名字典序排好后，统计最大余量时用严格大于 rem[i] > best_rem 即可自动保证并列时取字典序最小。"
+          ],
+          "annotated_code_notes": "插入排序同步移动 names 与 rem；跳跃循环中先求当前最小正余量 min_rem，再与 water / alive 取较小值决定整轮跨步数；进入 else 分支表示余水不足一整轮，按序逐一分配后立刻 break。",
+          "pattern_mantra": "先按名排序，整轮跨步减；每跳必消一，尾水逐个添。"
+        }
+      },
+      {
+        "approach_name": "需水量选择排序分层水位结算与末轮定位",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_09_bigint_basic_sort",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic void selection_sort_ll(vector<long long> &arr) {\n    int sz = static_cast<int>(arr.size());\n    for (int i = 0; i < sz; ++i) {\n        int min_i = i;\n        for (int j = i + 1; j < sz; ++j) {\n            if (arr[j] < arr[min_i]) min_i = j;\n        }\n        if (min_i != i) {\n            long long tmp = arr[i];\n            arr[i] = arr[min_i];\n            arr[min_i] = tmp;\n        }\n    }\n}\n\nstatic void selection_sort_idx_by_name(vector<int> &ids, const vector<string> &label) {\n    int sz = static_cast<int>(ids.size());\n    for (int i = 0; i < sz; ++i) {\n        int best = i;\n        for (int j = i + 1; j < sz; ++j) {\n            if (label[ids[j]] < label[ids[best]]) best = j;\n        }\n        if (best != i) {\n            int tmp = ids[i];\n            ids[i] = ids[best];\n            ids[best] = tmp;\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long supply;\n    if (!(cin >> n >> supply)) return 0;\n\n    vector<string> label(n);\n    vector<long long> demand(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> label[i] >> demand[i];\n    }\n\n    vector<long long> layers = demand;\n    selection_sort_ll(layers);\n\n    long long water_level = 0;\n    long long leftover = supply;\n    long long prev_h = 0;\n    int remain_plots = n;\n    for (int i = 0; i < n; ++i) {\n        long long delta = layers[i] - prev_h;\n        if (delta > 0) {\n            long long tier_cost = delta * remain_plots;\n            if (leftover >= tier_cost) {\n                leftover -= tier_cost;\n                water_level += delta;\n                prev_h = layers[i];\n            } else {\n                water_level += leftover / remain_plots;\n                leftover %= remain_plots;\n                break;\n            }\n        }\n        --remain_plots;\n    }\n\n    vector<long long> deficit(n, 0);\n    vector<int> active_ids;\n    active_ids.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        if (demand[i] > water_level) {\n            deficit[i] = demand[i] - water_level;\n            active_ids.push_back(i);\n        }\n    }\n\n    string last_watered = \"NONE\";\n    if (!active_ids.empty() && leftover > 0) {\n        selection_sort_idx_by_name(active_ids, label);\n        int extra = static_cast<int>(leftover);\n        for (int k = 0; k < extra; ++k) {\n            --deficit[active_ids[k]];\n        }\n        last_watered = label[active_ids[extra - 1]];\n        leftover = 0;\n    } else if (water_level > 0) {\n        bool found = false;\n        for (int i = 0; i < n; ++i) {\n            if (demand[i] >= water_level) {\n                if (!found || label[i] > last_watered) {\n                    last_watered = label[i];\n                    found = true;\n                }\n            }\n        }\n    }\n\n    int done_count = 0;\n    long long worst_def = 0;\n    string worst_name;\n    for (int i = 0; i < n; ++i) {\n        if (deficit[i] == 0) {\n            ++done_count;\n        } else if (deficit[i] > worst_def || (deficit[i] == worst_def && label[i] < worst_name)) {\n            worst_def = deficit[i];\n            worst_name = label[i];\n        }\n    }\n\n    cout << done_count << ' ' << leftover << '\\n';\n    cout << last_watered << '\\n';\n    if (worst_def == 0) {\n        cout << \"ALL_DONE 0\\n\";\n    } else {\n        cout << worst_name << ' ' << worst_def << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将动态的轮流注水过程转化为静态的水平面注水模型：所有灌溉区共同抬升到某一统一整轮水位 water_level，然后再把剩余不足一整轮的零头水量 leftover 分给字典序最靠前的若干活跃区。",
+          "brute_force_bottleneck": "逐升模拟会卡在 10^14 的水量上；而直接反复扫描原数组虽然也能过，但每次都要维护存活标记与多轮扣减。若能一次性解析出全局水位线，就能把多轮模拟压成单趟计算。",
+          "core_insight_walkthrough": "复制一份需水量数组 layers 并用选择排序升序排列。把需水量想象成不同高度的柱子，从底向上逐层注水：每上升高度差 delta = layers[i] - prev_h，需要水量 delta * remain_plots。若余水足够就整层灌满并推进 water_level；若不足，则当前余水最多再整体抬升 leftover / remain_plots 轮，并留下零头 leftover % remain_plots。确定水位线后：所有 demand[i] > water_level 的区进入活跃子集 active_ids；若 leftover > 0，仅需对活跃子集按区名排序并将前 leftover 个区的缺口减 1，第 leftover 个即为最后获水区；若 leftover == 0 且 water_level > 0，最后获水区就是所有满足 demand[i] >= water_level 的区中字典序最大者。",
+          "pitfalls": [
+            "当总供水量大于等于全部需水量之和时，layers 循环会正常走完且 active_ids 为空，此时 leftover 是真实剩余水量，绝不能清零，也不能进入末轮分配分支。",
+            "当恰好整轮耗尽（leftover == 0 且 water_level > 0）时，参与最后一轮注水的是 demand[i] >= water_level（含恰好在本轮浇满者），必须取其中字典序最大者，切忌误写成 demand[i] > water_level。",
+            "末轮零头注水可能使原本缺口为 1 的活跃区降为 0 而变成已浇满，因此 done_count 与 worst_def 必须在扣除零头之后统一统计。"
+          ],
+          "annotated_code_notes": "selection_sort_ll 仅对纯整数副本排序，常数极小；单趟循环算准 water_level 与 leftover 后，仅在存在零头且有活跃区时才对索引数组调用 selection_sort_idx_by_name 排区名，彻底消除了模拟中的整轮循环。",
+          "pattern_mantra": "需水排阶梯，水位一趟定；有零排活集，无零找最末。"
+        }
+      },
+      {
+        "approach_name": "冒泡索引排序与逐升水量朴素循环模拟",
+        "time_complexity": "O(N^2 + N * min(max_a, W))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long w;\n    if (!(cin >> n >> w)) return 0;\n\n    vector<string> code(n);\n    vector<long long> left_need(n);\n    vector<int> ord(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> code[i] >> left_need[i];\n        ord[i] = i;\n    }\n\n    for (int pass = 0; pass + 1 < n; ++pass) {\n        bool swapped = false;\n        for (int j = 0; j + 1 < n - pass; ++j) {\n            if (code[ord[j]] > code[ord[j + 1]]) {\n                int t = ord[j];\n                ord[j] = ord[j + 1];\n                ord[j + 1] = t;\n                swapped = true;\n            }\n        }\n        if (!swapped) break;\n    }\n\n    int completed = 0;\n    int last_id = -1;\n    while (w > 0 && completed < n) {\n        for (int p = 0; p < n && w > 0; ++p) {\n            int u = ord[p];\n            if (left_need[u] > 0) {\n                --left_need[u];\n                --w;\n                last_id = u;\n                if (left_need[u] == 0) ++completed;\n            }\n        }\n    }\n\n    cout << completed << ' ' << w << '\\n';\n    cout << (last_id == -1 ? string(\"NONE\") : code[last_id]) << '\\n';\n\n    long long max_need = 0;\n    int target_id = -1;\n    for (int p = 0; p < n; ++p) {\n        int u = ord[p];\n        if (left_need[u] > max_need) {\n            max_need = left_need[u];\n            target_id = u;\n        }\n    }\n    if (target_id == -1) {\n        cout << \"ALL_DONE 0\\n\";\n    } else {\n        cout << code[target_id] << ' ' << max_need << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "最直接地按题意编写模拟程序：先用冒泡排序排出灌溉区的字典序索引表 ord[]，随后在蓄水池还有水且未全部浇满时，一圈接一圈逐升注水。",
+          "brute_force_bottleneck": "每轮循环都要遍历全部 N 个区，最坏时间复杂度达到 O(N * min(max_a, W))。在 Subtask 1（N <= 100, W <= 50000, a_i <= 1000）中最多约 10^5 次内层判断，毫秒级稳过；但在 Subtask 2（N <= 500, W <= 10^9, a_i <= 10^8，单区长尾场景下内层判断高达 5 * 10^10 次）与 Subtask 3（N <= 1500, W <= 10^14, a_i <= 10^9，可达 10^12 级）中均会严重超时。",
+          "core_insight_walkthrough": "用索引数组 ord[] 配合冒泡排序避免交换大字符串本身，外层 while(w > 0 && completed < n) 忠实复现题目规则：逐区检查 left_need[u] > 0 后减 1、水池减 1、记录 last_id 并更新 completed。作为考场保底暴力解，不仅能稳妥拿到 Subtask 1 的 30 分，还能作为对拍标程验证跳跃模拟与分层水位公式在各种边界下的正确性。",
+          "pitfalls": [
+            "内层 for 循环条件必须同时检查 w > 0，否则一轮中途水池耗尽后还会继续扣成负数。",
+            "每次注水都必须实时更新 last_id，不能只在整轮结束时记录。",
+            "最终寻找剩余需水量最大区时沿着已排好序的 ord[] 遍历，才能确保并列时自动选中字典序最小区名。"
+          ],
+          "annotated_code_notes": "采用带提前终止标志的冒泡排序维护索引数组 ord；核心模拟循环与题意一一对应，代码简短易查错，适合在小数据范围内做正确性验证。",
+          "pattern_mantra": "索引排字典，逐升绕圈灌；小点保底稳，大点需整跳。"
+        }
+      }
+    ]
+  }
+]

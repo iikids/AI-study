@@ -1,0 +1,436 @@
+[
+  {
+    "queue_id": "PUB-0509",
+    "batch_id": "pub_026",
+    "code": "CF1969C",
+    "pid": "CF1969C",
+    "slug": "cf1969c",
+    "source_uid": "cf:CF1969C",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "url": "https://codeforces.com/problemset/problem/1969/C",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_11_interval_dp",
+    "secondary_node_codes": [
+      "p2_12_linear_dp",
+      "p2_08_dfs_backtrack"
+    ],
+    "difficulty_rating": 1700,
+    "tags": [
+      "动态规划",
+      "区间划分DP",
+      "状态建模",
+      "滚动数组"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "title": "最小化数组元素和",
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的正整数数组 $a_1, a_2, \\dots, a_n$。\n\n你可以执行如下操作**至多 $k$ 次**：选择数组中的一个元素 $a_i$，将其值替换为与其**相邻**的某一个元素的值（即 $a_{i-1}$ 或 $a_{i+1}$，前提是对应下标存在）。\n\n例如，若初始数组为 $[3, 1, 2]$，经过一次操作可以得到 $[3, 3, 2]$、$[3, 2, 2]$ 或 $[1, 1, 2]$，但无法一步得到 $[2, 1, 2]$ 或 $[3, 4, 2]$。\n\n请你计算在执行至多 $k$ 次操作后，数组所有元素之和的**最小值**。\n\n## 输入格式\n\n本题包含多组测试数据。\n\n第一行包含一个整数 $t$，表示测试数据组数。\n\n对于每组测试数据：\n- 第一行包含两个整数 $n$ 和 $k$，分别表示数组长度和最多可执行的相邻替换操作次数。\n- 第二行包含 $n$ 个正整数 $a_1, a_2, \\dots, a_n$，表示初始数组。\n\n## 输出格式\n\n对于每组测试数据，输出一行一个整数，表示至多 $k$ 次操作后数组元素总和的最小值。\n\n## 样例解释\n\n对于样例 1：\n- 第 1 组：$[3, 1, 2] \\to [1, 1, 2]$，总和为 $4$。\n- 第 2 组：无需执行任何操作，总和为 $5$。\n- 第 3 组：$[2, 2, 1, 3] \\to [2, 1, 1, 3] \\to [2, 1, 1, 1]$，总和为 $5$。\n- 第 4 组：$[4, 1, 2, 2, 4, 3] \\to [1, 1, 2, 2, 4, 3] \\to [1, 1, 1, 2, 4, 3] \\to [1, 1, 1, 2, 2, 3]$，总和为 $10$。\n\n对于样例 2：\n- 第 1 组：$k = 0$ 不能操作，总和为 $5 \\times 10^9$（注意结果超过 $32$ 位有符号整数范围）。\n- 第 2 组：将数值 $1$ 向左右扩散 $4$ 次覆盖全数组，得到 $[1, 1, 1, 1, 1]$，总和为 $5$。\n- 第 3 组：执行 $2$ 次操作得到 $[1, 1, 1, 1, 10]$，总和为 $14$。\n\n## 数据范围\n\n对于所有测试数据，保证：\n- $1 \\le t \\le 10^4$；\n- $1 \\le n \\le 3 \\times 10^5$，$0 \\le k \\le 10$；\n- $1 \\le a_i \\le 10^9$；\n- 单个测试点内所有测试数据的 $n$ 之和 $\\sum n \\le 3 \\times 10^5$。\n\n**子任务约束**：\n- Subtask 1（20 分）：$t \\le 8$，$n \\le 6$，$k \\le 3$；\n- Subtask 2（25 分）：$\\sum n \\le 1000$，$k \\le 10$；\n- Subtask 3（25 分）：$\\sum n \\le 2 \\times 10^4$，$k \\le 10$；\n- Subtask 4（30 分）：无额外限制。",
+    "samples": [
+      {
+        "input": "4\n3 1\n3 1 2\n1 3\n5\n4 2\n2 2 1 3\n6 3\n4 1 2 2 4 3\n",
+        "output": "4\n5\n5\n10\n"
+      },
+      {
+        "input": "3\n5 0\n1000000000 1000000000 1000000000 1000000000 1000000000\n5 4\n9 8 1 7 6\n5 2\n10 1 10 1 10\n",
+        "output": "5000000000\n5\n14\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit_cases(cases):\n    out = [str(len(cases))]\n    for n, k, arr in cases:\n        out.append(f\"{n} {k}\")\n        out.append(\" \".join(map(str, arr)))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(2026196900 + cid * 997)\n\n    if cid == 1:\n        # Subtask 1: tiny & boundary edge cases (n=1, k=0, k>n)\n        cases = [\n            (1, 0, [1000000000]),\n            (1, 3, [7]),\n            (2, 1, [999999999, 1]),\n            (3, 0, [1000000000, 999999999, 999999998]),\n            (4, 3, [5, 5, 5, 5]),\n            (5, 2, [10, 2, 9, 1, 10]),\n        ]\n        emit_cases(cases)\n    elif cid == 2:\n        # Subtask 1: small random cases n<=6, k<=3\n        cases = []\n        for _ in range(6):\n            n = rng.randint(4, 6)\n            k = rng.randint(1, 3)\n            arr = [rng.randint(1, 10**9) for _ in range(n)]\n            cases.append((n, k, arr))\n        emit_cases(cases)\n    elif cid == 3:\n        # Subtask 1: structured traps (double valley, monotone, alternating)\n        cases = [\n            (6, 3, [100, 10, 100, 100, 1, 100]),\n            (6, 3, [60, 50, 40, 30, 20, 10]),\n            (6, 3, [10, 20, 30, 40, 50, 60]),\n            (6, 3, [9, 1, 9, 1, 9, 1]),\n            (6, 2, [8, 7, 1, 7, 8, 2]),\n        ]\n        emit_cases(cases)\n    elif cid == 4:\n        # Subtask 2: medium random n=150, k=8 (DFS guaranteed TLE)\n        cases = []\n        for _ in range(3):\n            n = 150\n            k = 8\n            arr = [rng.randint(1, 10**9) for _ in range(n)]\n            cases.append((n, k, arr))\n        emit_cases(cases)\n    elif cid == 5:\n        # Subtask 2: sawtooth & alternating peaks n=300, k=10\n        arr1 = [10**9 if i % 2 == 0 else rng.randint(1, 50) for i in range(300)]\n        arr2 = [10**9 - i * 1000000 for i in range(300)]\n        arr3 = [rng.randint(1, 1000) for _ in range(250)]\n        emit_cases([(300, 10, arr1), (300, 10, arr2), (250, 9, arr3)])\n    elif cid == 6:\n        # Subtask 3: multi-test reset + overflow check (t=100, sum n = 4000)\n        cases = []\n        for t_i in range(100):\n            n = 40\n            k = 10 if t_i % 5 != 0 else 7\n            if t_i % 3 == 0:\n                arr = [10**9 - rng.randint(0, 500) for _ in range(n)]\n                arr[rng.randint(0, n - 1)] = rng.randint(1, 100)\n            else:\n                arr = [rng.randint(1, 10**9) for _ in range(n)]\n            cases.append((n, k, arr))\n        emit_cases(cases)\n    elif cid == 7:\n        # Subtask 3: valley-spacing hack n=8000, k=10 (compact structured)\n        n = 8000\n        pattern = [rng.randint(10**8, 10**9) for _ in range(120)]\n        for pos in (7, 19, 31, 45, 62, 83, 101):\n            pattern[pos] = rng.randint(1, 1000)\n        arr = [pattern[i % len(pattern)] for i in range(n)]\n        for _ in range(200):\n            arr[rng.randint(0, n - 1)] = rng.randint(1, 10**9)\n        emit_cases([(n, 10, arr)])\n    elif cid == 8:\n        # Subtask 4: truly random n=8000, k=10, full 1e9 range (~36 KB zip)\n        n = 8000\n        arr = [rng.randint(1, 10**9) for _ in range(n)]\n        emit_cases([(n, 10, arr)])\n    elif cid == 9:\n        # Subtask 4: large n=120000, k=10, periodic block + sparse valleys (~12 KB zip)\n        n = 120000\n        base = [rng.randint(5 * 10**8, 10**9) for _ in range(400)]\n        for idx in range(0, 400, 17):\n            base[idx] = rng.randint(1, 5000)\n        arr = [base[i % 400] for i in range(n)]\n        for _ in range(400):\n            arr[rng.randint(0, n - 1)] = rng.randint(1, 10**9)\n        emit_cases([(n, 10, arr)])\n    elif cid == 10:\n        # Subtask 4: max n=300000, k=10, 64-bit sum up to ~3e14 (~18 KB zip)\n        n = 300000\n        base = [10**9 - (i * 1315423911) % 50000000 for i in range(512)]\n        for idx in (0, 13, 29, 77, 128, 211, 333, 450, 511):\n            base[idx] = (idx * 73 + 11) % 997 + 1\n        arr = [base[i & 511] for i in range(n)]\n        # Boundary valleys at prefix/suffix\n        arr[0] = 10**9\n        arr[1] = 1\n        arr[n - 2] = 1\n        arr[n - 1] = 10**9\n        for _ in range(500):\n            arr[rng.randint(0, n - 1)] = rng.randint(1, 10**9)\n        emit_cases([(n, 10, arr)])\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力相邻替换 DFS 回溯搜索（部分分）",
+        "time_complexity": "O((n-1)^k)",
+        "space_complexity": "O(n + k)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint n_len, max_ops;\nlong long best_sum;\n\nvoid dfs_ops(int step, long long cur_sum, vector<long long>& arr) {\n    if (cur_sum < best_sum) {\n        best_sum = cur_sum;\n    }\n    if (step == max_ops) {\n        return;\n    }\n    for (int i = 0; i + 1 < n_len; ++i) {\n        if (arr[i] == arr[i + 1]) {\n            continue;\n        }\n        if (arr[i] < arr[i + 1]) {\n            long long backup = arr[i + 1];\n            arr[i + 1] = arr[i];\n            dfs_ops(step + 1, cur_sum - (backup - arr[i]), arr);\n            arr[i + 1] = backup;\n        } else {\n            long long backup = arr[i];\n            arr[i] = arr[i + 1];\n            dfs_ops(step + 1, cur_sum - (backup - arr[i + 1]), arr);\n            arr[i] = backup;\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) {\n        return 0;\n    }\n    while (T--) {\n        cin >> n_len >> max_ops;\n        vector<long long> arr(n_len);\n        long long init_sum = 0;\n        for (int i = 0; i < n_len; ++i) {\n            cin >> arr[i];\n            init_sum += arr[i];\n        }\n        best_sum = init_sum;\n        dfs_ops(0, init_sum, arr);\n        cout << best_sum << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每次操作允许用相邻元素覆盖当前元素，至多执行 k 次，目标是让数组总和最小。直观上每次操作都在减少某个位置的值，并把较小值向邻近位置传播。",
+          "brute_force_bottleneck": "直接按操作序列做深度为 k 的 DFS 回溯：每层枚举 n-1 条相邻边，只沿“较小值覆盖较大值”的方向转移。当 n<=6、k<=3 时状态数不超过 5^3=125，瞬间通过 Subtask 1；但当 n 增大到上百且 k=10 时，状态树呈指数爆炸 (n-1)^k，必然超时。",
+          "core_insight_walkthrough": "先用连通边思想验证剪枝合法性：最终数组每个连通块内一定存在某个最小值向外扩散覆盖整段，因此总存在一组最优操作序列，其中每一步都是严格用更小的值覆盖更大的相邻值。递归时每层枚举所有满足 a[i] != a[i+1] 的相邻对，将较大者改为较小者，实时维护 cur_sum 并回溯恢复原值，在所有深度 0..k 上取最小值即可。",
+          "pitfalls": [
+            "不能只在深度恰好等于 k 时更新答案：若数组已全部相等或更少操作已达最优，可能提前无合法减值边可走，必须在每个 DFS 节点入口更新 best_sum。",
+            "初始数组总和与单次差值可达 3e14，cur_sum 和 best_sum 必须使用 long long，避免 32 位 int 溢出。",
+            "递归结束后务必将修改过的 arr[i] 或 arr[i+1] 恢复为 backup，否则会污染同层其他分支。"
+          ],
+          "annotated_code_notes": "dfs_ops(step, cur_sum, arr) 在入口更新 best_sum，当 step == max_ops 返回；循环枚举相邻对 (i, i+1)，跳过相等元素，仅向减值方向修改并递归，返回后立即恢复 backup。",
+          "pattern_mantra": "小数据先模拟，减值方向稳剪枝，每层都记最优值，回溯莫忘还原位。"
+        }
+      },
+      {
+        "approach_name": "区间合并划分动态规划（正向拉取式 DP）",
+        "time_complexity": "O(n k^2)",
+        "space_complexity": "O(n k)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long INF = 4000000000000000000LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) {\n        return 0;\n    }\n    while (T--) {\n        int n = 0, k = 0;\n        cin >> n >> k;\n        vector<long long> a(n + 1, 0);\n        for (int i = 1; i <= n; ++i) {\n            cin >> a[i];\n        }\n\n        vector<array<long long, 11>> dp(n + 1);\n        for (int i = 0; i <= n; ++i) {\n            dp[i].fill(INF);\n        }\n        dp[0][0] = 0;\n\n        for (int i = 1; i <= n; ++i) {\n            long long seg_min = a[i];\n            int max_d = min<int>(k, i - 1);\n            for (int d = 0; d <= max_d; ++d) {\n                if (a[i - d] < seg_min) {\n                    seg_min = a[i - d];\n                }\n                long long seg_cost = static_cast<long long>(d + 1) * seg_min;\n                const auto& prev_row = dp[i - d - 1];\n                auto& cur_row = dp[i];\n                for (int j = d; j <= k; ++j) {\n                    if (prev_row[j - d] < INF) {\n                        long long cand = prev_row[j - d] + seg_cost;\n                        if (cand < cur_row[j]) {\n                            cur_row[j] = cand;\n                        }\n                    }\n                }\n            }\n        }\n\n        long long ans = INF;\n        for (int j = 0; j <= k; ++j) {\n            if (dp[n][j] < ans) {\n                ans = dp[n][j];\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将数组上执行至多 k 次相邻覆盖操作的问题，转化为寻找一种最优结构来刻画最终数组的取值分布，在 n <= 3e5、k <= 10 的规模下求最小元素和。",
+          "brute_force_bottleneck": "暴力 DFS 逐次枚举操作顺序，既会重复搜到不同操作次序得到的同一最终状态，又无法利用“局部相邻传播互不干扰”的无后效性；在 n = 3e5 时需要多项式级 O(n k^2) 的状态压缩。",
+          "core_insight_walkthrough": "关键建模结论（边割连通块定理）：把每次发生在 (i, i+1) 间的覆盖操作视为激活边 (i, i+1)。至多 k 次操作最多激活 k 条边，未被激活的边把 [1, n] 划分成若干连续区间 [l_1, r_1], ..., [l_m, r_m]，总代价为 sum(r_s - l_s) <= k。由于数值无法跨越未激活边，区间 [l, r] 内所有最终元素都不小于该区间最小值 min_{l<=p<=r} a_p；反过来，从区间最小值位置向两侧扩散恰好需要 r - l 次操作就能让整段变为该最小值！因此原问题严格等价于：把 [1, n] 划分为若干连续段，段长 d+1 消耗 d 次操作，整段贡献 (d+1)*min(a[i-d..i])。定义 dp[i][j] 为前 i 个元素恰好消耗 j 次操作的最小总和，枚举最后一段消耗的操作数 d in [0, min(k, i-1)]，边扩展 d 边维护区间最小值 seg_min，转移 dp[i][j] = min(dp[i-d-1][j-d] + (d+1)*seg_min)。",
+          "pitfalls": [
+            "边界处理：当 k 大于 n-1 时，单段最多只能操作 min(k, i-1) 次，且最终答案应对 j = 0..k 所有 dp[n][j] 取最小值（不能只输出 dp[n][k]，因为 n=1, k=3 时无法消耗满 k 次）。",
+            "INF 初值选取：答案最大可达 3e5 * 1e9 = 3e14，INF 应设为 4e18 级别，且转移前需判断 prev_row[j-d] < INF 避免无意义加法溢出。",
+            "区间长度与操作数差 1：消耗 d 次操作对应的区间长度是 d+1，前驱位置是 i - d - 1，切勿错写成 i - d 或 d * seg_min。"
+          ],
+          "annotated_code_notes": "使用 vector<array<long long, 11>> 存储 dp 表避免多组数据重复大开销分配；外层遍历右端点 i，中层从小到大枚举最后一段操作数 d 并同步更新 seg_min = min(seg_min, a[i-d])，内层更新所有 j >= d 的状态。",
+          "pattern_mantra": "相邻覆盖连成段，段长减一即开销，整段统一取极小，线性划段 DP 稳通关。"
+        }
+      },
+      {
+        "approach_name": "锚点双向扩展最大减量 DP + 滑动循环窗口",
+        "time_complexity": "O(n k^2)",
+        "space_complexity": "O(n + k^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p2_12_linear_dp",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long NEG_INF = -(1LL << 60);\nstatic constexpr int RING = 32;\nstatic constexpr int MASK = RING - 1;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T = 0;\n    if (!(cin >> T)) {\n        return 0;\n    }\n    while (T--) {\n        int n = 0, k = 0;\n        cin >> n >> k;\n        vector<long long> vals(n + 1, 0);\n        long long total_sum = 0;\n        for (int i = 1; i <= n; ++i) {\n            cin >> vals[i];\n            total_sum += vals[i];\n        }\n\n        long long gain[RING][11];\n        for (int r = 0; r < RING; ++r) {\n            for (int j = 0; j <= k; ++j) {\n                gain[r][j] = NEG_INF;\n            }\n        }\n        gain[0][0] = 0;\n\n        long long mid_best[11];\n        for (int p = 1; p <= n; ++p) {\n            int clear_slot = (p + k) & MASK;\n            for (int j = 0; j <= k; ++j) {\n                gain[clear_slot][j] = NEG_INF;\n                mid_best[j] = NEG_INF;\n            }\n\n            long long anchor = vals[p];\n            long long left_sum = 0;\n            int max_left = min<int>(k, p - 1);\n            for (int l = 0; l <= max_left; ++l) {\n                if (l > 0) {\n                    left_sum += vals[p - l];\n                }\n                long long delta = left_sum - static_cast<long long>(l) * anchor;\n                int src_slot = (p - l - 1) & MASK;\n                for (int j = l; j <= k; ++j) {\n                    long long base = gain[src_slot][j - l];\n                    if (base != NEG_INF) {\n                        long long cand = base + delta;\n                        if (cand > mid_best[j]) {\n                            mid_best[j] = cand;\n                        }\n                    }\n                }\n            }\n\n            long long right_sum = 0;\n            int max_right = min<int>(k, n - p);\n            for (int r = 0; r <= max_right; ++r) {\n                if (r > 0) {\n                    right_sum += vals[p + r];\n                }\n                long long delta = right_sum - static_cast<long long>(r) * anchor;\n                int dst_slot = (p + r) & MASK;\n                for (int j = 0; j + r <= k; ++j) {\n                    long long base = mid_best[j];\n                    if (base != NEG_INF) {\n                        long long cand = base + delta;\n                        if (cand > gain[dst_slot][j + r]) {\n                            gain[dst_slot][j + r] = cand;\n                        }\n                    }\n                }\n            }\n        }\n\n        long long max_saved = 0;\n        int end_slot = n & MASK;\n        for (int j = 0; j <= k; ++j) {\n            if (gain[end_slot][j] > max_saved) {\n                max_saved = gain[end_slot][j];\n            }\n        }\n        cout << (total_sum - max_saved) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与直接最小化最终元素和等价，我们可以先算出初始总和 total_sum，再求至多 k 次相邻覆盖操作能带来的最大总减少量 max_saved，答案为 total_sum - max_saved。",
+          "brute_force_bottleneck": "常规二维 DP 需要 O(n k) 的状态表（约 26 MB 内存）并针对每个区间反复扫描最小值。若从“每个原始元素作为值传播锚点”的视角切入，可以免去区间最小值查询，并用长度为 32 的循环窗口把 DP 空间压到 O(k^2) 常驻 L1 缓存。",
+          "core_insight_walkthrough": "任何最优划分中的每一段 [l, r] 都存在一个最小值锚点 p in [l, r]，其操作可拆成两步：先将 a_p 向左覆盖 l_len = p - l 格（耗费 l_len 次操作，减少量为 sum(a[p-l_len..p-1]) - l_len * a_p），再将 a_p 向右覆盖 r_len = r - p 格（耗费 r_len 次操作，减少量为 sum(a[p+1..p+r_len]) - r_len * a_p）。即便某个非最小元素作为锚点向两侧覆盖产生了负收益，它依然对应合法操作序列，取 max 时自然会被真正最小值锚点淘汰！因此无需显式求区间 min：按 p = 1..n 顺序枚举锚点，第一步从前缀 gain[p-l-1] 拉取计算锚点左侧最优 mid_best[j]，第二步向右推送更新未来状态 gain[p+r][j+r]。因为每次仅读取 [p-k-1, p-1] 并写入 [p, p+k]，活跃跨度至多 2k+2 <= 22 < 32，用位与 MASK = 31 的环形数组即可实现 O(k^2) 工作空间。",
+          "pitfalls": [
+            "循环数组清理时机：进入锚点 p 时，(p + k) & 31 是首次进入写窗口的新槽位，必须在当前轮开始时将其清空为 NEG_INF，而绝不能清空 p..p+k-1（那些槽位存着前面锚点右推的结果）。",
+            "允许出现负的局部增量 delta（当非最小锚点覆盖更小值时），因此无效状态必须用极小值 NEG_INF = -(1LL << 60) 标记，不可用 0 替代；最后答案与 0 取 max 即可涵盖“不操作”方案。",
+            "不要忘记 r = 0 与 l = 0 的情况：分别代表不向右扩和只保留锚点本身不向左扩。"
+          ],
+          "annotated_code_notes": "gain[32][11] 作为环形 DP 表，初始仅 gain[0][0] = 0；每个锚点 p 先清理槽位 (p+k)&31，再在 O(k^2) 内完成“左翼拉取到 mid_best”与“mid_best 右翼推送到 gain[p+r]”，无需前缀和数组，仅靠增量变量 left_sum/right_sum 即可完成。",
+          "pattern_mantra": "先算总和求减量，枚举锚点左右扩，左拉中转右推送，三十二槽环表省空间。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0510",
+    "batch_id": "pub_026",
+    "code": "LOJ42331",
+    "pid": "LOJ42331",
+    "slug": "loj42331",
+    "source_uid": "loj:42331",
+    "source": "ccf_icpc",
+    "sub_source": "loj_ccf_provincial",
+    "url": "https://loj.ac/p/42331",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_14_advanced_search",
+    "secondary_node_codes": [
+      "p2_09_bfs_shortest",
+      "p3_07_shortest_path"
+    ],
+    "difficulty_rating": 1794,
+    "tags": [
+      "CSP-S",
+      "折半枚举",
+      "广度优先搜索",
+      "位集优化",
+      "图论"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "title": "假期计划",
+    "content_md": "## 题目描述\n\n小熊的地图上有 $n$ 个点，其中编号为 $1$ 的点是它的家，编号为 $2, 3, \\dots, n$ 的点都是景点。地图上共有 $m$ 条双向直达的公交线路。\n\n如果点 $x$ 与 $z_1$、$z_1$ 与 $z_2$、$\\dots$、$z_{r-1}$ 与 $z_r$、$z_r$ 与 $y$ 之间均有直达的线路，那么我们称 $x$ 与 $y$ 之间的行程可以**转车 $r$ 次**通达；特别地，如果点 $x$ 与 $y$ 之间有直达的线路，则称可转车 $0$ 次通达。\n\n很快就要放假了，小熊计划从家出发去 $4$ 个**互不相同**的景点游玩，依次完成 $5$ 段行程后回家：\n\n$$\\text{家}(1) \\to \\text{景点 } A \\to \\text{景点 } B \\to \\text{景点 } C \\to \\text{景点 } D \\to \\text{家}(1)$$\n\n且每段行程**最多转车 $k$ 次**（即相邻两个必经点之间的最短路径边数不超过 $k + 1$）。转车时经过的中间点没有任何限制，既可以是家，也可以是其他景点，还可以重复经过相同的点。例如，在景点 $A \\to$ 景点 $B$ 这段行程中，转车时经过的点可以是家、景点 $C$，也可以与景点 $D \\to$ 家这段行程转车时经过的点重合。\n\n已知每个景点 $i \\in \\{2, 3, \\dots, n\\}$ 都有一个正整数分数 $s_i$，请你帮小熊规划一条合法行程，使得游玩的 $4$ 个不同景点的分数之和 $s_A + s_B + s_C + s_D$ **最大**。\n\n## 输入格式\n\n第一行包含三个整数 $n, m, k$，分别表示地图上的点数、双向直达线路的数量以及每段行程最多允许的转车次数。\n\n第二行包含 $n - 1$ 个正整数 $s_2, s_3, \\dots, s_n$，依次表示编号为 $2, 3, \\dots, n$ 的景点的分数。\n\n接下来 $m$ 行，每行包含两个正整数 $x, y$，表示点 $x$ 和点 $y$ 之间有一条双向直达线路。保证 $1 \\le x, y \\le n$，且图中没有重边和自环。\n\n## 输出格式\n\n输出一行一个正整数，表示小熊游玩的 $4$ 个不同景点的分数之和的最大值。\n\n## 样例解释\n\n对于样例 1：\n- 行程 $1 \\to 2 \\to 3 \\to 5 \\to 7 \\to 1$ 中，每段最多转车 $1$ 次，$4$ 个不同景点的分数之和为 $9 + 7 + 8 + 3 = 27$，为最大值。\n- 行程 $1 \\to 2 \\to 3 \\to 5 \\to 8 \\to 1$ 的分数之和虽为 $30$，但 $5 \\to 8$ 至少需要转车 $2$ 次，超过 $k = 1$ 的限制，不合法。\n- 行程 $1 \\to 2 \\to 3 \\to 2 \\to 3 \\to 1$ 未游玩 $4$ 个不同景点，不合法。\n\n对于样例 2：\n- $k = 0$ 表示每段行程必须沿原图直接相连的边移动。选择 $1 \\to 2 \\to 3 \\to 4 \\to 7 \\to 1$，分数之和为 $1 + 1 + 1 + 4 = 7$。\n\n## 数据范围\n\n对于所有测试数据，保证：\n- $5 \\le n \\le 2500$，$1 \\le m \\le 10000$，$0 \\le k \\le 100$；\n- $1 \\le s_i \\le 10^{18}$；\n- 无重边、无自环，且保证至少存在一条满足要求的合法行程。\n\n**子任务约束**：\n\n| 子任务 | 分值 | $n \\le$ | $m \\le$ | $k$ 限制 |\n| :---: | :---: | :---: | :---: | :---: |\n| Subtask 1 | 20 | $20$ | $50$ | $0 \\le k \\le 100$ |\n| Subtask 2 | 25 | $300$ | $1000$ | $0 \\le k \\le 100$ |\n| Subtask 3 | 25 | $2500$ | $10000$ | $k = 0$ |\n| Subtask 4 | 30 | $2500$ | $10000$ | $0 \\le k \\le 100$ |",
+    "samples": [
+      {
+        "input": "8 8 1\n9 7 1 8 2 3 6\n1 2\n2 3\n3 4\n4 5\n5 6\n6 7\n7 8\n8 1\n",
+        "output": "27\n"
+      },
+      {
+        "input": "7 9 0\n1 1 1 2 3 4\n1 2\n2 3\n3 4\n1 5\n1 6\n1 7\n5 4\n6 4\n7 4\n",
+        "output": "7\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit_graph(n, k, scores, edges):\n    out = [f\"{n} {len(edges)} {k}\", \" \".join(map(str, scores))]\n    for u, v in edges:\n        out.append(f\"{u} {v}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef add_edge(edge_set, u, v):\n    if u == v:\n        return\n    if u > v:\n        u, v = v, u\n    edge_set.add((u, v))\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(2022423310 + cid * 1009)\n\n    if cid == 1:\n        # Subtask 1: minimum n=5, k=0, 64-bit sum near 4e18\n        n, k = 5, 0\n        scores = [10**18, 10**18 - 1, 10**18 - 2, 10**18 - 3]\n        edges = [(1, 2), (2, 3), (3, 4), (4, 5), (5, 1)]\n        emit_graph(n, k, scores, edges)\n    elif cid == 2:\n        # Subtask 1: n=15, k=1, Top-1/Top-2 collision hack + random edges\n        n, k = 15, 1\n        scores = [rng.randint(10**15, 10**18) for _ in range(n - 1)]\n        scores[0] = 10**18  # node 2 is super hub\n        scores[1] = 10**18 - 10  # node 3 is 2nd super hub\n        es = set()\n        for a, b in [(1, 2), (2, 3), (3, 4), (4, 5), (5, 1), (1, 3), (2, 4), (3, 5)]:\n            add_edge(es, a, b)\n        while len(es) < 35:\n            add_edge(es, rng.randint(1, n), rng.randint(1, n))\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 3:\n        # Subtask 1: n=20, k=100, disconnected trap component + valid chain\n        n, k = 20, 100\n        scores = [rng.randint(1, 10**12) for _ in range(n - 1)]\n        # Nodes 16..20 form an unreachable super-high-score component\n        for idx in range(14, 19):\n            scores[idx] = 10**18 - idx\n        es = set()\n        for u in range(1, 15):\n            add_edge(es, u, u + 1)\n        for u in range(16, 20):\n            add_edge(es, u, u + 1)\n        add_edge(es, 16, 20)\n        while len(es) < 42:\n            if rng.random() < 0.7:\n                add_edge(es, rng.randint(1, 15), rng.randint(1, 15))\n            else:\n                add_edge(es, rng.randint(16, 20), rng.randint(16, 20))\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 4:\n        # Subtask 2: n=220, m=850, k=5 (dense reachability -> DFS TLE)\n        n, k = 220, 5\n        scores = [rng.randint(1, 10**18) for _ in range(n - 1)]\n        es = set()\n        for u in range(1, n):\n            add_edge(es, u, u + 1)\n        add_edge(es, n, 1)\n        while len(es) < 850:\n            add_edge(es, rng.randint(1, n), rng.randint(1, n))\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 5:\n        # Subtask 2: n=300, m=1000, k=3, Top-3 necessity hack\n        n, k = 300, 3\n        scores = [rng.randint(10**6, 10**12) for _ in range(n - 1)]\n        # Make nodes 2,3,4,5,6 very high value with careful connectivity\n        for i, val in enumerate([10**18, 10**18 - 1, 10**18 - 2, 10**18 - 3, 10**18 - 4]):\n            scores[i] = val\n        es = set()\n        for u in range(2, n + 1):\n            add_edge(es, u, rng.randint(1, u - 1))\n        while len(es) < 1000:\n            add_edge(es, rng.randint(1, n), rng.randint(1, n))\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 6:\n        # Subtask 2: n=300, m=950, k=100 (high k on medium graph)\n        n, k = 300, 100\n        scores = [rng.randint(1, 10**18) for _ in range(n - 1)]\n        es = set()\n        for u in range(1, 260):\n            add_edge(es, u, u + 1)\n        for u in range(261, 300):\n            add_edge(es, u, u + 1)\n        while len(es) < 950:\n            if rng.random() < 0.85:\n                u = rng.randint(1, 260)\n                v = min(260, max(1, u + rng.randint(-12, 12)))\n                add_edge(es, u, v)\n            else:\n                add_edge(es, rng.randint(261, 300), rng.randint(261, 300))\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 7:\n        # Subtask 3: n=2500, m<=10000, k=0, 2-layer bipartite fan-out 1->L1(1655)<->L2(5) (3.4e10 DFS scans) + Top-2 killer\n        n, k = 2500, 0\n        # Background scores <= 10^16; gadget holds the unique global top-5 scores near 10^18\n        scores = [10**15 + (i * 1000003) % (5 * 10**15) for i in range(n - 1)]\n        es = set()\n        # 1 -> L1(2..1656, 1655 nodes) <-> L2(1657..1661, 5 nodes): 1655 + 8275 = 9930 edges\n        # DFS depth-3 calls = 1655*5*1654 = 1.37e7 -> 3.42e10 matrix scans (>10s TLE on any CPU!)\n        for u in range(2, 1657):\n            add_edge(es, 1, u)\n            for v in range(1657, 1662):\n                add_edge(es, u, v)\n        # Background decoy 5-cycle so Top-2 outputs a non-zero wrong answer (~4e15 vs true ~4e18)\n        for u, v in [(1, 2401), (2401, 2402), (2402, 2403), (2403, 2404), (2404, 1)]:\n            add_edge(es, u, v)\n        # Deterministic 6-node Top-2 killer gadget: {1, X, B, C, A, D} isolated from rest except vertex 1\n        # s[C] > s[B] > s[X] > s[A] > s[D] > all other nodes\n        g_C, g_B, g_X, g_A, g_D = 2491, 2492, 2493, 2494, 2495\n        scores[g_C - 2] = 10**18\n        scores[g_B - 2] = 10**18 - 10\n        scores[g_X - 2] = 10**18 - 20\n        scores[g_A - 2] = 10**18 - 30\n        scores[g_D - 2] = 10**18 - 40\n        for u in (g_X, g_B, g_C, g_A, g_D):\n            add_edge(es, 1, u)\n        for u, v in [(g_B, g_C), (g_X, g_B), (g_X, g_C), (g_A, g_B), (g_D, g_C)]:\n            add_edge(es, u, v)\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 8:\n        # Subtask 3: n=2500, m<=10000, k=0, 3-layer bipartite fan-out (2.2e10 DFS scans) + Top-2 killer gadget\n        n, k = 2500, 0\n        scores = [10**15 + (i % 997) * 10**12 + (i % 31) for i in range(n - 1)]\n        es = set()\n        # 3-layer complete bipartite fan-out: 1 -> L1(2..1001, 1000) -> L2(1002..1005, 4) -> L3(1006..2250, 1245)\n        # Edges: 1000 + 4000 + 4980 = 9980; DFS depth-3 calls = 1000*4*(999+1245) = 8.98e6 -> 2.24e10 scans!\n        for u in range(2, 1002):\n            add_edge(es, 1, u)\n        for u in range(2, 1002):\n            for v in range(1002, 1006):\n                add_edge(es, u, v)\n        for u in range(1002, 1006):\n            for v in range(1006, 2251):\n                add_edge(es, u, v)\n        # Isolated 6-node Top-2 killer gadget testing 4e18 sum & killing any Top-2 solution\n        g_C, g_B, g_X, g_A, g_D = 2495, 2496, 2497, 2498, 2499\n        scores[g_C - 2] = 10**18\n        scores[g_B - 2] = 10**18 - 1\n        scores[g_X - 2] = 10**18 - 2\n        scores[g_A - 2] = 10**18 - 3\n        scores[g_D - 2] = 10**18 - 4\n        for u in (g_X, g_B, g_C, g_A, g_D):\n            add_edge(es, 1, u)\n        for u, v in [(g_B, g_C), (g_X, g_B), (g_X, g_C), (g_A, g_B), (g_D, g_C)]:\n            add_edge(es, u, v)\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 9:\n        # Subtask 4: n=2500, m=10000, k=2, random sparse graph + hubs (strictly 1 <= s_i <= 10^18)\n        n, k = 2500, 2\n        scores = [rng.randint(0, 10**15 - 1) * 1000 + rng.randint(1, 999) for _ in range(n - 1)]\n        es = set()\n        for u in range(1, n):\n            add_edge(es, u, u + 1)\n        add_edge(es, n, 1)\n        # Hub connectivity around home and top nodes\n        for _ in range(2000):\n            add_edge(es, rng.randint(1, 300), rng.randint(1, n))\n        while len(es) < 10000:\n            add_edge(es, rng.randint(1, n), rng.randint(1, n))\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 10:\n        # Subtask 4: n=2500, m<=10000, k=100, exact 505-cycle (diameter 254 >= 250) with ZERO long chords!\n        # Forces full 101 bitset rounds and tests exact dist == 101 vs dist == 102 boundary.\n        n, k = 2500, 100\n        scores = [(i * 7919 + 12345) % 10**9 + 1 for i in range(n - 1)]\n        # Exact optimal 5-segment route on 505-cycle: 1 -> 102 -> 203 -> 304 -> 405 -> 1 (every segment dist == 101!)\n        for pos in (102, 203, 304, 405):\n            scores[pos - 2] = 9 * 10**17 - pos\n        # Unreachable trap vertices at dist == 203 from 1 (i.e. dist == 102 from 102 / 405) & antipode 253 (dist 252)\n        for trap in (204, 303, 253):\n            scores[trap - 2] = 10**18\n        es = set()\n        # Main ring of length 505: shortest path on ring is strictly preserved!\n        for u in range(1, 505):\n            add_edge(es, u, u + 1)\n        add_edge(es, 505, 1)\n        # Attach 113 disjoint local K_13 cliques (each anchored to a SINGLE cycle node -> zero cycle shortcuts!)\n        # 113 * 12 = 1356 vertices (506..1861), 113 * 78 = 8814 edges\n        nxt_v = 506\n        for c_idx in range(113):\n            anchor = 1 + (c_idx * 4) % 505\n            cluster = [anchor] + list(range(nxt_v, nxt_v + 12))\n            nxt_v += 12\n            for i in range(len(cluster)):\n                for j in range(i + 1, len(cluster)):\n                    add_edge(es, cluster[i], cluster[j])\n        # Attach remaining vertices (1862..2500, 639 vertices) as single-edge leaves to cycle nodes\n        # Also make one leaf attached to 203 (dist 203 from 1, dist 102 from 102) a 10^18 trap!\n        trap_leaf_done = False\n        for v in range(nxt_v, n + 1):\n            anchor = ((v - nxt_v) % 505) + 1\n            add_edge(es, anchor, v)\n            if anchor == 203 and not trap_leaf_done:\n                scores[v - 2] = 10**18 - 5\n                trap_leaf_done = True\n        emit_graph(n, k, scores, sorted(es))\n    elif cid == 11:\n        # Subtask 4: n=2500, m=10000, k=15, disconnected super-trap + Top-3 collision hack\n        n, k = 2500, 15\n        scores = [10**12 + (i * 104729) % 10**12 for i in range(n - 1)]\n        # Component 1: 1..1800 (valid); Component 2: 1801..2500 (unreachable trap with 1e18 scores!)\n        for idx in range(1799, n - 1):\n            scores[idx] = 10**18\n        # Top-3 collision nodes inside valid component\n        for node, sc in [(2, 9 * 10**17), (3, 9 * 10**17 - 1), (4, 9 * 10**17 - 2), (5, 9 * 10**17 - 3)]:\n            scores[node - 2] = sc\n        es = set()\n        for u in range(1, 1800):\n            add_edge(es, u, u + 1)\n        add_edge(es, 1800, 1)\n        for u in range(1801, 2500):\n            add_edge(es, u, u + 1)\n        add_edge(es, 2500, 1801)\n        while len(es) < 7500:\n            u = rng.randint(1, 1800)\n            v = min(1800, max(1, u + rng.randint(-80, 80)))\n            add_edge(es, u, v)\n        while len(es) < 10000:\n            add_edge(es, rng.randint(1801, 2500), rng.randint(1801, 2500))\n        emit_graph(n, k, scores, sorted(es))\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "全源 BFS 预处理 + 四层 DFS 暴力搜索（部分分）",
+        "time_complexity": "O(n(n + m) + n^4)",
+        "space_complexity": "O(n^2 + m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_08_dfs_backtrack"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <queue>\n#include <vector>\n\nusing namespace std;\n\nint n_nodes, m_edges, max_trans;\nvector<long long> val;\nvector<vector<uint8_t>> can_go;\nvector<uint8_t> used;\nlong long best_ans = 0;\n\nvoid search_route(int cur, int picked, long long sum_val) {\n    if (picked == 4) {\n        if (can_go[cur][1] && sum_val > best_ans) {\n            best_ans = sum_val;\n        }\n        return;\n    }\n    for (int nxt = 2; nxt <= n_nodes; ++nxt) {\n        if (!used[nxt] && can_go[cur][nxt]) {\n            used[nxt] = 1;\n            search_route(nxt, picked + 1, sum_val + val[nxt]);\n            used[nxt] = 0;\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_nodes >> m_edges >> max_trans)) {\n        return 0;\n    }\n    val.assign(n_nodes + 1, 0);\n    for (int i = 2; i <= n_nodes; ++i) {\n        cin >> val[i];\n    }\n\n    vector<vector<int>> adj(n_nodes + 1);\n    for (int i = 0; i < m_edges; ++i) {\n        int u = 0, v = 0;\n        cin >> u >> v;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n\n    can_go.assign(n_nodes + 1, vector<uint8_t>(n_nodes + 1, 0));\n    vector<int> dist(n_nodes + 1, -1);\n    queue<int> q;\n    int limit_dist = max_trans + 1;\n\n    for (int s = 1; s <= n_nodes; ++s) {\n        fill(dist.begin(), dist.end(), -1);\n        dist[s] = 0;\n        q.push(s);\n        while (!q.empty()) {\n            int u = q.front();\n            q.pop();\n            if (dist[u] == limit_dist) {\n                continue;\n            }\n            for (int v : adj[u]) {\n                if (dist[v] == -1) {\n                    dist[v] = dist[u] + 1;\n                    can_go[s][v] = 1;\n                    q.push(v);\n                }\n            }\n        }\n    }\n\n    used.assign(n_nodes + 1, 0);\n    search_route(1, 0, 0);\n    cout << best_ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从家（1 号点）出发，依次访问 4 个互不相同的景点 A, B, C, D 并返回 1 号点，要求相邻两个关键点之间在无权图上的最短距离不超过 k + 1，使四景点点权和最大。",
+          "brute_force_bottleneck": "先用 n 次 BFS 把“最多转车 k 次”转化为新图上的可达矩阵 can_go[u][v]，问题就变成在新图上找包含 1 号点的最大权五元环。直接四层 DFS 枚举 (A, B, C, D) 的时间复杂度高达 O(n^4)，仅能稳定通过 n <= 20 的 Subtask 1，在 n >= 200 且新图稠密时必然超时。",
+          "core_insight_walkthrough": "由于转车允许重复经过任意节点，每段行程的可达性完全等价于原无权图中最短路径边数 dist(u, v) <= k + 1。以每个点 s = 1..n 为起点执行限深 BFS（当 dist[u] == k + 1 时不再向外扩展），即可在 O(n(n + m)) 内得到全部点对可达矩阵 can_go。随后从节点 1 启动深度为 4 的 DFS，用 used 数组保证 4 个景点互不相同，选满 4 个景点后检验 can_go[D][1] 并更新最大分数和。",
+          "pitfalls": [
+            "最多转车 k 次对应最短路边数 <= k + 1（例如 k = 0 对应直达边，边数 <= 1），切忌漏加 1。",
+            "单个景点分数最高 10^18，四个景点分数和最高达 4 * 10^18，必须使用 64 位 long long 存储 sum_val 和 best_ans。",
+            "不能把 1 号点当成景点选入 A, B, C, D，DFS 循环必须从 2 号点开始枚举。"
+          ],
+          "annotated_code_notes": "主函数先对每个起点 s 跑一次距离截断在 k + 1 的 BFS 填充二维布尔表 can_go，再调用 search_route(1, 0, 0) 按深度 0..4 回溯枚举不同景点并检验能否返回 1 号点。",
+          "pattern_mantra": "转车次数转最短路，限深广搜建新图，小规模直接四层搜，稳拿暴力基础分。"
+        }
+      },
+      {
+        "approach_name": "全源 BFS + 折半枚举中间边与 Top-3 候选预处理",
+        "time_complexity": "O(n(n + m))",
+        "space_complexity": "O(n^2 + m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0, m = 0, k = 0;\n    if (!(cin >> n >> m >> k)) {\n        return 0;\n    }\n\n    vector<long long> score(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> score[i];\n    }\n\n    vector<vector<int>> g(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u = 0, v = 0;\n        cin >> u >> v;\n        g[u].push_back(v);\n        g[v].push_back(u);\n    }\n\n    vector<vector<uint8_t>> ok(n + 1, vector<uint8_t>(n + 1, 0));\n    vector<int> dist(n + 1, -1);\n    vector<int> bfs_q(n + 1, 0);\n    int max_step = k + 1;\n\n    for (int src = 1; src <= n; ++src) {\n        fill(dist.begin(), dist.end(), -1);\n        int head = 0, tail = 0;\n        dist[src] = 0;\n        bfs_q[tail++] = src;\n        while (head < tail) {\n            int u = bfs_q[head++];\n            if (dist[u] >= max_step) {\n                continue;\n            }\n            int nd = dist[u] + 1;\n            for (int v : g[u]) {\n                if (dist[v] == -1) {\n                    dist[v] = nd;\n                    ok[src][v] = 1;\n                    bfs_q[tail++] = v;\n                }\n            }\n        }\n    }\n\n    vector<array<int, 3>> top3(n + 1, {0, 0, 0});\n    for (int u = 2; u <= n; ++u) {\n        auto& best = top3[u];\n        for (int a = 2; a <= n; ++a) {\n            if (a == u || !ok[1][a] || !ok[a][u]) {\n                continue;\n            }\n            long long sa = score[a];\n            if (sa > score[best[0]]) {\n                best[2] = best[1];\n                best[1] = best[0];\n                best[0] = a;\n            } else if (sa > score[best[1]]) {\n                best[2] = best[1];\n                best[1] = a;\n            } else if (sa > score[best[2]]) {\n                best[2] = a;\n            }\n        }\n    }\n\n    long long ans = 0;\n    for (int b = 2; b <= n; ++b) {\n        if (top3[b][0] == 0) {\n            continue;\n        }\n        for (int c = b + 1; c <= n; ++c) {\n            if (!ok[b][c] || top3[c][0] == 0) {\n                continue;\n            }\n            for (int ia = 0; ia < 3; ++ia) {\n                int a = top3[b][ia];\n                if (a == 0 || a == c) {\n                    continue;\n                }\n                for (int id = 0; id < 3; ++id) {\n                    int d = top3[c][id];\n                    if (d == 0 || d == b || d == a) {\n                        continue;\n                    }\n                    long long total = score[a] + score[b] + score[c] + score[d];\n                    if (total > ans) {\n                        ans = total;\n                    }\n                }\n            }\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在构建出可达关系 ok[u][v]（最短距离 <= k + 1）后，需在 O(n^2) 级别时间内找到四个互异景点 A, B, C, D，满足 ok[1][A], ok[A][B], ok[B][C], ok[C][D], ok[D][1] 且 s_A + s_B + s_C + s_D 最大。",
+          "brute_force_bottleneck": "枚举四个景点需要 O(n^4)，即使枚举三个点也会达到 O(n^3) 无法通过 n = 2500。突破口在于利用五元环 1 - A - B - C - D - 1 的左右对称性进行“折半拆分”。",
+          "core_insight_walkthrough": "核心折半思想（Meet-in-the-Middle）：把路径从正中间切开，只枚举中间一对可达景点 (B, C)（共 O(n^2) 对）。一旦固定 B 和 C，左半边 A 只需满足 ok[1][A]、ok[A][B] 且 A != C，右半边 D 只需满足 ok[1][D]、ok[C][D] 且 D != B、D != A。关键性质（鸽巢/Top-3 充要定理）：对每个点 u，预处理满足 ok[1][a] 且 ok[a][u]（a != u）的点权最大的前 3 名 top3[u] 即可！证明：A 只需避开 C，因此 top3[B] 中排除了 C 至少还剩前 2 大合法候选；同理 top3[C] 排除 B 后也包含所有合法 D 的前 2 大候选。若两边的第 1 大不同则直接配对最优；若相同，最优解必然在（B 的第 2 大 + C 的第 1 大）或（B 的第 1 大 + C 的第 2 大）中取到，绝不会用到第 4 名及以后！因此固定 (B, C) 后只需做 3 x 3 次组合检验，总复杂度降至 O(n(n + m) + n^2)。",
+          "pitfalls": [
+            "仅保留 Top-2 会被 Hack：当 B 的最优候选恰好等于 C，且 B 的次优候选恰好等于 C 的最优候选时，需要用到 B 或 C 的第 3 大候选，因此必须保留 Top-3！",
+            "注意四点互异条件：预处理 top3[u] 时必须排除 a == u，配对时必须检查 a != c、d != b、d != a 以及 top3 槽位非空（a != 0, d != 0）。",
+            "总分最大 4 * 10^18，使用 signed long long（上限约 9.22 * 10^18）恰好不溢出，且不要用数组下标 0 的点权以外的哨兵大数做加法。"
+          ],
+          "annotated_code_notes": "用手写数组队列 bfs_q 实现限深 BFS 减少 STL 开销；top3[u] 用固定长度 array<int, 3> 线性插入维护前三名（score[0] = 0 作自然哨兵）；最后仅枚举 b < c（利用对称性减半常数）并检查 3x3 候选配对。",
+          "pattern_mantra": "五元环从中间劈，左右对称各留三，避开冲突两两配，方级时间稳过关。"
+        }
+      },
+      {
+        "approach_name": "点权降序重标号 + Bitset 边松弛可达 DP + 位扫描冲突消解",
+        "time_complexity": "O((k + 1) m n / 64 + n^3 / 64)",
+        "space_complexity": "O(n^2 / 64 + m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p1_02_bitwise_ops",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <cstdint>\n#include <iostream>\n#include <numeric>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr int MAXW = 40;\nusing BitRow = array<uint64_t, MAXW>;\n\nstatic inline int pick_best_bit(\n    const BitRow& bv,\n    int start_w,\n    int words,\n    int forbid1,\n    int forbid2\n) {\n    int f1_w = forbid1 >= 0 ? (forbid1 >> 6) : -1;\n    uint64_t f1_m = forbid1 >= 0 ? ~(uint64_t(1) << (forbid1 & 63)) : ~uint64_t(0);\n    int f2_w = forbid2 >= 0 ? (forbid2 >> 6) : -1;\n    uint64_t f2_m = forbid2 >= 0 ? ~(uint64_t(1) << (forbid2 & 63)) : ~uint64_t(0);\n\n    for (int w = start_w; w < words; ++w) {\n        uint64_t mask = bv[w];\n        if (w == f1_w) {\n            mask &= f1_m;\n        }\n        if (w == f2_w) {\n            mask &= f2_m;\n        }\n        if (mask != 0) {\n            int tz = __builtin_ctzll(static_cast<unsigned long long>(mask));\n            return (w << 6) + tz;\n        }\n    }\n    return -1;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0, m = 0, k = 0;\n    if (!(cin >> n >> m >> k)) {\n        return 0;\n    }\n\n    vector<long long> raw_score(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> raw_score[i];\n    }\n\n    int spots = n - 1;\n    vector<int> order(spots);\n    iota(order.begin(), order.end(), 2);\n    sort(order.begin(), order.end(), [&](int x, int y) {\n        if (raw_score[x] != raw_score[y]) {\n            return raw_score[x] > raw_score[y];\n        }\n        return x < y;\n    });\n\n    vector<int> new_id(n + 1, 0);\n    vector<long long> sorted_score(spots, 0);\n    for (int i = 0; i < spots; ++i) {\n        new_id[order[i]] = i;\n        sorted_score[i] = raw_score[order[i]];\n    }\n    int home_id = spots;\n    new_id[1] = home_id;\n\n    vector<vector<int>> adj(n);\n    for (int i = 0; i < m; ++i) {\n        int u = 0, v = 0;\n        cin >> u >> v;\n        int nu = new_id[u];\n        int nv = new_id[v];\n        adj[nu].push_back(nv);\n        adj[nv].push_back(nu);\n    }\n\n    int words = (n + 63) / 64;\n    vector<BitRow> cur(n), nxt(n);\n    for (int u = 0; u < n; ++u) {\n        cur[u].fill(0);\n        cur[u][u >> 6] |= (uint64_t(1) << (u & 63));\n    }\n\n    for (int step = 0; step <= k; ++step) {\n        bool changed = false;\n        for (int u = 0; u < n; ++u) {\n            BitRow acc = cur[u];\n            for (int v : adj[u]) {\n                const BitRow& rv = cur[v];\n                for (int w = 0; w < words; ++w) {\n                    acc[w] |= rv[w];\n                }\n            }\n            if (!changed) {\n                for (int w = 0; w < words; ++w) {\n                    if (acc[w] != cur[u][w]) {\n                        changed = true;\n                        break;\n                    }\n                }\n            }\n            nxt[u] = acc;\n        }\n        cur.swap(nxt);\n        if (!changed) {\n            break;\n        }\n    }\n\n    BitRow from_home = cur[home_id];\n    from_home[home_id >> 6] &= ~(uint64_t(1) << (home_id & 63));\n\n    int spot_words = (spots + 63) / 64;\n    vector<BitRow> cand(spots);\n    vector<int> first_w(spots, -1);\n\n    for (int u = 0; u < spots; ++u) {\n        cur[u][u >> 6] &= ~(uint64_t(1) << (u & 63));\n        cur[u][home_id >> 6] &= ~(uint64_t(1) << (home_id & 63));\n        cand[u].fill(0);\n        for (int w = 0; w < spot_words; ++w) {\n            uint64_t bits = cur[u][w] & from_home[w];\n            cand[u][w] = bits;\n            if (bits != 0 && first_w[u] == -1) {\n                first_w[u] = w;\n            }\n        }\n    }\n\n    long long ans = 0;\n    for (int b = 0; b < spots; ++b) {\n        if (first_w[b] == -1) {\n            continue;\n        }\n        int w0 = b >> 6;\n        int bit_b = b & 63;\n        for (int w = w0; w < spot_words; ++w) {\n            uint64_t mask = cur[b][w];\n            if (w == w0) {\n                mask = (bit_b == 63) ? 0ULL : (mask & (~uint64_t(0) << (bit_b + 1)));\n            }\n            while (mask != 0) {\n                int tz = __builtin_ctzll(static_cast<unsigned long long>(mask));\n                int c = (w << 6) + tz;\n                mask &= (mask - 1);\n                if (first_w[c] == -1) {\n                    continue;\n                }\n                int a1 = pick_best_bit(cand[b], first_w[b], spot_words, c, -1);\n                if (a1 == -1) {\n                    continue;\n                }\n                int d1 = pick_best_bit(cand[c], first_w[c], spot_words, b, -1);\n                if (d1 == -1) {\n                    continue;\n                }\n                long long base_bc = sorted_score[b] + sorted_score[c];\n                if (a1 != d1) {\n                    long long total = base_bc + sorted_score[a1] + sorted_score[d1];\n                    if (total > ans) {\n                        ans = total;\n                    }\n                } else {\n                    int a2 = pick_best_bit(cand[b], first_w[b], spot_words, c, a1);\n                    if (a2 != -1) {\n                        long long total = base_bc + sorted_score[a2] + sorted_score[d1];\n                        if (total > ans) {\n                            ans = total;\n                        }\n                    }\n                    int d2 = pick_best_bit(cand[c], first_w[c], spot_words, b, d1);\n                    if (d2 != -1) {\n                        long long total = base_bc + sorted_score[a1] + sorted_score[d2];\n                        if (total > ans) {\n                            ans = total;\n                        }\n                    }\n                }\n            }\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样求解 1 - A - B - C - D - 1 最大四景点权值和，但从位并行计算与按权值重排的全新视角建模，彻底替代传统 BFS 队列、二维字节可达矩阵与 Top-3 显式表。",
+          "brute_force_bottleneck": "常规全源 BFS 需建 6 MB 以上的字节矩阵并逐点入队出队，且枚举 (B, C) 时即使图非常稀疏也要遍历全部 O(n^2) 点对。利用 64 位整数压缩位集（BitRow，仅需 40 个 uint64_t 即可表示 2500 个点）可同步优化可达性求解与候选点检索。",
+          "core_insight_walkthrough": "本解法包含三步异构优化：1）点权降序重标号：将 n-1 个景点按分数从大到小重新编号为 0..n-2（家编号为 n-1），使得位集中“最靠前的 1 位（最低下标）”天然就是分数最大的景点！2）Bitset 边松弛可达 DP：记 cur[u] 为从 u 出发走不超过 step 条边能到达的点集，每轮令 nxt[u] = cur[u] | (OR_{v in adj[u]} cur[v])，共迭代 k + 1 轮（若整轮无变化说明已覆盖图直径，直接早停）。单轮仅需 2m * 40 次 64 位按位或，极易触发编译器 SIMD 自动向量化，且空间仅 1.6 MB。3）位扫描与精确冲突消解：令 cand[u] = cur[u] & from_home，并记录每个点首个非零字下标 first_w[u]。枚举 B 时直接用 __builtin_ctzll 按位跳过 cur[B] 中所有 0 位，只访问真实可达的 C > B；借助 first_w 跳过前置全零字，常规情况下通过位掩码屏蔽禁用点可均摊 O(1) 命中最高分候选 a1 与 d1，若 a1 != d1 则一步出最优解，仅当 a1 == d1 发生冲突时再屏蔽冲突点找次优 a2、d2 取大值，无需 3x3 嵌套循环。需注意在极端冲突场景下（如某节点首个非零字的唯一置位恰好被禁用点或冲突点 a1 屏蔽，且次高分候选位于较靠后的字中），pick_best_bit 最坏需向后扫描 O(n / 64) 个 64 位字，因此枚举点对匹配阶段最坏复杂度为 O(n^3 / 64)，与前段位集松弛合起来严格对应总时间复杂度 O((k + 1) m n / 64 + n^3 / 64)。",
+          "pitfalls": [
+            "移位未定义行为（UB）：在字 w0 中屏蔽 <= b 的低位时，若 (b & 63) == 63，执行 << 64 在 C++ 中属于未定义行为，必须特判 bit_b == 63 时掩码直接置 0。",
+            "Linux LP64 位运算与内置函数规范：统一用 uint64_t(1) 移位，调用 __builtin_ctzll 时显式转换为 unsigned long long，且调用前必须保证 mask != 0。",
+            "家（home_id = n - 1）在松弛阶段必须参与中转（允许经过家转车），但松弛结束后在构造景点可达集 cur[u] 与 from_home 时必须清零自身位和家位。"
+          ],
+          "annotated_code_notes": "BitRow 为 40 词定长 array<uint64_t, 40>；pick_best_bit 在屏蔽至多两个禁用位后用 __builtin_ctzll 找到最小下标（即最大分值）候选；外层遍历 cur[b] 的置位比特 C > b，实现稀疏可达图加速与精确 a1 == d1 分支消解。",
+          "pattern_mantra": "点权降序重编号，位集松弛代广搜，首一即得最高分，冲突再取次优解。"
+        }
+      }
+    ]
+  }
+]

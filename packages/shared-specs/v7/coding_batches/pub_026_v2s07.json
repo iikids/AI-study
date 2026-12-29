@@ -1,0 +1,439 @@
+[
+  {
+    "queue_id": "PUB-0513",
+    "batch_id": "pub_026",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "source_uid": "cf:CF777D",
+    "code": "CF777D",
+    "pid": "CF777D",
+    "slug": "cf777d",
+    "title": "标签云字典序裁剪",
+    "orig_title": "Cloud of Hashtags",
+    "target_phase": 3,
+    "node_code": "p3_16_hash_trie_csps_subtask",
+    "secondary_node_codes": [
+      "p2_07_greedy_models",
+      "p2_04_binary_search",
+      "p3_02_monotonic_ds"
+    ],
+    "difficulty_rating": 1800,
+    "difficulty_calibration_basis": "Codeforces Official Rating=1800 (hard-algo verified tags) -> OI 1800",
+    "tags": [
+      "字符串",
+      "贪心",
+      "二分查找",
+      "字符串哈希",
+      "Trie",
+      "单调栈"
+    ],
+    "url": "https://codeforces.com/problemset/problem/777/D",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n瓦夏是某信息学竞赛新闻专栏的管理员，每篇新闻都配有一个由 $n$ 个标签组成的列表。本题中，一个合法标签定义为以恰好一个 `#` 开头、后面紧跟若干小写英文字母组成的字符串。标签的**有效长度**定义为除去开头 `#` 后的字符个数。\n\n总编要求这 $n$ 个标签从上到下必须按**非严格字典序升序**排列（即对所有 $1 \\le i < n$，都有 $s_i \\le s_{i+1}$）。懒惰的瓦夏不愿调整标签的先后顺序，而是决定对部分标签执行**删除后缀**操作：可以从每个标签末尾删去任意个字符（甚至删光所有字母，仅保留单个 `#`）。\n\n请帮助瓦夏制定删除方案，使**总共删除的字符数量最少**，并输出修改后的标签列表。若有多种最优方案，输出任意一种即可（事实上可以证明最优方案唯一）。\n\n注：字符串 $a$ 字典序不大于 $b$，当且仅当在首个不同位置上 $a$ 的字符小于 $b$ 的字符，或者 $a$ 是 $b$ 的前缀（含相等）。因此仅含 `#` 的标签字典序不大于任何合法标签。\n\n## 输入格式\n\n第一行包含一个正整数 $n$，表示标签的数量。\n\n接下来 $n$ 行，每行包含一个合法标签（以 `#` 开头，后接至少一个小写英文字母）。\n\n## 输出格式\n\n输出 $n$ 行，第 $i$ 行表示最优方案中第 $i$ 个标签最终留下的字符串。\n\n## 数据范围\n\n对于全部数据，保证 $1 \\le n \\le 5 \\times 10^5$，每个初始标签的有效长度均至少为 $1$，且所有标签的初始有效长度之和（不含 `#`）不超过 $5 \\times 10^5$。\n\n| 子任务 | 分值 | 数据范围与特殊限制 |\n| :--- | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le n \\le 40$，单个标签有效长度 $\\le 25$，总有效长度 $\\le 300$ |\n| Subtask 2 | 30 | $1 \\le n \\le 2000$，总有效长度 $\\le 40\\,000$ |\n| Subtask 3 | 50 | $1 \\le n \\le 5 \\times 10^5$，总有效长度 $\\le 5 \\times 10^5$ |",
+    "samples": [
+      {
+        "input": "3\n#book\n#bigtown\n#big\n",
+        "output": "#b\n#big\n#big\n"
+      },
+      {
+        "input": "3\n#book\n#cool\n#cold\n",
+        "output": "#book\n#co\n#cold\n"
+      },
+      {
+        "input": "4\n#car\n#cart\n#art\n#at\n",
+        "output": "#\n#\n#art\n#at\n"
+      },
+      {
+        "input": "3\n#apple\n#apple\n#fruit\n",
+        "output": "#apple\n#apple\n#fruit\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen_case(cid: int) -> str:\n    rng = random.Random(20260777 + cid * 1009)\n    lines: list[str] = []\n\n    if cid == 1:\n        # Subtask 1: 最小边界 n=1 与极限单字符\n        lines = [\"1\", \"#z\"]\n    elif cid == 2:\n        # Subtask 1: 经典级联截断 + 全部回退到 \"#\" + 相等混合\n        tags = [\n            \"#zzzzz\", \"#zzzzy\", \"#zzzz\", \"#car\", \"#cart\",\n            \"#art\", \"#at\", \"#b\", \"#ba\", \"#bb\",\n            \"#ba\", \"#a\", \"#aa\", \"#aaa\", \"#aa\",\n        ]\n        lines = [str(len(tags)), *tags]\n    elif cid == 3:\n        # Subtask 1: n=35, 每串长 <= 10, 小字符集随机 (总有效长 <= 280)\n        n = 35\n        lines.append(str(n))\n        for _ in range(n):\n            L = rng.randint(1, 8)\n            lines.append(\"#\" + \"\".join(rng.choice(\"abc\") for _ in range(L)))\n    elif cid == 4:\n        # Subtask 2: 专杀暴力 DP 的超长公共前缀 (n=2, 每串长 20000, 总有效长 40000)\n        # 在 DP 中强制 O(L^3) 比较 (~1.33e12 次操作)，即使 AVX2 向量化也必然 TLE，且压缩体积极小\n        lines = [\"2\", \"#\" + (\"a\" * 20000), \"#\" + (\"a\" * 19999) + \"b\"]\n    elif cid == 5:\n        # Subtask 2: n=1500, 混合阶梯下降与锯齿串 (总有效长 ~9000)\n        n = 1500\n        lines.append(str(n))\n        for i in range(n):\n            grp = (i // 30) % 5\n            pref = \"ab\" * (2 - (grp % 3))\n            mid = chr(ord(\"a\") + (25 - (i % 7)))\n            suf = \"cd\" if (i % 4 == 0) else \"a\"\n            lines.append(\"#\" + pref + mid + suf)\n    elif cid == 6:\n        # Subtask 2: 倒序前缀链 (总有效长 ~8000)\n        n = 120\n        lines.append(str(n))\n        for i in range(n):\n            L = max(1, 125 - i)\n            c = chr(ord(\"a\") + (i % 3))\n            lines.append(\"#\" + (\"a\" * (L - 1)) + c)\n    elif cid == 7:\n        # Subtask 3: 深度 200,000 双长串，专测递归爆栈与极限 LCP (总有效长 400,000)\n        half = 200000\n        pat = (\"abac\" * (half // 4))\n        s1 = \"#\" + pat[: half - 5] + \"zzzzz\"\n        s2 = \"#\" + pat[: half - 5] + \"zzzza\"\n        lines = [\"2\", s1, s2]\n    elif cid == 8:\n        # Subtask 3: 满 n=500,000 单字母标签 (极限 n 边界)\n        n = 500000\n        lines.append(str(n))\n        alpha = \"zyxwvutsrqponmlkjihgfedcba\"\n        for i in range(n):\n            lines.append(\"#\" + alpha[i % 26])\n    elif cid == 9:\n        # Subtask 3: 级联单调栈清空 Hack (n=1000, 每串长 ~450, 总有效长 ~450,000)\n        n = 1000\n        lines.append(str(n))\n        block = \"a\" * 440\n        for i in range(n):\n            if i % 50 == 49:\n                # 周期性触发把前面一整段全部截短到极短前缀\n                k = max(1, 440 - (i // 50) * 20)\n                lines.append(\"#\" + (\"a\" * k))\n            else:\n                ch = chr(ord(\"a\") + (i % 5))\n                lines.append(\"#\" + block + ch * 10)\n    elif cid == 10:\n        # Subtask 3: Thue-Morse 反单模哈希构造 (n=100, 每串长 4096, 总有效长 409,600)\n        tm = \"a\"\n        while len(tm) < 4096:\n            inv = tm.translate(str.maketrans(\"ab\", \"ba\"))\n            tm = tm + inv\n        tm_inv = tm.translate(str.maketrans(\"ab\", \"ba\"))\n        n = 100\n        lines.append(str(n))\n        for i in range(n):\n            base = tm if (i % 2 == 0) else tm_inv\n            cut = 4096 - (i * 17) % 600\n            lines.append(\"#\" + base[:cut])\n    elif cid == 11:\n        # Subtask 3: 大规模高密度分叉 Trie + 锯齿回退 (n=80,000, 总有效长 ~400,000)\n        n = 80000\n        lines.append(str(n))\n        for i in range(n):\n            b = i % 16\n            p = \"\".join(\"a\" if ((b >> bit) & 1) == 0 else \"b\" for bit in range(4))\n            tail = chr(ord(\"a\") + ((i // 16) % 3))\n            lines.append(\"#\" + p + tail)\n    else:\n        # Subtask 3 (cid=12): 混合长短串 + 极端全部被最后一个 \"#\" 级联清零\n        n = 40000\n        lines.append(str(n))\n        for i in range(n - 1):\n            L = 1 + (i % 20)\n            c1 = chr(ord(\"b\") + (i % 4))\n            lines.append(\"#\" + c1 * L)\n        lines.append(\"#a\")\n\n    return \"\\n\".join(lines) + \"\\n\"\n\n\nif __name__ == \"__main__\":\n    cid = int(sys.argv[1]) if len(sys.argv) > 1 else 1\n    sys.stdout.write(gen_case(cid))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 1
+          },
+          {
+            "seed": 2
+          },
+          {
+            "seed": 3
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 4
+          },
+          {
+            "seed": 5
+          },
+          {
+            "seed": 6
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 7
+          },
+          {
+            "seed": 8
+          },
+          {
+            "seed": 9
+          },
+          {
+            "seed": 10
+          },
+          {
+            "seed": 11
+          },
+          {
+            "seed": 12
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "倒序贪心 + 逐位直接比较",
+        "time_complexity": "O(sum |s_i|)",
+        "space_complexity": "O(sum |s_i|)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<string> s(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> s[i];\n    }\n\n    // 倒序贪心：最后一个标签越长越好，前一个标签在不超过后者的前提下保留最长前缀\n    for (int i = n - 2; i >= 0; --i) {\n        const string &nxt = s[i + 1];\n        string &cur = s[i];\n        int lim = static_cast<int>(min<size_t>(cur.size(), nxt.size()));\n        int pos = 1;\n        while (pos < lim && cur[pos] == nxt[pos]) {\n            ++pos;\n        }\n        if (pos == lim) {\n            if (cur.size() > nxt.size()) {\n                cur.resize(nxt.size());\n            }\n        } else if (cur[pos] > nxt[pos]) {\n            cur.resize(static_cast<size_t>(pos));\n        }\n    }\n\n    for (int i = 0; i < n; ++i) {\n        cout << s[i] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n$ 个以 `#` 开头的字符串，只能对每个字符串删除后缀（至少保留 `#`），要求最终序列满足非严格字典序升序 $s_1 \\le s_2 \\le \\dots \\le s_n$，且总删除字符数最少。",
+          "brute_force_bottleneck": "若从前往后尝试决策每个串的截断长度，后方突然出现更小字典序的串会导致前面已定好的多个串被迫联动缩短，直接做前缀长度 DP 需要 $O(\\sum |s_{i-1}||s_i|)$，在总长 $5 \\times 10^5$ 下彻底超时。",
+          "core_insight_walkthrough": "关键性质在于**从后往前看具有无后效的绝对支配性**：对于最后一个串 $s_n$，保留越长则字典序越大、对 $s_{n-1}$ 的上界约束越宽松且删字符更少，因此 $s_n$ 必然一字不删。归纳地，当 $s_{i+1}$ 确定后，在 $s_i$ 的所有前缀中，长度越长字典序严格越大；因此满足 $p \\le s_{i+1}$ 的**最长前缀** $p^*$ 同时做到本步删字符最少且给 $s_{i-1}$ 留出最大字典序空间。只需倒序找 $s_i$ 与 $s_{i+1}$ 首个不同位置 `pos`：若 `cur[pos] < nxt[pos]` 无需截断；若 `cur[pos] > nxt[pos]` 则截断至长度 `pos`；若互为前缀且 `cur` 更长则截断至 `nxt.size()`。每个字符最多参与两次比较，总时间严格线性 $O(\\sum |s_i|)$。",
+          "pitfalls": [
+            "从前往后单次扫描相邻项无法处理级联回退（如 `#car, #cart, #art` 会漏截 `#car`），必须倒序处理。",
+            "当 `cur` 是 `nxt` 的严格前缀时满足字典序升序，切勿误截断；仅当 `nxt` 是 `cur` 的严格前缀时才截到 `nxt.size()`。",
+            "不能删除开头的 `#`，比较起点可以从下标 `1` 开始，截断长度至少为 `1`。"
+          ],
+          "annotated_code_notes": "读入全部标签后从 `i = n - 2` 倒序到 `0`，逐字符找到与 `s[i+1]` 首个失配下标 `pos`，分类调用 `cur.resize(...)` 原地截断。避免每次拼接新字符串，时间与空间均为严格 $O(\\sum |s_i|)$。",
+          "pattern_mantra": "末串不删给最宽，倒序贪心找首差；小留大截长砍短，一趟线性全拿下。"
+        }
+      },
+      {
+        "approach_name": "双模字符串哈希 + 二分求 LCP 倒序截断",
+        "time_complexity": "O(sum |s_i| + n log L)",
+        "space_complexity": "O(sum |s_i|)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask",
+          "p2_04_binary_search",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr uint64_t MOD1 = 1000000007ULL;\nstatic constexpr uint64_t MOD2 = 1000000009ULL;\nstatic constexpr uint64_t BASE1 = 131ULL;\nstatic constexpr uint64_t BASE2 = 137ULL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<string> tags(n);\n    vector<int> keep(n, 0);\n    vector<vector<uint64_t>> h1(n), h2(n);\n\n    for (int i = 0; i < n; ++i) {\n        cin >> tags[i];\n        int len = static_cast<int>(tags[i].size());\n        keep[i] = len;\n        h1[i].resize(static_cast<size_t>(len + 1), 0ULL);\n        h2[i].resize(static_cast<size_t>(len + 1), 0ULL);\n        for (int k = 0; k < len; ++k) {\n            uint64_t ch = static_cast<uint64_t>(static_cast<unsigned char>(tags[i][k]));\n            h1[i][k + 1] = (h1[i][k] * BASE1 + ch) % MOD1;\n            h2[i][k + 1] = (h2[i][k] * BASE2 + ch) % MOD2;\n        }\n    }\n\n    // 倒序处理，每次用双模前缀哈希 + 二分查找 O(log L) 定位 LCP\n    for (int i = n - 2; i >= 0; --i) {\n        int lim = min<int>(keep[i], keep[i + 1]);\n        int lo = 1, hi = lim;\n        while (lo < hi) {\n            int mid = lo + ((hi - lo + 1) >> 1);\n            if (h1[i][mid] == h1[i + 1][mid] && h2[i][mid] == h2[i + 1][mid]) {\n                lo = mid;\n            } else {\n                hi = mid - 1;\n            }\n        }\n        int lcp = lo;\n        if (lcp == lim) {\n            if (keep[i] > keep[i + 1]) {\n                keep[i] = keep[i + 1];\n            }\n        } else if (tags[i][lcp] > tags[i + 1][lcp]) {\n            keep[i] = lcp;\n        }\n    }\n\n    for (int i = 0; i < n; ++i) {\n        cout.write(tags[i].data(), keep[i]);\n        cout.put('\\n');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在倒序贪心框架下，每一步的核心操作是求当前串 $s_i$（有效长度 `keep[i]`）与后继串 $s_{i+1}$（有效长度 `keep[i+1]`）的最长公共前缀（LCP）长度，并据此在失配位决定截断位置。",
+          "brute_force_bottleneck": "虽然本题两两直接扫描已能线性通过，但在更通用的字符串对比场景（如多次查询任意两串 LCP 或动态维护文本）中，逐位扫描单次最坏 $O(L)$。借助前缀哈希 + 二分可以把单次 LCP 查询压到 $O(\\log L)$。",
+          "core_insight_walkthrough": "为每个字符串预处理双模多项式前缀哈希 `h1[i][k]` 与 `h2[i][k]`（分别模 $10^9+7$ 与 $10^9+9$，彻底规避单模哈希在 Thue-Morse 等卡哈希数据上的碰撞）。倒序扫描时仅维护有效长度数组 `keep[i]`，因为截断后缀不改变保留前缀的哈希值！对区间 `[1, min(keep[i], keep[i+1])]` 二分最大长度 `mid` 使得双哈希同时相等，即可在 $O(\\log L)$ 内定位 `lcp`，再比较 `tags[i][lcp]` 与 `tags[i+1][lcp]` 更新 `keep[i]`。",
+          "pitfalls": [
+            "单模自然溢出哈希易被 Thue-Morse 串构造冲突卡掉，竞赛中务必使用双模哈希。",
+            "二分右闭区间取中点需用 `lo + ((hi - lo + 1) >> 1)` 防止死循环，且起点 `lo = 1`（因为首字符恒为 `#`）。",
+            "所有 `uint64_t` 运算需统一无符号 64 位类型，避免 Linux LP64 下 `min`/`max` 参数类型不一致导致编译错误。"
+          ],
+          "annotated_code_notes": "预计算每串双模前缀哈希后，仅用整数数组 `keep[i]` 记录最终保留长度而无需修改原串；输出时直接调用 `cout.write(tags[i].data(), keep[i])` 零拷贝高速输出。",
+          "pattern_mantra": "双模哈希防冲突，二分跳步定 LCP；长度数组原地缩，前缀复用省拷贝。"
+        }
+      },
+      {
+        "approach_name": "字典树（Trie）欧拉序 + 正序单调栈回退",
+        "time_complexity": "O(Sigma * sum |s_i|)",
+        "space_complexity": "O(Sigma * sum |s_i|)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask",
+          "p3_02_monotonic_ds"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <array>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct Segment {\n    int node;\n    int left_idx;\n    int right_idx;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<string> words(n);\n    size_t total_len = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> words[i];\n        total_len += words[i].size();\n    }\n\n    // 1. 构建静态字典树：根节点 0 表示 \"#\"，深度为 1\n    vector<array<int, 26>> trans;\n    trans.reserve(total_len + 2);\n    trans.push_back(array<int, 26>{});\n    vector<int> parent;\n    vector<int> depth;\n    parent.reserve(total_len + 2);\n    depth.reserve(total_len + 2);\n    parent.push_back(-1);\n    depth.push_back(1);\n\n    vector<int> endpoint(n, 0);\n    for (int i = 0; i < n; ++i) {\n        int u = 0;\n        const string &w = words[i];\n        for (size_t k = 1; k < w.size(); ++k) {\n            int c = w[k] - 'a';\n            int nxt = trans[u][c];\n            if (nxt == 0) {\n                nxt = static_cast<int>(trans.size());\n                trans.push_back(array<int, 26>{});\n                parent.push_back(u);\n                depth.push_back(depth[u] + 1);\n                trans[u][c] = nxt;\n            }\n            u = nxt;\n        }\n        endpoint[i] = u;\n    }\n\n    // 2. 按 'a'..'z' 顺序迭代 DFS 求欧拉序 [tin, tout]\n    // 性质：u <=_lex v 当且仅当 tin[u] <= tin[v]；u 在 w 子树内当且仅当 tin[w] <= tin[u] <= tout[w]\n    int node_cnt = static_cast<int>(trans.size());\n    vector<int> tin(node_cnt, 0), tout(node_cnt, 0);\n    vector<pair<int, int>> dfs_stk;\n    dfs_stk.reserve(static_cast<size_t>(node_cnt));\n    int clk = 0;\n    tin[0] = ++clk;\n    dfs_stk.push_back({0, 0});\n    while (!dfs_stk.empty()) {\n        int u = dfs_stk.back().first;\n        int &ch = dfs_stk.back().second;\n        while (ch < 26 && trans[u][ch] == 0) {\n            ++ch;\n        }\n        if (ch < 26) {\n            int v = trans[u][ch];\n            ++ch;\n            tin[v] = ++clk;\n            dfs_stk.push_back({v, 0});\n        } else {\n            tout[u] = clk;\n            dfs_stk.pop_back();\n        }\n    }\n\n    // 3. 正序扫描 + 字典序单调栈维护当前所有标签的有效前缀节点\n    vector<Segment> mono;\n    mono.reserve(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        int v = endpoint[i];\n        if (mono.empty() || tin[mono.back().node] < tin[v]) {\n            mono.push_back({v, i, i});\n        } else if (tin[mono.back().node] == tin[v]) {\n            mono.back().right_idx = i;\n        } else {\n            // 向上跳父指针直到抵达 LCA(top, v)，势能分析保证总步数 <= 总字符数\n            int anc = mono.back().node;\n            while (!(tin[anc] <= tin[v] && tin[v] <= tout[anc])) {\n                anc = parent[anc];\n            }\n            int merged_l = i;\n            while (!mono.empty() && tin[mono.back().node] >= tin[anc]) {\n                merged_l = mono.back().left_idx;\n                mono.pop_back();\n            }\n            if (anc == v) {\n                mono.push_back({v, merged_l, i});\n            } else {\n                mono.push_back({anc, merged_l, i - 1});\n                mono.push_back({v, i, i});\n            }\n        }\n    }\n\n    vector<int> ans_len(n, 1);\n    for (const auto &seg : mono) {\n        int d = depth[seg.node];\n        for (int idx = seg.left_idx; idx <= seg.right_idx; ++idx) {\n            ans_len[idx] = d;\n        }\n    }\n\n    for (int i = 0; i < n; ++i) {\n        cout.write(words[i].data(), ans_len[i]);\n        cout.put('\\n');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖倒序扫描，尝试**从前往后在线依次加入每个标签**，利用字典树（Trie）结构揭示标签字典序与树上祖先/子树关系的深层同构。",
+          "brute_force_bottleneck": "若正序处理并在每次 $s_i < s_{i-1}$ 时暴力回头逐个修改之前所有大于 $s_i$ 的标签，遇到阶梯式缩短数据会退化到 $O(n \\cdot L)$；同时若对深度达 $2 \\times 10^5$ 的 Trie 写递归 DFS 还会直接触发栈溢出。",
+          "core_insight_walkthrough": "将全部标签插入 Trie（根 `0` 代表 `#`），按 `'a'..'z'` 顺序做**迭代 DFS** 求出欧拉序 `[tin[u], tout[u]]`。奇迹在于：$u \\le_{\\text{lex}} v \\iff \\text{tin}[u] \\le \\text{tin}[v]$！当新串节点 `v` 到来且小于栈顶 `u` 时，将 `u` 沿 `parent` 向上跳至 $w = \\text{LCA}(u, v)$（满足 `tin[w] <= tin[v] <= tout[w]`）。此时栈中所有满足 `tin[x] >= tin[w]` 的旧块恰为 `w` 子树内的节点，必须全部合并截短至 `w`；而 `tin[x] < tin[w]` 的旧块严格小于 `w`，丝毫不受影响！用单调栈存合并区间 `{node, l, r}`，以栈顶深度为势能函数可证总上跳步数不超过 $\\sum |s_i|$，每块最多入栈出栈各一次。",
+          "pitfalls": [
+            "单个标签长度可达 $5 \\times 10^5$，Trie 深度极深，欧拉序 DFS 必须手写显式栈迭代实现，严禁递归！",
+            "注意 `anc == v` 时（即新串本身就是旧串前缀），新串 `i` 应直接并入 `{v, merged_l, i}` 块，避免同节点重复拆块。",
+            "预分配 `trans.reserve(total_len + 2)` 可避免 `vector` 倍增扩容造成双倍峰值内存。"
+          ],
+          "annotated_code_notes": "三段式清晰结构：① 构建以根为 `#` 的静态 Trie 并记录 `parent`/`depth`；② 迭代版按字典序 DFS 计算 `[tin, tout]`；③ 正序维护 `tin` 严格递增的单调区间栈，最终按栈内区间批量写回保留长度。",
+          "pattern_mantra": "词典顺序欧拉序，子树回退到 LCA；区间压缩单调栈，正序在线也线性。"
+        }
+      },
+      {
+        "approach_name": "前缀长度动态规划（暴力 DP 部分分解）",
+        "time_complexity": "O(sum |s_{i-1}| * |s_i| * min(|s_{i-1}|, |s_i|))",
+        "space_complexity": "O(sum |s_i|)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic bool prefix_le(const string &a, int la, const string &b, int lb) {\n    int lim = min<int>(la, lb);\n    for (int k = 0; k < lim; ++k) {\n        if (a[k] != b[k]) {\n            return a[k] < b[k];\n        }\n    }\n    return la <= lb;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<string> s(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> s[i];\n    }\n\n    const int INF = 1000000000;\n    // dp[l] 表示第 i 个标签保留长度为 l (1 <= l <= |s[i]|) 时前 i+1 个标签的最小删字符数\n    int len0 = static_cast<int>(s[0].size());\n    vector<int> prev_dp(static_cast<size_t>(len0 + 1), INF);\n    for (int l = 1; l <= len0; ++l) {\n        prev_dp[l] = len0 - l;\n    }\n\n    vector<vector<int>> choice(n);\n    choice[0].assign(static_cast<size_t>(len0 + 1), 0);\n\n    for (int i = 1; i < n; ++i) {\n        int li = static_cast<int>(s[i].size());\n        int lp = static_cast<int>(s[i - 1].size());\n        vector<int> cur_dp(static_cast<size_t>(li + 1), INF);\n        choice[i].assign(static_cast<size_t>(li + 1), 1);\n\n        for (int l = 1; l <= li; ++l) {\n            int best_cost = INF;\n            int best_p = 1;\n            for (int p = 1; p <= lp; ++p) {\n                if (prev_dp[p] < best_cost && prefix_le(s[i - 1], p, s[i], l)) {\n                    best_cost = prev_dp[p];\n                    best_p = p;\n                }\n            }\n            if (best_cost < INF) {\n                cur_dp[l] = best_cost + (li - l);\n                choice[i][l] = best_p;\n            }\n        }\n        prev_dp.swap(cur_dp);\n    }\n\n    int last_len = static_cast<int>(s[n - 1].size());\n    int best_l = 1;\n    for (int l = 1; l <= last_len; ++l) {\n        if (prev_dp[l] < prev_dp[best_l]) {\n            best_l = l;\n        }\n    }\n\n    vector<int> keep(n, 1);\n    keep[n - 1] = best_l;\n    for (int i = n - 1; i >= 1; --i) {\n        keep[i - 1] = choice[i][keep[i]];\n    }\n\n    for (int i = 0; i < n; ++i) {\n        cout.write(s[i].data(), keep[i]);\n        cout.put('\\n');\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在考场上若尚未洞察倒序贪心的支配性，可将问题直接建模为经典的**线性序列动态规划**：为每个标签枚举保留的前缀长度，求满足相邻升序约束的最小总删字符数，并记录转移前驱以还原方案。",
+          "brute_force_bottleneck": "设 `dp[i][l]` 表示第 $i$ 个标签保留长度 $l$ 时前 $i+1$ 个标签的最小删除数，转移需枚举上一标签长度 $p$ 并逐位比较前缀字典序。单组转移耗时 $O(|s_{i-1}||s_i|\\min(|s_{i-1}|,|s_i|))$，在 Subtask 1（总长 $\\le 300$）毫秒级稳过，但在 Subtask 2/3（超长公共前缀）必然超时。",
+          "core_insight_walkthrough": "用滚动数组 `prev_dp`/`cur_dp` 压缩状态空间，同时用变长二维数组 `choice[i][l]` 记录最优前驱长度 `best_p`（总空间仅 $O(\\sum |s_i|)$，绝不会 MLE）。转移完成后在最后一个标签中选出最小 `prev_dp[l]`，沿 `choice` 倒推还原全部标签的保留长度。该思路在 CSP-S 考场可用于稳拿 Subtask 1 基础分，并作为小数据对拍器验证贪心/Trie 正解。",
+          "pitfalls": [
+            "标签保留长度下界为 `1`（必须保留 `#`），切勿从 `0` 开始枚举导致输出空行。",
+            "前驱记录数组 `choice[i]` 应按当前串实际长度 `|s[i]| + 1` 动态开空间，避免开固定二维数组导致大测试点 MLE/RE。",
+            "不可达状态需用足够大的 `INF` 哨兵初始化，转移前判断 `prev_dp[p] < best_cost`。"
+          ],
+          "annotated_code_notes": "封装 `prefix_le` 暴力判定前缀字典序，外层滚动 DP、内层枚举 `(l, p)` 转移并记录 `choice[i][l]`，最后倒推输出方案。简洁直观，是极佳的部分分与对拍基线。",
+          "pattern_mantra": "考场先写长度 DP，滚动记录前驱链；小点稳拿二十分，对拍验证零失误。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0514",
+    "batch_id": "pub_026",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "source_uid": "elite_mock:public:V7PUB_P3_010",
+    "code": "V7PUB_P3_010",
+    "pid": "V7PUB_P3_010",
+    "slug": "v7pub_p3_010",
+    "title": "数字货币账本清算",
+    "orig_title": "[CSP-S联考] 数字货币账本·Tarjan 强连通分量、缩点与割点割边（最小化最大值版 V7PUB-10）",
+    "target_phase": 3,
+    "node_code": "p3_10_tarjan_scc_bcc",
+    "secondary_node_codes": [
+      "p3_06_topo_dag",
+      "p3_07_shortest_path",
+      "p2_05_binary_answer"
+    ],
+    "difficulty_rating": 1527,
+    "difficulty_calibration_basis": "国内名校联考 CSP-S联考 原创改编规格 (Phase 3, p3_10_tarjan_scc_bcc) -> OI 1527",
+    "tags": [
+      "CSP-S联考",
+      "Tarjan",
+      "强连通分量",
+      "缩点",
+      "拓扑排序",
+      "瓶颈路",
+      "二分答案"
+    ],
+    "url": "",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某数字货币清算网络由 $n$ 个清算机构（编号为 $1 \\sim n$）和 $m$ 条定向转账通道组成。第 $i$ 条通道为从机构 $u_i$ 指向机构 $v_i$ 的有向边，单次跨池传输的合规风险值为正整数 $w_i$。\n\n在清算协议中，若若干清算机构彼此之间均可沿有向通道互相到达，则它们组成一个**内部对冲清算池**（即有向图中的一个**强连通分量**）。对于任意一条有向通道 $u_i \\to v_i$：\n- 若 $u_i$ 与 $v_i$ 属于**同一个**强连通分量，则该通道属于池内自动轧差，**外部合规风险为 $0$**；\n- 若 $u_i$ 与 $v_i$ 属于**不同的**强连通分量，则经过该通道会产生**外部合规风险 $w_i$**。\n\n现在需要将一笔资金从起点机构 $S$ 清算至终点机构 $T$。一条合法的清算路线是从 $S$ 到 $T$ 的一条有向路径（允许重复经过节点和边），其**总瓶颈风险**定义为该路径上所有跨池通道外部风险值的**最大值**（若路径上不含跨池通道，即 $S$ 与 $T$ 属于同一个强连通分量，则瓶颈风险为 $0$）。\n\n请你计算从 $S$ 到 $T$ 的所有合法清算路线中，**最小的总瓶颈风险**；若根本不存在从 $S$ 到 $T$ 的有向路径，则输出 `-1`。\n\n## 输入格式\n\n第一行包含四个整数 $n, m, S, T$，分别表示清算机构数量、定向通道数量、起点机构编号与终点机构编号。\n\n接下来 $m$ 行，每行包含三个整数 $u_i, v_i, w_i$，表示一条从 $u_i$ 指向 $v_i$、跨池风险值为 $w_i$ 的有向通道。图中可能存在重边和自环。\n\n## 输出格式\n\n输出一行一个整数，表示从 $S$ 到 $T$ 的最小总瓶颈风险；若无法从 $S$ 到达 $T$，输出 `-1`。\n\n## 数据范围\n\n对于全部数据，保证 $1 \\le n \\le 12\\,000$，$0 \\le m \\le 24\\,000$，$1 \\le S, T \\le n$，$1 \\le u_i, v_i \\le n$，$1 \\le w_i \\le 10^9$。\n\n| 子任务 | 分值 | 数据范围与特殊限制 |\n| :--- | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le n \\le 150,\\ 0 \\le m \\le 350$ |\n| Subtask 2 | 30 | $1 \\le n \\le 10\\,000,\\ 0 \\le m \\le 20\\,000$，保证原图为有向无环图（DAG，不含自环与有向环） |\n| Subtask 3 | 50 | $1 \\le n \\le 12\\,000,\\ 0 \\le m \\le 24\\,000$，无特殊限制 |",
+    "samples": [
+      {
+        "input": "5 6 1 5\n1 2 10\n2 3 100\n3 4 100\n4 2 100\n4 5 7\n1 5 50\n",
+        "output": "10\n"
+      },
+      {
+        "input": "3 3 1 3\n1 2 999\n2 3 888\n3 1 777\n",
+        "output": "0\n"
+      },
+      {
+        "input": "4 3 1 4\n1 2 5\n2 1 6\n4 3 2\n",
+        "output": "-1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen_case(cid: int) -> str:\n    rng = random.Random(20260310 + cid * 7919)\n    edges: list[tuple[int, int, int]] = []\n\n    if cid == 1:\n        # Subtask 1: 经典小图（含多 SCC、重边、自环、不可达上游点与内部绕行捷径）\n        n, S, T = 10, 2, 10\n        edges = [\n            (1, 3, 500),      # 上游不可达点指向可达 SCC（检验拓扑入度坑）\n            (2, 3, 12),\n            (3, 4, 999999999),\n            (4, 5, 888888888),\n            (5, 3, 777777777),  # {3,4,5} 为 SCC，内部边免费\n            (3, 3, 1000000000), # 自环\n            (5, 6, 30),\n            (5, 6, 15),         # 重边：较小的 15 才是最优\n            (6, 7, 1000),\n            (7, 6, 1000),       # {6,7} 为 SCC\n            (7, 10, 14),\n            (2, 10, 100),       # 直达高风险边，不如绕行 SCC 得到的 15\n            (8, 9, 5),\n            (9, 8, 5),\n            (9, 10, 1),         # 不可达分支\n        ]\n    elif cid == 2:\n        # Subtask 1: S 与 T 在大环内（答案 0）+ 复杂外围\n        n, S, T = 60, 5, 42\n        for i in range(1, 50):\n            edges.append((i, i + 1, rng.randint(10**8, 10**9)))\n        edges.append((50, 1, 10**9))\n        for i in range(51, 60):\n            edges.append((i, i + 1, rng.randint(1, 100)))\n            edges.append((i, rng.randint(1, 50), rng.randint(1, 1000)))\n    elif cid == 3:\n        # Subtask 1: n=144, m=320 随机多强连通分量 + 中等规模检验\n        n, S, T = 144, 1, 144\n        for g in range(12):\n            base = g * 12 + 1\n            for k in range(12):\n                edges.append((base + k, base + (k + 1) % 12, rng.randint(50000, 100000)))\n        for g in range(11):\n            b1 = g * 12 + 1\n            b2 = (g + 1) * 12 + 1\n            for _ in range(8):\n                u = b1 + rng.randint(0, 11)\n                v = b2 + rng.randint(0, 11)\n                edges.append((u, v, rng.randint(10, 5000)))\n        for _ in range(80):\n            g1 = rng.randint(0, 10)\n            g2 = rng.randint(g1 + 1, 11)\n            u = g1 * 12 + 1 + rng.randint(0, 11)\n            v = g2 * 12 + 1 + rng.randint(0, 11)\n            edges.append((u, v, rng.randint(1, 10000)))\n    elif cid == 4:\n        # Subtask 2 (DAG): n=10000, m=19998 链状前向 DAG（周期简洁边权高压缩率，逆序存边专杀暴力）\n        n, S, T = 10000, 1, 10000\n        tmp: list[tuple[int, int, int]] = []\n        for i in range(1, n):\n            tmp.append((i, i + 1, 500 if i == 5000 else 100))\n            if i + 2 <= n:\n                tmp.append((i, i + 2, 400 if i == 4999 else 200))\n        tmp.append((1, n, 1000000000))\n        tmp.reverse()\n        edges = tmp\n    elif cid == 5:\n        # Subtask 2 (DAG): n=600, m=1200 分层 DAG，两条竞争通路\n        n, S, T = 600, 1, 600\n        tmp = []\n        for i in range(1, n):\n            tmp.append((i, i + 1, 500000 if i == 300 else 100))\n        for i in range(1, n - 5, 2):\n            tmp.append((i, i + 5, 450000 if i == 299 else 200))\n        for i in range(1, n - 10, 4):\n            tmp.append((i, i + 10, 300000))\n        tmp.reverse()\n        edges = tmp\n    elif cid == 6:\n        # Subtask 2 (DAG): 不可达 DAG (答案 -1)\n        n, S, T = 300, 160, 80\n        for i in range(1, n):\n            edges.append((i, i + 1, 50))\n            if i + 3 <= n:\n                edges.append((i, i + 3, 80))\n    elif cid == 7:\n        # Subtask 3: 最小边界 n=1, m=0, S=T=1 (答案 0)\n        n, S, T = 1, 1, 1\n        edges = []\n    elif cid == 8:\n        # Subtask 3: 极限满规模 n=12000, m=24000 (120 个大小 100 的 SCC 链 + 不可达上游干扰 + 瓶颈陷阱)\n        n, S, T = 12000, 101, 12000\n        # 组 0 (1..100) 是不可达上游 SCC，指向组 1..119\n        for g in range(120):\n            base = g * 100 + 1\n            for k in range(100):\n                edges.append((base + k, base + (k + 1) % 100, 1000000000))\n        # 跨 SCC 主链与捷径\n        for g in range(1, 119):\n            b1 = g * 100 + 1\n            b2 = (g + 1) * 100 + 1\n            edges.append((b1, b2, 2000 if g == 60 else 1000))\n            edges.append((b1 + 1, b2 + 1, 1800 if g == 60 else 1500))\n            if g + 2 < 120:\n                b3 = (g + 2) * 100 + 1\n                edges.append((b1 + 2, b3 + 2, 1600 if g == 59 else 1200))\n        # 不可达上游组 0 指向中间各组（检验拓扑排序是否遗漏 dp=INF 节点的入度削减）\n        for g in range(1, 120):\n            edges.append((1, g * 100 + 1, 1))\n        # 补足到满 24000 边（大量 SCC 内部弦边）\n        cur_m = len(edges)\n        idx = 0\n        while cur_m < 24000:\n            g = idx % 120\n            base = g * 100 + 1\n            u = base + (idx % 100)\n            v = base + ((idx + 17) % 100)\n            edges.append((u, v, 1000000000))\n            cur_m += 1\n            idx += 1\n    elif cid == 9:\n        # Subtask 3: 深度 10,000 单一大环 (专测迭代 Tarjan/Kosaraju 防爆栈，答案 0)\n        n, S, T = 10000, 1, 5000\n        for i in range(1, n):\n            edges.append((i, i + 1, 1000000000))\n        edges.append((n, 1, 1000000000))\n    elif cid == 10:\n        # Subtask 3: 反向双大强连通簇（只能从 T 簇到 S 簇，不能从 S 簇到 T 簇 -> 答案 -1）\n        n, S, T = 1000, 501, 250\n        for i in range(1, 500):\n            edges.append((i, i + 1, 100))\n        edges.append((500, 1, 100))\n        for i in range(501, 1000):\n            edges.append((i, i + 1, 100))\n        edges.append((1000, 501, 100))\n        for k in range(1, 251):\n            edges.append((k, 500 + k, 20))\n    elif cid == 11:\n        # Subtask 3: 重边 + 自环 + 二分边界极大值 10^9 检验\n        n, S, T = 1000, 1, 1000\n        for i in range(1, n):\n            edges.append((i, i + 1, 1000000000 if i == 500 else 999999999))\n            if i % 5 == 0 and i >= 5:\n                edges.append((i, i - 4, 1000000000))\n        edges.append((500, 501, 999999999))\n        edges.append((500, 500, 1000000000))\n        edges.append((1, 1, 1000000000))\n        edges.append((1000, 1000, 1000000000))\n    else:\n        # Subtask 3 (cid=12): 强随机多 SCC 混合图 (n=600, m=2000)\n        n, S, T = 600, 1, 600\n        for g in range(20):\n            base = g * 30 + 1\n            for k in range(30):\n                edges.append((base + k, base + (k + 1) % 30, rng.randint(10**7, 10**9)))\n            for _ in range(10):\n                u = base + rng.randint(0, 29)\n                v = base + rng.randint(0, 29)\n                edges.append((u, v, rng.randint(10**7, 10**9)))\n        for _ in range(1200):\n            g1 = rng.randint(0, 18)\n            g2 = rng.randint(g1 + 1, min(19, g1 + 6))\n            u = g1 * 30 + 1 + rng.randint(0, 29)\n            v = g2 * 30 + 1 + rng.randint(0, 29)\n            edges.append((u, v, rng.randint(1, 500000)))\n\n    out_lines = [f\"{n} {len(edges)} {S} {T}\"]\n    out_lines.extend(f\"{u} {v} {w}\" for u, v, w in edges)\n    return \"\\n\".join(out_lines) + \"\\n\"\n\n\nif __name__ == \"__main__\":\n    cid = int(sys.argv[1]) if len(sys.argv) > 1 else 1\n    sys.stdout.write(gen_case(cid))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 1
+          },
+          {
+            "seed": 2
+          },
+          {
+            "seed": 3
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 4
+          },
+          {
+            "seed": 5
+          },
+          {
+            "seed": 6
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 7
+          },
+          {
+            "seed": 8
+          },
+          {
+            "seed": 9
+          },
+          {
+            "seed": 10
+          },
+          {
+            "seed": 11
+          },
+          {
+            "seed": 12
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "迭代版 Tarjan 缩点 + DAG 拓扑排序 DP",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct Frame {\n    int u;\n    int idx;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, S, T;\n    if (!(cin >> n >> m >> S >> T)) return 0;\n\n    vector<vector<pair<int, int>>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        adj[u].push_back({v, w});\n    }\n\n    // 1. 迭代版 Tarjan 求强连通分量，彻底避免链状大图递归爆栈\n    vector<int> dfn(n + 1, 0), low(n + 1, 0), scc(n + 1, 0);\n    vector<char> in_stk(n + 1, 0);\n    vector<int> tarjan_stk;\n    vector<Frame> call_stk;\n    tarjan_stk.reserve(static_cast<size_t>(n));\n    call_stk.reserve(static_cast<size_t>(n));\n    int timer = 0, scc_cnt = 0;\n\n    for (int root = 1; root <= n; ++root) {\n        if (dfn[root]) continue;\n        dfn[root] = low[root] = ++timer;\n        tarjan_stk.push_back(root);\n        in_stk[root] = 1;\n        call_stk.push_back({root, 0});\n\n        while (!call_stk.empty()) {\n            int u = call_stk.back().u;\n            int &idx = call_stk.back().idx;\n            if (idx < static_cast<int>(adj[u].size())) {\n                int v = adj[u][idx].first;\n                ++idx;\n                if (!dfn[v]) {\n                    dfn[v] = low[v] = ++timer;\n                    tarjan_stk.push_back(v);\n                    in_stk[v] = 1;\n                    call_stk.push_back({v, 0});\n                } else if (in_stk[v]) {\n                    low[u] = min<int>(low[u], dfn[v]);\n                }\n            } else {\n                if (low[u] == dfn[u]) {\n                    ++scc_cnt;\n                    while (true) {\n                        int x = tarjan_stk.back();\n                        tarjan_stk.pop_back();\n                        in_stk[x] = 0;\n                        scc[x] = scc_cnt;\n                        if (x == u) break;\n                    }\n                }\n                call_stk.pop_back();\n                if (!call_stk.empty()) {\n                    int p = call_stk.back().u;\n                    low[p] = min<int>(low[p], low[u]);\n                }\n            }\n        }\n    }\n\n    int sid = scc[S], tid = scc[T];\n    if (sid == tid) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    // 2. 缩点建 DAG，仅保留跨 SCC 边\n    vector<vector<pair<int, int>>> dag(scc_cnt + 1);\n    vector<int> indeg(scc_cnt + 1, 0);\n    for (int u = 1; u <= n; ++u) {\n        int su = scc[u];\n        for (const auto &e : adj[u]) {\n            int sv = scc[e.first];\n            if (su != sv) {\n                dag[su].push_back({sv, e.second});\n                ++indeg[sv];\n            }\n        }\n    }\n\n    // 3. Kahn 拓扑排序 + 瓶颈路径 DP\n    const int INF = 2000000000;\n    vector<int> dp(scc_cnt + 1, INF);\n    dp[sid] = 0;\n    queue<int> q;\n    for (int i = 1; i <= scc_cnt; ++i) {\n        if (indeg[i] == 0) {\n            q.push(i);\n        }\n    }\n\n    while (!q.empty()) {\n        int x = q.front();\n        q.pop();\n        for (const auto &e : dag[x]) {\n            int y = e.first;\n            int w = e.second;\n            if (dp[x] < INF) {\n                int cand = max<int>(dp[x], w);\n                if (cand < dp[y]) {\n                    dp[y] = cand;\n                }\n            }\n            if (--indeg[y] == 0) {\n                q.push(y);\n            }\n        }\n    }\n\n    cout << (dp[tid] >= INF ? -1 : dp[tid]) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定有向带权图与起终点 $S, T$，同一强连通分量（SCC）内的边权归零、跨 SCC 边权保持原值 $w_i$，要求找出一条从 $S$ 到 $T$ 的有向路径，使路径上最大边权最小。",
+          "brute_force_bottleneck": "若不借助强连通分量算法，而是逐边反向搜索判断两点是否互达，再做 Bellman-Ford 松弛，时间复杂度高达 $O(m(n+m))$，在 $n = 12\\,000, m = 24\\,000$ 下完全无法承受。",
+          "core_insight_walkthrough": "先用 **Tarjan 算法**在线性时间 $O(n+m)$ 内求出每个点所属的强连通分量编号 `scc[u]`。由于同一 SCC 内部任意移动外部风险均为 $0$，我们可以把每个 SCC 缩成一个超级节点：若 `scc[S] == scc[T]` 直接输出 `0`；否则将所有满足 `scc[u] != scc[v]` 的边建成缩点后的有向无环图（DAG）。在 DAG 上按 Kahn 拓扑序做动态规划：设 `dp[x]` 为到达超级节点 $x$ 的最小瓶颈风险，初值 `dp[scc[S]] = 0`，沿拓扑序执行转移 `dp[y] = min(dp[y], max(dp[x], w))`。全流程严格线性 $O(n+m)$，且使用迭代版 Tarjan 彻底免疫链状大图栈溢出。",
+          "pitfalls": [
+            "Kahn 拓扑排序必须将**全部**入度为 `0` 的缩点入队，即使 `dp[x] == INF` 也要遍历其出边并削减后继入度，否则从不可达分支汇入 `scc[S]` 后继链的点会永远无法入队！",
+            "测试数据包含长度为 $10\\,000$ 的大环/长链，递归版 Tarjan 在默认栈较小的评测环境下极易栈溢出，建议改写为显式栈迭代版。",
+            "可能存在重边与自环：自环满足 `scc[u] == scc[v]` 自动忽略；重边在 DAG 中保留全部边并同步维护 `indeg`，DP 会自动取较小边权。"
+          ],
+          "annotated_code_notes": "采用 `struct Frame { int u, idx; }` 显式栈实现无递归 Tarjan，缩点建图后执行标准 Kahn 队列拓扑 DP，遇到 `dp[x] < INF` 才更新 `dp[y]`，但无条件执行 `--indeg[y]`。",
+          "pattern_mantra": "同环对冲权归零，Tarjan 缩点化 DAG；全源入度齐拓扑，瓶颈转移取大再取小。"
+        }
+      },
+      {
+        "approach_name": "迭代版 Kosaraju 强连通划分 + 瓶颈路 Dijkstra",
+        "time_complexity": "O((n + m) log n)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <functional>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, S, T;\n    if (!(cin >> n >> m >> S >> T)) return 0;\n\n    vector<vector<pair<int, int>>> fwd(n + 1);\n    vector<vector<int>> rev(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        fwd[u].push_back({v, w});\n        rev[v].push_back(u);\n    }\n\n    // 1. 迭代版 Kosaraju 第一遍 DFS：记录后序完成顺序\n    vector<char> vis(n + 1, 0);\n    vector<int> order;\n    order.reserve(static_cast<size_t>(n));\n    vector<pair<int, int>> st;\n    st.reserve(static_cast<size_t>(n));\n\n    for (int i = 1; i <= n; ++i) {\n        if (vis[i]) continue;\n        vis[i] = 1;\n        st.push_back({i, 0});\n        while (!st.empty()) {\n            int u = st.back().first;\n            int &idx = st.back().second;\n            if (idx < static_cast<int>(fwd[u].size())) {\n                int v = fwd[u][idx].first;\n                ++idx;\n                if (!vis[v]) {\n                    vis[v] = 1;\n                    st.push_back({v, 0});\n                }\n            } else {\n                order.push_back(u);\n                st.pop_back();\n            }\n        }\n    }\n\n    // 2. Kosaraju 第二遍：按逆后序在反图上 BFS 划分强连通分量\n    vector<int> comp(n + 1, 0);\n    int comp_cnt = 0;\n    vector<int> bfs_q;\n    bfs_q.reserve(static_cast<size_t>(n));\n\n    for (int i = n - 1; i >= 0; --i) {\n        int root = order[i];\n        if (comp[root]) continue;\n        ++comp_cnt;\n        comp[root] = comp_cnt;\n        bfs_q.clear();\n        bfs_q.push_back(root);\n        for (size_t head = 0; head < bfs_q.size(); ++head) {\n            int u = bfs_q[head];\n            for (int v : rev[u]) {\n                if (!comp[v]) {\n                    comp[v] = comp_cnt;\n                    bfs_q.push_back(v);\n                }\n            }\n        }\n    }\n\n    // 3. 原图直接运行瓶颈路 Dijkstra：同 SCC 边权视为 0，跨 SCC 边权为 w\n    const int INF = 2000000000;\n    vector<int> dist(n + 1, INF);\n    using State = pair<int, int>;\n    priority_queue<State, vector<State>, greater<State>> pq;\n    dist[S] = 0;\n    pq.push({0, S});\n\n    while (!pq.empty()) {\n        auto [d, u] = pq.top();\n        pq.pop();\n        if (d > dist[u]) continue;\n        if (u == T) break;\n        for (const auto &e : fwd[u]) {\n            int v = e.first;\n            int eff_w = (comp[u] == comp[v]) ? 0 : e.second;\n            int nd = max<int>(d, eff_w);\n            if (nd < dist[v]) {\n                dist[v] = nd;\n                pq.push({nd, v});\n            }\n        }\n    }\n\n    cout << (dist[T] >= INF ? -1 : dist[T]) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将问题拆分为两步独立子问题：① 给所有节点打上强连通分量标签 `comp[u]`；② 在边权非负的改权有向图（同 SCC 边权 $0$、跨 SCC 边权 $w$）上求单源最小瓶颈路径。",
+          "brute_force_bottleneck": "Tarjan 缩点后重新建 DAG 再跑拓扑需要维护额外的缩点图与入度数组；而在部分复杂图论变形题中，如果直接复用原图并在改权图上跑最短路框架，实现逻辑更为解耦。",
+          "core_insight_walkthrough": "第一步改用 **Kosaraju 两遍遍历法**：第一遍在原图 `fwd` 上迭代 DFS 记录各点后序完成列表 `order`，第二遍按 `order` 逆序在反图 `rev` 上 BFS 染色，天然得到全部 SCC 编号 `comp[u]`。第二步注意到瓶颈代价函数 `nd = max(d, eff_w)` 在所有边权非负时满足**单调不减性**（`nd >= d`），完全满足 Dijkstra 贪心扩展的不变式！因此无需显式建缩点图，直接在原图上用小根堆跑瓶颈路 Dijkstra，一旦堆顶弹出终点 `T` 即可提前结束。",
+          "pitfalls": [
+            "Kosaraju 第一遍必须是**后序**入栈（即离开节点 `u`、所有出边遍历完后再 `order.push_back(u)`），不能在刚访问时入队。",
+            "Dijkstra 从优先队列取出 `{d, u}` 时务必加上 `if (d > dist[u]) continue;` 跳过过期状态，否则会被重边/多次松弛卡超时。",
+            "反图 `rev` 只需存节点编号即可，无需存边权，可节省一半内存。"
+          ],
+          "annotated_code_notes": "正图 `fwd` + 反图 `rev` 配合显式栈后序 DFS 与队列 BFS 实现无递归 Kosaraju；随后用 `priority_queue<State, vector<State>, greater<State>>` 在原图跑瓶颈路 Dijkstra。",
+          "pattern_mantra": "正图后序反图染，Kosaraju 巧分环；非负瓶颈单调增，小根堆里直接算。"
+        }
+      },
+      {
+        "approach_name": "链式前向星 Tarjan + 二分答案阈值 + BFS 判定",
+        "time_complexity": "O((n + m) log m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_10_tarjan_scc_bcc",
+          "p2_05_binary_answer",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, S, T;\n    if (!(cin >> n >> m >> S >> T)) return 0;\n\n    // 链式前向星存图，存储紧凑、遍历高效\n    vector<int> head(n + 1, -1);\n    vector<int> to(m), nxt(m), wt(m), from_u(m);\n    for (int i = 0; i < m; ++i) {\n        int u, v, w;\n        cin >> u >> v >> w;\n        from_u[i] = u;\n        to[i] = v;\n        wt[i] = w;\n        nxt[i] = head[u];\n        head[u] = i;\n    }\n\n    // 1. 基于链式前向星的迭代版 Tarjan 计算强连通分量编号\n    vector<int> dfn(n + 1, 0), low(n + 1, 0), bel(n + 1, 0);\n    vector<char> instk(n + 1, 0);\n    vector<int> stk, dfs_u, dfs_e;\n    stk.reserve(static_cast<size_t>(n));\n    dfs_u.reserve(static_cast<size_t>(n));\n    dfs_e.reserve(static_cast<size_t>(n));\n    int clk = 0, scc_num = 0;\n\n    for (int s = 1; s <= n; ++s) {\n        if (dfn[s]) continue;\n        dfn[s] = low[s] = ++clk;\n        stk.push_back(s);\n        instk[s] = 1;\n        dfs_u.push_back(s);\n        dfs_e.push_back(head[s]);\n\n        while (!dfs_u.empty()) {\n            int u = dfs_u.back();\n            int e = dfs_e.back();\n            if (e != -1) {\n                dfs_e.back() = nxt[e];\n                int v = to[e];\n                if (!dfn[v]) {\n                    dfn[v] = low[v] = ++clk;\n                    stk.push_back(v);\n                    instk[v] = 1;\n                    dfs_u.push_back(v);\n                    dfs_e.push_back(head[v]);\n                } else if (instk[v]) {\n                    low[u] = min<int>(low[u], dfn[v]);\n                }\n            } else {\n                if (low[u] == dfn[u]) {\n                    ++scc_num;\n                    while (true) {\n                        int x = stk.back();\n                        stk.pop_back();\n                        instk[x] = 0;\n                        bel[x] = scc_num;\n                        if (x == u) break;\n                    }\n                }\n                dfs_u.pop_back();\n                dfs_e.pop_back();\n                if (!dfs_u.empty()) {\n                    int p = dfs_u.back();\n                    low[p] = min<int>(low[p], low[u]);\n                }\n            }\n        }\n    }\n\n    if (bel[S] == bel[T]) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    // 2. 离散化全部跨 SCC 边权作为候选阈值\n    vector<int> vals;\n    vals.reserve(static_cast<size_t>(m));\n    for (int i = 0; i < m; ++i) {\n        if (bel[from_u[i]] != bel[to[i]]) {\n            vals.push_back(wt[i]);\n        }\n    }\n    sort(vals.begin(), vals.end());\n    vals.erase(unique(vals.begin(), vals.end()), vals.end());\n\n    if (vals.empty()) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    // 3. 二分答案阈值 limit + 时间戳 BFS 判定可达性\n    vector<int> vis(n + 1, 0);\n    vector<int> q(static_cast<size_t>(n));\n    int stamp = 0;\n\n    auto reachable = [&](int limit) -> bool {\n        ++stamp;\n        int qh = 0, qt = 0;\n        vis[S] = stamp;\n        q[qt++] = S;\n        while (qh < qt) {\n            int u = q[qh++];\n            if (u == T) return true;\n            for (int e = head[u]; e != -1; e = nxt[e]) {\n                int v = to[e];\n                if (vis[v] == stamp) continue;\n                if (bel[u] == bel[v] || wt[e] <= limit) {\n                    vis[v] = stamp;\n                    q[qt++] = v;\n                }\n            }\n        }\n        return false;\n    };\n\n    if (!reachable(vals.back())) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    int lo = 0, hi = static_cast<int>(vals.size()) - 1;\n    while (lo < hi) {\n        int mid = lo + ((hi - lo) >> 1);\n        if (reachable(vals[mid])) {\n            hi = mid;\n        } else {\n            lo = mid + 1;\n        }\n    }\n\n    cout << vals[lo] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求**最小化路径上的最大跨池风险值**——“最小化最大值”正是**二分答案**最典型的信号！只要先用强连通分量识别出零风险的池内边，剩下的瓶颈优化即可转化为单调可达性判定。",
+          "brute_force_bottleneck": "直接在原图上二分阈值 $W$ 而不先算 SCC 是错误的！因为一个环内部的某条边权重可能高达 $10^9$，但因为它在强连通分量内所以实际风险为 $0$——必须先对整张原图求 SCC，再对跨 SCC 边权二分。",
+          "core_insight_walkthrough": "先用链式前向星存图并执行迭代版 Tarjan 算出归属编号 `bel[u]`。若 `bel[S] == bel[T]` 则答案为 `0`；否则将全部跨 SCC 边的权值收集、排序去重得到候选表 `vals`。显然若限制跨池风险不超过 `limit` 时 $S$ 能到达 $T$，则任意更大的 `limit'` 也必然可行，单调性严格成立。对 `vals` 下标二分 `mid`，每次判定 `reachable(vals[mid])` 只需从 $S$ 做一次 BFS（允许走所有同 SCC 边，以及权值 `<= limit` 的跨 SCC 边），利用递增时间戳 `stamp` 避免反复清空 `vis` 数组。",
+          "pitfalls": [
+            "切忌先删掉权值 `> mid` 的边再跑 Tarjan！题意规定强连通分量是**整张原图**的固有清算池，不能随阈值变化而破坏原图强连通性。",
+            "若 `S` 与 `T` 不在同一 SCC 且 `vals` 为空（例如无跨池边或 $m=0$），直接输出 `-1`，切勿对空数组访问 `vals.back()`。",
+            "判定无解时应先测 `reachable(vals.back())`，为假立即返回 `-1`，保证后续二分区间一定存在合法解。"
+          ],
+          "annotated_code_notes": "全静态数组链式前向星（`head/to/nxt/wt`）降低缓存缺失；迭代 Tarjan 后离散化跨 SCC 边权，配合时间戳复用 `vis` 数组的 BFS 判定实现高效二分答案。",
+          "pattern_mantra": "先定原图强连通，再对跨边权二分；同池免检跨限权，时间戳里广搜真。"
+        }
+      }
+    ]
+  }
+]
