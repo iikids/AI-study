@@ -1,0 +1,435 @@
+[
+  {
+    "code": "USACO_OPEN20_S1_1038",
+    "pid": "USACO_OPEN20_S1_1038",
+    "slug": "usaco_open20_s1_1038",
+    "source_uid": "usaco:1038",
+    "source": "international_oi_usaco",
+    "sub_source": "usaco_silver",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 2,
+    "node_code": "p2_05_binary_answer",
+    "secondary_node_codes": [
+      "p2_07_greedy_models",
+      "p2_01_struct_custom_sort"
+    ],
+    "difficulty_rating": 1360,
+    "title": "牧场社交距离",
+    "tags": [
+      "二分答案",
+      "贪心",
+      "排序"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n农场主约翰拥有一条呈一维数轴分布的细长牧场。牧场上共有 $M$ 段**互不相交且端点也不重合**的闭区间草地 $[a_i, b_i]$（$1 \\le i \\le M$）。\n\n现在需要将 $N$ 头奶牛安置在牧场上的 $N$ 个互不相同的**整数坐标点**上，且每头奶牛所在的位置都必须被某一段草地覆盖（位于草地端点上也算被覆盖）。\n\n为了保持良好的通风与活动空间，记所有奶牛中距离最近的一对奶牛之间的距离为 $D$，请你计算 $D$ 的**最大可能值**。\n\n题目保证一定存在至少一种合法的安置方案使得 $D \\ge 1$。\n\n## 输入格式\n\n第一行包含两个整数 $N$ 和 $M$，分别表示奶牛的数量与草地闭区间的数量。\n\n接下来 $M$ 行，每行包含两个整数 $a_i$ 和 $b_i$，表示一段草地闭区间 $[a_i, b_i]$。注意：输入给出的草地区间**不一定**按坐标顺序排列。\n\n## 输出格式\n\n输出一行一个整数，表示距离最近的一对奶牛之间的最大可能距离 $D$。\n\n## 样例\n\n### 样例 1\n\n**输入**\n```\n5 3\n0 2\n4 7\n9 9\n```\n\n**输出**\n```\n2\n```\n\n**说明**：一种达到 $D = 2$ 的合法安置方案是将 $5$ 头奶牛分别放在坐标 $0, 2, 4, 6, 9$，任意相邻两头奶牛间距均不少于 $2$；容易验证不存在 $D = 3$ 的合法方案。\n\n### 样例 2\n\n**输入**\n```\n4 3\n20 25\n0 3\n10 12\n```\n\n**输出**\n```\n5\n```\n\n**说明**：将区间排序后为 $[0, 3], [10, 12], [20, 25]$。可将 $4$ 头奶牛安置在 $0, 10, 20, 25$，最近间距为 $5$。若尝试 $D = 6$，由于三段草地自身长度均小于 $6$，每段最多放置 $1$ 头奶牛，总共至多放置 $3$ 头，无法满足要求。\n\n## 数据范围\n\n对于所有测试数据，满足：\n- $2 \\le N \\le 10^5$\n- $1 \\le M \\le 10^5$\n- $0 \\le a_i \\le b_i \\le 10^{18}$\n- 任意两段草地区间互不相交且不共端点，且所有草地覆盖的整数点总数不少于 $N$。\n\n**子任务划分**：\n- **Subtask 1（25 分）**：$N \\le 500$，$M \\le 500$，$b_i \\le 2000$。\n- **Subtask 2（35 分）**：$N \\le 10^4$，$M \\le 10^4$，$b_i \\le 10^9$。\n- **Subtask 3（40 分）**：无特殊限制。\n",
+    "samples": [
+      {
+        "input": "5 3\n0 2\n4 7\n9 9\n",
+        "output": "2\n",
+        "explanation": "将 5 头奶牛安置在 0, 2, 4, 6, 9 处可实现最近距离 D = 2；无法实现 D = 3。"
+      },
+      {
+        "input": "4 3\n20 25\n0 3\n10 12\n",
+        "output": "5\n",
+        "explanation": "区间排序后为 [0, 3], [10, 12], [20, 25]，放置在 0, 10, 20, 25 处可实现 D = 5；D = 6 时每段至多放 1 头，最多放 3 头。"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef build_chunked_intervals(rng, m, low_b, high_b, min_total_pts, mode=\"mixed\"):\n    total_span = high_b - low_b + 1\n    chunk_w = total_span // m\n    assert chunk_w >= 3\n    segs = []\n    # Reserve slot [c_l, c_r] with gap >= 2 between consecutive chunks\n    slots = []\n    for i in range(m):\n        c_l = low_b + i * chunk_w\n        c_r = (high_b if i == m - 1 else low_b + (i + 1) * chunk_w - 3)\n        slots.append((c_l, c_r))\n\n    total_pts = 0\n    for i, (c_l, c_r) in enumerate(slots):\n        w = c_r - c_l + 1\n        if mode == \"points\":\n            p = rng.randint(c_l, c_r)\n            a, b = p, p\n        elif mode == \"wide_sparse\":\n            if i % 5 == 0:\n                a = c_l + rng.randint(0, max(0, w // 4))\n                b = c_r - rng.randint(0, max(0, w // 4))\n                if a > b:\n                    a = b = c_l\n            else:\n                p = rng.randint(c_l, c_r)\n                a, b = p, min(c_r, p + rng.randint(0, min(5, w - 1)))\n        elif mode == \"tight\":\n            ln = min(w, rng.randint(1, max(1, min(6, w))))\n            a = rng.randint(c_l, c_r - ln + 1)\n            b = a + ln - 1\n        else:\n            r_type = rng.randint(0, 3)\n            if r_type == 0:\n                p = rng.randint(c_l, c_r)\n                a, b = p, p\n            elif r_type == 1:\n                ln = min(w, rng.randint(1, max(1, min(20, w))))\n                a = rng.randint(c_l, c_r - ln + 1)\n                b = a + ln - 1\n            else:\n                a = rng.randint(c_l, c_r)\n                b = rng.randint(a, c_r)\n        segs.append([a, b])\n        total_pts += (b - a + 1)\n\n    # Ensure total grass integer points >= min_total_pts\n    if total_pts < min_total_pts:\n        for i in range(m):\n            c_l, c_r = slots[i]\n            cur_pts = segs[i][1] - segs[i][0] + 1\n            max_pts = c_r - c_l + 1\n            if cur_pts < max_pts:\n                segs[i] = [c_l, c_r]\n                total_pts += (max_pts - cur_pts)\n                if total_pts >= min_total_pts:\n                    break\n    assert total_pts >= min_total_pts\n    return segs\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20200400 + cid * 97)\n\n    if cid == 1:\n        # Minimal boundary: N=2, M=1, answer=1\n        n, segs = 2, [[0, 1]]\n    elif cid == 2:\n        # Adjacent non-touching endpoints (a_{i+1} = b_i + 1) boundary, shuffled\n        n = 50\n        segs = []\n        pos = 0\n        for i in range(80):\n            ln = 1 if i % 2 == 0 else rng.randint(2, 4)\n            segs.append([pos, pos + ln - 1])\n            pos += ln  # next a_{i+1} == b_i + 1 (adjacent without touching endpoints)\n        rng.shuffle(segs)\n    elif cid == 3:\n        # Medium random in Subtask 1\n        n = 150\n        segs = build_chunked_intervals(rng, 100, 0, 1800, n + 100, mode=\"mixed\")\n        rng.shuffle(segs)\n    elif cid == 4:\n        # Subtask 1 exact max boundary: N=500, M=500, b_i<=2000, reverse-sorted\n        n = 500\n        segs = build_chunked_intervals(rng, 500, 0, 2000, n + 50, mode=\"tight\")\n        segs.reverse()\n    elif cid == 5:\n        # Subtask 2 anti-linear-search hack: N=3, huge D ~ 5e8\n        n = 3\n        segs = build_chunked_intervals(rng, 40, 0, 10**9, n, mode=\"points\")\n        segs[0] = [0, 0]\n        segs[-1] = [10**9, 10**9]\n        rng.shuffle(segs)\n    elif cid == 6:\n        # Subtask 2 wide + sparse mixed\n        n = 5000\n        segs = build_chunked_intervals(rng, 80, 0, 10**9, n * 3, mode=\"wide_sparse\")\n        rng.shuffle(segs)\n    elif cid == 7:\n        # Subtask 2 exact max boundary: N=10000, M=10000, b_i<=10^9, reverse-sorted structured\n        n = 10000\n        m = 10000\n        segs = []\n        for i in range(m):\n            a = i * 100000\n            b = a + (50000 if i % 50 == 0 else 0)\n            segs.append([a, b])\n        segs.reverse()\n    elif cid == 8:\n        # Subtask 2 single segment N=10000\n        n = 10000\n        segs = [[0, 10**9]]\n    elif cid == 9:\n        # Subtask 3 max N=10^5, M=1, b=10^18\n        n = 100000\n        segs = [[0, 10**18]]\n    elif cid == 10:\n        # Subtask 3 max D=10^18 boundary: N=2, endpoints 0 and 10^18\n        n = 2\n        segs = build_chunked_intervals(rng, 40, 0, 10**18, n, mode=\"points\")\n        segs[0] = [0, 0]\n        segs[-1] = [10**18, 10**18]\n        rng.shuffle(segs)\n    elif cid == 11:\n        # Subtask 3 max-M stress under 250KB DEFLATE ceiling (~5KB cross-platform zlib margin):\n        # N=50000, M=48000, reverse-sorted 10^17-scale; wide intervals every 20 steps force D = 5 * 10^12\n        n = 50000\n        m = 48000\n        segs = []\n        for i in range(m):\n            a = i * 10**13\n            b = a + (5 * 10**12 if i % 20 == 0 else 0)\n            segs.append([a, b])\n        segs.reverse()\n    elif cid == 12:\n        # Subtask 3 overflow/offset trap near 10^18 with N=10^5 + adjacent non-touching pair, reverse-sorted\n        n = 100000\n        segs = build_chunked_intervals(rng, 60, 9 * 10**17, 10**18, n * 5, mode=\"mixed\")\n        segs[1][0] = segs[0][1] + 1\n        if segs[1][0] > segs[1][1]:\n            segs[1][1] = segs[1][0]\n        segs.reverse()\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n    out = [f\"{n} {len(segs)}\"]\n    out.extend(f\"{a} {b}\" for a, b in segs)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 35,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "排序 + 二分答案 + 区间整除批量贪心",
+        "time_complexity": "O(M log M + M log V)",
+        "space_complexity": "O(M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_01_struct_custom_sort",
+          "p2_05_binary_answer",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nstruct Pasture {\n    long long l;\n    long long r;\n};\n\nstatic bool cmp_pasture(const Pasture& a, const Pasture& b) {\n    return a.l < b.l;\n}\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    long long n;\n    int m;\n    if (!(std::cin >> n >> m)) return 0;\n\n    std::vector<Pasture> segs(m);\n    for (int i = 0; i < m; ++i) {\n        std::cin >> segs[i].l >> segs[i].r;\n    }\n    std::sort(segs.begin(), segs.end(), cmp_pasture);\n\n    auto can_place = [&](long long dist) -> bool {\n        long long placed = 0;\n        long long last_pos = 0;\n        bool has_prev = false;\n\n        for (int i = 0; i < m; ++i) {\n            long long start = segs[i].l;\n            if (has_prev) {\n                if (last_pos > segs[i].r - dist) continue;\n                long long need = last_pos + dist;\n                if (need > start) start = need;\n            }\n            long long cnt = (segs[i].r - start) / dist + 1;\n            if (cnt >= n - placed) return true;\n            placed += cnt;\n            last_pos = start + (cnt - 1) * dist;\n            has_prev = true;\n        }\n        return placed >= n;\n    };\n\n    long long lo = 1;\n    long long hi = std::max<long long>(1LL, (segs.back().r - segs.front().l) / (n - 1));\n    while (lo < hi) {\n        long long mid = lo + (hi - lo + 1) / 2;\n        if (can_place(mid)) {\n            lo = mid;\n        } else {\n            hi = mid - 1;\n        }\n    }\n\n    std::cout << lo << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在 M 段互不相交的草地闭区间内选择 N 个整数坐标点，要求任意两点的最小距离 D 尽可能大。这是一个典型的“最大化最小值”最优化问题，坐标值域高达 10^18 且输入区间无序。",
+          "brute_force_bottleneck": "若直接从 1 开始从小到大线性枚举距离 D 再贪心验证，当坐标达到 10^9 或 10^18 且 N 较小时，答案 D 本身可能高达 10^18，线性枚举必然超时；此外，若在单段极长草地内逐头放置奶牛，判定复杂度与 N 挂钩，也无法脱离 N 的规模限制。",
+          "core_insight_walkthrough": "1. 单调性判定：若间距 D 可行，则任意更小的间距 D' < D 必然也可行；若 D 不可行，则任意更大的间距必然不可行，因此可以对答案 D 进行二分查找，上界为 (b_max - a_min) / (N - 1)。\n2. 贪心验证：将区间按左端点升序排序后，第一头奶牛放在最左端点 a_1 严格不劣（留给后续奶牛的右方空间最大）。每当处理一段区间 [l, r] 时，当前可放的最左位置 start = max(l, last_pos + D)。若 start <= r，则该段内按公差 D 最多可一次性批量放置 cnt = (r - start) / D + 1 头奶牛，最后一头落在 start + (cnt - 1) * D。这样每次判定只需 O(M) 时间，总复杂度 O(M log M + M log V)。",
+          "pitfalls": [
+            "输入区间不保证有序，必须先按左端点排序后再贪心扫描。",
+            "坐标高达 10^18，全程必须使用 64 位 long long，且判断 last_pos + D <= r 时宜改写为 last_pos <= r - D 以防加法溢出。",
+            "二分求最大可行值时应使用上取整中点 lo + (hi - lo + 1) / 2，避免 lo + 1 == hi 时陷入死循环。",
+            "批量计数 cnt 可高达 10^18，必须使用 long long 存储（切忌用 int 存 placed/cnt 导致溢出），同时提前判断 cnt >= n - placed 直接返回 true 可避免多余遍历。"
+          ],
+          "annotated_code_notes": "使用 Pasture 结构体配合自定义比较函数排序；can_place(dist) 对每段草地以 O(1) 整除公式批量推进奶牛数量与最末位置；外层红蓝边界闭区间二分维护 [lo, hi] 精确收敛到最大合法距离。",
+          "pattern_mantra": "最大化最小值先想二分答案；区间无序先排序，贪心靠左摆，整除批量跳！"
+        }
+      },
+      {
+        "approach_name": "小根堆有序化 + 按位倍增试填答案 + 逐牛双指针扫描",
+        "time_complexity": "O(M log M + (N + M) log V)",
+        "space_complexity": "O(M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p2_05_binary_answer",
+          "p2_07_greedy_models",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <functional>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n, m;\n    if (!(std::cin >> n >> m)) return 0;\n\n    using Seg = std::pair<long long, long long>;\n    std::priority_queue<Seg, std::vector<Seg>, std::greater<Seg>> min_heap;\n    for (int i = 0; i < m; ++i) {\n        long long a, b;\n        std::cin >> a >> b;\n        min_heap.push({a, b});\n    }\n\n    std::vector<long long> left_end;\n    std::vector<long long> right_end;\n    left_end.reserve(m);\n    right_end.reserve(m);\n    while (!min_heap.empty()) {\n        Seg cur = min_heap.top();\n        min_heap.pop();\n        left_end.push_back(cur.first);\n        right_end.push_back(cur.second);\n    }\n\n    auto feasible = [&](long long gap) -> bool {\n        int idx = 0;\n        long long pos = left_end[0];\n        for (int cow = 1; cow < n; ++cow) {\n            while (idx < m && right_end[idx] - pos < gap) {\n                ++idx;\n            }\n            if (idx == m) return false;\n            long long next_need = pos + gap;\n            pos = (next_need > left_end[idx]) ? next_need : left_end[idx];\n        }\n        return true;\n    };\n\n    long long max_gap = (right_end.back() - left_end.front()) / (n - 1);\n    long long ans = 0;\n    for (int bit = 60; bit >= 0; --bit) {\n        long long step = 1LL << bit;\n        if (step > max_gap - ans) continue;\n        if (feasible(ans + step)) {\n            ans += step;\n        }\n    }\n\n    std::cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样要求在 M 段无序离散草地区间中放置 N 头奶牛使最小间距 D 最大化。本解法从另一视角切入：借助 STL 小根堆完成区间有序提取，用二进制按位倍增代替传统区间二分，并以奶牛为视角双指针推进。",
+          "brute_force_bottleneck": "逐一枚举答案 D 会因值域 10^18 彻底超时；若每次放置下一头奶牛都从头查找所在草地区间，单次判定退化为 O(NM)，在 N, M = 10^5 时也会超时。",
+          "core_insight_walkthrough": "1. 堆排序提取：将所有区间压入小根堆 priority_queue（按左端点升序弹出），线性存入 left_end 与 right_end 两个平行数组，耗时 O(M log M)。\n2. 逐牛双指针判定：固定间距 gap 时，第 1 头牛必放 left_end[0]。此后按顺序安置第 2..N 头牛，维护区间指针 idx 单调右移，跳过所有右端点满足 right_end[idx] - pos < gap 的失效区间；若指针未越界，则当前奶牛放在 max(pos + gap, left_end[idx])。由于 idx 与 cow 均单调不减，单次判定严格 O(N + M)。\n3. 二进制按位试填：因为可行性具有前缀单调性，从高位 bit = 60 到 0 依次试探能否将当前答案 ans 增加 2^bit（先确保不超过理论最大上界 max_gap），能则累加该位，61 步内必精准构造出最大合法答案，彻底规避二分边界死循环问题。",
+          "pitfalls": [
+            "位运算构造步长必须写 1LL << bit，切忌写成 1 << bit 导致 32 位有符号左移未定义行为。",
+            "试探 ans + step 前先用 step <= max_gap - ans 剪枝，既防止溢出又避免无效判定。",
+            "双指针条件写成 right_end[idx] - pos < gap 可避免 pos + gap 在大步长试探时发生加法溢出。"
+          ],
+          "annotated_code_notes": "利用 std::priority_queue 配合 std::greater 实现小根堆有序化；feasible(gap) 以奶牛编号为主循环、区间下标 idx 为单调指针模拟每头奶牛的贪心落点；主函数以二进制高位到低位倍增拼出最终答案。",
+          "pattern_mantra": "怕写二分边界就用按位倍增；双指针逐牛右扫，单调不回退！"
+        }
+      },
+      {
+        "approach_name": "排序 + 线性枚举距离 D 暴力模拟（部分分）",
+        "time_complexity": "O(M log M + D_ans * (N + M))",
+        "space_complexity": "O(M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n, m;\n    if (!(std::cin >> n >> m)) return 0;\n\n    std::vector<std::pair<long long, long long>> grass(m);\n    for (int i = 0; i < m; ++i) {\n        std::cin >> grass[i].first >> grass[i].second;\n    }\n    std::sort(grass.begin(), grass.end());\n\n    long long upper = (grass.back().second - grass.front().first) / (n - 1);\n    long long best = 1;\n\n    for (long long d = 1; d <= upper; ++d) {\n        int placed = 0;\n        long long last = -1;\n        int idx = 0;\n\n        while (idx < m && placed < n) {\n            long long start = grass[idx].first;\n            if (placed > 0) {\n                if (last > grass[idx].second - d) {\n                    ++idx;\n                    continue;\n                }\n                if (last + d > start) start = last + d;\n            }\n            last = start;\n            ++placed;\n            while (placed < n && grass[idx].second - last >= d) {\n                last += d;\n                ++placed;\n            }\n            ++idx;\n        }\n\n        if (placed >= n) {\n            best = d;\n        } else {\n            break;\n        }\n    }\n\n    std::cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在考场尚未联想到二分答案时，最直观的思路是将草地区间排序后，从小到大依次枚举目标间距 d = 1, 2, 3, ...，并贪心模拟能否在草地中顺利摆下 N 头奶牛。",
+          "brute_force_bottleneck": "当草地坐标上限 b_i 达到 10^9 甚至 10^18 时，最优间距 D_ans 可能高达数亿乃至 10^18，线性递增枚举 d 的外层循环次数完全不可承受，在 Subtask 2 和 Subtask 3 必然超时；但在 Subtask 1（b_i <= 2000）中能够稳健拿满 25 分。",
+          "core_insight_walkthrough": "先按左端点对草地区间排序，计算理论距离上界 upper = (b_max - a_min) / (N - 1)。随后从 d = 1 向上逐一枚举，对每个 d 贪心从左到右逐段放置奶牛：进入新区间后先定位首个合法位置，再在当前区间内每次加 d 继续放置。一旦遇到某个 d 无法放满 N 头奶牛，由单调性可知更大的距离均不可行，立即 break 输出上一个成功的 best。",
+          "pitfalls": [
+            "区间内继续放置下一头奶牛时，判断条件应写为 grass[idx].second - last >= d 避免溢出。",
+            "遇到第一个不可行的 d 时必须及时 break，避免继续无意义地枚举到 upper。",
+            "即使写暴力解也要使用 long long 存储坐标，防止处理大坐标输入时读入阶段即溢出。"
+          ],
+          "annotated_code_notes": "将区间存入 vector<pair<long long, long long>> 并直接 std::sort 排序；外层线性枚举 d，内层双层 while 逐段、逐牛模拟摆放，发现不可行即刻终止。",
+          "pattern_mantra": "小数据先写线性枚举稳拿部分分，再看瓶颈把线性试探升级为二分答案！"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_P2_146",
+    "pid": "V7EXM_P2_146",
+    "slug": "v7exm_p2_146",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P2_146",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p2",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 2,
+    "node_code": "p2_07_greedy_models",
+    "secondary_node_codes": [
+      "p2_02_stl_containers",
+      "p2_12_linear_dp"
+    ],
+    "difficulty_rating": 1367,
+    "title": "数字货币账本清算",
+    "tags": [
+      "贪心",
+      "反悔贪心",
+      "优先队列"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某数字货币清算中心维护着一个初始余额为 $B_0$ 的公共结算账本。今天共有 $N$ 笔交易请求按时间先后顺序依次到达，第 $i$ 笔交易对账本余额的净变动量为 $a_i$：\n\n- 若 $a_i > 0$，表示这是一笔**入账交易**，确认后会令当前账本余额增加 $a_i$；\n- 若 $a_i < 0$，表示这是一笔**出账交易**，确认后会令当前账本余额减少 $|a_i|$；\n- 若 $a_i = 0$，表示这是一笔**零额核验交易**，确认后账本余额保持不变。\n\n清算员必须按交易到达的先后顺序逐笔决定**确认**或**驳回**每笔交易。为防范透支风险，账本受到严格的**偿付红线约束**：在任意时刻，每当确认一笔交易后，账本余额都必须**非负**（即 $\\ge 0$；余额恰好为 $0$ 是合法的）。\n\n请你计算清算员最多能成功**确认**多少笔交易。\n\n## 输入格式\n\n第一行包含两个整数 $N$ 和 $B_0$，分别表示交易总笔数与账本初始余额。\n\n第二行包含 $N$ 个整数 $a_1, a_2, \\dots, a_N$，按时间顺序表示每笔交易的净变动量。\n\n## 输出格式\n\n输出一行一个整数，表示在始终不发生透支的前提下，最多能确认的交易笔数。\n\n## 样例\n\n### 样例 1\n\n**输入**\n```\n6 2\n-3 4 -5 -2 1 -1\n```\n\n**输出**\n```\n4\n```\n\n**说明**：初始余额为 $2$，第 $1$ 笔 $-3$ 若确认会直接透支，必须驳回；随后确认第 $2$ 笔 $+4$（余额 $6$）、驳回第 $3$ 笔 $-5$、确认第 $4$ 笔 $-2$（余额 $4$）、确认第 $5$ 笔 $+1$（余额 $5$）、确认第 $6$ 笔 $-1$（余额 $4$），共确认 $4$ 笔，且无法达到 $5$ 笔。\n\n### 样例 2\n\n**输入**\n```\n5 0\n3 -3 0 2 -2\n```\n\n**输出**\n```\n5\n```\n\n**说明**：依次确认全部 $5$ 笔交易后，余额变化序列为 $0 \\to 3 \\to 0 \\to 0 \\to 2 \\to 0$，每一步余额均 $\\ge 0$，全部合法。\n\n### 样例 3\n\n**输入**\n```\n5 5\n-5 -2 -2 -1 -3\n```\n\n**输出**\n```\n3\n```\n\n**说明**：初始余额为 $5$，全部为出账交易。最优策略是放弃较大的 $-5$ 与 $-3$，转而确认 $-2, -2, -1$，总支出 $5$，最终余额恰好为 $0$，共确认 $3$ 笔。\n\n## 数据范围\n\n对于所有测试数据，满足：\n- $1 \\le N \\le 2 \\times 10^5$\n- $0 \\le B_0 \\le 10^9$\n- $-10^9 \\le a_i \\le 10^9$\n\n**子任务划分**：\n- **Subtask 1（30 分）**：$1 \\le N \\le 2000$。\n- **Subtask 2（30 分）**：$1 \\le N \\le 10^5$，$B_0 \\le 1000$，$|a_i| \\le 1000$。\n- **Subtask 3（40 分）**：无特殊限制。\n",
+    "samples": [
+      {
+        "input": "6 2\n-3 4 -5 -2 1 -1\n",
+        "output": "4\n",
+        "explanation": "驳回 -3 与 -5，确认 +4, -2, +1, -1 共 4 笔，任意时刻余额均非负。"
+      },
+      {
+        "input": "5 0\n3 -3 0 2 -2\n",
+        "output": "5\n",
+        "explanation": "余额依次为 0 -> 3 -> 0 -> 0 -> 2 -> 0，余额为 0 与零额交易均合法，全部 5 笔均可确认。"
+      },
+      {
+        "input": "5 5\n-5 -2 -2 -1 -3\n",
+        "output": "3\n",
+        "explanation": "放弃支出额最大的 -5 与 -3，选择 -2, -2, -1 恰好花完初始余额 5，共确认 3 笔。"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(714600 + cid * 131)\n\n    if cid == 1:\n        # Minimal boundary: N=1, B0=0, single huge negative -> answer 0\n        n, b0 = 1, 0\n        arr = [-(10**9)]\n    elif cid == 2:\n        # Zero-balance and zero-delta boundary cases\n        b0 = 0\n        arr = [0, 10**9, -(10**9), 0, 5, -5, -1, 1, 0, -(10**9), 10**9, -(10**9), 0, 1, -1]\n        n = len(arr)\n    elif cid == 3:\n        # Subtask 1 medium random with negative bias\n        n, b0 = 600, 5000\n        arr = []\n        for _ in range(n):\n            t = rng.randint(0, 9)\n            if t == 0:\n                arr.append(0)\n            elif t <= 3:\n                arr.append(rng.randint(1, 100000))\n            else:\n                arr.append(-rng.randint(1, 100000))\n    elif cid == 4:\n        # Subtask 1 max N=2000 adversarial regret chain\n        n, b0 = 2000, 10**9\n        arr = []\n        for i in range(n):\n            if i % 40 == 0:\n                arr.append(rng.randint(5 * 10**8, 10**9))\n            else:\n                arr.append(-rng.randint(10**7, 9 * 10**8))\n    elif cid == 5:\n        # Subtask 2 pure random N=10000, |a_i| <= 1000\n        n, b0 = 10000, 500\n        arr = [rng.randint(-1000, 1000) for _ in range(n)]\n    elif cid == 6:\n        # Subtask 2 structured N=100000 high-acceptance regret stress (forces best_cnt ~ 80000 -> O(N^2) TLE!)\n        n, b0 = 100000, 1000\n        pattern = []\n        for i in range(400):\n            r = i % 10\n            if r in (0, 1, 5):\n                pattern.append(rng.randint(800, 1000))\n            elif r == 9:\n                pattern.append(-rng.randint(900, 1000))\n            else:\n                pattern.append(-rng.randint(100, 400))\n        arr = (pattern * ((n // len(pattern)) + 1))[:n]\n    elif cid == 7:\n        # Subtask 2 high-density regret cascade N=100000 (best_cnt ~ 75000)\n        n, b0 = 100000, 1000\n        block = [1000, 1000, -1000, -300, -250, -200, -150, -100, 800, -900, -200, -150, -100, -50, 0]\n        arr = (block * ((n // len(block)) + 1))[:n]\n    elif cid == 8:\n        # Subtask 3 pure random full range N=10000\n        n, b0 = 10000, 10**9\n        arr = []\n        for _ in range(n):\n            if rng.randint(0, 99) < 35:\n                arr.append(rng.randint(0, 10**9))\n            else:\n                arr.append(-rng.randint(1, 10**9))\n    elif cid == 9:\n        # Subtask 3 64-bit overflow killer: N=200000, balance hits 10^14 + 10^9\n        n, b0 = 200000, 10**9\n        arr = [10**9] * 100000 + [-(10**9), -(10**9 - 1)] * 50000\n    elif cid == 10:\n        # Subtask 3 giant delayed-regret hack N=200000\n        n, b0 = 200000, 0\n        block = []\n        for i in range(400):\n            if i % 16 == 0:\n                block.append(10**9)\n            elif i % 16 <= 5:\n                block.append(-(10**9 - i * 100000))\n            else:\n                block.append(-(10**8 + (i % 16) * 10**7))\n        arr = (block * ((n // len(block)) + 1))[:n]\n    elif cid == 11:\n        # Subtask 3 zero-delta and exact-zero boundary at N=200000\n        n, b0 = 200000, 0\n        block = [0, 10**9, -(10**9), -(10**9), -1, -1, 2, -2, 0, -(5 * 10**8), 5 * 10**8, -(5 * 10**8)]\n        arr = (block * ((n // len(block)) + 1))[:n]\n    elif cid == 12:\n        # Subtask 3 backward partial-settlement stress N=150000\n        n, b0 = 150000, 5 * 10**8\n        block = []\n        for i in range(300):\n            if i < 60:\n                block.append(-(7 * 10**8 - i * 5 * 10**6))\n            elif i < 120:\n                block.append(3 * 10**8 + (i - 60) * 4 * 10**6)\n            else:\n                block.append(-(2 * 10**8 + (i % 30) * 10**7))\n        arr = (block * ((n // len(block)) + 1))[:n]\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n    sys.stdout.write(f\"{n} {b0}\\n\")\n    sys.stdout.write(\" \".join(map(str, arr)) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "正向反悔贪心 + 大根堆动态撤销",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <queue>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n;\n    long long balance;\n    if (!(std::cin >> n >> balance)) return 0;\n\n    std::priority_queue<long long> max_outflow;\n    int confirmed = 0;\n\n    for (int i = 0; i < n; ++i) {\n        long long delta;\n        std::cin >> delta;\n        balance += delta;\n        ++confirmed;\n        if (delta < 0) {\n            max_outflow.push(-delta);\n        }\n        while (balance < 0) {\n            balance += max_outflow.top();\n            max_outflow.pop();\n            --confirmed;\n        }\n    }\n\n    std::cout << confirmed << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "按时间顺序依次面对 N 笔入账、出账或零额交易，初始余额为 B_0。我们需要选出尽可能多的交易，保证所选子序列在每个前缀位置的累计余额都不小于 0。",
+          "brute_force_bottleneck": "常规做法是用线性 DP 维护“确认 k 笔交易的最大剩余余额”，时间复杂度 O(N^2)，当 N = 2e5 时会执行约 2e10 次转移，远远超过 1 秒时限。",
+          "core_insight_walkthrough": "1. 非负交易必选：任何 a_i >= 0 的交易既能增加确认笔数，又不会降低当前余额，因此一定选入最优解。\n2. 见单先收 + 反悔交换论证：顺序扫描每笔交易，先尝试无条件确认（balance += delta，confirmed++），若是出账则将其支出额 |delta| 压入大根堆。一旦发生透支（balance < 0），就必须从目前已确认的出账交易中撤销一笔（包括刚刚加入的这一笔）。由交换论证（反证法）：撤销当前支出额最大的一笔出账，既使确认笔数仅减少 1，又能把余额恢复到尽可能高的值，为后续交易保留最大偿付空间，且原先已合法的前缀绝不会因去掉某笔负交易而变非法。\n3. 因为单笔 delta 最多让 balance 减少一次且堆中必然至少包含刚刚加入的 |delta|，while 循环最多弹出一次即可恢复 balance >= 0，每笔交易至多入堆、出堆各一次，总复杂度 O(N log N)。",
+          "pitfalls": [
+            "多达 2e5 笔 10^9 级入账会使账本余额高达 2e14，balance 必须使用 64 位 long long，否则必然 32 位 int 溢出。",
+            "透支条件是严格小于 0（balance < 0），切勿误写成 balance <= 0 导致合法的零余额被误撤销。",
+            "仅需把出账交易（delta < 0）压入反悔堆；若把 a_i = 0 也当作普通正项处理，直接确认且不入堆即可，且 balance < 0 时堆必非空，绝不会出现空堆访问。"
+          ],
+          "annotated_code_notes": "采用 std::priority_queue<long long> 作为大根堆保存所有已确认出账交易的绝对值 -delta；每步先尝试确认，若 balance < 0 则从堆顶撤销最大单笔支出并回调余额与计数。",
+          "pattern_mantra": "正数零额全收下，负数先收再反悔；一旦透支弹最大，余额最高笔数优！"
+        }
+      },
+      {
+        "approach_name": "逆向供需偿债贪心 + 有序集合部分抵扣",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <set>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n;\n    long long init_bal;\n    if (!(std::cin >> n >> init_bal)) return 0;\n\n    std::vector<long long> tx(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> tx[i];\n    }\n\n    std::multiset<long long> pending_debts;\n    int confirmed = 0;\n\n    auto settle_with = [&](long long budget) {\n        while (budget > 0 && !pending_debts.empty()) {\n            auto it = pending_debts.begin();\n            long long need = *it;\n            pending_debts.erase(it);\n            if (budget >= need) {\n                budget -= need;\n                ++confirmed;\n            } else {\n                pending_debts.insert(need - budget);\n                budget = 0;\n            }\n        }\n    };\n\n    for (int i = n - 1; i >= 0; --i) {\n        if (tx[i] < 0) {\n            pending_debts.insert(-tx[i]);\n        } else {\n            ++confirmed;\n            settle_with(tx[i]);\n        }\n    }\n    settle_with(init_bal);\n\n    std::cout << confirmed << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从资金供需匹配的对偶视角重新审视账本约束：初始余额 B_0 与每一笔入账 a_i > 0 都是“资金供给”，只能用来偿付其时间点**之后**的出账“债务需求”。我们的目标是用这些具有时间单向性的资金供给，尽可能全额清偿更多笔债务。",
+          "brute_force_bottleneck": "若按债务金额从小到大依次尝试分配资金，每分配一笔都要维护区间后缀余额最小值，需要线段树等超纲数据结构；若采用动态规划则 O(N^2) 超时。",
+          "core_insight_walkthrough": "1. 时间逆序扫描：从最后一笔交易 N 倒着扫到第 1 笔，最后再处理时刻 0 的初始余额 B_0。用一个有序集合 std::multiset<long long> 维护右侧所有尚未清偿完毕的债务残余额。\n2. 优先清偿最小残债（支持部分偿付）：遇到出账 a_i < 0 时，将其绝对值作为一笔新债务插入集合；遇到 a_i >= 0 时，该交易本身直接计入确认数，并用这笔资金 budget = a_i 不断偿付集合中当前**最小**的残债 need：\n   - 若 budget >= need，则该债务彻底清偿（confirmed++），budget 减去 need 并继续偿付下一笔；\n   - 若 budget < need，则将这笔最小残债部分抵扣为 need - budget 重新放回集合，耗尽 budget。\n3. 正确性（反证法/流对偶）：在时刻 i 看来，右侧所有未清偿债务均能接受时刻 <= i 的任意后续供给，彼此在时间上完全等价。因此把只能用于右侧的资金集中压低最小债务的残余额，能令任意前 k 小残债之和最小化，对左侧未来的任意供给分布都严格占优。\n4. 复杂度分析：每次 while 循环要么彻底删去一笔债务（全程至多 N 次），要么耗尽当前 budget 立即结束（至多 N + 1 次），故总操作次数不超过 3N，复杂度严格 O(N log N)。",
+          "pitfalls": [
+            "每笔入账资金用完即止，不可跨过当前位置向左结转，因为时间靠后的入账不能用来支付更早发生的出账。",
+            "multiset 删除最小元素时必须使用迭代器 pending_debts.erase(it)，切勿写成 erase(need) 否则会把所有相同金额的债务全部误删！",
+            "初始余额 B_0 相当于位于时刻 0 的最后一笔入账资金，但 B_0 本身不是交易，因此调用 settle_with(init_bal) 时不要给 confirmed 额外加 1。"
+          ],
+          "annotated_code_notes": "将交易读入数组后倒序遍历，借助 std::multiset 维护当前右侧未结清债务的最小值；通过 lambda 函数 settle_with 复用每笔入账和初始余额 B_0 的贪心清偿与部分抵扣逻辑。",
+          "pattern_mantra": "时间倒扫看供需，右侧债务小先还；整笔不够可先抵，对偶贪心同样优！"
+        }
+      },
+      {
+        "approach_name": "按确认笔数建模的一维滚动线性 DP（部分分）",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_13_knapsack_dp"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n;\n    long long init_bal;\n    if (!(std::cin >> n >> init_bal)) return 0;\n\n    std::vector<long long> delta(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> delta[i];\n    }\n\n    std::vector<long long> dp(n + 1, -1);\n    dp[0] = init_bal;\n    int best_cnt = 0;\n\n    for (int i = 0; i < n; ++i) {\n        long long x = delta[i];\n        for (int k = best_cnt + 1; k >= 1; --k) {\n            if (dp[k - 1] >= 0 && dp[k - 1] + x >= 0) {\n                long long cand = dp[k - 1] + x;\n                if (cand > dp[k]) {\n                    dp[k] = cand;\n                    if (k > best_cnt) best_cnt = k;\n                }\n            }\n        }\n    }\n\n    std::cout << best_cnt << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每笔交易看作一个“选或不选”的 0-1 决策物品：选中第 i 笔交易会让确认笔数加 1、账本余额变化 a_i，且中途余额不得为负，求最大确认笔数。",
+          "brute_force_bottleneck": "如果把“当前余额”作为状态下标，值域可达 10^14 无法开数组；因此交换值域与下标，改为记录“确认 k 笔时的最大合法余额”。该状态设计共 N 个阶段、每阶段 O(N) 次转移，总时间 O(N^2)，可稳过 Subtask 1（N <= 2000），但在 Subtask 2/3（N >= 10^5）下必然超时。",
+          "core_insight_walkthrough": "定义 dp[k] 表示在前 i 笔交易中恰好确认了 k 笔时，能够保留的最大合法账本余额（若无法达到则记为 -1）。初始状态 dp[0] = B_0，其余为 -1。\n处理第 i 笔交易 x = delta[i] 时，类似 0-1 背包将 k 从 best_cnt + 1 倒序枚举到 1：若 dp[k - 1] >= 0 且 dp[k - 1] + x >= 0，则可用 dp[k - 1] + x 尝试更新 dp[k] 的最大值，并同步维护当前最大可达笔数 best_cnt。所有交易处理完后输出 best_cnt。",
+          "pitfalls": [
+            "一维滚动数组更新时，k 必须从大到小倒序遍历，否则同一笔交易会在同一轮被重复确认多次。",
+            "不可达状态必须用 -1 区分于合法的零余额 0，转移前务必检查 dp[k - 1] >= 0。",
+            "dp 数组存储的是累计余额，即使在 N <= 2000 的子任务中累计余额也可能达到 2000 * 10^9 = 2e12，必须使用 long long。"
+          ],
+          "annotated_code_notes": "用长度为 N + 1 的 long long 数组 dp 滚动维护各确认笔数对应的最大余额，并维护上界 best_cnt 减少无效空转移，最后直接输出 best_cnt。",
+          "pattern_mantra": "余额太大难做下标，笔数当维余额当值；倒序滚动零一转移，小点稳拿部分分！"
+        }
+      }
+    ]
+  }
+]
