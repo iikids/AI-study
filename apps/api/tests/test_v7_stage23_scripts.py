@@ -1057,6 +1057,8 @@ async def test_v7_repair_dirty_out_consensus_float_and_spj_checker(
     client: httpx.AsyncClient, tmp_path: Path
 ) -> None:
     """Verify `--repair-dirty-out` strict consensus guards, orphan cleanup, backup, `rcmp6`, and C++17 SPJ."""
+    import os
+
     from v7_audit_existing_problems import check_output_match, resolve_checker_spec
 
     assert check_output_match("1.66666667", "1.6666666667", "rcmp6") is True
@@ -1066,14 +1068,21 @@ async def test_v7_repair_dirty_out_consensus_float_and_spj_checker(
     td_root = tmp_path / "td_repair"
     bak_root = tmp_path / "dirty_bak"
 
-    # --- Case 1: Deterministic dirty `.out` + orphan `15.out` ---
+    # --- Case 1: Deterministic dirty `.out` (HARDLINKED to another problem!) + orphan `15.out` ---
+    d_other = td_root / "v7-other-prob-shared-blob"
+    d_other.mkdir(parents=True, exist_ok=True)
+    shared_blob = d_other / "1.out"
+    shared_blob.write_text("5\n", encoding="utf-8")
+
     d_det = td_root / "v7-dirty-det"
     d_det.mkdir(parents=True, exist_ok=True)
     (d_det / "1.in").write_text("2 3\n", encoding="utf-8")
-    (d_det / "1.out").write_text("5\n", encoding="utf-8")
+    os.link(shared_blob, d_det / "1.out")  # Hardlinked to shared_blob!
     (d_det / "2.in").write_text("10 20\n", encoding="utf-8")
-    (d_det / "2.out").write_text("5\n", encoding="utf-8")  # DIRTY copy of 1.out!
+    os.link(shared_blob, d_det / "2.out")  # DIRTY hardlink copy of shared_blob (nlink == 3)!
     (d_det / "15.out").write_text("999\n", encoding="utf-8")  # ORPHAN .out with no 15.in!
+    assert (d_det / "2.out").stat().st_nlink == 3
+    orig_shared_ino = shared_blob.stat().st_ino
 
     sol_ab_alt = r"""
 #include <iostream>
@@ -1310,8 +1319,14 @@ int main() {
         assert r_all["rejected_count"] == 0
         assert r_all["total_removed_orphans"] == 1
 
-        # Verify dirty 2.out repaired to "30", orphan 15.out removed & backed up!
+        # Verify dirty 2.out repaired to "30" on a NEW inode (nlink=1), NEVER mutating shared_blob!
         assert (d_det / "2.out").read_text(encoding="utf-8").strip() == "30"
+        assert (d_det / "2.out").stat().st_nlink == 1
+        assert (d_det / "2.out").stat().st_ino != orig_shared_ino
+        assert (d_det / "1.out").read_text(encoding="utf-8").strip() == "5"
+        assert (d_det / "1.out").stat().st_nlink == 1
+        assert shared_blob.read_text(encoding="utf-8").strip() == "5"
+        assert shared_blob.stat().st_ino == orig_shared_ino
         assert not (d_det / "15.out").exists()
         assert (bak_root / "v7-dirty-det" / "2.out").read_text(encoding="utf-8").strip() == "5"
         assert (bak_root / "v7-dirty-det" / "15.out").read_text(encoding="utf-8").strip() == "999"

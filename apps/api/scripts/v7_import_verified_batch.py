@@ -30,6 +30,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -268,6 +269,34 @@ def _merge_checker_into_config_yaml(
     else:
         cfg.pop("checker", None)
     return yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True)
+
+
+def _atomic_write_text_break_hardlink(path: Path, text: str) -> None:
+    """Atomically replace `path` with a brand-new inode (nlink=1), NEVER mutating shared hardlinks in place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _atomic_write_bytes_break_hardlink(path: Path, data: bytes) -> None:
+    """Atomically replace `path` with a brand-new inode (nlink=1), NEVER mutating shared hardlinks in place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp_path, path)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
 
 
 def _backup_testdata_metadata_and_outs(td_dir: Path, bak_dir: Path) -> None:
@@ -589,7 +618,7 @@ def _verify_solution_bundle_worker(
             _backup_testdata_metadata_and_outs(td_loc, bak_base / (problem_slug or problem_ref))
             for inf, _, norm_out in consensus_outputs:
                 out_path = td_loc / f"{inf.stem}.out"
-                out_path.write_text(norm_out, encoding="utf-8", newline="\n")
+                _atomic_write_text_break_hardlink(out_path, norm_out)
                 repaired_out_count += 1
                 ans_path = td_loc / f"{inf.stem}.ans"
                 if ans_path.is_file():
@@ -600,7 +629,7 @@ def _verify_solution_bundle_worker(
                     p.unlink()
             if checker_modified:
                 if eff_checker_type == "testlib" and eff_checker_code:
-                    (td_loc / "checker.cpp").write_text(eff_checker_code, encoding="utf-8", newline="\n")
+                    _atomic_write_text_break_hardlink(td_loc / "checker.cpp", eff_checker_code)
                 disk_cfg_file = td_loc / "config.yaml"
                 base_cfg_txt = (
                     config_yaml
@@ -613,7 +642,7 @@ def _verify_solution_bundle_worker(
                     checker_type=eff_checker_type,
                     checker_filename="checker.cpp" if eff_checker_type == "testlib" else None,
                 )
-                disk_cfg_file.write_text(updated_config_yaml, encoding="utf-8", newline="\n")
+                _atomic_write_text_break_hardlink(disk_cfg_file, updated_config_yaml)
         else:
             repaired_out_count = len(consensus_outputs)
             removed_orphan_outs = [
@@ -719,7 +748,7 @@ def _verify_solution_bundle_worker(
     if not errors and checker_modified and not repair_dirty_out and not dry_run and td_loc is not None and td_loc.is_dir():
         _backup_testdata_metadata_and_outs(td_loc, bak_base / (problem_slug or problem_ref))
         if eff_checker_type == "testlib" and eff_checker_code:
-            (td_loc / "checker.cpp").write_text(eff_checker_code, encoding="utf-8", newline="\n")
+            _atomic_write_text_break_hardlink(td_loc / "checker.cpp", eff_checker_code)
         disk_cfg_file = td_loc / "config.yaml"
         base_cfg_txt = (
             config_yaml
@@ -732,7 +761,7 @@ def _verify_solution_bundle_worker(
             checker_type=eff_checker_type,
             checker_filename="checker.cpp" if eff_checker_type == "testlib" else None,
         )
-        disk_cfg_file.write_text(updated_config_yaml, encoding="utf-8", newline="\n")
+        _atomic_write_text_break_hardlink(disk_cfg_file, updated_config_yaml)
 
     return {
         "ok": len(errors) == 0,
@@ -1614,10 +1643,10 @@ def _persist_compact_testdata(target_dir: Path, config_yaml: str, case_files: di
     for old in target_dir.iterdir():
         if old.is_file() and (old.suffix.lower() in (".in", ".out", ".ans", ".zip") or old.name == "config.yaml"):
             old.unlink()
-    (target_dir / "testdata.zip").write_bytes(zip_bytes)
-    (target_dir / "config.yaml").write_text(config_yaml, encoding="utf-8", newline="\n")
+    _atomic_write_bytes_break_hardlink(target_dir / "testdata.zip", zip_bytes)
+    _atomic_write_text_break_hardlink(target_dir / "config.yaml", config_yaml)
     for fn, txt in case_files.items():
-        (target_dir / fn).write_text(txt, encoding="utf-8", newline="\n")
+        _atomic_write_text_break_hardlink(target_dir / fn, txt)
 
 
 async def run_mode_import_coding(
