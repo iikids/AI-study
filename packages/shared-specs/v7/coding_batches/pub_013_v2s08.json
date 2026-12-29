@@ -1,0 +1,483 @@
+[
+  {
+    "code": "CSES_1661",
+    "pid": "CSES_1661",
+    "slug": "cses-1661",
+    "source_uid": "cses:1661",
+    "source": "cses_classic",
+    "sub_source": "cses",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p2_02_stl_containers",
+    "secondary_node_codes": [
+      "p1_10_complexity_prefix_two_ptr",
+      "p2_06_divide_merge",
+      "p3_16_hash_trie_csps_subtask"
+    ],
+    "difficulty_rating": 1400,
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "title": "定和子数组计数",
+    "tags": [
+      "前缀和",
+      "哈希表",
+      "STL容器",
+      "分治",
+      "CSES"
+    ],
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的整数数组 $a_1, a_2, \\dots, a_n$ 和一个目标整数 $x$，请你统计有多少个非空连续子数组 $[l, r]$（满足 $1 \\le l \\le r \\le n$），使得该子数组内所有元素之和恰好等于 $x$，即：\n\n$$\\sum_{k=l}^{r} a_k = x$$\n\n注意：数组元素 $a_i$ 与目标和 $x$ 均可能为负数、零或正数。\n\n## 输入格式\n\n第一行包含两个整数 $n$ 和 $x$，分别表示数组长度与目标和。\n\n第二行包含 $n$ 个用空格分隔的整数 $a_1, a_2, \\dots, a_n$。\n\n## 输出格式\n\n输出一行一个整数，表示元素之和恰好等于 $x$ 的连续子数组个数。\n\n## 样例说明\n\n对于第一组样例，数组为 $[2, -1, 3, 5, -2]$，目标和 $x = 7$，共有 $2$ 个满足条件的连续子数组：\n- 子数组 $[2, 4]$：$[-1, 3, 5]$，元素和为 $-1 + 3 + 5 = 7$；\n- 子数组 $[1, 5]$：$[2, -1, 3, 5, -2]$，元素和为 $2 - 1 + 3 + 5 - 2 = 7$。\n\n对于第二组样例，数组全为 $0$ 且目标和 $x = 0$，任意连续子数组均满足要求，共有 $\\frac{4 \\times 5}{2} = 10$ 个。\n\n## 数据范围\n\n对于全部测试数据，保证：$1 \\le n \\le 2 \\times 10^5$，$-10^9 \\le x, a_i \\le 10^9$。\n\n本题采用捆绑测试，子任务划分如下：\n\n| 子任务 | 分值 | 数据范围与特殊限制 |\n| :---: | :---: | :--- |\n| Subtask 1 | $20$ | $1 \\le n \\le 1000$ |\n| Subtask 2 | $30$ | $1 \\le n \\le 2 \\times 10^5$，保证所有 $a_i \\ge 0$ 且 $x \\ge 0$ |\n| Subtask 3 | $50$ | $1 \\le n \\le 2 \\times 10^5$，无特殊限制 |\n",
+    "samples": [
+      {
+        "input": "5 7\n2 -1 3 5 -2\n",
+        "output": "2\n"
+      },
+      {
+        "input": "4 0\n0 0 0 0\n",
+        "output": "10\n"
+      },
+      {
+        "input": "6 -3\n-1 -2 3 -3 0 -3\n",
+        "output": "8\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(x: int, arr: list[int]) -> None:\n    out = [f\"{len(arr)} {x}\", \" \".join(map(str, arr))]\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main() -> None:\n    case_type = sys.argv[1]\n    seed = int(sys.argv[2])\n    rng = random.Random(seed)\n\n    if case_type == \"min_hit\":\n        emit(10**9, [10**9])\n    elif case_type == \"min_miss\":\n        emit(-(10**9), [10**9])\n    elif case_type == \"s1_rand_full\":\n        n = 1000\n        arr = [rng.randint(-(10**9), 10**9) for _ in range(n)]\n        l = rng.randint(0, n // 3)\n        r = rng.randint(l, l + 4)\n        s = sum(arr[l:r + 1])\n        x = max(-(10**9), min(10**9, s))\n        arr[r] += x - s\n        if abs(arr[r]) > 10**9:\n            arr = [rng.randint(-10**7, 10**7) for _ in range(n)]\n            x = sum(arr[10:25])\n        emit(x, arr)\n    elif case_type == \"s1_dense_small\":\n        n = 1000\n        arr = [rng.randint(-3, 3) for _ in range(n)]\n        emit(0, arr)\n    elif case_type == \"s2_all_zero\":\n        n = 200000\n        emit(0, [0] * n)\n    elif case_type == \"s2_big_nonneg\":\n        n = 200000\n        pat = [10**9, 0, 0, 10**9, 0, 0, 0, 10**9, 0, 5 * 10**8, 5 * 10**8, 0]\n        arr = [pat[i % len(pat)] for i in range(n)]\n        emit(10**9, arr)\n    elif case_type == \"s2_pattern_pos\":\n        n = 180000\n        base = [rng.randint(0, 5) for _ in range(180)]\n        arr = [base[i % 180] for i in range(n)]\n        for k in range(0, n, 1800):\n            arr[k] = 0\n        emit(15, arr)\n    elif case_type == \"s3_alt_extreme\":\n        n = 200000\n        arr = [10**9 if i % 2 == 0 else -(10**9) for i in range(n)]\n        emit(0, arr)\n    elif case_type == \"s3_prefix_overflow\":\n        n = 200000\n        arr = [10**9] * 100000 + [-(10**9)] * 100000\n        emit(10**9, arr)\n    elif case_type == \"s3_anti_hash\":\n        # 100,001 distinct multiples of 126271 (GCC 6-10 libstdc++ prime bucket count)\n        arr = [126271] * 100000 + [-126271] * 100000\n        emit(126271, arr)\n    elif case_type == \"s3_anti_hash_gcc14\":\n        # 85,001 distinct multiples of 85229 (GCC 11-14 libstdc++ prime bucket count, stays locked in 85229 buckets):\n        # forces O(n^2) bucket-0 collision on unhardened std::unordered_map<long long, int> under GCC 11-14\n        arr = [85229] * 85000 + [-85229] * 85000 + [85229] * 15000 + [-85229] * 15000\n        emit(85229, arr)\n    elif case_type == \"s3_full_rand\":\n        # n = 200000 drifting full-32-bit random block with planted matches (blocks O(n^2), compact ZIP)\n        n = 200000\n        blk_len = 2000\n        blk = [rng.randint(-(10**9), 10**9) for _ in range(blk_len)]\n        if sum(blk) == 0:\n            blk[0] = 10**9 if blk[0] <= 0 else -(10**9)\n        arr = [blk[i % blk_len] for i in range(n)]\n        x = -731928415\n        for pos in range(500, n - 10, 10000):\n            arr[pos] = x\n            arr[pos + 1] = 123456789\n            arr[pos + 2] = -123456789\n        emit(x, arr)\n    elif case_type == \"s3_large_mixed\":\n        n = 200000\n        alphabet = [-(10**9), -(5 * 10**8), -1, 0, 1, 5 * 10**8, 10**9]\n        base = [rng.choice(alphabet) for _ in range(250)]\n        arr = [base[i % 250] for i in range(n)]\n        for i in range(0, n, 1000):\n            arr[i] = -(10**9)\n        emit(-(10**9), arr)\n    else:\n        raise ValueError(f\"Unknown case_type: {case_type}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_hit",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "min_miss",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand_full",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "s1_dense_small",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_all_zero",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "s2_big_nonneg",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "s2_pattern_pos",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_alt_extreme",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "s3_prefix_overflow",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "s3_anti_hash",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "s3_anti_hash_gcc14",
+              "306"
+            ]
+          },
+          {
+            "args": [
+              "s3_full_rand",
+              "304"
+            ]
+          },
+          {
+            "args": [
+              "s3_large_mixed",
+              "305"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力双层枚举子数组",
+        "time_complexity": "O(n^2)",
+        "space_complexity": "O(n)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long x;\n    if (!(cin >> n >> x)) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    long long ans = 0;\n    for (int l = 0; l < n; ++l) {\n        long long sum = 0;\n        for (int r = l; r < n; ++r) {\n            sum += a[r];\n            if (sum == x) ++ans;\n        }\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求在含负数、零和正数的整数数组中，统计所有元素和恰好等于 x 的连续子数组 [l, r] 的数量。由于数组元素可以为负，区间和不再随右端点扩大而单调递增，因此普通滑动窗口双指针不再适用。",
+          "brute_force_bottleneck": "最朴素的三重循环枚举 l, r 再求和需要 O(n^3)；固定左端点 l 后顺次累加右端点 r 可以省去最内层循环，优化至 O(n^2)。在 Subtask 1（n <= 1000）中只需约 5e5 次加法即可稳过，但在 n = 2e5 时操作量达到 2e10，必然超时。",
+          "core_insight_walkthrough": "外层枚举起点 l ∈ [0, n-1]，维护滚动区间和 sum = 0；内层令 r 从 l 递增至 n-1，每步执行 sum += a[r] 并判断 sum == x。虽然复杂度受限于枚举全部区间对的数量，但它是验证正确性与考场拿下小数据子任务最稳妥的基线方案，也是推导前缀和配对转化的直接起点。",
+          "pitfalls": [
+            "子数组和最大可达 2e14，而满足条件的子数组个数最多可达 n(n+1)/2 ≈ 2e10，因此 sum 和 ans 必须全部使用 64 位整数 long long。",
+            "遇到 sum == x 时绝不能 break 提前终止内层循环，因为后续元素可能出现 0 或正负抵消，使更长的区间再次等于 x。",
+            "数组存在负数，不能在 sum > x 时剪枝退出。"
+          ],
+          "annotated_code_notes": "外层固定左端点 l，内层动态累加当前后缀 sum，每次恰好等于 x 就令 ans 自增；整个过程仅需 O(n) 空间保存原数组，代码极短且零边界风险。",
+          "pattern_mantra": "固定左端滚右端，负零不断勿早停；小分稳拿做对拍，再借前缀破平方。"
+        }
+      },
+      {
+        "approach_name": "前缀和与抗卡开放寻址哈希表",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <chrono>\n#include <cstdint>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstruct FlatHashCounter {\n    vector<long long> keys;\n    vector<int> vals;\n    vector<uint8_t> used;\n    uint64_t mask;\n    uint64_t salt;\n\n    explicit FlatHashCounter(size_t expected) {\n        size_t cap = 16;\n        while (cap < expected * 3) cap <<= 1;\n        keys.assign(cap, 0);\n        vals.assign(cap, 0);\n        used.assign(cap, 0);\n        mask = static_cast<uint64_t>(cap - 1);\n        salt = static_cast<uint64_t>(\n            chrono::steady_clock::now().time_since_epoch().count()\n        );\n    }\n\n    uint64_t mix(uint64_t z) const {\n        z += salt + 0x9e3779b97f4a7c15ULL;\n        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;\n        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;\n        return z ^ (z >> 31);\n    }\n\n    int query(long long key) const {\n        uint64_t idx = mix(static_cast<uint64_t>(key)) & mask;\n        while (used[idx]) {\n            if (keys[idx] == key) return vals[idx];\n            idx = (idx + 1) & mask;\n        }\n        return 0;\n    }\n\n    void add(long long key) {\n        uint64_t idx = mix(static_cast<uint64_t>(key)) & mask;\n        while (used[idx]) {\n            if (keys[idx] == key) {\n                ++vals[idx];\n                return;\n            }\n            idx = (idx + 1) & mask;\n        }\n        used[idx] = 1;\n        keys[idx] = key;\n        vals[idx] = 1;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long x;\n    if (!(cin >> n >> x)) return 0;\n\n    FlatHashCounter table(static_cast<size_t>(n) + 2);\n    table.add(0);\n    long long pref = 0;\n    long long ans = 0;\n    for (int i = 0; i < n; ++i) {\n        long long v;\n        cin >> v;\n        pref += v;\n        ans += table.query(pref - x);\n        table.add(pref);\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "定义前缀和 S_0 = 0，S_i = a_1 + ... + a_i。任意非空子数组 [l, r]（1 <= l <= r <= n）的元素和等于 S_r - S_{l-1}，因此题意等价于统计满足 0 <= i < j <= n 且 S_j - S_i = x 的有序下标对 (i, j) 数量。",
+          "brute_force_bottleneck": "暴力法对每个右端点 j 线性回扫所有 i < j，导致 O(n^2) 复杂度。而等式 S_j - S_i = x 移项后变为 S_i = S_j - x，说明我们只需知道当前 j 之前有多少个前缀和恰好等于 S_j - x，无需逐一枚举左端点。",
+          "core_insight_walkthrough": "从左到右扫描数组并动态维护前缀和 pref，利用哈希表记录此前出现过的每个前缀和值的频次。核心细节是初始必须先向表中插入 S_0 = 0（计数 1），以覆盖从下标 1 开始的前缀子数组。为彻底防御 CSES/Codeforces 针对 std::unordered_map 默认质数桶（如 126271）构造的 10^5 个倍数碰撞卡常数据，本解采用带运行期时间盐的 SplitMix64 混合函数与 2 的幂容量开放寻址线性探测表，查询与插入均为严格均摊 O(1)，常数极小。",
+          "pitfalls": [
+            "漏掉初始插入 S_0 = 0 会导致所有从第 1 个元素开始的合法子数组漏算。",
+            "必须先查询 pref - x 再将当前 pref 插入表中；若颠倒顺序，当 x = 0 时会把空区间 [r+1, r] 误计入答案。",
+            "在竞赛评测中直接使用未加扰动的 std::unordered_map<long long, int> 极易在 126271 倍数序列上全部落入 0 号桶退化为 O(n^2) 超时，务必使用 SplitMix64 自定义哈希或手写开放寻址表。"
+          ],
+          "annotated_code_notes": "FlatHashCounter 将表长设为不小于 3(n+2) 的最小 2 的幂以保持负载因子低于 1/3，mix() 融合 steady_clock 随机盐与 SplitMix64 常量消除冲突聚集；主循环在线完成“累加 pref -> 查 pref-x -> 写 pref”三步。",
+          "pattern_mantra": "区间定和转前缀，移项查表记频次；先塞零点再先查，随机盐护哈希安。"
+        }
+      },
+      {
+        "approach_name": "前缀和与 std::map 红黑树频次统计",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <map>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long x;\n    if (!(cin >> n >> x)) return 0;\n\n    map<long long, int> freq;\n    freq[0] = 1;\n    long long pref = 0;\n    long long ans = 0;\n    for (int i = 0; i < n; ++i) {\n        long long v;\n        cin >> v;\n        pref += v;\n        auto it = freq.find(pref - x);\n        if (it != freq.end()) {\n            ans += it->second;\n        }\n        ++freq[pref];\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将连续子数组和等于 x 转化为统计满足 0 <= i < j <= n 且 S_i = S_j - x 的前缀和对数。由于本题仅需按精确键值查询历史前缀和的出现次数，最契合的确定性有序容器正是基于红黑树的 std::map。",
+          "brute_force_bottleneck": "前缀和取值范围高达 [-2e14, 2e14]，无法直接开普通数组下标计数；而未加防碰撞扰动的 std::unordered_map 在 126271 倍数序列等 Hack 数据下会退化为 O(n^2) 超时，我们需要一种绝对稳定、最坏复杂度有严格上界的写法。",
+          "core_insight_walkthrough": "使用 std::map<long long, int> freq 维护已扫描前缀和的频次表，初始置 freq[0] = 1。每读入一个元素 v，先令 pref += v，再调用 freq.find(pref - x) 进行 O(log n) 红黑树查找；若迭代器有效则将 it->second 累加到答案 ans，随后执行 ++freq[pref]。红黑树保证任意数据分布下严格最坏 O(n log n)，完全免疫一切哈希碰撞卡常，代码仅 20 余行，是考场“零风险稳过”的典范实现。",
+          "pitfalls": [
+            "查询时务必使用 freq.find(pref - x) 而不是 ans += freq[pref - x]！后者在键不存在时会向红黑树凭空插入值为 0 的冗余节点，使树规模翻倍、内存与耗时显著恶化。",
+            "必须先初始化 freq[0] = 1，并在每步循环中严格保持“先查 pref - x，再增 freq[pref]”的先后次序。",
+            "注意 pref 与 ans 必须均为 64 位整数 long long，避免前缀和（最大 2e14）或方案数（最大 2e10）溢出。"
+          ],
+          "annotated_code_notes": "直接以 std::map<long long, int> 在线维护前缀和出现次数，用 find() 避免零值节点膨胀，无需手写哈希也不需离线离散化，在全部测试点（含 126271 抗哈希卡常点）上均稳定 O(n log n) 通过。",
+          "pattern_mantra": "红黑树稳防卡常，前缀频次在线装；查值用 find 莫乱插，先查后加零失误。"
+        }
+      },
+      {
+        "approach_name": "前缀和归并分治双指针",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_06_divide_merge"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nlong long target_x;\nvector<long long> s_arr, aux;\n\nlong long solve_cdq(int l, int r) {\n    if (l >= r) return 0;\n    int mid = l + (r - l) / 2;\n    long long cnt = solve_cdq(l, mid) + solve_cdq(mid + 1, r);\n\n    int pl = l, pr = l;\n    for (int j = mid + 1; j <= r; ++j) {\n        long long want = s_arr[j] - target_x;\n        while (pl <= mid && s_arr[pl] < want) ++pl;\n        while (pr <= mid && s_arr[pr] <= want) ++pr;\n        cnt += pr - pl;\n    }\n\n    int i = l, j = mid + 1, k = l;\n    while (i <= mid && j <= r) {\n        if (s_arr[i] <= s_arr[j]) aux[k++] = s_arr[i++];\n        else aux[k++] = s_arr[j++];\n    }\n    while (i <= mid) aux[k++] = s_arr[i++];\n    while (j <= r) aux[k++] = s_arr[j++];\n    for (int p = l; p <= r; ++p) s_arr[p] = aux[p];\n    return cnt;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n >> target_x)) return 0;\n    s_arr.assign(n + 1, 0);\n    aux.assign(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        long long v;\n        cin >> v;\n        s_arr[i] = s_arr[i - 1] + v;\n    }\n    cout << solve_cdq(0, n) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "问题等价于在序列 S[0..n] 中统计满足 i < j 且 S[j] - S[i] = x 的有序对 (i, j) 数量，这是一个经典的二维偏序计数问题（下标偏序 i < j 与数值约束 S[j] - S[i] = x）。",
+          "brute_force_bottleneck": "直接在原序列上统计需要兼顾下标先后与数值匹配；若既不想引入哈希表也不想维护动态红黑树节点，就需要一种纯基于数组排序单调性的分治手段将配对开销压至线性对数级。",
+          "core_insight_walkthrough": "采用与逆序对同源的 CDQ 归并分治思想：将前缀和区间 [l, r] 从中点 mid 拆分为左半部 [l, mid] 与右半部 [mid+1, r]。先递归统计两半内部贡献并使各自按值升序排列；此时左半部任意元素的原始下标必然严格小于右半部任意元素，下标偏序自动满足！于是只剩数值匹配：遍历升序右半部的每个 S[j]，目标值 want = S[j] - x 同样单调不减，因此在升序左半部维护两个只右移不回退的指针 pl（首个 >= want）与 pr（首个 > want），本步贡献恰好为 pr - pl。统计完成后执行标准归并排序合并且返回累计答案。",
+          "pitfalls": [
+            "分治初始区间必须是 [0, n] 而非 [1, n]，必须把 S[0] = 0 纳入分治序列中。",
+            "统计跨中点贡献必须在归并合并之前完成，且右半部必须先保证按值有序，双指针 pl、pr 才能单调右移。",
+            "辅助数组 aux 应在递归外预先全局分配，切忌在递归函数内反复构造临时 vector，否则空间与时间常数会急剧恶化。"
+          ],
+          "annotated_code_notes": "solve_cdq(l, r) 返回区间内合法对数并将 s_arr[l..r] 就地排为升序；跨区间统计用 pl、pr 双指针精确夹出等于 s_arr[j] - target_x 的区间长度 pr - pl，随后做标准线性归并。",
+          "pattern_mantra": "下标偏序归并拆，左右升序单调来；双针夹出定差段，零表零树亦稳解。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "LOJ42333",
+    "pid": "LOJ42333",
+    "slug": "loj42333",
+    "source_uid": "loj:42333",
+    "source": "ccf_icpc",
+    "sub_source": "loj_ccf_provincial",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_16_hash_trie_csps_subtask",
+    "secondary_node_codes": [
+      "p2_11_graph_storage_traversal",
+      "p3_05_segment_tree_core",
+      "p3_06_topo_dag"
+    ],
+    "difficulty_rating": 1870,
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "title": "星战（虫洞反攻）",
+    "tags": [
+      "随机权值哈希",
+      "异或哈希",
+      "线段树",
+      "图论",
+      "基环树",
+      "CSP-S"
+    ],
+    "content_md": "## 题目描述\n\n在一场星际战争中，我方在宇宙中建立了 $n$ 个据点，并用 $m$ 条单向虫洞将它们连接起来。我们把**终点为据点 $u$** 的所有虫洞归为据点 $u$ 的虫洞。初始时，所有虫洞和据点均处于完好可用状态。\n\n战斗过程中，敌方的打击与我方的修复会不断改变虫洞的状态，共有 $4$ 类事件：\n\n1. 敌方摧毁一条指定的虫洞 $u \\to v$，使它不可用，但不会摧毁据点本身。\n2. 敌方摧毁据点 $u$：由于虫洞核心技术位于出口处，这会导致**终点为 $u$ 的所有当前可用虫洞**同时变为不可用状态；而从 $u$ 出发的虫洞不受影响。\n3. 我方 A 型特种部队修复一条指定的已被摧毁的虫洞 $u \\to v$，使其重新可用。\n4. 我方 B 型特种部队修复据点 $u$：将**终点为 $u$ 的所有已被摧毁的虫洞**全部修复为可用状态。\n\n注意：摧毁只会使虫洞暂时不可用，而不会消除它的存在。\n\n指挥部需要在每次事件之后判断当前时刻能否发动**反攻**，判定条件如下：\n- **实现反击**：从我方的任意一个据点出发，沿当前可用的单向虫洞前进，在合理选择路线的前提下，能够进行无限次虫洞穿梭（允许重复经过同一据点或同一虫洞）。\n- **实现连续穿梭**：对于任意一个据点，从该据点出发的当前可用虫洞**恰好有 $1$ 条**。\n- 当且仅当我方所有据点既可以**实现反击**，又可以**实现连续穿梭**时，当前时刻可以发动**反攻**。\n\n请你在每次事件执行完毕后，立即判断能否发动反攻。\n\n## 输入格式\n\n第一行包含两个正整数 $n, m$，分别表示据点数量与单向虫洞数量。\n\n接下来 $m$ 行，每行包含两个正整数 $u, v$，表示一条从据点 $u$ 指向据点 $v$ 的单向虫洞。保证 $1 \\le u, v \\le n$，$u \\ne v$，且不存在两条完全相同的虫洞。\n\n接下来一行包含一个正整数 $q$，表示事件总数。\n\n接下来 $q$ 行，每行描述一次事件，首先读入一个整数 $t \\in \\{1, 2, 3, 4\\}$ 表示事件类型：\n- 若 $t = 1$，接下来读入两个正整数 $u, v$，表示摧毁虫洞 $u \\to v$。保证该虫洞存在且当前处于可用状态。\n- 若 $t = 2$，接下来读入一个正整数 $u$，表示摧毁据点 $u$ 的所有当前可用虫洞。若终点为 $u$ 的虫洞均已不可用，则该事件无效果。\n- 若 $t = 3$，接下来读入两个正整数 $u, v$，表示修复虫洞 $u \\to v$。保证该虫洞存在且当前处于不可用状态。\n- 若 $t = 4$，接下来读入一个正整数 $u$，表示修复据点 $u$ 的所有当前不可用虫洞。若终点为 $u$ 的虫洞均已可用，则该事件无效果。\n\n## 输出格式\n\n输出共 $q$ 行。第 $i$ 行输出第 $i$ 次事件执行后能否发动反攻：若能则输出 `YES`，否则输出 `NO`。\n\n## 样例说明\n\n对于第一组样例，第 $3$ 次事件后可用虫洞为 $1 \\to 2, 2 \\to 1, 3 \\to 1$，每个据点出度均为 $1$，且任意点出发都能进入环 $1 \\leftrightarrow 2$ 无限穿梭，故输出 `YES`；第 $5$ 次和第 $9$ 次事件后同理。\n\n对于第二组样例，第 $1$ 次事件后形成两个互不相交的二元环 $1 \\leftrightarrow 2$ 与 $3 \\leftrightarrow 4$，输出 `YES`；第 $5$ 次事件后尽管总可用边数恰好等于 $4$，但据点 $1$ 出度为 $2$、据点 $2$ 出度为 $0$，因此仍应输出 `NO`。\n\n## 数据范围\n\n对于全部测试数据，保证：$1 \\le n \\le 5 \\times 10^5$，$1 \\le m \\le 5 \\times 10^5$，$1 \\le q \\le 5 \\times 10^5$，$u \\ne v$，无重边。\n\n本题采用捆绑测试，子任务划分如下：\n\n| 子任务 | 分值 | 数据范围与特殊限制 |\n| :---: | :---: | :--- |\n| Subtask 1 | $20$ | $n \\le 300$，$m \\le 900$，$q \\le 300$ |\n| Subtask 2 | $30$ | $n, m, q \\le 5 \\times 10^5$，保证不含 $t = 2$ 与 $t = 4$ 事件 |\n| Subtask 3 | $50$ | $n, m, q \\le 5 \\times 10^5$，无特殊限制 |\n",
+    "samples": [
+      {
+        "input": "3 6\n2 3\n2 1\n1 2\n1 3\n3 1\n3 2\n11\n1 3 2\n1 2 3\n1 1 3\n1 1 2\n3 1 3\n3 3 2\n2 3\n1 3 1\n3 1 3\n4 2\n1 3 2\n",
+        "output": "NO\nNO\nYES\nNO\nYES\nNO\nNO\nNO\nYES\nNO\nNO\n"
+      },
+      {
+        "input": "4 5\n1 2\n2 1\n3 4\n4 3\n1 3\n7\n1 1 3\n2 3\n2 3\n4 3\n1 2 1\n3 2 1\n1 1 3\n",
+        "output": "YES\nNO\nNO\nNO\nNO\nNO\nYES\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(n: int, edges: list[tuple[int, int]], ops: list[str]) -> None:\n    lines = [f\"{n} {len(edges)}\"]\n    lines.extend(f\"{u} {v}\" for u, v in edges)\n    lines.append(str(len(ops)))\n    lines.extend(ops)\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\ndef gen_random_tracked(n: int, m_target: int, q: int, seed: int, include_traps: bool = True) -> None:\n    rng = random.Random(seed)\n    edge_set: set[tuple[int, int]] = set()\n    perm = list(range(1, n + 1))\n    rng.shuffle(perm)\n    for i in range(n):\n        u = perm[i]\n        v = perm[(i + 1) % n]\n        if u != v:\n            edge_set.add((u, v))\n    while len(edge_set) < m_target:\n        u = rng.randint(1, n)\n        v = rng.randint(1, n)\n        if u != v:\n            edge_set.add((u, v))\n    edges = sorted(edge_set)\n\n    in_act: list[set[int]] = [set() for _ in range(n + 1)]\n    in_dead: list[set[int]] = [set() for _ in range(n + 1)]\n    for u, v in edges:\n        in_act[v].add(u)\n\n    ops: list[str] = []\n    backbone = {(perm[i], perm[(i + 1) % n]) for i in range(n) if perm[i] != perm[(i + 1) % n]}\n    extra_edges = [e for e in edges if e not in backbone]\n    if include_traps and len(extra_edges) + 6 <= q:\n        for u, v in extra_edges:\n            if u in in_act[v]:\n                in_act[v].remove(u)\n                in_dead[v].add(u)\n                ops.append(f\"1 {u} {v}\")\n        if extra_edges:\n            u0, v0 = extra_edges[0]\n            in_dead[v0].remove(u0)\n            in_act[v0].add(u0)\n            ops.append(f\"3 {u0} {v0}\")\n\n    while len(ops) < q:\n        r = rng.random()\n        if r < 0.35:\n            for _ in range(8):\n                v = rng.randint(1, n)\n                if in_act[v]:\n                    u = next(iter(in_act[v]))\n                    in_act[v].remove(u)\n                    in_dead[v].add(u)\n                    ops.append(f\"1 {u} {v}\")\n                    break\n            else:\n                v = rng.randint(1, n)\n                in_dead[v].update(in_act[v])\n                in_act[v].clear()\n                ops.append(f\"2 {v}\")\n        elif r < 0.65:\n            for _ in range(8):\n                v = rng.randint(1, n)\n                if in_dead[v]:\n                    u = next(iter(in_dead[v]))\n                    in_dead[v].remove(u)\n                    in_act[v].add(u)\n                    ops.append(f\"3 {u} {v}\")\n                    break\n            else:\n                v = rng.randint(1, n)\n                in_act[v].update(in_dead[v])\n                in_dead[v].clear()\n                ops.append(f\"4 {v}\")\n        elif r < 0.82:\n            v = rng.randint(1, n)\n            in_dead[v].update(in_act[v])\n            in_act[v].clear()\n            ops.append(f\"2 {v}\")\n        else:\n            v = rng.randint(1, n)\n            in_act[v].update(in_dead[v])\n            in_dead[v].clear()\n            ops.append(f\"4 {v}\")\n    emit(n, edges, ops[:q])\n\ndef main() -> None:\n    case_type = sys.argv[1]\n    seed = int(sys.argv[2])\n\n    if case_type == \"s1_min\":\n        edges = [(1, 2), (2, 1)]\n        ops = [\"1 1 2\", \"2 2\", \"3 1 2\", \"4 2\", \"2 1\", \"4 1\", \"1 2 1\", \"3 2 1\"]\n        emit(2, edges, ops)\n\n    elif case_type == \"s1_traps\":\n        edges = [(1, 2), (2, 3), (3, 4), (4, 5), (5, 6), (6, 1), (1, 3), (1, 4), (2, 5)]\n        ops = [\n            \"1 2 5\",\n            \"1 1 4\",\n            \"1 2 3\",\n            \"3 2 3\",\n            \"1 1 3\",\n            \"2 3\",\n            \"2 3\",\n            \"4 3\",\n            \"4 3\",\n            \"1 1 3\",\n            \"2 4\",\n            \"3 3 4\",\n        ]\n        emit(6, edges, ops)\n\n    elif case_type == \"s1_mid_rand\":\n        gen_random_tracked(60, 180, 150, seed, include_traps=True)\n\n    elif case_type == \"s1_max\":\n        gen_random_tracked(180, 500, 220, seed, include_traps=True)\n\n    elif case_type == \"s2_cycle_chords\":\n        # Star-lollipop functional graph (1->2, 2..n->1): compact edge list + high-index chords (n-3..n) + q=500000\n        # Kills O(qn) early-break scan (>1.25e10 comparisons, ~2.6s > 2000ms) & O(q(n+m))\n        n = 25000\n        edges = [(1, 2)] + [(i, 1) for i in range(2, n + 1)]\n        chords = [\n            (n - 3, 2),\n            (n - 3, 3),\n            (n - 2, 2),\n            (n - 1, 2),\n            (n, 2),\n        ] + [(u, 2) for u in range(n - 14, n - 3)]\n        edges.extend(chords)\n        ops: list[str] = [f\"1 {u} {v}\" for u, v in chords]  # reaches YES\n        block = [\n            f\"3 {n - 3} 2\",\n            f\"3 {n - 3} 3\",  # parity trap out[n-3]=3\n            f\"1 {n - 3} 3\",  # out[n-3]=2\n            f\"1 {n - 2} 1\",  # edge-count trap (n edges, out[n-3]=2, out[n-2]=0)\n            f\"3 {n - 2} 1\",\n            f\"1 {n - 3} 2\",  # YES\n            f\"3 {n - 2} 2\",\n            f\"1 {n - 2} 2\",  # YES\n        ]\n        while len(ops) + len(block) <= 500000:\n            ops.extend(block)\n        emit(n, edges, ops)\n\n    elif case_type == \"s2_multi_cycles\":\n        # 5 disjoint cycles (sizes 2, 3, 5, 10, 20) + star-leaves + q=500000 -> kills O(q(n+m))\n        n = 5000\n        edges = []\n        for l, r in ((1, 2), (3, 5), (6, 10), (11, 20), (21, 40)):\n            for i in range(l, r + 1):\n                edges.append((i, i + 1 if i < r else l))\n        for i in range(41, n + 1):\n            edges.append((i, 1))\n        chords = [\n            (1, 3), (1, 4), (3, 6), (6, 11), (11, 21), (21, 1),\n            (2, 4), (4, 7), (7, 12), (5000, 2),\n        ]\n        edges.extend(chords)\n        ops = [f\"1 {u} {v}\" for u, v in chords]\n        block = [\n            \"3 1 3\", \"1 3 4\", \"3 3 4\", \"3 1 4\",\n            \"1 1 3\", \"1 1 4\", \"3 2 4\", \"1 2 4\",\n        ]\n        while len(ops) + len(block) <= 500000:\n            ops.extend(block)\n        emit(n, edges, ops)\n\n    elif case_type == \"s2_pairs_parity\":\n        # 100 disjoint 2-cycles + star-leaves + double-parity trap + q=500000 -> kills O(q(n+m))\n        n = 5000\n        edges = []\n        for i in range(1, 201, 2):\n            edges.append((i, i + 1))\n            edges.append((i + 1, i))\n        for i in range(201, n + 1):\n            edges.append((i, 1))\n        chords = [\n            (1, 3), (1, 4), (3, 5), (3, 6),\n            (5, 7), (7, 9), (9, 11), (5000, 2),\n        ]\n        edges.extend(chords)\n        ops = [f\"1 {u} {v}\" for u, v in chords]\n        block = [\n            \"3 1 3\", \"3 1 4\", \"3 3 5\", \"3 3 6\",\n            \"1 1 4\", \"1 3 6\", \"1 2 1\", \"1 4 3\",\n            \"3 2 1\", \"3 4 3\", \"1 1 3\", \"1 3 5\",\n        ]\n        while len(ops) + len(block) <= 500000:\n            ops.extend(block)\n        emit(n, edges, ops)\n\n    elif case_type == \"s3_star_hack\":\n        # Full q=500000 star hub hack: n=9500, m=19000 (9498 extra edges into hub 1)\n        # Kills O(q * in_deg) naive scan (2.38e9 updates) & O(q(n+m)) (1.43e10)\n        n = 9500\n        edges = [(1, 2), (2, 1)] + [(i, 2) for i in range(3, n + 1)]\n        for u in range(3, n + 1):\n            edges.append((u, 1))\n        ops = []\n        block = [\n            \"2 1\",\n            \"3 2 1\",  # YES\n            \"4 1\",\n            \"1 3 1\",\n        ]\n        for _ in range(124998):\n            ops.extend(block)\n        ops.extend([\"2 1\", \"2 1\", \"3 2 1\", \"1 1 2\", \"3 1 2\", \"4 1\", \"4 1\", \"2 1\"])\n        emit(n, edges, ops)\n\n    elif case_type == \"s3_multi_hub_lollipop\":\n        # Combines 0-indegree vertex 1 + 4 short-ID toggle-hubs (3,6,9,12) + parity/edge-count traps -> kills O(q(n+m))\n        n = 4800\n        edges = [\n            (1, 2),\n            (2, 3), (3, 2), (4, 2),\n            (5, 6), (6, 5), (7, 5),\n            (8, 9), (9, 8), (10, 8),\n            (11, 12), (12, 11),\n        ]\n        for i in range(13, 1210):\n            edges.append((i, 2))\n        for i in range(1210, 2407):\n            edges.append((i, 5))\n        for i in range(2407, 3604):\n            edges.append((i, 8))\n        for i in range(3604, n + 1):\n            edges.append((i, 11))\n        hubs = (3, 6, 9, 12)\n        for h in hubs:\n            for u in range(13, 263):\n                edges.append((u, h))\n        # Extra parity-trap chords from 0-indegree vertex 1 (never adding in-edge to 1)\n        edges.extend([(1, 4), (1, 5)])\n        ops = [\"2 1\", \"4 1\", \"1 1 4\", \"1 1 5\"]\n        for h in hubs:\n            ops.append(f\"2 {h}\")\n            ops.append(f\"3 {h - 1} {h}\")\n        block = [\n            \"2 1\", \"4 1\",\n            \"4 3\", \"2 3\", \"3 2 3\",\n            \"4 6\", \"1 13 6\", \"2 6\", \"3 5 6\",\n            \"4 9\", \"2 9\", \"3 8 9\",\n            \"4 12\", \"2 12\", \"3 11 12\",\n            \"3 1 4\", \"3 1 5\",\n            \"1 1 5\", \"1 2 3\",\n            \"3 2 3\", \"1 1 4\",\n        ]\n        while len(ops) + len(block) <= 450000:\n            ops.extend(block)\n        emit(n, edges, ops)\n\n    elif case_type == \"s3_mixed_stress\":\n        # 150 tracked pseudo-random t=1..4 ops + clean restore + high-scale short-ID mixed hub block to q=450000\n        rng = random.Random(seed)\n        n = 4800\n        edges = [\n            (1, 2), (2, 3), (3, 2), (4, 2),\n            (5, 6), (6, 5), (7, 5),\n            (8, 9), (9, 8), (10, 8),\n            (11, 12), (12, 11), (13, 11),\n            (14, 15), (15, 14),\n        ]\n        for i in range(16, 973):\n            edges.append((i, 2))\n        for i in range(973, 1930):\n            edges.append((i, 5))\n        for i in range(1930, 2887):\n            edges.append((i, 8))\n        for i in range(2887, 3844):\n            edges.append((i, 11))\n        for i in range(3844, n + 1):\n            edges.append((i, 14))\n        hubs = (3, 6, 9, 12, 15)\n        for h in hubs:\n            for u in range(16, 216):\n                edges.append((u, h))\n\n        in_act: list[set[int]] = [set() for _ in range(n + 1)]\n        in_dead: list[set[int]] = [set() for _ in range(n + 1)]\n        for u, v in edges:\n            in_act[v].add(u)\n\n        ops = []\n        touched: set[int] = set()\n        for _ in range(150):\n            r = rng.random()\n            if r < 0.35:\n                v = rng.randint(1, n)\n                if in_act[v]:\n                    u = next(iter(in_act[v]))\n                    in_act[v].remove(u)\n                    in_dead[v].add(u)\n                    ops.append(f\"1 {u} {v}\")\n                    touched.add(v)\n                else:\n                    ops.append(f\"2 {v}\")\n                    touched.add(v)\n            elif r < 0.65:\n                v = rng.randint(1, n)\n                if in_dead[v]:\n                    u = next(iter(in_dead[v]))\n                    in_dead[v].remove(u)\n                    in_act[v].add(u)\n                    ops.append(f\"3 {u} {v}\")\n                    touched.add(v)\n                else:\n                    ops.append(f\"4 {v}\")\n                    touched.add(v)\n            elif r < 0.82:\n                v = rng.randint(1, n)\n                in_dead[v].update(in_act[v])\n                in_act[v].clear()\n                ops.append(f\"2 {v}\")\n                touched.add(v)\n            else:\n                v = rng.randint(1, n)\n                in_act[v].update(in_dead[v])\n                in_dead[v].clear()\n                ops.append(f\"4 {v}\")\n                touched.add(v)\n\n        for v in sorted(touched):\n            if in_dead[v]:\n                ops.append(f\"4 {v}\")\n                in_act[v].update(in_dead[v])\n                in_dead[v].clear()\n\n        for h in hubs:\n            ops.append(f\"2 {h}\")\n            ops.append(f\"3 {h - 1} {h}\")\n\n        block = [\n            \"4 3\", \"1 16 3\", \"2 3\", \"2 3\", \"3 2 3\",\n            \"4 6\", \"2 6\", \"3 5 6\",\n            \"4 9\", \"1 16 9\", \"2 9\", \"3 8 9\",\n            \"3 16 3\", \"1 17 2\", \"3 17 2\", \"1 16 3\",\n            \"4 12\", \"4 12\", \"2 12\", \"3 11 12\",\n            \"4 15\", \"2 15\", \"3 14 15\",\n        ]\n        while len(ops) + len(block) <= 450000:\n            ops.extend(block)\n        emit(n, edges, ops)\n\n    else:\n        raise ValueError(f\"Unknown case_type: {case_type}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "s1_traps",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "s1_mid_rand",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "s1_max",
+              "404"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_cycle_chords",
+              "501"
+            ]
+          },
+          {
+            "args": [
+              "s2_multi_cycles",
+              "502"
+            ]
+          },
+          {
+            "args": [
+              "s2_pairs_parity",
+              "503"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_star_hack",
+              "601"
+            ]
+          },
+          {
+            "args": [
+              "s3_multi_hub_lollipop",
+              "602"
+            ]
+          },
+          {
+            "args": [
+              "s3_mixed_stress",
+              "603"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "邻接表直接模拟与反向拓扑判环",
+        "time_complexity": "O(q(n + m))",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    vector<vector<pair<int, int>>> in_edges(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        in_edges[v].push_back({u, 1});\n    }\n\n    int q;\n    cin >> q;\n    vector<int> out_deg(n + 1, 0);\n    vector<vector<int>> rev_active(n + 1);\n\n    for (int qi = 0; qi < q; ++qi) {\n        int t;\n        cin >> t;\n        if (t == 1) {\n            int u, v;\n            cin >> u >> v;\n            for (auto &e : in_edges[v]) {\n                if (e.first == u) {\n                    e.second = 0;\n                    break;\n                }\n            }\n        } else if (t == 2) {\n            int u;\n            cin >> u;\n            for (auto &e : in_edges[u]) e.second = 0;\n        } else if (t == 3) {\n            int u, v;\n            cin >> u >> v;\n            for (auto &e : in_edges[v]) {\n                if (e.first == u) {\n                    e.second = 1;\n                    break;\n                }\n            }\n        } else {\n            int u;\n            cin >> u;\n            for (auto &e : in_edges[u]) e.second = 1;\n        }\n\n        fill(out_deg.begin(), out_deg.end(), 0);\n        for (int v = 1; v <= n; ++v) rev_active[v].clear();\n        for (int v = 1; v <= n; ++v) {\n            for (const auto &e : in_edges[v]) {\n                if (e.second) {\n                    ++out_deg[e.first];\n                    rev_active[v].push_back(e.first);\n                }\n            }\n        }\n\n        bool continuous = true;\n        queue<int> dq;\n        for (int u = 1; u <= n; ++u) {\n            if (out_deg[u] != 1) continuous = false;\n            if (out_deg[u] == 0) dq.push(u);\n        }\n\n        int dead_cnt = 0;\n        while (!dq.empty()) {\n            int v = dq.front();\n            dq.pop();\n            ++dead_cnt;\n            for (int u : rev_active[v]) {\n                if (--out_deg[u] == 0) dq.push(u);\n            }\n        }\n\n        if (continuous && dead_cnt == 0) cout << \"YES\\n\";\n        else cout << \"NO\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目给出一个动态有向图，支持删单边、清空某点全部入边、恢复单边、恢复某点全部入边四种操作，并在每次操作后询问是否同时满足两个条件：（1）每个据点出度恰好为 1；（2）从任意据点出发都能沿可用边无限穿梭。",
+          "brute_force_bottleneck": "按原题意如实维护每条入边的可用标记，每次查询重新扫描全图计算所有点的出度，并在反图上做拓扑剥叶检验是否存在走入死胡同的点。单次查询耗时 O(n + m)，总复杂度 O(q(n + m))，在 Subtask 1（n <= 300, m <= 900, q <= 300）下仅需约 3e5 次操作稳过，但在大规模数据或星型图反复操作入边时会严重超时。",
+          "core_insight_walkthrough": "用 in_edges[v] 存储所有指向 v 的原始边及其可用状态（1 可用，0 不可用）。对于 t = 2/4 直接遍历 in_edges[u] 批量置 0/1；对于 t = 1/3 在 in_edges[v] 中找到起点 u 修改其状态。随后重新统计每个点的当前出度 out_deg[u] 并构建活跃反图 rev_active，将出度为 0 的点入队执行 Kahn 拓扑剥叶：凡被剥除的点都无法无限穿梭。当且仅当全部点出度等于 1 且无任何点被剥除（dead_cnt == 0）时输出 YES。",
+          "pitfalls": [
+            "操作 2 和操作 4 针对的是“终点为 u”的入边集合，而非从 u 出发的出边集合，审题切勿看反。",
+            "操作 2/4 在目标点已全毁或全好时属于无效果操作，绝不能假设必然会改变至少一条边。",
+            "不要在拓扑剥叶时漏掉清零 out_deg 与清空 rev_active，且使用 std::fill 时须显式包含 <algorithm> 头文件。"
+          ],
+          "annotated_code_notes": "in_edges[v] 以 pair<起点, 状态> 保存全部原边以便批量摧毁与恢复；每次事件后线性重算 out_deg 并执行反图队列剥叶，严格忠实还原题面两条定义，是小数据拿分与对拍验证的绝佳基准。",
+          "pattern_mantra": "入边存态按意模，出度重算反拓扑；小点稳拿基础分，对拍护航找等价。"
+        }
+      },
+      {
+        "approach_name": "基环树等价转化与双模数随机权值和哈希",
+        "time_complexity": "O(n + m + q)",
+        "space_complexity": "O(n)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <chrono>\n#include <cstdint>\n#include <iostream>\n#include <random>\n#include <vector>\nusing namespace std;\n\nstatic constexpr long long MOD1 = 1000000007LL;\nstatic constexpr long long MOD2 = 1000000009LL;\n\ninline long long add_mod(long long a, long long b, long long mod) {\n    a += b;\n    if (a >= mod) a -= mod;\n    return a;\n}\n\ninline long long sub_mod(long long a, long long b, long long mod) {\n    a -= b;\n    if (a < 0) a += mod;\n    return a;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    uint64_t seed = static_cast<uint64_t>(\n        chrono::steady_clock::now().time_since_epoch().count()\n    ) ^ 0x9e3779b97f4a7c15ULL;\n    mt19937_64 rng(seed);\n\n    vector<long long> w1(n + 1), w2(n + 1);\n    long long target1 = 0, target2 = 0;\n    for (int u = 1; u <= n; ++u) {\n        w1[u] = static_cast<long long>(rng() % static_cast<uint64_t>(MOD1 - 1)) + 1;\n        w2[u] = static_cast<long long>(rng() % static_cast<uint64_t>(MOD2 - 1)) + 1;\n        target1 = add_mod(target1, w1[u], MOD1);\n        target2 = add_mod(target2, w2[u], MOD2);\n    }\n\n    vector<long long> full1(n + 1, 0), full2(n + 1, 0);\n    vector<int> full_deg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        full1[v] = add_mod(full1[v], w1[u], MOD1);\n        full2[v] = add_mod(full2[v], w2[u], MOD2);\n        ++full_deg[v];\n    }\n\n    vector<long long> cur1 = full1, cur2 = full2;\n    vector<int> cur_deg = full_deg;\n    long long tot1 = 0, tot2 = 0;\n    long long active_edges = m;\n    for (int v = 1; v <= n; ++v) {\n        tot1 = add_mod(tot1, cur1[v], MOD1);\n        tot2 = add_mod(tot2, cur2[v], MOD2);\n    }\n\n    int q;\n    cin >> q;\n    for (int qi = 0; qi < q; ++qi) {\n        int t;\n        cin >> t;\n        if (t == 1) {\n            int u, v;\n            cin >> u >> v;\n            cur1[v] = sub_mod(cur1[v], w1[u], MOD1);\n            tot1 = sub_mod(tot1, w1[u], MOD1);\n            cur2[v] = sub_mod(cur2[v], w2[u], MOD2);\n            tot2 = sub_mod(tot2, w2[u], MOD2);\n            --cur_deg[v];\n            --active_edges;\n        } else if (t == 2) {\n            int u;\n            cin >> u;\n            tot1 = sub_mod(tot1, cur1[u], MOD1);\n            cur1[u] = 0;\n            tot2 = sub_mod(tot2, cur2[u], MOD2);\n            cur2[u] = 0;\n            active_edges -= cur_deg[u];\n            cur_deg[u] = 0;\n        } else if (t == 3) {\n            int u, v;\n            cin >> u >> v;\n            cur1[v] = add_mod(cur1[v], w1[u], MOD1);\n            tot1 = add_mod(tot1, w1[u], MOD1);\n            cur2[v] = add_mod(cur2[v], w2[u], MOD2);\n            tot2 = add_mod(tot2, w2[u], MOD2);\n            ++cur_deg[v];\n            ++active_edges;\n        } else {\n            int u;\n            cin >> u;\n            long long d1 = sub_mod(full1[u], cur1[u], MOD1);\n            tot1 = add_mod(tot1, d1, MOD1);\n            cur1[u] = full1[u];\n            long long d2 = sub_mod(full2[u], cur2[u], MOD2);\n            tot2 = add_mod(tot2, d2, MOD2);\n            cur2[u] = full2[u];\n            active_edges += full_deg[u] - cur_deg[u];\n            cur_deg[u] = full_deg[u];\n        }\n\n        if (active_edges == n && tot1 == target1 && tot2 == target2) {\n            cout << \"YES\\n\";\n        } else {\n            cout << \"NO\\n\";\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "核心难点在于修改视角与查询视角完全对立：批量操作 2/4 修改的是某个点 v 的全部**入边**，但判定条件检查的是所有点 u 的**出度**与无限穿梭性质。必须先化简图论条件，再打破入边批量修改的复杂度瓶颈。",
+          "brute_force_bottleneck": "若显式维护每个点的出度数组 out_deg[1..n]，执行一次 t = 2 u 或 t = 4 u 时，需要逐一修改 u 的所有入邻居的出度。当图退化为菊花图（某点入度为 O(m)）且交替执行 t = 2 与 t = 4 时，单次操作退化为 O(m)，总复杂度达 O(qm) 超时。",
+          "core_insight_walkthrough": "第一步是关键图论结论：若所有 n 个点的出度都恰好为 1，那么从任意点出发不断沿唯一出边走 n 步，由抽屉原理必然重复经过某个点，从而永久落入有向环（整个图是基环内向树森林）。因此条件 2（每点出度为 1）自动蕴含条件 1（每点可无限穿梭），原问题严格等价于判定是否对所有 u 均有 out_deg[u] == 1。\n第二步是核心随机权值和哈希技巧：为每个点 u 分配独立的双模数随机正权值 (w1[u], w2[u])，记全集目标和 T = sum(w[u])。对任意点 v 维护其初始全入边起点权值和 full[v] 与当前可用入边起点权值和 cur[v]，同时维护全局当前权值和 tot = sum(cur[v]) = sum(out_deg[u] * w[u]) 以及当前总活跃边数 active_edges。四类操作全被压缩为 O(1) 加减：t = 1/3 对 cur[v] 与 tot 单点减/加 w[u]；t = 2 直接 tot -= cur[u] 并置 cur[u] = 0；t = 4 直接 tot += full[u] - cur[u] 并置 cur[u] = full[u]。查询时只需检查 active_edges == n 且双模数哈希和 tot1 == target1、tot2 == target2，冲突概率低至 10^-18 量级。",
+          "pitfalls": [
+            "绝不能仅凭 active_edges == n 就输出 YES，因为可能存在某些点出度为 2、另一些点出度为 0 的反例。",
+            "入度为 0 的点同样可能满足题意（例如 1 -> 2 且 2 <-> 3 组成的基环内向树），切勿误判必须所有点都在环上或入度大于 0。",
+            "随机权重务必结合运行期时间种子生成并采用双模数校验，防止针对固定种子或单模数构造哈希冲突。",
+            "模运算减法需使用 sub_mod 防止出现负数，且所有累加变量用 64 位整数避免溢出。"
+          ],
+          "annotated_code_notes": "为每点生成 MOD1=1e9+7 与 MOD2=1e9+9 下的两套独立随机正权重 w1、w2；预处理每个点的满入边权值和 full1/full2 与满入度 full_deg，四类事件均 O(1) 更新 cur 与全局 tot，整题空间甚至无需存边，仅需 O(n) 内存。",
+          "pattern_mantra": "出度全一必进环，入边批改难直追；点赋双随机权和，删复归零尽瞬成。"
+        }
+      },
+      {
+        "approach_name": "奇偶异或哈希定理与入边区间线段树",
+        "time_complexity": "O((n + m + q) log m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_04_binary_search",
+          "p3_05_segment_tree_core",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <chrono>\n#include <cstdint>\n#include <iostream>\n#include <random>\n#include <vector>\nusing namespace std;\n\nstruct SegNode {\n    int full_cnt = 0;\n    int cur_cnt = 0;\n    uint64_t full_x1 = 0;\n    uint64_t full_x2 = 0;\n    uint64_t cur_x1 = 0;\n    uint64_t cur_x2 = 0;\n    int8_t lazy = -1;\n};\n\nstruct EdgeSegTree {\n    int size;\n    vector<SegNode> tr;\n\n    explicit EdgeSegTree(int m) : size(m), tr(static_cast<size_t>(m) * 4 + 5) {}\n\n    void apply(int p, int8_t state) {\n        tr[p].lazy = state;\n        if (state == 0) {\n            tr[p].cur_cnt = 0;\n            tr[p].cur_x1 = 0;\n            tr[p].cur_x2 = 0;\n        } else {\n            tr[p].cur_cnt = tr[p].full_cnt;\n            tr[p].cur_x1 = tr[p].full_x1;\n            tr[p].cur_x2 = tr[p].full_x2;\n        }\n    }\n\n    void push_down(int p) {\n        if (tr[p].lazy != -1) {\n            apply(p << 1, tr[p].lazy);\n            apply(p << 1 | 1, tr[p].lazy);\n            tr[p].lazy = -1;\n        }\n    }\n\n    void push_up(int p) {\n        const SegNode &lc = tr[p << 1];\n        const SegNode &rc = tr[p << 1 | 1];\n        tr[p].cur_cnt = lc.cur_cnt + rc.cur_cnt;\n        tr[p].cur_x1 = lc.cur_x1 ^ rc.cur_x1;\n        tr[p].cur_x2 = lc.cur_x2 ^ rc.cur_x2;\n    }\n\n    void build(\n        int p,\n        int l,\n        int r,\n        const vector<int> &edge_src,\n        const vector<uint64_t> &hx1,\n        const vector<uint64_t> &hx2\n    ) {\n        tr[p].lazy = -1;\n        if (l == r) {\n            int u = edge_src[l];\n            tr[p].full_cnt = tr[p].cur_cnt = 1;\n            tr[p].full_x1 = tr[p].cur_x1 = hx1[u];\n            tr[p].full_x2 = tr[p].cur_x2 = hx2[u];\n            return;\n        }\n        int mid = (l + r) >> 1;\n        build(p << 1, l, mid, edge_src, hx1, hx2);\n        build(p << 1 | 1, mid + 1, r, edge_src, hx1, hx2);\n        tr[p].full_cnt = tr[p << 1].full_cnt + tr[p << 1 | 1].full_cnt;\n        tr[p].full_x1 = tr[p << 1].full_x1 ^ tr[p << 1 | 1].full_x1;\n        tr[p].full_x2 = tr[p << 1].full_x2 ^ tr[p << 1 | 1].full_x2;\n        push_up(p);\n    }\n\n    void assign_range(int p, int l, int r, int ql, int qr, int8_t state) {\n        if (ql <= l && r <= qr) {\n            apply(p, state);\n            return;\n        }\n        push_down(p);\n        int mid = (l + r) >> 1;\n        if (ql <= mid) assign_range(p << 1, l, mid, ql, qr, state);\n        if (qr > mid) assign_range(p << 1 | 1, mid + 1, r, ql, qr, state);\n        push_up(p);\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<int>> rev_adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        rev_adj[v].push_back(u);\n    }\n\n    vector<int> seg_l(n + 1, 1), seg_r(n + 1, 0);\n    vector<int> edge_src(m + 1, 0);\n    int cursor = 0;\n    for (int v = 1; v <= n; ++v) {\n        if (rev_adj[v].empty()) continue;\n        sort(rev_adj[v].begin(), rev_adj[v].end());\n        seg_l[v] = cursor + 1;\n        for (int u : rev_adj[v]) {\n            edge_src[++cursor] = u;\n        }\n        seg_r[v] = cursor;\n    }\n\n    uint64_t seed = static_cast<uint64_t>(\n        chrono::steady_clock::now().time_since_epoch().count()\n    ) ^ 0xd1b54a32d192ed03ULL;\n    mt19937_64 rng(seed);\n\n    vector<uint64_t> hx1(n + 1), hx2(n + 1);\n    uint64_t goal1 = 0, goal2 = 0;\n    for (int u = 1; u <= n; ++u) {\n        hx1[u] = rng();\n        hx2[u] = rng();\n        goal1 ^= hx1[u];\n        goal2 ^= hx2[u];\n    }\n\n    EdgeSegTree st(m);\n    st.build(1, 1, m, edge_src, hx1, hx2);\n\n    auto locate_edge = [&](int u, int v) -> int {\n        auto it = lower_bound(rev_adj[v].begin(), rev_adj[v].end(), u);\n        return seg_l[v] + static_cast<int>(it - rev_adj[v].begin());\n    };\n\n    int q;\n    cin >> q;\n    for (int qi = 0; qi < q; ++qi) {\n        int t;\n        cin >> t;\n        if (t == 1) {\n            int u, v;\n            cin >> u >> v;\n            int pos = locate_edge(u, v);\n            st.assign_range(1, 1, m, pos, pos, 0);\n        } else if (t == 2) {\n            int u;\n            cin >> u;\n            if (seg_l[u] <= seg_r[u]) {\n                st.assign_range(1, 1, m, seg_l[u], seg_r[u], 0);\n            }\n        } else if (t == 3) {\n            int u, v;\n            cin >> u >> v;\n            int pos = locate_edge(u, v);\n            st.assign_range(1, 1, m, pos, pos, 1);\n        } else {\n            int u;\n            cin >> u;\n            if (seg_l[u] <= seg_r[u]) {\n                st.assign_range(1, 1, m, seg_l[u], seg_r[u], 1);\n            }\n        }\n\n        const SegNode &root = st.tr[1];\n        if (root.cur_cnt == n && root.cur_x1 == goal1 && root.cur_x2 == goal2) {\n            cout << \"YES\\n\";\n        } else {\n            cout << \"NO\\n\";\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在完成“全局出度全为 1 <=> 可反攻”的基环树等价转化后，本解从两条全新维度切入：其一，用**奇偶异或哈希定理**替代加法权值和；其二，将每个点 v 的所有入边重排为连续数组区间 [seg_l[v], seg_r[v]]，把点级批量摧毁/修复统一抽象为标准**线段树区间置 0 / 置 1**。",
+          "brute_force_bottleneck": "朴素按邻接表逐边置 0/1 在面对高入度枢纽点时单次耗时 O(in_deg(u))；若改用单纯异或哈希而不结合边数约束，则当某点出度为 3（奇数）时，w ^ w ^ w == w 会导致错误的异或碰撞。",
+          "core_insight_walkthrough": "首先证明关键的**奇偶异或哈希定理**：对非负整数序列 d_1, ..., d_n，条件“对所有 u 有 d_u == 1”严格等价于“sum(d_u) == n 且对所有 u 有 d_u ≡ 1 (mod 2)”。证明极简洁：若每个非负整数 d_u 均为奇数，则必有 d_u >= 1；结合总和为 n，不可能存在任何 d_u >= 3，故必然全为 1！因此给每个点 u 分配 128 位随机异或键 (hx1[u], hx2[u])，只需同时维护全局活跃边数 cur_cnt 与所有活跃边起点的异或和 (cur_x1, cur_x2)，判定 cur_cnt == n 且 cur_x1 == goal1、cur_x2 == goal2 即可（误判率 2^-128）。\n其次，将全部 m 条边按终点 v 分组并在组内按起点 u 排序，映射到全局 1..m 连续区间 [seg_l[v], seg_r[v]] 上建立懒标记线段树：每个节点静态记录满状态 (full_cnt, full_x1, full_x2) 与当前状态 (cur_cnt, cur_x1, cur_x2) 及覆盖懒标记 lazy ∈ {-1, 0, 1}。t = 1/3 通过组内二分定位单点 pos 做区间置 0/1；t = 2/4 直接对 [seg_l[u], seg_r[u]] 整段打置 0/1 懒标记，全程 O((n + m + q) log m) 且结构直观可扩展。",
+          "pitfalls": [
+            "使用异或哈希时必须同时校验总活跃边数 cur_cnt == n！若漏掉边数校验，像 out_deg = [3, 1, 1, ...] 这样全为奇数的非法局面会被误判为 YES。",
+            "某些据点可能没有任何入边（in_deg == 0），此时 seg_l[u] > seg_r[u]，执行 t = 2/4 时必须先判空区间，避免向线段树传入非法范围 [1, 0]。",
+            "线段树懒标记下传 push_down 必须区分“无标记（-1）”与“清零标记（0）”，不能用 0 表示无标记，否则无法执行区间清零。"
+          ],
+          "annotated_code_notes": "EdgeSegTree 维护每个区间的全集与当前活跃计数及 128 位异或值，apply(p, 0/1) 可在 O(1) 内将整段切换为全毁或全活；locate_edge 借助排序后的 rev_adj[v] 二分查找单边下标，实现零哈希表依赖的精准定位。",
+          "pattern_mantra": "全奇和等于点必全一，异或配边数无破绽；入边聚段建线段树，单改整覆一懒统。"
+        }
+      }
+    ]
+  }
+]

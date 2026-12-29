@@ -1,0 +1,455 @@
+[
+  {
+    "queue_id": "PUB-0357",
+    "batch_id": "pub_018",
+    "code": "AT_ARC090_B",
+    "pid": "AT_ARC090_B",
+    "slug": "at_arc090_b",
+    "source_uid": "atcoder:arc090_b",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_01_dsu",
+    "primary_kp": "p3_01_dsu",
+    "secondary_kps": [
+      "p2_11_graph_storage_traversal",
+      "p2_09_bfs_shortest"
+    ],
+    "difficulty_rating": 1800,
+    "difficulty_tier": "A",
+    "difficulty_calibration_basis": "AtCoder ABC087 D / ARC090 B (Kenkoooo IRT d=1452)，经典带权并查集与势能图校验模型，精准校准至 Phase 3 p3_01_dsu，OI 1800",
+    "tags": [
+      "AtCoder",
+      "ABC087",
+      "带权并查集",
+      "差分约束",
+      "图遍历"
+    ],
+    "url": "https://atcoder.jp/contests/abc087/tasks/arc090_b",
+    "title": "数轴上的人",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n数轴上有 $N$ 个人，第 $i$ 个人站在整数坐标 $x_i$ 处，且满足 $0 \\le x_i \\le 10^9$。允许多个不同的人站在同一个坐标上。\n\n现在给出 $M$ 条关于这些人相对位置的情报。第 $i$ 条情报形如 $(L_i, R_i, D_i)$，表示第 $R_i$ 个人在第 $L_i$ 个人右侧距离恰好为 $D_i$ 的位置，即：\n$$x_{R_i} - x_{L_i} = D_i$$\n\n然而，这 $M$ 条情报中可能混杂了错误信息导致彼此矛盾。请你判断是否存在至少一组满足 $0 \\le x_i \\le 10^9$ 的整数坐标 $(x_1, x_2, \\dots, x_N)$，能够同时满足全部 $M$ 条情报。\n\n## 输入格式\n\n第一行包含两个整数 $N, M$，分别表示人数与情报条数。\n\n接下来 $M$ 行，每行包含三个整数 $L_i, R_i, D_i$，描述一条相对位置情报。\n\n## 输出格式\n\n如果存在满足所有情报的坐标方案，输出 `Yes`；否则输出 `No`。\n\n## 样例解释\n\n- **样例 1**：例如取 $(x_1, x_2, x_3) = (0, 1, 2)$ 或 $(101, 102, 103)$ 均可满足全部三条情报，故输出 `Yes`。\n- **样例 2**：前两条情报推出 $x_3 - x_1 = 2$，与第三条情报 $x_3 - x_1 = 5$ 矛盾，故输出 `No`。\n- **样例 4**：三条情报首尾相接推出 $x_8 - x_8 = 300 \\neq 0$，形成正权环矛盾，故输出 `No`。\n- **样例 5**：没有任何情报约束，所有人都站在坐标 $0$ 即可，故输出 `Yes`。\n\n## 数据范围\n\n对于全部测试数据，保证：\n- $1 \\le N \\le 100\\,000$，$0 \\le M \\le 200\\,000$；\n- $1 \\le L_i, R_i \\le N$，$L_i \\neq R_i$，$0 \\le D_i \\le 10\\,000$；\n- 若 $i \\neq j$，则 $(L_i, R_i) \\neq (L_j, R_j)$ 且 $(L_i, R_i) \\neq (R_j, L_j)$（任意两人之间至多直接给出一条情报）；\n- 所有输入均为整数。\n\n| Subtask | 分值 | 数据范围 |\n| :---: | :---: | :--- |\n| 1 | 25 | $N \\le 200$，$M \\le 400$ |\n| 2 | 35 | $N \\le 50\\,000$，$M \\le 50\\,000$ |\n| 3 | 40 | $N \\le 100\\,000$，$M \\le 200\\,000$ |\n",
+    "samples": [
+      {
+        "input": "3 3\n1 2 1\n2 3 1\n1 3 2\n",
+        "output": "Yes\n"
+      },
+      {
+        "input": "3 3\n1 2 1\n2 3 1\n1 3 5\n",
+        "output": "No\n"
+      },
+      {
+        "input": "4 3\n2 1 1\n2 3 5\n3 4 2\n",
+        "output": "Yes\n"
+      },
+      {
+        "input": "10 3\n8 7 100\n7 9 100\n9 8 100\n",
+        "output": "No\n"
+      },
+      {
+        "input": "100 0\n",
+        "output": "Yes\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(n, edges):\n    out = [f\"{n} {len(edges)}\"]\n    for l, r, d in edges:\n        out.append(f\"{l} {r} {d}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef gen_consistent_from_coords(n, x, pairs):\n    edges = []\n    for u, v in pairs:\n        if x[u] <= x[v]:\n            edges.append((u, v, x[v] - x[u]))\n        else:\n            edges.append((v, u, x[u] - x[v]))\n    return edges\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260900 + cid * 97)\n\n    if cid == 1:\n        # Minimal boundary: N=1, M=0 (Yes)\n        emit(1, [])\n    elif cid == 2:\n        # Small multi-component consistent with D=0 edges (Yes)\n        n = 15\n        x = [0] + [rng.choice([0, 0, 5, 10, 100, 10000]) for _ in range(n)]\n        used = set()\n        pairs = []\n        # 3 small components\n        for comp in ([1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12, 13, 14]):\n            for i in range(len(comp) - 1):\n                u, v = comp[i], comp[i + 1]\n                key = (min(u, v), max(u, v))\n                used.add(key)\n                pairs.append((u, v))\n            for _ in range(3):\n                u, v = rng.sample(comp, 2)\n                key = (min(u, v), max(u, v))\n                if key not in used:\n                    used.add(key)\n                    pairs.append((u, v))\n        emit(n, gen_consistent_from_coords(n, x, pairs))\n    elif cid == 3:\n        # Small graph with 1 contradictory chord at the end (No)\n        n = 80\n        x = [0] + [rng.randint(0, 10000) for _ in range(n)]\n        used = set()\n        pairs = []\n        for i in range(2, n + 1):\n            p = rng.randint(1, i - 1)\n            key = (min(p, i), max(p, i))\n            used.add(key)\n            pairs.append((p, i))\n        while len(pairs) < 159:\n            u, v = rng.sample(range(1, n + 1), 2)\n            key = (min(u, v), max(u, v))\n            if key not in used:\n                used.add(key)\n                pairs.append((u, v))\n        edges = gen_consistent_from_coords(n, x, pairs)\n        # Add one contradictory edge\n        while True:\n            u, v = rng.sample(range(1, n + 1), 2)\n            key = (min(u, v), max(u, v))\n            if key not in used:\n                if x[u] <= x[v]:\n                    true_d = x[v] - x[u]\n                    bad_d = (true_d + 1) if true_d < 10000 else (true_d - 1)\n                    edges.append((u, v, bad_d))\n                else:\n                    true_d = x[u] - x[v]\n                    bad_d = (true_d + 1) if true_d < 10000 else (true_d - 1)\n                    edges.append((v, u, bad_d))\n                break\n        emit(n, edges)\n    elif cid == 4:\n        # Subtask 1 max scale: N=200, M=380 consistent (Yes)\n        n = 200\n        x = [0] + [rng.randint(0, 10000) for _ in range(n)]\n        used = set()\n        pairs = []\n        for i in range(2, n + 1):\n            if i % 40 != 1:\n                p = rng.randint(((i - 1) // 40) * 40 + 1, i - 1)\n                key = (min(p, i), max(p, i))\n                used.add(key)\n                pairs.append((p, i))\n        while len(pairs) < 380:\n            u, v = rng.sample(range(1, n + 1), 2)\n            key = (min(u, v), max(u, v))\n            if key not in used:\n                used.add(key)\n                pairs.append((u, v))\n        emit(n, gen_consistent_from_coords(n, x, pairs))\n    elif cid == 5:\n        # Subtask 2 strong anti-brute-force K_{200,200}: N=50000, M=40000 consistent (Yes)\n        # Compact node IDs 1..400 + constant D=10000 -> ~93KB ZIP, 3.6e9 ops -> guaranteed TLE for O(M(N+M))\n        n = 50000\n        edges = [(u, v, 10000) for u in range(1, 201) for v in range(201, 401)]\n        emit(n, edges)\n    elif cid == 6:\n        # Subtask 2 medium graph with positive cycle contradiction (No)\n        n = 400\n        edges = [(i, i + 1, 1) for i in range(1, 400)]\n        edges.append((400, 1, 1))\n        emit(n, edges)\n    elif cid == 7:\n        # Subtask 2 multi-component with zero distances & star chords (Yes)\n        n = 400\n        x = [0] * (n + 1)\n        for i in range(1, n + 1):\n            x[i] = (i % 5) * 2500\n        used = set()\n        pairs = []\n        for blk in range(0, n, 50):\n            root = blk + 1\n            for j in range(root + 1, min(blk + 50, n) + 1):\n                pairs.append((root, j))\n                used.add((root, j))\n            for j in range(root + 1, min(blk + 50, n)):\n                key = (j, j + 1)\n                if key not in used:\n                    used.add(key)\n                    pairs.append(key)\n        emit(n, gen_consistent_from_coords(n, x, pairs))\n    elif cid == 8:\n        # Subtask 2 subtle contradiction in late component (No)\n        n = 500\n        edges = []\n        # 5 cycles of size 100; first 4 consistent, last one off by 1\n        for g in range(5):\n            base = g * 100\n            for k in range(1, 100):\n                if k % 2 == 1:\n                    edges.append((base + k, base + k + 1, 5000))\n                else:\n                    edges.append((base + k + 1, base + k, 5000))\n            if g < 4:\n                edges.append((base + 1, base + 99, 0))\n            else:\n                edges.append((base + 1, base + 99, 1))\n        emit(n, edges)\n    elif cid == 9:\n        # Subtask 3 boundary: max N=100000, M=0 (Yes)\n        emit(100000, [])\n    elif cid == 10:\n        # Subtask 3 deep 40000-node chain + unique contradiction on VERY LAST edge (No)\n        # N=100000, M=40000 -> anti-recursive-DFS stack overflow & 5.6e9 ops guaranteed TLE for Sol1\n        n = 100000\n        edges = [(i, i + 1, 9) for i in range(1, 40000)]\n        # True x[40000] - x[39998] = 18; assert 17 on the 40000th edge -> No\n        edges.append((39998, 40000, 17))\n        emit(n, edges)\n    elif cid == 11:\n        # Subtask 3 max N=100000, multi-component consistent with chords & large coords (Yes)\n        n = 100000\n        edges = []\n        for comp in range(4):\n            base = comp * 20000\n            def coord(k):\n                return (k % 2) * 5000 + (k // 2) * 2\n            for k in range(1, 101):\n                u, v = base + k, base + k + 1\n                cu, cv = coord(k), coord(k + 1)\n                if cu <= cv:\n                    edges.append((u, v, cv - cu))\n                else:\n                    edges.append((v, u, cu - cv))\n            for k in range(1, 100):\n                u, v = base + k, base + k + 2\n                cu, cv = coord(k), coord(k + 2)\n                edges.append((u, v, cv - cu))\n        emit(n, edges)\n    elif cid == 12:\n        # Subtask 3 max N=100000: opposite-direction merged chains with D=10000 span & 1 subtle bad edge (No)\n        n = 100000\n        edges = []\n        # Chain A: 1 -> 2 -> ... -> 501 with D=10000 (span 5e6)\n        for i in range(1, 501):\n            edges.append((i, i + 1, 10000))\n        # Chain B: 50001 <- 50002 <- ... <- 50501 with D=10000 (span 5e6)\n        for i in range(50001, 50501):\n            edges.append((i + 1, i, 10000))\n        # Connect 1 and 50501: x[50501] - x[1] = 0 -> x[50001] = 5e6 = x[501]\n        edges.append((1, 50501, 0))\n        # Contradiction between 501 and 50001: true diff is 0, assert 7\n        edges.append((501, 50001, 7))\n        emit(n, edges)\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 35,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "在线增量全图重验 BFS（部分分）",
+        "time_complexity": "O(M(N + M))",
+        "space_complexity": "O(N + M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<pair<int, int>>> adj(n + 1);\n    const long long UNVIS = (1LL << 60);\n\n    for (int i = 0; i < m; ++i) {\n        int l, r, d;\n        cin >> l >> r >> d;\n        adj[l].push_back({r, d});\n        adj[r].push_back({l, -d});\n\n        // After adding each constraint, run a full-graph BFS consistency check\n        vector<long long> pos(n + 1, UNVIS);\n        queue<int> q;\n        for (int s = 1; s <= n; ++s) {\n            if (pos[s] != UNVIS) continue;\n            pos[s] = 0;\n            q.push(s);\n            while (!q.empty()) {\n                int u = q.front();\n                q.pop();\n                for (const auto& edge : adj[u]) {\n                    int v = edge.first;\n                    long long nxt_pos = pos[u] + edge.second;\n                    if (pos[v] == UNVIS) {\n                        pos[v] = nxt_pos;\n                        q.push(v);\n                    } else if (pos[v] != nxt_pos) {\n                        cout << \"No\\n\";\n                        return 0;\n                    }\n                }\n            }\n        }\n    }\n\n    cout << \"Yes\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目给出 $M$ 条形如 $x_{R_i} - x_{L_i} = D_i$ 的等式约束，要求判定是否存在满足 $0 \\le x_i \\le 10^9$ 的解。先做关键数值放缩：任意一个自洽连通块中，简单路径边数不超过 $N-1 \\le 99\\,999$，单边差值 $|D_i| \\le 10^4$，故连通块内极差 $\\max x_i - \\min x_i \\le 99\\,999 \\times 10^4 = 999\\,990\\,000 < 10^9$；因此只要所有相对差等式自身无矛盾，将各连通块整体平移使最小坐标为 $0$ 即可自动满足 $[0, 10^9]$ 范围，无需额外判界。",
+          "brute_force_bottleneck": "最直接的在线校验想法是每读入一条情报 $(L, R, D)$，便向双向图补入有向边 $(L \\to R, +D)$ 与 $(R \\to L, -D)$，随后立即从 $1..N$ 对整张图重跑一遍多源 BFS 校验所有连通块的势能一致性。该方法单次全图检查耗时 $O(N + M)$，总复杂度高达 $O(M(N + M))$，在 Subtask 1（$N \\le 200, M \\le 400$）可瞬过，但在 $N \\ge 50\\,000$ 的高分 Subtask 中必然超时。",
+          "core_insight_walkthrough": "对任意前缀图，每个连通块彼此独立。任取未访问点 $s$ 令其基准坐标 `pos[s] = 0`，沿有向边 `(u -> v, w)` 推出 `nxt_pos = pos[u] + w`：若 `v` 尚未赋值则记下并入队，若 `v` 已有坐标且与 `nxt_pos` 不等，则说明存在矛盾环，立即输出 `No`。在线每步重复这一过程自然引出两个优化方向：一是离线后仅做一次全图遍历（解法三），二是用带权并查集动态维护连通块内相对势能（解法二）。",
+          "pitfalls": [
+            "反向边权必须取 $-D$（表示 $x_L - x_R = -D$），不能误写成 $+D$。",
+            "路径累计差值需使用 `long long` 存储，避免正负链拼接时接近 32 位有符号整数上限。",
+            "未访问标记 `UNVIS` 不能取 $0$ 或较小的负数，因为合法相对坐标完全可能等于 $0$ 或负数（应取 `1LL << 60` 这类远超极差的哨兵值）。"
+          ],
+          "annotated_code_notes": "每读入一条 `(l, r, d)` 后向邻接表 `adj` 双向加边，再重置 `pos` 数组并以 `UNVIS` 标记未访问，外层枚举所有未访问起点 `s = 1..n` 启动 BFS 递推并核对每条边的一致性，发现冲突即刻输出 `No`。",
+          "pattern_mantra": "相对差转双向边，逐条加边全图验；重复遍历瓶颈大，改用离线或并查。"
+        }
+      },
+      {
+        "approach_name": "带权并查集（路径压缩 + 按秩合并维护相对势能）",
+        "time_complexity": "O((N + M) α(N))",
+        "space_complexity": "O(N)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_01_dsu"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <numeric>\n#include <vector>\n\nusing namespace std;\n\nstruct PotentialDSU {\n    vector<int> parent;\n    vector<int> comp_size;\n    // pot[u] = x[u] - x[parent[u]]\n    vector<long long> pot;\n\n    explicit PotentialDSU(int n) : parent(n + 1), comp_size(n + 1, 1), pot(n + 1, 0) {\n        iota(parent.begin(), parent.end(), 0);\n    }\n\n    int find_root(int u) {\n        if (parent[u] == u) return u;\n        int root = find_root(parent[u]);\n        pot[u] += pot[parent[u]];\n        parent[u] = root;\n        return root;\n    }\n\n    bool add_constraint(int l, int r, long long d) {\n        int rl = find_root(l);\n        int rr = find_root(r);\n        if (rl == rr) {\n            return (pot[r] - pot[l]) == d;\n        }\n        // Maintain x[r] - x[l] = d  <=>  (x[rr] + pot[r]) - (x[rl] + pot[l]) = d\n        if (comp_size[rl] >= comp_size[rr]) {\n            parent[rr] = rl;\n            pot[rr] = d + pot[l] - pot[r];\n            comp_size[rl] += comp_size[rr];\n        } else {\n            parent[rl] = rr;\n            pot[rl] = pot[r] - pot[l] - d;\n            comp_size[rr] += comp_size[rl];\n        }\n        return true;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    PotentialDSU dsu(n);\n    for (int i = 0; i < m; ++i) {\n        int l, r;\n        long long d;\n        cin >> l >> r >> d;\n        if (!dsu.add_constraint(l, r, d)) {\n            cout << \"No\\n\";\n            return 0;\n        }\n    }\n\n    cout << \"Yes\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "核心任务是在线维护若干等价类（连通块）内的相对位置关系 $x_R - x_L = D$，并实时检测是否存在环上矛盾。同时利用 $(N-1)\\max D_i = 999\\,990\\,000 < 10^9$ 的性质可知，无需单独维护每个连通块的最大最小值范围，只需判定相对差方程组是否相容。",
+          "brute_force_bottleneck": "暴力 BFS 每次查询两端点连通性与相对偏移都重新扫描整个连通块，耗时 $O(N)$；而我们实际只需要『判断同块』与『查询两点相对差』两个操作，这正是带权并查集的拿手好戏，可将单次操作降至均摊 $O(\\alpha(N))$。",
+          "core_insight_walkthrough": "为每个节点 $u$ 维护父节点 `parent[u]` 以及相对父节点的势能差 `pot[u] = x[u] - x[parent[u]]`。\n1. **路径压缩**：递归找到根 `root = find_root(parent[u])` 后，原父节点的势能已更新为 $x_{\\text{fa}} - x_{\\text{root}}$，因此执行 `pot[u] += pot[parent[u]]` 即可得到 $x_u - x_{\\text{root}}$，再置 `parent[u] = root`。\n2. **同根校验**：若 `rl == rr`，直接验证 `pot[r] - pot[l] == d`（即 $(x_r - x_{\\text{root}}) - (x_l - x_{\\text{root}}) = d$）。\n3. **异根按规模合并**：欲满足 $(x_{rr} + \\text{pot}[r]) - (x_{rl} + \\text{pot}[l]) = d$，若将 `rr` 挂到 `rl` 下，需设 `pot[rr] = x[rr] - x[rl] = d + pot[l] - pot[r]`；若将 `rl` 挂到 `rr` 下，则取相反数 `pot[rl] = pot[r] - pot[l] - d`。配合按连通块大小合并，树高严格不超过 $\\log_2 N$，彻底消除递归爆栈风险。",
+          "pitfalls": [
+            "在 `find_root` 中务必先递归 `find_root(parent[u])`，再累加 `pot[u] += pot[parent[u]]`，最后才能改写 `parent[u] = root`，顺序写反会导致势能丢失。",
+            "合并时切忌凭感觉乱写正负号，必须写出等式 $(x_{rr}+\\text{pot}[r]) - (x_{rl}+\\text{pot}[l]) = d$ 逐步移项验证两个分支的符号。",
+            "`pot` 数组必须使用 `long long`，防止大跨度正负链合并时中间差值溢出 32 位 `int`。"
+          ],
+          "annotated_code_notes": "`PotentialDSU` 封装了 `parent`、`comp_size` 与 `pot` 三个数组；`find_root` 实现带势能维护的路径压缩；`add_constraint` 在同根时检查 `pot[r] - pot[l] == d`，异根时按 `comp_size` 将小树挂到大树下并精确设置树根偏移量。",
+          "pattern_mantra": "点到根记势能差，压缩先递后累加；同根相减验方程，异根画图定正负。"
+        }
+      },
+      {
+        "approach_name": "离线双向建图 + 迭代 DFS 势能染色",
+        "time_complexity": "O(N + M)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p2_11_graph_storage_traversal",
+          "p2_08_dfs_backtrack",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    // Forward-star adjacency storage for bidirectional weighted edges\n    vector<int> head(n + 1, -1);\n    vector<int> to(2 * m);\n    vector<int> nxt(2 * m);\n    vector<long long> wt(2 * m);\n    int edge_cnt = 0;\n\n    auto add_edge = [&](int u, int v, long long w) {\n        to[edge_cnt] = v;\n        wt[edge_cnt] = w;\n        nxt[edge_cnt] = head[u];\n        head[u] = edge_cnt++;\n    };\n\n    for (int i = 0; i < m; ++i) {\n        int l, r;\n        long long d;\n        cin >> l >> r >> d;\n        add_edge(l, r, d);\n        add_edge(r, l, -d);\n    }\n\n    vector<uint8_t> visited(n + 1, 0);\n    vector<long long> coord(n + 1, 0);\n    vector<int> stk;\n    stk.reserve(n);\n\n    for (int start = 1; start <= n; ++start) {\n        if (visited[start]) continue;\n        visited[start] = 1;\n        coord[start] = 0;\n        stk.push_back(start);\n\n        while (!stk.empty()) {\n            int u = stk.back();\n            stk.pop_back();\n            for (int e = head[u]; e != -1; e = nxt[e]) {\n                int v = to[e];\n                long long expected = coord[u] + wt[e];\n                if (!visited[v]) {\n                    visited[v] = 1;\n                    coord[v] = expected;\n                    stk.push_back(v);\n                } else if (coord[v] != expected) {\n                    cout << \"No\\n\";\n                    return 0;\n                }\n            }\n        }\n    }\n\n    cout << \"Yes\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每条等式 $x_R - x_L = D$ 看作有向图中的一对互逆关系：$x_R = x_L + D$ 与 $x_L = x_R - D$。整题等价于判断一张双向带权图是否存在势能函数 `coord[1..N]`，使得每条有向边 $(u \\to v, w)$ 都满足 `coord[v] = coord[u] + w`。由于图上所有连通块相互独立且单块跨度严格小于 $10^9$，只需逐连通块赋值检验即可。",
+          "brute_force_bottleneck": "相比在线暴力 BFS 对每条边反复重搜，离线做法一次性建好整张图后，每个连通块只需选定一个起点赋予基准坐标 `coord[start] = 0`，做**唯一一次**图遍历即可推出块内所有点的坐标并检查每一条边，总复杂度直接降到严格线性 $O(N + M)$。",
+          "core_insight_walkthrough": "采用前向星（`head`/`to`/`nxt`/`wt`）存储全部 $2M$ 条双向有向边，维护 `visited[u]` 与 `coord[u]`。顺序扫描每个顶点 `start = 1..N`：若尚未访问，则令 `coord[start] = 0` 并压入显式栈 `stk` 启动迭代 DFS。每次弹出 `u` 并遍历其所有邻边 `(u -> v, w)`，算出期望坐标 `expected = coord[u] + w`：若 `v` 未访问则赋值并入栈；若 `v` 已访问但 `coord[v] != expected`，说明存在净权值非零的矛盾环，立刻输出 `No`。全部连通块无冲突则输出 `Yes`。",
+          "pitfalls": [
+            "在 $N = 10^5$ 的链状数据上，递归版 DFS 极易在默认栈空间较小的评测环境下栈溢出（RE），因此必须使用显式栈（迭代 DFS）或队列（BFS）。",
+            "建图时双向边条数为 $2M$，前向星数组 `to`/`nxt`/`wt` 的容量必须开到 `2 * m`，避免数组越界。",
+            "切勿用 `coord[v] == 0` 代替 `visited[v]` 判断是否访问过，因为连通块内其他点的合法相对坐标完全可能恰好等于 $0$。"
+          ],
+          "annotated_code_notes": "前向星 `head/to/nxt/wt` 紧凑无额外指针开销；外层 `for (start = 1..n)` 覆盖所有连通块与孤立点（含 $M=0$ 场景）；内层显式栈 `stk` 逐条校验 `coord[v] == coord[u] + wt[e]`，一旦冲突立即终止返回 `No`。",
+          "pattern_mantra": "等式建双向权边，块内定零推全员；已访核对势能值，显式栈防链爆栈。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0358",
+    "batch_id": "pub_018",
+    "code": "V7PUB_P3_096",
+    "pid": "V7PUB_P3_096",
+    "slug": "v7pub_p3_096",
+    "source_uid": "elite_mock:public:V7PUB_P3_096",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_16_hash_trie_csps_subtask",
+    "primary_kp": "p3_16_hash_trie_csps_subtask",
+    "secondary_kps": [
+      "p2_05_binary_answer",
+      "p2_01_struct_custom_sort"
+    ],
+    "difficulty_rating": 1769,
+    "difficulty_tier": "A",
+    "difficulty_calibration_basis": "国内名校联考 CSP-S联考 原创改编规格 (Phase 3, p3_16_hash_trie_csps_subtask) -> OI 1769",
+    "tags": [
+      "CSP-S联考",
+      "字符串",
+      "字符串哈希",
+      "Trie",
+      "二分答案"
+    ],
+    "url": "",
+    "title": "跨海大桥承重校验",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某座跨海大桥启用了智能货车分流系统。现有 $n$ 辆重型工程货车准备通过大桥，第 $i$ 辆货车拥有一个仅由小写英文字母组成的非空通行编号字符串 $S_i$，以及车身总载重 $w_i$。\n\n大桥一共有 $K$ 条独立的桥墩通行通道。为统一调度，收费龙门架需要选定一个全局的**非负整数前缀截断长度 $L$**（$L \\ge 0$）：\n- 对第 $i$ 辆货车，系统取其编号的前 $\\min(|S_i|, L)$ 个字符作为该车的**通道识别标签** $P_i(L)$（特别地，当 $L = 0$ 时，所有货车的标签均为空串 `\"\"`；当 $|S_i| < L$ 时，该车的标签保持为完整编号 $S_i$）。\n- 所有拥有**完全相同**通道识别标签的货车会被调度至同一条通行通道，不同标签必须分配到不同的通道。\n- 每条被使用的通道所承受的**通道总承重**，等于被分流到该通道的所有货车载重 $w_i$ 之和。\n\n一种截断长度 $L$ 被称为**合法的**，当且仅当在此截断长度下产生的**不同通道识别标签的总数不超过 $K$**（即所有货车都能分配到这 $K$ 条通道中，通道允许空闲）。\n\n请你合理选择一个合法的截断长度 $L$，使得**所有通道中承重最大值尽可能小**，并输出这个最小化的最大通道承重。\n\n## 输入格式\n\n第一行包含两个正整数 $n, K$，分别表示货车数量与大桥可用通道上限。\n\n接下来 $n$ 行，第 $i$ 行包含一个仅由小写英文字母组成的非空字符串 $S_i$ 和一个正整数 $w_i$，中间用单个空格隔开，分别表示第 $i$ 辆货车的编号和载重。\n\n## 输出格式\n\n输出一行一个整数，表示在所有合法截断长度下，最大单通道总承重的最小值。\n\n## 样例解释\n\n- **样例 1**：\n  - 取 $L = 0$ 时，所有 4 辆车标签均为 `\"\"`，共 1 个标签（$\\le 2$），最大通道承重为 $5+6+4+10 = 25$。\n  - 取 $L = 1$ 时，标签为 `\"a\"`（承重 $5+6+4=15$）与 `\"b\"`（承重 $10$），共 2 个标签（$\\le 2$），最大通道承重为 $15$。\n  - 取 $L = 2$ 时，出现 4 个不同标签，超过通道数上限 $K = 2$，不合法。\n  - 因此最小化的最大通道承重为 `15`。\n- **样例 2**：\n  - 取 $L = 2$ 时，编号 `\"a\"` 长度不足 $2$，标签保持 `\"a\"`（承重 $8$）；`\"ab\"` 与 `\"abcd\"` 的前 2 位均为 `\"ab\"`（总承重 $7+6=13$）；`\"ac\"` 标签为 `\"ac\"`（承重 $5$）。共 3 个不同标签（$\\le 3$），最大通道承重为 `13`。\n  - 取 $L = 3$ 时会产生 `\"a\"`, `\"ab\"`, `\"ac\"`, `\"abc\"` 共 4 个标签，不合法。故最优解为 `13`。\n- **样例 3**：\n  - 两辆编号同为 `\"bridge\"` 的货车无论 $L$ 取多大都必定进入同一通道，合并承重 $2 \\times 10^9$；取 $L = 3$ 时拆出 `\"br\"`（承重 $5 \\times 10^8$）与 `\"bri\"`（承重 $2 \\times 10^9$），共 2 个通道（$\\le 3$），答案为 `2000000000`。\n\n## 数据范围\n\n对于全部测试数据，保证：\n- $1 \\le K \\le n \\le 100\\,000$；\n- $1 \\le w_i \\le 10^9$；\n- $S_i$ 仅由小写英文字母 `a`–`z` 构成，$|S_i| \\ge 1$，且 $\\sum_{i=1}^{n} |S_i| \\le 300\\,000$。\n\n| Subtask | 分值 | 数据范围与特殊性质 |\n| :---: | :---: | :--- |\n| 1 | 25 | $n \\le 100$，$\\sum |S_i| \\le 500$ |\n| 2 | 35 | $n \\le 10\\,000$，$\\sum |S_i| \\le 200\\,000$ |\n| 3 | 40 | $n \\le 100\\,000$，$\\sum |S_i| \\le 300\\,000$ |\n",
+    "samples": [
+      {
+        "input": "4 2\nab 5\nac 6\nad 4\nba 10\n",
+        "output": "15\n"
+      },
+      {
+        "input": "4 3\na 8\nab 7\nac 5\nabcd 6\n",
+        "output": "13\n"
+      },
+      {
+        "input": "3 3\nbridge 1000000000\nbridge 1000000000\nbr 500000000\n",
+        "output": "2000000000\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(k, items):\n    out = [f\"{len(items)} {k}\"]\n    for s, w in items:\n        out.append(f\"{s} {w}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260960 + cid * 131)\n\n    if cid == 1:\n        # Subtask 1 minimal boundary: n=1, K=1\n        emit(1, [(\"z\", 1000000000)])\n    elif cid == 2:\n        # Subtask 1 nested prefixes & branching\n        items = []\n        bases = [\"a\", \"aa\", \"aaa\", \"aab\", \"ab\", \"aba\", \"abb\", \"b\", \"ba\", \"baa\", \"bab\", \"bb\"]\n        for i in range(24):\n            s = bases[i % len(bases)] + (\"\" if i < 12 else rng.choice([\"a\", \"b\", \"c\"]))\n            items.append((s, rng.randint(10, 500)))\n        emit(7, items)\n    elif cid == 3:\n        # Subtask 1 K=1 boundary with distinct first letters -> ONLY L=0 is valid!\n        items = []\n        prefixes = [\"al\", \"be\", \"ga\"]\n        for i in range(45):\n            pref = prefixes[i % 3]\n            suf = \"\".join(rng.choice(\"abcde\") for _ in range(rng.randint(1, 3)))\n            items.append((pref + suf, rng.randint(100000, 1000000000)))\n        emit(1, items)\n    elif cid == 4:\n        # Subtask 1 max scale: n=100, sum|S|<=500, duplicates + large weights\n        pool = [\"x\", \"xy\", \"xyz\", \"xz\", \"y\", \"ya\", \"yb\", \"yba\", \"z\", \"zz\", \"zza\", \"zzb\", \"a\", \"ab\", \"abc\", \"abd\"]\n        items = []\n        for i in range(100):\n            s = pool[i % len(pool)]\n            if i % 5 == 0 and len(s) <= 3:\n                s = s + rng.choice(\"abc\")\n            items.append((s, rng.choice([1000000000, 800000000, 500000000, 250000000])))\n        emit(14, items)\n    elif cid == 5:\n        # Subtask 2 anti-brute-force: 180 long shared-prefix strings + one 80000-len string (sum|S|~=197000, <2KB ZIP!)\n        items = []\n        base = \"a\" * 645\n        for i in range(180):\n            c1 = chr(ord(\"a\") + (i // 26))\n            c2 = chr(ord(\"a\") + (i % 26))\n            s = base + c1 + c2 + \"bcd\"\n            items.append((s, (i % 7 + 1) * 100000000))\n        items.append((\"a\" * 79999 + \"b\", 999999999))\n        emit(60, items)\n    elif cid == 6:\n        # Subtask 2 long nested prefix ladder: 'a' * (10*i), i=1..185 -> sum|S|=172050\n        items = []\n        for i in range(1, 186):\n            items.append((\"a\" * (10 * i), (i % 11 + 1) * 50000000))\n        emit(120, items)\n    elif cid == 7:\n        # Subtask 2 dense 4-letter Trie with internal ends & branching\n        items = []\n        w_pool = [100000000, 250000000, 500000000, 750000000, 1000000000]\n        # Structured prefixes of lengths 1..7 over 'a'..'d'\n        dict_strs = []\n        for ln in range(1, 7):\n            cnt = min(400, 4 ** ln)\n            for idx in range(cnt):\n                v = idx\n                chars = []\n                for _ in range(ln):\n                    chars.append(chr(ord(\"a\") + (v & 3)))\n                    v >>= 2\n                dict_strs.append(\"\".join(reversed(chars)))\n        for i in range(5000):\n            s = dict_strs[(i * 37 + (i // 50)) % len(dict_strs)]\n            if i % 7 == 0:\n                s = s + \"ab\"\n            items.append((s, w_pool[i % len(w_pool)]))\n        emit(900, items)\n    elif cid == 8:\n        # Subtask 2 K=n with massive duplicates & 64-bit overflow stress (strictly lowercase a-z)\n        items = []\n        dict_strs = [f\"br{chr(ord('a') + i // 26)}{chr(ord('a') + i % 26)}\" for i in range(500)]\n        for i in range(10000):\n            s = dict_strs[i % len(dict_strs)]\n            if i % 10 == 0:\n                s = s[:3]\n            items.append((s, 1000000000 if (i % 2 == 0) else 999999999))\n        emit(10000, items)\n    elif cid == 9:\n        # Subtask 3 max n=100000, sum|S|=300000 (structured 3-char strings, ultra-compact ZIP)\n        items = []\n        w_pool = [1000000000, 700000000, 400000000, 200000000, 100000000]\n        # 500 distinct 3-char strings cycled cleanly inside DEFLATE 32KB window\n        dict3 = []\n        for idx in range(500):\n            c1 = chr(ord(\"a\") + (idx // 25))\n            c2 = chr(ord(\"a\") + ((idx // 5) % 5))\n            c3 = chr(ord(\"a\") + (idx % 5))\n            dict3.append(c1 + c2 + c3)\n        for i in range(100000):\n            items.append((dict3[i % 500], w_pool[i % len(w_pool)]))\n        emit(100, items)\n    elif cid == 10:\n        # Subtask 3 large n=40000 binary alphabet tree with exact K boundary\n        items = []\n        w_pool = [1000000000, 500000000, 300000000, 100000000]\n        dict_strs = []\n        for ln in range(1, 9):\n            limit = min(64, 1 << ln)\n            for mask in range(limit):\n                s = \"\".join(\"a\" if ((mask >> b) & 1) == 0 else \"b\" for b in range(ln - 1, -1, -1))\n                dict_strs.append(s)\n        m_dict = len(dict_strs)\n        for i in range(40000):\n            items.append((dict_strs[i % m_dict], w_pool[i % len(w_pool)]))\n        emit(200, items)\n    elif cid == 11:\n        # Subtask 3 ultra-long max_len=60000 & sum|S|~=299000 (anti-recursion & anti-brute-force)\n        items = []\n        pref = \"m\" * 1190\n        for i in range(200):\n            c1 = chr(ord(\"a\") + (i // 26))\n            c2 = chr(ord(\"a\") + (i % 26))\n            items.append((pref + c1 + c2 + \"xyz\", (i % 9 + 1) * 100000000))\n        items.append((\"m\" * 59999 + \"z\", 1000000000))\n        emit(150, items)\n    elif cid == 12:\n        # Subtask 3 mixed lengths + prefix cliff where tags(L) <= K < tags(L+1)\n        items = []\n        w_pool = [900000000, 600000000, 300000000, 150000000, 50000000]\n        pats = []\n        for i in range(600):\n            ln = 2 + (i % 9)\n            x = i + 1\n            cs = []\n            for _ in range(ln):\n                cs.append(chr(ord(\"a\") + (x % 4)))\n                x = (x * 13 + 7) // 3\n            pats.append(\"\".join(cs))\n        for i in range(25000):\n            s = pats[i % 600]\n            items.append((s, w_pool[i % len(w_pool)]))\n        emit(180, items)\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 35,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力枚举截断长度 + map 字符串分组统计（部分分）",
+        "time_complexity": "O(L_max · (Σ|S_i|) · log n)",
+        "space_complexity": "O(Σ|S_i|)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <map>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<string> strs(n);\n    vector<long long> w(n);\n    int max_len = 0;\n    long long total_w = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> strs[i] >> w[i];\n        max_len = max(max_len, static_cast<int>(strs[i].size()));\n        total_w += w[i];\n    }\n\n    long long ans = total_w;\n    for (int len = 0; len <= max_len; ++len) {\n        map<string, long long> bucket;\n        for (int i = 0; i < n; ++i) {\n            int take = min(static_cast<int>(strs[i].size()), len);\n            bucket[strs[i].substr(0, static_cast<size_t>(take))] += w[i];\n        }\n        if (static_cast<int>(bucket.size()) <= k) {\n            long long cur_max = 0;\n            for (const auto& kv : bucket) {\n                if (kv.second > cur_max) cur_max = kv.second;\n            }\n            if (cur_max < ans) ans = cur_max;\n        }\n    }\n\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n$ 个带权字符串与通道上限 $K$，选择一个全局截断长度 $L \\ge 0$，把每个串映射为长度 $\\min(|S_i|, L)$ 的前缀标签；要求不同标签个数不超过 $K$，在此前提下最小化『单个标签对应货车的总载重最大值』。注意当 $L = 0$ 时只有唯一空标签，因 $K \\ge 1$ 必然合法。",
+          "brute_force_bottleneck": "考场拿部分分最稳妥的办法是直接按定义枚举 $L = 0, 1, \\dots, \\max |S_i|$，每次对全部字符串调用 `substr` 截断并插入 `std::map<string, long long>` 累加权值。单次枚举就要复制总长高达 $\\sum |S_i|$ 的字符串并做 $O(n \\log n)$ 次字符串比较，总复杂度 $O(L_{\\max} \\cdot \\sum |S_i| \\cdot \\log n)$，在 Subtask 1（$\\sum |S_i| \\le 500$）可轻松通过，但在长串数据（如 $L_{\\max} = 8000$）下立刻超时。",
+          "core_insight_walkthrough": "先算出所有字符串的最大长度 `max_len`（超过 `max_len` 后任何串都不会再被截短，分组不再变化）。外层枚举每个 `len ∈ [0, max_len]`，用有序映射 `bucket` 累加同标签货车载重；若 `bucket.size() <= k`，遍历 `bucket` 求出本次最大通道承重并更新全局最小值 `ans`。这在 CSP-S 考场上既是极佳的 Subtask 1 骗分程序，也是验证正解的黄金对拍器。",
+          "pitfalls": [
+            "不要忘记枚举 $L = 0$！当 $K = 1$ 且字符串首字母各不相同时，唯一合法的截断长度就是 $L = 0$。",
+            "单个通道载重之和最大可达 $n \\times 10^9 = 10^{14}$，`bucket` 的值类型与答案 `ans` 必须全部用 `long long`。",
+            "截取前缀时需用 `min(|S_i|, len)` 避免依赖越界行为或概念混淆，保持与题面定义严格一致。"
+          ],
+          "annotated_code_notes": "读入阶段同步记录 `max_len` 和总载重 `total_w`（即 $L=0$ 时的基准答案）；外层枚举 `len`，内层直接 `bucket[strs[i].substr(0, take)] += w[i]` 统计各通道承重，合法则取最大桶值更新 `ans`。",
+          "pattern_mantra": "考场先写暴力拍，枚举长度零到最；桶装前缀算总重，稳拿小分再优化。"
+        }
+      },
+      {
+        "approach_name": "二分最大合法截断长度 + 双模字符串滚动哈希",
+        "time_complexity": "O(Σ|S_i| + n log n log L_max)",
+        "space_complexity": "O(Σ|S_i|)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask",
+          "p2_05_binary_answer",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct TagEntry {\n    int eff_len;\n    uint32_t h1;\n    uint32_t h2;\n    long long weight;\n\n    bool same_tag(const TagEntry& other) const {\n        return eff_len == other.eff_len && h1 == other.h1 && h2 == other.h2;\n    }\n\n    bool operator<(const TagEntry& other) const {\n        if (eff_len != other.eff_len) return eff_len < other.eff_len;\n        if (h1 != other.h1) return h1 < other.h1;\n        return h2 < other.h2;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    constexpr long long MOD1 = 1000000007LL;\n    constexpr long long BASE1 = 131LL;\n    constexpr long long MOD2 = 998244353LL;\n    constexpr long long BASE2 = 13331LL;\n\n    vector<int> off(n), slen(n);\n    vector<long long> weight(n);\n    vector<uint32_t> pref1;\n    vector<uint32_t> pref2;\n    pref1.reserve(350000);\n    pref2.reserve(350000);\n\n    int max_len = 0;\n    long long total_w = 0;\n    string s;\n    for (int i = 0; i < n; ++i) {\n        cin >> s >> weight[i];\n        int m = static_cast<int>(s.size());\n        off[i] = static_cast<int>(pref1.size());\n        slen[i] = m;\n        max_len = max(max_len, m);\n        total_w += weight[i];\n\n        pref1.push_back(0U);\n        pref2.push_back(0U);\n        long long cur1 = 0, cur2 = 0;\n        for (int j = 0; j < m; ++j) {\n            long long ch = static_cast<long long>(s[j] - 'a') + 1LL;\n            cur1 = (cur1 * BASE1 + ch) % MOD1;\n            cur2 = (cur2 * BASE2 + ch) % MOD2;\n            pref1.push_back(static_cast<uint32_t>(cur1));\n            pref2.push_back(static_cast<uint32_t>(cur2));\n        }\n    }\n\n    vector<TagEntry> entries(n);\n    auto evaluate = [&](int cut) -> pair<int, long long> {\n        for (int i = 0; i < n; ++i) {\n            int take = min(slen[i], cut);\n            int idx = off[i] + take;\n            entries[i] = {take, pref1[idx], pref2[idx], weight[i]};\n        }\n        sort(entries.begin(), entries.end());\n\n        int groups = 0;\n        long long max_load = 0;\n        long long cur_sum = 0;\n        for (int i = 0; i < n; ++i) {\n            if (i == 0 || !entries[i].same_tag(entries[i - 1])) {\n                ++groups;\n                cur_sum = entries[i].weight;\n            } else {\n                cur_sum += entries[i].weight;\n            }\n            if (cur_sum > max_load) max_load = cur_sum;\n        }\n        return {groups, max_load};\n    };\n\n    int lo = 0, hi = max_len;\n    long long ans = total_w;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        pair<int, long long> res = evaluate(mid);\n        if (res.first <= k) {\n            if (res.second < ans) ans = res.second;\n            lo = mid + 1;\n        } else {\n            hi = mid - 1;\n        }\n    }\n\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "观察截断长度 $L$ 增大时的分组演化规律：原本在长度 $L$ 下标签不同的两辆车，在长度 $L+1$ 下绝不会合并回同一标签（要么已在前 $L$ 位某处不同，要么一短一长长度始终不同）。因此 $L$ 每增大 $1$，等价类划分只会**不断细化**。",
+          "brute_force_bottleneck": "暴力法存在两大瓶颈：一是线性枚举全部 $L \\in [0, L_{\\max}]$ 次数过多，二是每次截取和比较字符串本体耗时过长。借助划分细化的单调性，我们可以把外层枚举优化为**二分查找**；借助前缀滚动哈希，可以把任意前缀的提取与比较压缩到 $O(1)$。",
+          "core_insight_walkthrough": "由等价类细化性质直接推出两条关键单调性：\n1. 不同标签总数 `groups(L)` 随 $L$ 增大**单调不降**；\n2. 最大单通道承重 `max_load(L)` 随 $L$ 增大**单调不增**（因为每个桶只会拆成更小的正权子桶）。\n因此，我们只需在 $[0, L_{\\max}]$ 上二分**最大的合法长度 $L^*$**，满足 `groups(L^*) <= K`，此时 `max_load(L^*)` 必然就是全局最小化的最大通道承重！\n具体实现上，预处理每个串的双模前缀哈希（如 `MOD1 = 1e9+7, BASE1 = 131` 与 `MOD2 = 998244353, BASE2 = 13331`）存入扁平数组 `pref1`/`pref2`。每次 `evaluate(mid)` 时，对每辆车 $O(1)$ 取出三元组 `(eff_len, h1, h2)` 并附带 `weight`，排序后线性合并相同三元组，即可在 $O(n \\log n)$ 内同时算出 `groups` 与 `max_load`。",
+          "pitfalls": [
+            "单哈希（尤其自然溢出或单一常见模数）在 CSP-S 联考中极易被构造数据卡冲突，务必采用双模数 + 不同基数的双哈希，并把有效长度 `eff_len = min(|S_i|, L)` 一并纳入比较键。",
+            "切勿为每个字符串单独开 `vector<uint32_t>` 导致 $10^5$ 次小堆分配拖慢常数，应使用扁平一维数组配起始偏移 `off[i]`（每个串预留 `len + 1` 个槽位，首槽放空串哈希 `0`）。",
+            "字符映射建议用 `(s[j] - 'a') + 1` 而非 `s[j] - 'a'`，避免 `'a'`、`'aa'` 等全 `'a'` 前缀哈希值恒为 $0$（尽管带上了 `eff_len`，非零映射仍是哈希好习惯）。"
+          ],
+          "annotated_code_notes": "`pref1`/`pref2` 扁平存储所有串的前缀双哈希，`off[i]` 指向第 $i$ 串的空前缀位置；`evaluate(cut)` 提取 `TagEntry{eff_len, h1, h2, w}` 后排序并线性扫一遍合并同标签载重；主函数二分最大满足 `res.first <= k` 的 `mid` 并维护最小化最大承重 `ans`。",
+          "pattern_mantra": "前缀加长只拆不合，组数递增极值递减；二分最大合法长度，双模哈希配长排序。"
+        }
+      },
+      {
+        "approach_name": "Trie 字典树建树 + 按深度线性扫描（最优线性解）",
+        "time_complexity": "O(Σ|S_i|)",
+        "space_complexity": "O(26 · Σ|S_i|)",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_16_hash_trie_csps_subtask",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<array<int, 26>> nxt;\n    vector<long long> sub_load;\n    vector<long long> end_load;\n    vector<int> depth;\n\n    nxt.reserve(300005);\n    sub_load.reserve(300005);\n    end_load.reserve(300005);\n    depth.reserve(300005);\n\n    auto new_node = [&](int d) -> int {\n        int id = static_cast<int>(nxt.size());\n        nxt.push_back(array<int, 26>{});\n        sub_load.push_back(0LL);\n        end_load.push_back(0LL);\n        depth.push_back(d);\n        return id;\n    };\n\n    new_node(0);  // root = 0\n\n    int max_len = 0;\n    string s;\n    for (int i = 0; i < n; ++i) {\n        long long w;\n        cin >> s >> w;\n        int m = static_cast<int>(s.size());\n        if (m > max_len) max_len = m;\n\n        int u = 0;\n        sub_load[u] += w;\n        for (int j = 0; j < m; ++j) {\n            int c = s[j] - 'a';\n            int v = nxt[u][c];\n            if (v == 0) {\n                v = new_node(j + 1);\n                nxt[u][c] = v;\n            }\n            u = v;\n            sub_load[u] += w;\n        }\n        end_load[u] += w;\n    }\n\n    vector<int> cnt_at(max_len + 2, 0);\n    vector<int> end_cnt_at(max_len + 2, 0);\n    vector<long long> max_sub_at(max_len + 2, 0LL);\n    vector<long long> max_end_at(max_len + 2, 0LL);\n\n    int total_nodes = static_cast<int>(nxt.size());\n    for (int u = 0; u < total_nodes; ++u) {\n        int d = depth[u];\n        ++cnt_at[d];\n        if (sub_load[u] > max_sub_at[d]) max_sub_at[d] = sub_load[u];\n        if (end_load[u] > 0) {\n            ++end_cnt_at[d];\n            if (end_load[u] > max_end_at[d]) max_end_at[d] = end_load[u];\n        }\n    }\n\n    long long ans = sub_load[0];\n    int frozen_tags = 0;\n    long long frozen_max_load = 0;\n\n    for (int len = 0; len <= max_len; ++len) {\n        int total_tags = cnt_at[len] + frozen_tags;\n        long long cur_max_load = max(max_sub_at[len], frozen_max_load);\n        if (total_tags <= k && cur_max_load < ans) {\n            ans = cur_max_load;\n        }\n        frozen_tags += end_cnt_at[len];\n        if (max_end_at[len] > frozen_max_load) {\n            frozen_max_load = max_end_at[len];\n        }\n    }\n\n    cout << ans << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将全部货车编号插入同一棵字典树（Trie），树中深度为 $d$ 的每个节点恰好一一对应一个出现过的长度为 $d$ 的前缀。我们需要对每个截断长度 $L \\in [0, L_{\\max}]$ 精确刻画它产生的所有通道标签及各自承重。",
+          "brute_force_bottleneck": "二分 + 哈希解法虽然足够快，但仍有 $O(n \\log n \\log L_{\\max})$ 的排序与二分开销及极微小的理论哈希碰撞概率。能否直接利用 Trie 的树形结构，一次建树、一趟扫描，在严格线性 $O(\\sum |S_i|)$ 时间、零哈希碰撞风险下算出所有 $L$ 的精确结果？",
+          "core_insight_walkthrough": "在插入每个字符串 $S_i$ 时，沿路径上所有节点 $u$（包括根 `0`）累加 `sub_load[u] += w_i`，并在终止节点额外累加 `end_load[u] += w_i`。现在固定一个截断长度 $L$，分析所有货车最终落入的通道标签，恰好分为互不重叠的两类：\n1. **长度 $\\ge L$ 的货车**：它们被截断到恰好长度 $L$，全部落入深度等于 $L$ 的 Trie 节点 $u$，每个此类节点形成 1 个标签，通道总承重恰好为 `sub_load[u]`；\n2. **长度 $< L$ 的货车**：它们长度不足 $L$，标签冻结为自身完整串，只能与**完全相同**的串共享通道！因此每个深度 $< L$ 且 `end_load[v] > 0` 的节点 $v$ 各自冻结为 1 个独立标签，通道总承重恰好为 `end_load[v]`（注意不是 `sub_load[v]`，因为更长的串已继续向下分流！）。\n于是只需一次遍历全部 Trie 节点，按深度 `d` 统计四项桶信息：`cnt_at[d]`（深度 $d$ 节点数）、`max_sub_at[d]`（深度 $d$ 最大 `sub_load`）、`end_cnt_at[d]`（深度 $d$ 有串结尾的节点数）、`max_end_at[d]`（深度 $d$ 最大 `end_load`）。最后从 $L = 0$ 到 `max_len` 线性扫描，维护前缀累计量 `frozen_tags` 与 `frozen_max_load`，即可 $O(1)$ 得到每个 $L$ 的精确标签数与最大承重！",
+          "pitfalls": [
+            "最核心易错点：对深度 $< L$ 的已结束字符串，其贡献是 `end_load[v]` 而不是 `sub_load[v]`！若误用 `sub_load[v]` 会把穿过 `v` 的更长串错误地算进短串通道。",
+            "更新 `frozen_tags` 和 `frozen_max_load` 必须在处理完当前深度 `len` 之后执行，因为深度恰好等于 `len` 的结尾串已经统计在 `cnt_at[len]` 和 `max_sub_at[len]` 中，不可重复计算。",
+            "不要用递归 DFS 遍历 Trie，因为单串长度可达 $60\\,000$ 以上容易栈溢出；直接按节点编号 `0 .. total_nodes - 1` 线性遍历并按 `depth[u]` 归桶，既快又绝对安全。"
+          ],
+          "annotated_code_notes": "采用 `vector<array<int, 26>> nxt` 动态按需分配节点（$\\sum |S_i| \\le 3 \\times 10^5$ 约占 31 MB 内存，充裕安全）；插串同时维护 `sub_load`/`end_load`/`depth`；一趟循环填好四个深度桶后，再用线性前缀扫描同时维护冻结短串信息，零排序零哈希线性求解。",
+          "pattern_mantra": "全串建树记子树和，终点单留冻结重；当前深取整子树，浅层冻结前缀滚。"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,380 @@
+[
+  {
+    "code": "V7EXM_P1_075",
+    "pid": "V7EXM_P1_075",
+    "slug": "v7exm_p1_075",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_075",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_node_codes": [
+      "p1_03_array_string",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "title": "地铁高峰换乘调度",
+    "difficulty_rating": 978,
+    "tags": [
+      "GESP3-4仿真",
+      "思维建模",
+      "p1_05_simulation"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n早高峰期间，某地铁换乘枢纽的换乘大厅需要承接来自 1 号线的 $n$ 批换乘乘客，并将他们通过 2 号线列车疏散。\n\n各批乘客按到达时刻**非降序**依次抵达换乘大厅的限流闸机：第 $i$ 批乘客在时刻 $t_i$（单位：秒）到达，包含 $p_i$ 名乘客，整体占用空间权重为 $w_i$。换乘大厅初始为空（当前总权重为 $0$），允许同时滞留在大厅内的乘客总权重安全上限为 $W$。\n\n2 号线接驳列车从时刻 $D$ 开始，每隔 $D$ 秒发出一班，即发车时刻依次为 $D, 2D, 3D, \\dots$。每班列车最多可装载总权重为 $C$ 的乘客。系统严格执行以下调度规则：\n\n1. **同刻先发后进**：若某时刻既有列车发车又有乘客到达，先完成该时刻的列车发车清客，再按输入顺序依次处理该时刻到达的各批乘客。\n2. **带权限流与分流**：当第 $i$ 批乘客到达闸机时，若满足 $w_i \\le C$ 且“当前大厅内总权重 $+ w_i \\le W$”，则该批乘客整批进入大厅并排在等候队列队尾；否则（单班列车无法承载该批乘客，或放入后将超出大厅承载上限 $W$），闸机立即触发限流，该批乘客整批被分流至地面接驳公交，不进入大厅。\n3. **先到先上、整批登车**：每班列车发车时，若大厅内有等候乘客，列车从队头起依次检查：只要将该批乘客装入本班列车后，本班已装总权重不超过 $C$，就让该批乘客整批登车并立即离开大厅；一旦队头下一批乘客装入后会超过 $C$（或队列已空），本班列车停止登车并立即发车（排在后面的乘客不得插队）。若某班列车发车时大厅为空，则为空车发车，不计入实际载客班次。\n4. **收尾清客**：全部 $n$ 批乘客到达处理完毕后，若大厅内仍有滞留乘客，后续列车仍按每 $D$ 秒一班继续发车，直至大厅内所有乘客全部登车完毕。\n\n请你模拟整个换乘调度过程，并统计输出以下 4 项核心指标：\n- 被分流至地面接驳公交的总人数；\n- 实际载客（至少运送了 1 批乘客）的列车总班次数；\n- 整个过程中换乘大厅内出现过的最大瞬时总权重；\n- 所有成功登车乘客的总等待时间（若第 $i$ 批乘客搭乘发车时刻为 $T_i$ 的列车，则该批贡献等待时间 $(T_i - t_i) \\times p_i$）。\n\n## 输入格式\n\n第一行包含四个整数 $n, D, C, W$，分别表示到达乘客批次数、列车发车间隔（秒）、单班列车最大装载权重、换乘大厅最大安全承载总权重。\n\n接下来 $n$ 行，第 $i$ 行包含三个整数 $t_i, p_i, w_i$，分别表示第 $i$ 批乘客的到达时刻、人数和整体占用权重。输入保证 $t_1 \\le t_2 \\le \\dots \\le t_n$。\n\n## 输出格式\n\n输出一行四个整数，以空格分隔，依次表示：被分流总人数、实际载客列车班次数、大厅最大瞬时总权重、所有登车乘客的总等待时间。\n\n## 数据范围\n\n- 对于所有测试数据，保证：\n  $1 \\le n \\le 5 \\times 10^4$，$1 \\le D \\le 10^5$，$1 \\le C \\le 10^9$，$C \\le W \\le 10^{12}$；\n  $1 \\le t_1 \\le t_2 \\le \\dots \\le t_n \\le 10^{10}$，$1 \\le p_i \\le 1000$，$1 \\le w_i \\le 10^9$。\n- **子任务 1（30 分）**：$n \\le 1500$，$t_n \\le 2 \\times 10^5$，$D \\le 200$。\n- **子任务 2（30 分）**：$n \\le 6000$，$t_n \\le 5 \\times 10^9$。\n- **子任务 3（40 分）**：无特殊限制。\n\n## 样例说明\n\n对于样例 1（$n=4, D=10, C=10, W=14$）：\n- 时刻 $2$：第 1 批（$p=3, w=6$）进站，大厅权重为 $6$；\n- 时刻 $5$：第 2 批（$p=4, w=7$）进站，大厅权重为 $13$；\n- 时刻 $8$：第 3 批（$p=2, w=3$）若进站权重将达 $16 > 14$，被分流（分流人数 $+2$）；\n- 时刻 $10$：先发第 1 班车，载走第 1 批（权重 $6$，第 2 批加入后 $6+7>10$ 无法上车），等待时间贡献 $(10-2)\\times 3 = 24$，大厅剩余权重 $7$；随后第 4 批（$p=5, w=5$）进站，大厅权重变为 $12$；\n- 时刻 $20$：第 2 班车载走第 2 批，等待时间贡献 $(20-5)\\times 4 = 60$；\n- 时刻 $30$：第 3 班车载走第 4 批，等待时间贡献 $(30-10)\\times 5 = 100$。\n最终分流人数 $2$，实际载客班次 $3$，大厅最大瞬时权重 $13$，总等待时间 $24 + 60 + 100 = 184$。\n",
+    "samples": [
+      {
+        "input": "4 10 10 14\n2 3 6\n5 4 7\n8 2 3\n10 5 5\n",
+        "output": "2 3 13 184\n"
+      },
+      {
+        "input": "5 5 8 20\n1 2 9\n3 3 4\n3 1 4\n18 5 6\n19 2 2\n",
+        "output": "2 2 8 20\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 1
+          },
+          {
+            "seed": 2
+          },
+          {
+            "seed": 3
+          },
+          {
+            "seed": 4
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 5
+          },
+          {
+            "seed": 6
+          },
+          {
+            "seed": 7
+          },
+          {
+            "seed": 8
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 9
+          },
+          {
+            "seed": 10
+          },
+          {
+            "seed": 11
+          },
+          {
+            "seed": 12
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(D, C, W, items):\n    items.sort(key=lambda x: x[0])\n    out = [f\"{len(items)} {D} {C} {W}\"]\n    for t, p, w in items:\n        out.append(f\"{t} {p} {w}\")\n    print(\"\\n\".join(out))\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260150 + cid * 97)\n\n    if cid == 1:\n        # 最小极端边界：n=1, D=1, C==W, t==D, w==C==W\n        emit(1, 10, 10, [\n            (1, 7, 10),\n        ])\n    elif cid == 2:\n        # 综合小边界：w > C 分流、同刻先清后进、恰好达上限 W、超 W 分流、空窗跳跃\n        emit(7, 100, 250, [\n            (1, 12, 101),  # w > C 立即分流\n            (2, 10, 60),\n            (2, 15, 40),   # 同刻，与上一批同乘第 1 班（60+40=100==C）\n            (5, 20, 90),\n            (6, 30, 60),   # cur_w = 250 == W\n            (6, 8, 1),     # 超 W 分流\n            (7, 25, 50),   # 恰好发车时刻到达：先发第 1 班清走 100，后进站 cur_w=200\n            (7, 18, 50),   # cur_w == 250 == W\n            (14, 14, 100), # 先发第 2 班清走 90，后尝试进站 160+100=260>250 分流\n            (15, 9, 90),   # 进站 160+90=250==W\n            (70, 33, 55),  # 跨越空窗后到达\n            (70, 11, 45),  # 同刻同乘第 11 班\n            (71, 5, 100),\n            (77, 17, 100),\n            (77, 19, 101), # w > C 分流\n            (84, 21, 50),\n            (85, 22, 50),\n            (86, 23, 51),\n            (91, 24, 100),\n            (92, 25, 100),\n        ])\n    elif cid == 3:\n        # Subtask 1 中小随机\n        D, C, W = 37, 500, 1500\n        items = []\n        t = 1\n        for _ in range(300):\n            t += rng.randint(0, 150)\n            p = rng.randint(1, 200)\n            w = rng.randint(1, 560)\n            items.append((t, p, w))\n        emit(D, C, W, items)\n    elif cid == 4:\n        # Subtask 1 满规模\n        D, C, W = 180, 1000, 4200\n        items = []\n        for _ in range(1200):\n            t = rng.randint(1, 200000)\n            p = rng.randint(1, 1000)\n            w = rng.randint(50, 1100)\n            items.append((t, p, w))\n        emit(D, C, W, items)\n    elif cid == 5:\n        # Subtask 2：D=1 + 巨大空窗跨越至 t_n=5e9（使 t_n/D = 5e9，强力击杀逐秒与不跳空窗逐班模拟）\n        D, C, W = 1, 1000, 3500\n        items = []\n        for wave in range(20):\n            base = 1 + wave * 260000000\n            for j in range(20):\n                t = min(5000000000, base + j // 2)\n                items.append((t, rng.randint(1, 500), rng.randint(1, 1080)))\n        items[-1] = (5000000000, 321, 900)\n        emit(D, C, W, items)\n    elif cid == 6:\n        # Subtask 2：高起始时间戳 + 连续高压排队\n        D, C, W = 97, 50000, 220000\n        items = []\n        t = 4000000000\n        for _ in range(1200):\n            t += rng.randint(0, 35)\n            items.append((t, rng.randint(10, 1000), rng.randint(5000, 52000)))\n        emit(D, C, W, items)\n    elif cid == 7:\n        # Subtask 2：全部分流 Hack（测试 used_trains=0, max_load=0, total_wait=0）\n        D, C, W = 1000, 50, 1000\n        items = []\n        t = 4200000000\n        for i in range(800):\n            t += (i % 17)\n            items.append((t, rng.randint(1, 1000), 51 + (i % 200)))\n        emit(D, C, W, items)\n    elif cid == 8:\n        # Subtask 2 大权值 64 位检验\n        D, C, W = 99991, 100000000, 100000000000\n        items = []\n        for i in range(2500):\n            t = 4500000000 + (i // 4) * 500000 + rng.randint(0, 5000)\n            p = rng.randint(1, 1000)\n            w = rng.randint(10000000, 105000000)\n            items.append((min(5000000000, t), p, w))\n        emit(D, C, W, items)\n    elif cid == 9:\n        # Subtask 3：D=1 多波峰大空窗跨越至 t_n=10^10（t_n/D = 10^10，击杀不跳空窗的逐班模拟）\n        D, C, W = 1, 100000000, 500000000000\n        items = []\n        centers = [1000000000 * k for k in range(1, 11)]\n        for i in range(3500):\n            c = centers[i % len(centers)]\n            t = min(10000000000, c - 1000 + rng.randint(0, 1000))\n            p = rng.randint(1, 1000)\n            w = rng.randint(1000000, 105000000)\n            items.append((t, p, w))\n        items[-1] = (10000000000, 999, 80000000)\n        emit(D, C, W, items)\n    elif cid == 10:\n        # Subtask 3：满队列积压 Hack（n=50000, W/C=50000，队列峰值达 50000，彻底击杀 O(n^2) 队列，\n        # 且 total_wait 达 ~1.25e17 < LLONG_MAX 实测极端 64 位等待时间）\n        D, C, W = 100000, 20000000, 1000000000000\n        items = []\n        for blk in range(50):\n            t = 9999900001 + blk * 1000\n            for j in range(1000):\n                p = 1000\n                w = C if (j % 2 == 0) else (C // 2 + 1)\n                items.append((t, p, w))\n        emit(D, C, W, items)\n    elif cid == 11:\n        # Subtask 3：满规模 n=50000 周期波峰（分块结构化，紧凑高压缩）\n        D, C, W = 600, 10000000, 50000000000\n        items = []\n        tpl = [(120, 3500000), (250, 6500000), (400, 4000000), (800, 10000001),\n               (600, 5000000), (999, 5000000), (333, 9999999), (777, 2500000)]\n        for wave in range(50):\n            t = 100000000 + wave * 198000000\n            for j in range(1000):\n                p, w = tpl[j % 8]\n                items.append((t, p, w))\n        emit(D, C, W, items)\n    else:\n        # Case 12: 满规模 n=50000 极端边界 Hack（t_n=10^10、同刻整倍发车、C/C+1/C/2/C/2+1 交替 + 37000+ 深队列）\n        D, C, W = 100000, 20000000, 1000000000000\n        items = []\n        tpl = [(1000, C), (777, C + 1), (1000, C // 2), (777, C // 2 + 1)]\n        for blk in range(20):\n            t = 9998100000 + blk * 100000\n            for j in range(2500):\n                p, w = tpl[j % 4]\n                items.append((t, p, w))\n        emit(D, C, W, items)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "静态数组队列与空窗班次跳跃模拟",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long D, C, W;\n    if (!(cin >> n >> D >> C >> W)) {\n        return 0;\n    }\n\n    // 静态数组模拟先进先出（FIFO）候车队列\n    vector<long long> qt(n), qw(n);\n    vector<int> qp(n);\n    int head = 0, tail = 0;\n\n    long long cur_train = 0;\n    long long cur_w = 0;\n    long long max_w = 0;\n    long long diverted_p = 0;\n    long long used_trains = 0;\n    long long total_wait = 0;\n\n    for (int i = 0; i < n; ++i) {\n        long long ti, wi;\n        int pi;\n        cin >> ti >> pi >> wi;\n\n        // 同一时刻先发车清客：处理所有发车时刻 <= ti 的班次\n        long long target_train = ti / D;\n        while (cur_train < target_train && head < tail) {\n            ++cur_train;\n            long long depart_t = cur_train * D;\n            long long loaded = 0;\n            while (head < tail && loaded + qw[head] <= C) {\n                loaded += qw[head];\n                cur_w -= qw[head];\n                total_wait += (depart_t - qt[head]) * static_cast<long long>(qp[head]);\n                ++head;\n            }\n            ++used_trains;\n        }\n        // 大厅已空时直接跳过所有空车班次\n        if (head == tail) {\n            cur_train = target_train;\n        }\n\n        // 检查单车运力上限与大厅安全承载上限\n        if (wi <= C && cur_w + wi <= W) {\n            qt[tail] = ti;\n            qp[tail] = pi;\n            qw[tail] = wi;\n            ++tail;\n            cur_w += wi;\n            if (cur_w > max_w) {\n                max_w = cur_w;\n            }\n        } else {\n            diverted_p += pi;\n        }\n    }\n\n    // 收尾清客：让队列中剩余的所有批次依次登车\n    while (head < tail) {\n        ++cur_train;\n        long long depart_t = cur_train * D;\n        long long loaded = 0;\n        while (head < tail && loaded + qw[head] <= C) {\n            loaded += qw[head];\n            cur_w -= qw[head];\n            total_wait += (depart_t - qt[head]) * static_cast<long long>(qp[head]);\n            ++head;\n        }\n        ++used_trains;\n    }\n\n    cout << diverted_p << ' ' << used_trains << ' ' << max_w << ' ' << total_wait << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "按到达时刻非降序依次处理 n 批乘客，维护换乘大厅的先进先出候车队列与当前滞留总权重；每逢整倍发车时刻 k*D 整批按队头顺序装车（不得插队），并严格遵守“同刻先发车清客、再判断限流进站”的顺序，统计分流人数、载客班次、峰值权重与总等待时间。",
+          "brute_force_bottleneck": "若按时间轴逐秒推进时钟，由于 t_n 高达 10^10，即使每批乘客间长时间无车可载也会白白空转数十亿次，在子任务 2、3 必然超时；若不跳过空车班次而逐班枚举列车，当 D 很小时同样会执行高达 10^10 次空车循环。",
+          "core_insight_walkthrough": "改用事件驱动模拟：每批乘客到达时刻 t_i 之前（含 t_i）已发出的最后一班车编号为 target_train = t_i / D。只要候车队列非空且 cur_train < target_train，就发出一班车并从队头尽量装入乘客。因为每个进站批次都满足 w_i <= C，所以每一班非空发车至少带走 1 批乘客，全过程非空发车次数不超过 n；一旦队列变空（head == tail），立刻将 cur_train 直接跃迁到 target_train，跳过中间全部空车，均摊总时间复杂度降至严格 O(n)。",
+          "pitfalls": [
+            "必须使用 64 位整数 long long 存储时间、权重与总等待时间：t_i <= 10^10、W <= 10^12，最坏总等待时间可达 10^17 量级。",
+            "单批权重 w_i 可能大于单车运力 C，若漏判 wi <= C 将导致该批永远卡在队头引发死循环。",
+            "同一时刻既有发车又有到达时，必须先完成 target_train = ti / D 的清客，再检查 cur_w + wi <= W。",
+            "全部输入读完后不要忘记收尾清客循环，将滞留在大厅中的剩余批次依次送走。"
+          ],
+          "annotated_code_notes": "用三个等长 vector 搭配 head、tail 双指针手写静态队列，避免动态容器开销；内层装车循环仅在 loaded + qw[head] <= C 时出队，保证严格 FIFO 不可插队；队列清空后立即执行 cur_train = target_train 完成 O(1) 空窗跳跃。",
+          "pattern_mantra": "同刻先清后进站，大超单车立分流；有客发车必出队，厅空跳班省千秋。"
+        }
+      },
+      {
+        "approach_name": "列车班次预分配与双指针出站核销",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct TrainPlan {\n    long long train_id;\n    long long used_weight;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long D, C, W;\n    if (!(cin >> n >> D >> C >> W)) {\n        return 0;\n    }\n\n    // 以“已预约载客列车”为状态对象，无需保存乘客等候队列\n    vector<TrainPlan> plans;\n    plans.reserve(n);\n    size_t departed = 0;\n\n    long long hall_weight = 0;\n    long long peak_weight = 0;\n    long long diverted_people = 0;\n    long long wait_total = 0;\n\n    for (int idx = 0; idx < n; ++idx) {\n        long long arr_time, grp_weight;\n        int grp_people;\n        cin >> arr_time >> grp_people >> grp_weight;\n\n        // 将所有发车时刻 <= arr_time 的已预约列车出站核销\n        long long finished_id = arr_time / D;\n        while (departed < plans.size() && plans[departed].train_id <= finished_id) {\n            hall_weight -= plans[departed].used_weight;\n            ++departed;\n        }\n\n        // 判断当前批次是否触发限流分流\n        if (grp_weight > C || hall_weight + grp_weight > W) {\n            diverted_people += grp_people;\n            continue;\n        }\n\n        hall_weight += grp_weight;\n        if (hall_weight > peak_weight) {\n            peak_weight = hall_weight;\n        }\n\n        // 依据 FIFO 不可插队性质，新批次只能拼入最后一班活跃列车，或新开下一班车\n        long long assigned_id = 0;\n        if (departed < plans.size() && plans.back().used_weight + grp_weight <= C) {\n            plans.back().used_weight += grp_weight;\n            assigned_id = plans.back().train_id;\n        } else {\n            if (departed < plans.size()) {\n                assigned_id = plans.back().train_id + 1;\n            } else {\n                assigned_id = finished_id + 1;\n            }\n            plans.push_back(TrainPlan{assigned_id, grp_weight});\n        }\n\n        wait_total += (assigned_id * D - arr_time) * static_cast<long long>(grp_people);\n    }\n\n    cout << diverted_people << ' ' << plans.size() << ' ' << peak_weight << ' ' << wait_total << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样处理带权限流与 FIFO 整批登车调度，但将观察视角从“大厅里排队的乘客”彻底切换为“被预约的载客列车序列”，在每批乘客成功进站的瞬间直接锁定其最终搭乘的列车班次。",
+          "brute_force_bottleneck": "逐秒或逐班模拟容易在超大时间戳下空转，而在乘客视角下还需要在处理完所有到达事件后额外编写一段收尾清客逻辑。",
+          "core_insight_walkthrough": "由于队列严格 FIFO 且禁止插队，若当前仍有尚未发车的已预约列车，新进站的一批乘客绝不能插到前面任何一班未满的列车中，只能尝试拼入“最后一班已预约列车 plans.back()”：若该车剩余运力足够（used_weight + grp_weight <= C），直接并入该班车；否则只能顺延开启下一班列车（编号为 plans.back().train_id + 1）。若当前没有滞留列车，则直接开启发车时刻大于 arr_time 的最早一班车（编号 finished_id + 1）。到达新批次前，只需用单调右移指针 departed 核销所有 train_id <= arr_time / D 的已发列车并扣减 hall_weight，即可精确得到瞬时大厅权重，连收尾清客循环都完全省去！",
+          "pitfalls": [
+            "核销指针 departed 必须先于限流判断执行，且判断条件是 train_id <= arr_time / D（含等号，体现同刻先发后进）。",
+            "只有当 departed < plans.size()（即末尾列车尚未发车）时，新批次才允许拼入 plans.back()。",
+            "所有被压入 plans 的列车至少载有 1 批乘客且编号严格递增，因此最终 plans.size() 恰好等于实际载客列车班次数。"
+          ],
+          "annotated_code_notes": "结构体 TrainPlan 仅记录班次编号 train_id 与已占权重 used_weight；departed 指针与 plans.push_back 均单调递增，每班列车至多入表一次、核销一次，总复杂度严格 O(n)，且每批进站时当场结算 wait_total。",
+          "pattern_mantra": "莫存长队存车次，过时班次指针消；能拼末车就拼车，拼不进去顺延挑。"
+        }
+      },
+      {
+        "approach_name": "逐秒时间轴朴素仿真（部分分）",
+        "time_complexity": "O(T + n)",
+        "space_complexity": "O(n)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_06_single_loop",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long D, C, W;\n    if (!(cin >> n >> D >> C >> W)) {\n        return 0;\n    }\n\n    vector<long long> arr_t(n), arr_w(n);\n    vector<int> arr_p(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> arr_t[i] >> arr_p[i] >> arr_w[i];\n    }\n\n    vector<long long> q_t(n), q_w(n);\n    vector<int> q_p(n);\n    int qh = 0, qt = 0;\n\n    long long cur_w = 0, max_w = 0;\n    long long diverted = 0, trains = 0, wait_sum = 0;\n    int ptr = 0;\n\n    // 逐秒推进仿真时钟：适合时间戳较小的子任务 1\n    for (long long sec = 1; ptr < n || qh < qt; ++sec) {\n        // 规则 1：同刻先发车清客\n        if (sec % D == 0 && qh < qt) {\n            long long cap = 0;\n            while (qh < qt && cap + q_w[qh] <= C) {\n                cap += q_w[qh];\n                cur_w -= q_w[qh];\n                wait_sum += (sec - q_t[qh]) * static_cast<long long>(q_p[qh]);\n                ++qh;\n            }\n            ++trains;\n        }\n        // 再按输入顺序处理该秒到达的全部乘客批次\n        while (ptr < n && arr_t[ptr] == sec) {\n            if (arr_w[ptr] <= C && cur_w + arr_w[ptr] <= W) {\n                q_t[qt] = arr_t[ptr];\n                q_p[qt] = arr_p[ptr];\n                q_w[qt] = arr_w[ptr];\n                ++qt;\n                cur_w += arr_w[ptr];\n                if (cur_w > max_w) {\n                    max_w = cur_w;\n                }\n            } else {\n                diverted += arr_p[ptr];\n            }\n            ++ptr;\n        }\n    }\n\n    cout << diverted << ' ' << trains << ' ' << max_w << ' ' << wait_sum << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "按题目字面流程，以 1 秒为步长模拟现实时间推进，在每一秒检查是否到达发车周期以及是否有乘客抵达。",
+          "brute_force_bottleneck": "时间轴循环从 sec = 1 递增至最后一班车清客完毕，总步数与最大时间戳 T 呈线性关系。当子任务 1 满足 t_n <= 2e5、D <= 200 时总步数在 5e5 以内，可在 10ms 内稳过；但子任务 2、3 的 t_n 达到 10^9 至 10^10，逐秒迭代必然超时（TLE）。",
+          "core_insight_walkthrough": "先读入全部 n 批乘客信息并维护到达下标 ptr 与候车数组队列。每一秒先判断 sec % D == 0 且队列非空则执行装车清客，再用 while 循环处理所有 arr_t[ptr] == sec 的同刻到达批次。该写法逻辑最贴近题意，非常适合作为对拍标尺或考场稳拿 30 分保底。",
+          "pitfalls": [
+            "同刻可能有多批乘客同时到达，处理到达事件必须用 while (ptr < n && arr_t[ptr] == sec) 而非单次 if。",
+            "主循环终止条件必须是 ptr < n || qh < qt，确保最后一批到达后仍能继续推进到全部登车完成。",
+            "每轮仅推进 1 秒，切勿误用于大时间戳子任务。"
+          ],
+          "annotated_code_notes": "sec 从 1 开始单步递增；先执行发车逻辑再执行到达逻辑，天然严格对齐“同刻先发后进”；对子任务 1 精确高效，在子任务 2/3 因时间跨度达 10^9 以上而超时。",
+          "pattern_mantra": "逐秒推演最直观，先清后进保底分；遇上十亿时间戳，还须跳窗省光阴。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7CCF_P1_044",
+    "pid": "V7CCF_P1_044",
+    "slug": "v7ccf_p1_044",
+    "source_uid": "ccf_adapt:exam_ccf_adapt:V7CCF_P1_044",
+    "source": "ccf_icpc",
+    "sub_source": "ccf_gesp_adapted",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "primary_kp": "p1_04_enum_optimize",
+    "secondary_node_codes": [
+      "p1_06_2d_array",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "title": "高铁换乘时刻衔接",
+    "difficulty_rating": 1135,
+    "tags": [
+      "CCF-GESP3-4同源",
+      "思维建模",
+      "p1_04_enum_optimize"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某大型高铁枢纽站设有东场（编号为 `0`）和西场（编号为 `1`）两个站场。旅客在同站场内换乘无需额外穿行时间，而从东场步行至西场（或从西场步行至东场）需要额外消耗 $S$ 分钟的跨场穿行时间。\n\n今天共有 $n$ 趟到达本枢纽的 A 线高铁和 $m$ 趟从本枢纽发出的 B 线高铁。所有列车的时刻均以 24 小时制 5 位字符串 `HH:MM` 给出（范围从 `00:00` 到 `23:59`，对应当天第 $0$ 分钟至第 $1439$ 分钟）。\n\n若一名旅客乘坐第 $i$ 趟 A 线高铁到达（到站分钟数为 $a_i$，所在站场为 $p_i$），并计划换乘第 $j$ 趟 B 线高铁出发（发车分钟数为 $b_j$，所在站场为 $q_j$），则该旅客步行到达目标站场后剩余的**富余候车时间**（单位：分钟）定义为：\n\n$$\\Delta(i, j) = (b_j - a_i) - \\begin{cases} 0, & p_i = q_j \\\\ S, & p_i \\neq q_j \\end{cases}$$\n\n现在系统收到 $q$ 次独立询问。第 $k$ 次询问给出两个整数 $L_k, R_k$，请你统计有多少对有序的换乘车次组合 $(i, j)$（$1 \\le i \\le n,\\ 1 \\le j \\le m$），满足其富余候车时间恰好落在闭区间 $[L_k, R_k]$ 内，即：\n\n$$L_k \\le \\Delta(i, j) \\le R_k$$\n\n注意：不同编号的列车即便时刻和站场完全相同，也视为不同的换乘组合；若 $b_j < a_i$ 或跨场穿行时间不足 $S$ 分钟，则 $\\Delta(i, j) < 0$，自然不会满足任何 $L_k \\ge 0$ 的询问条件。\n\n## 输入格式\n\n第一行包含四个整数 $n, m, q, S$，分别表示 A 线到达列车数、B 线出发列车数、询问次数与跨场穿行耗时（分钟）。\n\n接下来 $n$ 行，第 $i$ 行包含一个 `HH:MM` 格式的字符串与一个整数 $p_i \\in \\{0, 1\\}$，表示第 $i$ 趟到达列车的到站时刻与站场编号。\n\n接下来 $m$ 行，第 $j$ 行包含一个 `HH:MM` 格式的字符串与一个整数 $q_j \\in \\{0, 1\\}$，表示第 $j$ 趟出发列车的发车时刻与站场编号。\n\n接下来 $q$ 行，第 $k$ 行包含两个整数 $L_k, R_k$，表示第 $k$ 次询问的富余候车时间上下界。\n\n## 输出格式\n\n输出共 $q$ 行，第 $k$ 行输出一个整数，表示第 $k$ 次询问满足条件的换乘方案对 $(i, j)$ 的总数。\n\n## 数据范围\n\n- 对于所有测试数据，保证：\n  $1 \\le n, m \\le 5 \\times 10^4$，$1 \\le q \\le 5 \\times 10^4$，$0 \\le S \\le 300$；\n  所有时刻均为合法的 24 小时制字符串 `HH:MM`（`00:00` 至 `23:59`），$p_i, q_j \\in \\{0, 1\\}$；\n  $0 \\le L_k \\le R_k \\le 1439$。\n- **子任务 1（30 分）**：$n, m \\le 150$，$q \\le 400$。\n- **子任务 2（30 分）**：$n, m \\le 3000$，$q \\le 3000$。\n- **子任务 3（40 分）**：无特殊限制。\n\n## 样例说明\n\n在样例 1 中，$S = 15$，3 趟到达列车依次为 $(08{:}00, 0)$、$(08{:}10, 1)$、$(08{:}30, 0)$，3 趟出发列车依次为 $(08{:}20, 0)$、$(08{:}30, 1)$、$(08{:}50, 0)$。\n所有非负富余候车时间 $\\Delta(i, j)$ 共有 6 组：\n- $(1, 1) \\to 20$，$(1, 2) \\to 30 - 15 = 15$，$(1, 3) \\to 50$；\n- $(2, 2) \\to 20$，$(2, 3) \\to 40 - 15 = 25$；\n- $(3, 3) \\to 20$。\n因此落在 $[10, 20]$ 内的有 $4$ 组，落在 $[20, 30]$ 内的有 $4$ 组，落在 $[0, 14]$ 内的有 $0$ 组。\n",
+    "samples": [
+      {
+        "input": "3 3 3 15\n08:00 0\n08:10 1\n08:30 0\n08:20 0\n08:30 1\n08:50 0\n10 20\n20 30\n0 14\n",
+        "output": "4\n4\n0\n"
+      },
+      {
+        "input": "2 3 3 20\n00:00 0\n00:00 1\n00:00 0\n00:20 0\n23:59 0\n0 0\n0 1439\n1400 1439\n",
+        "output": "2\n5\n2\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 1
+          },
+          {
+            "seed": 2
+          },
+          {
+            "seed": 3
+          },
+          {
+            "seed": 4
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 5
+          },
+          {
+            "seed": 6
+          },
+          {
+            "seed": 7
+          },
+          {
+            "seed": 8
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "seed": 9
+          },
+          {
+            "seed": 10
+          },
+          {
+            "seed": 11
+          },
+          {
+            "seed": 12
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef fmt_t(m):\n    return f\"{m // 60:02d}:{m % 60:02d}\"\n\ndef emit(S, A, B, Q):\n    out = [f\"{len(A)} {len(B)} {len(Q)} {S}\"]\n    for t, z in A:\n        out.append(f\"{fmt_t(t)} {z}\")\n    for t, z in B:\n        out.append(f\"{fmt_t(t)} {z}\")\n    for l, r in Q:\n        out.append(f\"{l} {r}\")\n    print(\"\\n\".join(out))\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20260244 + cid * 131)\n\n    if cid == 1:\n        # 最小极端边界：00:00 与 23:59、S=0、L=R=0 与满区间\n        A = [(0, 0), (0, 1), (1439, 0)]\n        B = [(0, 0), (0, 1), (1439, 1)]\n        Q = [(0, 0), (0, 1439), (1439, 1439), (1, 1438)]\n        emit(0, A, B, Q)\n    elif cid == 2:\n        # 跨场惩罚精确边界：delta == 0, -1, 1, S\n        S = 30\n        A = [(480 + i * 5, i % 2) for i in range(18)]\n        B = [(480 + j * 5, (j + 1) % 2) for j in range(20)]\n        Q = [(0, 0), (0, 1), (0, 30), (29, 31), (10, 50), (0, 1439)]\n        for _ in range(14):\n            l = rng.randint(0, 120)\n            r = rng.randint(l, 150)\n            Q.append((l, r))\n        emit(S, A, B, Q)\n    elif cid == 3:\n        # Subtask 1 小规模随机\n        S = 15\n        A = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(100)]\n        B = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(120)]\n        Q = []\n        for _ in range(300):\n            l = rng.randint(0, 1439)\n            r = rng.randint(l, 1439)\n            Q.append((l, r))\n        emit(S, A, B, Q)\n    elif cid == 4:\n        # Subtask 1 满规模\n        S = 25\n        A = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(150)]\n        B = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(150)]\n        Q = [(0, 0), (0, 1439), (1439, 1439)]\n        for _ in range(397):\n            l = rng.randint(0, 1439)\n            r = rng.randint(l, 1439)\n            Q.append((l, r))\n        emit(S, A, B, Q)\n    elif cid == 5:\n        # Subtask 2 随机（2000*2000*2000 = 8e9 击杀 O(q*n*m) 暴力）\n        S = 12\n        A = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(2000)]\n        B = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(2000)]\n        Q = []\n        for _ in range(2000):\n            l = rng.randint(0, 1439)\n            r = rng.randint(l, 1439)\n            Q.append((l, r))\n        emit(S, A, B, Q)\n    elif cid == 6:\n        # Subtask 2：S=0 且高密度同场测试\n        S = 0\n        A = [(300 + (i // 5) * 2, 0 if i % 5 != 0 else 1) for i in range(2000)]\n        B = [(300 + (j // 5) * 2, 0 if j % 4 != 0 else 1) for j in range(2000)]\n        Q = [(rng.randint(0, 900), rng.randint(900, 1439)) for _ in range(2000)]\n        emit(S, A, B, Q)\n    elif cid == 7:\n        # Subtask 2：最大跨场惩罚 S=300\n        S = 300\n        A = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(2000)]\n        B = [(rng.randint(0, 1439), rng.randint(0, 1)) for _ in range(2000)]\n        Q = []\n        for _ in range(2000):\n            l = rng.randint(0, 1439)\n            r = rng.randint(l, 1439)\n            Q.append((l, r))\n        emit(S, A, B, Q)\n    elif cid == 8:\n        # Subtask 2 满规模：覆盖全部 0..1439 单点询问\n        S = 18\n        A = [(i // 2 % 1440, i % 2) for i in range(3000)]\n        B = [((j // 2 + 13) % 1440, (j + 1) % 2) for j in range(3000)]\n        Q = [(d, d) for d in range(1440)]\n        q_extra = [(0, d) for d in range(1440)] + [(0, 1439)] * 120\n        Q.extend(q_extra)\n        emit(S, A, B, Q)\n    elif cid == 9:\n        # Subtask 3：int32 溢出 Hack（答案高达 2.5e9 > 2^31-1！）\n        S = 10\n        A = [(480, 0)] * 50000\n        B = [(510, 0)] * 50000\n        Q = [(30, 30), (0, 1439), (0, 29), (31, 1439)] * 12500\n        emit(S, A, B, Q)\n    elif cid == 10:\n        # Subtask 3：满规模 n=m=q=50000 全 1440 分钟覆盖且打满全部 1440 个不同询问端点 K（分两段周期高压缩）\n        S = 17\n        A = []\n        B = []\n        for m_val in range(1440):\n            cnt = 35 if m_val < 1040 else 34\n            z_a = m_val & 1\n            z_b = (m_val // 2) & 1\n            A.extend([(m_val, z_a)] * cnt)\n            B.extend([(m_val, z_b)] * cnt)\n        q_part1 = [(d, d) for d in range(1440)] * 17\n        q_part2 = [(0, d) for d in range(1440)] * 17\n        q_tail = [(d, 1439) for d in range(50000 - len(q_part1) - len(q_part2))]\n        Q = q_part1 + q_part2 + q_tail\n        emit(S, A, B, Q)\n    elif cid == 11:\n        # Subtask 3：大规模双场交替波峰压力测试（40000 规模高压缩）\n        S = 45\n        A = []\n        B = []\n        for idx in range(400):\n            A.extend([(360 + idx * 2, idx & 1)] * 100)\n            B.extend([(400 + idx * 2, (idx + 1) & 1)] * 100)\n        q_tpl = [(k * 12, min(1439, k * 12 + (k * 7) % 300)) for k in range(100)]\n        Q = q_tpl * 400\n        emit(S, A, B, Q)\n    else:\n        # Case 12: 满规模极端边界 Hack（00:00、05:00、18:59、23:59，S=300）\n        S = 300\n        spots_a = [(0, 0), (0, 1), (300, 0), (1139, 1), (1439, 0)]\n        spots_b = [(0, 0), (300, 1), (1139, 0), (1439, 0), (1439, 1)]\n        A = []\n        B = []\n        for sa, sb in zip(spots_a, spots_b):\n            A.extend([sa] * 10000)\n            B.extend([sb] * 10000)\n        q_tpl = [(0, 0), (0, 1439), (1139, 1139), (1439, 1439), (300, 1139)]\n        Q = q_tpl * 10000\n        emit(S, A, B, Q)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "solutions": [
+      {
+        "approach_name": "分场值域桶计数与剪枝枚举配对",
+        "time_complexity": "O(n + m + V^2 + q)",
+        "space_complexity": "O(V)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_06_2d_array",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic const int DAY_MIN = 1440;\nstatic long long cntA[2][DAY_MIN];\nstatic long long cntB[2][DAY_MIN];\nstatic long long diff_cnt[DAY_MIN];\nstatic long long pref[DAY_MIN];\n\ninline int parse_hm(const string& s) {\n    int hh = (s[0] - '0') * 10 + (s[1] - '0');\n    int mm = (s[3] - '0') * 10 + (s[4] - '0');\n    return hh * 60 + mm;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, q, S;\n    if (!(cin >> n >> m >> q >> S)) {\n        return 0;\n    }\n\n    string ts;\n    int zone;\n    for (int i = 0; i < n; ++i) {\n        cin >> ts >> zone;\n        ++cntA[zone][parse_hm(ts)];\n    }\n    for (int j = 0; j < m; ++j) {\n        cin >> ts >> zone;\n        ++cntB[zone][parse_hm(ts)];\n    }\n\n    // 改枚举车次对为枚举值域时刻对，并做零计数剪枝与下界裁剪\n    for (int u = 0; u < 2; ++u) {\n        for (int v = 0; v < 2; ++v) {\n            int pen = (u == v) ? 0 : S;\n            for (int x = 0; x + pen < DAY_MIN; ++x) {\n                long long ca = cntA[u][x];\n                if (ca == 0) {\n                    continue;\n                }\n                for (int y = x + pen; y < DAY_MIN; ++y) {\n                    long long cb = cntB[v][y];\n                    if (cb == 0) {\n                        continue;\n                    }\n                    diff_cnt[y - x - pen] += ca * cb;\n                }\n            }\n        }\n    }\n\n    // 构建富余候车时长的一维前缀和，O(1) 响应多组区间询问\n    pref[0] = diff_cnt[0];\n    for (int d = 1; d < DAY_MIN; ++d) {\n        pref[d] = pref[d - 1] + diff_cnt[d];\n    }\n\n    for (int k = 0; k < q; ++k) {\n        int L, R;\n        cin >> L >> R;\n        long long ans = pref[R] - (L > 0 ? pref[L - 1] : 0LL);\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将 HH:MM 时刻统一换算为当天分钟数 [0, 1439]，对多组区间询问 [L, R]，统计满足 L <= (b_j - a_i) - [p_i != q_j] * S <= R 的到达/出发车次有序对 (i, j) 个数。",
+          "brute_force_bottleneck": "每次询问直接枚举所有到达列车 i 和出发列车 j 的复杂度为 O(q * n * m)。当 n = m = q = 5e4 时总运算量超过 10^14，甚至预处理枚举全部车次对也要 O(n * m) = 2.5e9 次，必然超时。",
+          "core_insight_walkthrough": "核心枚举优化在于“切换枚举对象”：车次总数高达 5e4，但一天内合法分钟数仅有 V = 1440 种！因此先按站场 0/1 分别统计每分钟的到站/发车车次桶 cntA[u][x]、cntB[v][y]。接着枚举四组站场组合 (u, v) 及起止分钟 (x, y)：利用 pen = (u==v ? 0 : S) 直接将 y 的下界裁剪到 x + pen，并对 cntA[u][x]==0 或 cntB[v][y]==0 的空分钟直接跳过剪枝，通过乘法原理累加 diff_cnt[y - x - pen] += cntA[u][x] * cntB[v][y]。最后对 diff_cnt[0..1439] 做一维前缀和，每组询问 [L, R] 仅需 O(1) 做差即可得出答案。",
+          "pitfalls": [
+            "最大合法方案对可达 n * m = 2.5e9，超出 32 位 int 上限，cntA、cntB、diff_cnt 与 pref 必须全部使用 long long。",
+            "当 L = 0 时不能访问 pref[L - 1]，必须特判 L > 0 ? pref[L - 1] : 0LL。",
+            "时刻字符串 HH:MM 手写下标换算即可，严禁引入重型正则或错误忽略前导零。",
+            "枚举 y 时从 x + pen 起步可天然过滤掉所有 delta < 0 的非法组合并避免数组负下标。"
+          ],
+          "annotated_code_notes": "DAY_MIN = 1440 为全局常量；parse_hm 在 O(1) 内将 5 位时刻转为分钟；四重外小内剪枝循环最多执行约 4 * 1440^2 / 2 ≈ 4.1e6 次，随后 prefix sum 预处理支持 O(1) 回答 5e4 次询问。",
+          "pattern_mantra": "车次虽多时刻少，按场入桶把重消；枚举分钟剪零项，差值前缀一秒敲。"
+        }
+      },
+      {
+        "approach_name": "分场排序游程压缩与双指针窗口缓存",
+        "time_complexity": "O((n + m) log(n + m) + V * U + q)",
+        "space_complexity": "O(n + m + V)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic const int MAX_M = 1440;\n\nint to_minutes(const string& hhmm) {\n    return ((hhmm[0] - '0') * 10 + (hhmm[1] - '0')) * 60\n         + ((hhmm[3] - '0') * 10 + (hhmm[4] - '0'));\n}\n\nvoid compress_sorted(const vector<int>& raw,\n                     vector<int>& vals,\n                     vector<long long>& cnts,\n                     vector<long long>& psum) {\n    vals.clear();\n    cnts.clear();\n    psum.assign(1, 0LL);\n    int len = static_cast<int>(raw.size());\n    for (int i = 0; i < len; ) {\n        int j = i;\n        while (j < len && raw[j] == raw[i]) {\n            ++j;\n        }\n        long long c = static_cast<long long>(j - i);\n        vals.push_back(raw[i]);\n        cnts.push_back(c);\n        psum.push_back(psum.back() + c);\n        i = j;\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, q, S;\n    if (!(cin >> n >> m >> q >> S)) {\n        return 0;\n    }\n\n    vector<int> rawA[2], rawB[2];\n    string s;\n    int z;\n    for (int i = 0; i < n; ++i) {\n        cin >> s >> z;\n        rawA[z].push_back(to_minutes(s));\n    }\n    for (int j = 0; j < m; ++j) {\n        cin >> s >> z;\n        rawB[z].push_back(to_minutes(s));\n    }\n\n    vector<int> aval[2], bval[2];\n    vector<long long> acnt[2], bcnt[2], apref[2], bpref[2];\n    for (int c = 0; c < 2; ++c) {\n        sort(rawA[c].begin(), rawA[c].end());\n        sort(rawB[c].begin(), rawB[c].end());\n        compress_sorted(rawA[c], aval[c], acnt[c], apref[c]);\n        compress_sorted(rawB[c], bval[c], bcnt[c], bpref[c]);\n    }\n\n    // 记忆化缓存 F(K) = 满足 0 <= delta <= K 的换乘方案总数\n    vector<long long> memo(MAX_M, -1LL);\n\n    auto calc_le = [&](int K) -> long long {\n        if (K < 0) {\n            return 0LL;\n        }\n        if (memo[K] != -1LL) {\n            return memo[K];\n        }\n        long long total = 0;\n        for (int u = 0; u < 2; ++u) {\n            int na = static_cast<int>(aval[u].size());\n            if (na == 0) {\n                continue;\n            }\n            for (int v = 0; v < 2; ++v) {\n                int nb = static_cast<int>(bval[v].size());\n                if (nb == 0) {\n                    continue;\n                }\n                int pen = (u == v) ? 0 : S;\n                int pl = 0, pr = 0;\n                for (int i = 0; i < na; ++i) {\n                    int lo = aval[u][i] + pen;\n                    int hi = lo + K;\n                    while (pl < nb && bval[v][pl] < lo) {\n                        ++pl;\n                    }\n                    while (pr < nb && bval[v][pr] <= hi) {\n                        ++pr;\n                    }\n                    if (pl < pr) {\n                        total += acnt[u][i] * (bpref[v][pr] - bpref[v][pl]);\n                    }\n                }\n            }\n        }\n        memo[K] = total;\n        return total;\n    };\n\n    for (int k = 0; k < q; ++k) {\n        int L, R;\n        cin >> L >> R;\n        cout << (calc_le(R) - calc_le(L - 1)) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将区间计数询问 [L, R] 拆分为前缀差 F(R) - F(L - 1)，其中 F(K) 表示满足 0 <= delta(i, j) <= K 的方案总数，通过排序与双指针滑动窗口按需计算 F(K)。",
+          "brute_force_bottleneck": "直接在原始未去重数组上对每次询问跑双指针耗时 O(q * (n + m))，在 5e4 规模下高达 5e9 次操作依然超时。",
+          "core_insight_walkthrough": "先按站场 0/1 分别把 A 线与 B 线时刻升序排序，再做相邻去重游程压缩（Run-Length Encoding），将至多 5e4 趟列车压缩为不超过 U <= 1440 个唯一时刻及其频次，并对 B 线频次建立前缀和 bpref。计算 F(K) 时，对每组站场 (u, v) 满足 a + pen <= b <= a + pen + K，随着 a 单调递增，左右边界指针 pl、pr 在压缩后的 bval 数组中均单调不减地右移，四组站场组合合计单次 F(K) 仅需 O(U)（至多约 1.7e4 步）！再用长度为 1440 的数组 memo[K] 缓存已算过的端点值，至多计算 V = 1440 个不同 K，整体耗时不足 20ms。",
+          "pitfalls": [
+            "区间 [L, R] 拆成 F(R) - F(L - 1) 时，L = 0 会传入 K = -1，calc_le 必须对 K < 0 立即返回 0。",
+            "双指针维护的是半开区间 [pl, pr)，其中 bval[pl] 是首个 >= a + pen 的下标，bval[pr] 是首个 > a + pen + K 的下标，务必区分 < 与 <=。",
+            "游程频次 acnt 与前缀和 bpref 相乘必须全程保持 64 位 long long，防止大规模重复时刻导致乘积溢出。"
+          ],
+          "annotated_code_notes": "compress_sorted 一次扫描完成去重并同步构建 1-indexed 频次前缀和 psum；calc_le 结合 memo 缓存避免对相同询问端点重复扫描，完整展示了排序去重 + 滑动双指针的枚举降维范式。",
+          "pattern_mantra": "区间计数拆前缀，排序压缩缩规模；双针同向滑窗口，端点缓存不重回。"
+        }
+      },
+      {
+        "approach_name": "逐询问二重暴力枚举（部分分）",
+        "time_complexity": "O(q * n * m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint parse_time(const string& s) {\n    int h = (s[0] - '0') * 10 + (s[1] - '0');\n    int m = (s[3] - '0') * 10 + (s[4] - '0');\n    return h * 60 + m;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, q, S;\n    if (!(cin >> n >> m >> q >> S)) {\n        return 0;\n    }\n\n    vector<int> a(n), pa(n), b(m), pb(m);\n    string s;\n    for (int i = 0; i < n; ++i) {\n        cin >> s >> pa[i];\n        a[i] = parse_time(s);\n    }\n    for (int j = 0; j < m; ++j) {\n        cin >> s >> pb[j];\n        b[j] = parse_time(s);\n    }\n\n    // 逐组询问暴力二重枚举每对车次：适合子任务 1\n    for (int k = 0; k < q; ++k) {\n        int L, R;\n        cin >> L >> R;\n        long long ans = 0;\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < m; ++j) {\n                int delta = b[j] - a[i] - (pa[i] == pb[j] ? 0 : S);\n                if (delta >= L && delta <= R) {\n                    ++ans;\n                }\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每趟列车时刻转换为分钟整数并存入数组，对每次询问直接枚举所有可能的车次配对 (i, j) 判断富余候车时间是否落在 [L, R]。",
+          "brute_force_bottleneck": "三重循环总迭代次数为 q * n * m。在子任务 1（n, m <= 150, q <= 400）中仅约 9e6 次运算，可在 0.02 秒内轻松通过；但在子任务 2（n, m <= 3000, q <= 3000）中高达 2.7e10 次，必然超时（TLE）。",
+          "core_insight_walkthrough": "先逐一解析 HH:MM 为分钟数，保存两线时刻与站场数组。对于每组询问，使用两层 for 循环枚举每对 (i, j)，根据站场是否相同扣除跨场时间 S，判断是否满足 L <= delta <= R 并累加计数器。代码简短直观，适合作为小数据对拍基准或考场保底拿分。",
+          "pitfalls": [
+            "站场相同时跨场耗时为 0，不同时为 S，切勿写反三目运算符条件。",
+            "即使在部分分写法中也应养成用 long long 存答案的好习惯，防止大数据扩展时溢出。"
+          ],
+          "annotated_code_notes": "parse_time 完成基础字符转整数运算；三重循环直接映射数学定义，无额外预处理，精准通过子任务 1，在子任务 2、3 上按预期超时。",
+          "pattern_mantra": "时刻化分存数组，三重循环稳保底；想拿满分降维看，值域入桶提千倍。"
+        }
+      }
+    ]
+  }
+]

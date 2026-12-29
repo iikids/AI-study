@@ -1,0 +1,471 @@
+[
+  {
+    "queue_id": "EXAM-0353",
+    "batch_id": "exam_018",
+    "code": "OJUZ_JOI19_HO_T1",
+    "pid": "OJUZ_JOI19_HO_T1",
+    "slug": "ojuz_joi19_ho_t1",
+    "source_uid": "ojuz:JOI19_ho_t1",
+    "source": "international_oi_usaco",
+    "sub_source": "ojuz_joi",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 2,
+    "node_code": "p1_10_complexity_prefix_two_ptr",
+    "secondary_node_codes": [
+      "p1_06_2d_array",
+      "p2_12_linear_dp",
+      "p1_04_enum_optimize"
+    ],
+    "difficulty_rating": 1450,
+    "difficulty_tier": "S",
+    "tags": [
+      "JOI",
+      "international_oi",
+      "前缀和",
+      "后缀和",
+      "乘法原理",
+      "递推DP"
+    ],
+    "url": "https://oj.uz/problem/view/JOI19_ho_t1",
+    "title": "勇者比太郎的魔法阵",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n勇者比太郎准备在 $H \\times W$ 的网格魔法阵上摆放宝石、宝珠和金锭，以释放强大的魔法攻击魔王。我们用 $(i, j)$ 表示从上往下第 $i$ 行（$1 \\le i \\le H$）、从左往右第 $j$ 列（$1 \\le j \\le W$）的格子。\n\n目前每个格子中都已经恰好摆放了这三种物品之一：字符 `J` 表示宝石，`O` 表示宝珠，`I` 表示金锭。\n\n魔法的威力等于满足以下条件的整数四元组 $(i, j, k, \\ell)$ 的个数：\n\n1. $1 \\le i < k \\le H$ 且 $1 \\le j < \\ell \\le W$；\n2. 格子 $(i, j)$ 摆放的是宝石（`J`）；\n3. 格子 $(i, \\ell)$ 摆放的是宝珠（`O`）；\n4. 格子 $(k, j)$ 摆放的是金锭（`I`）。\n\n换言之，你需要统计网格中所有满足“左上角为 `J`、同一行右侧某个位置为 `O`、同一列下方某个位置为 `I`”的直角三元组方案数。\n\n请编写程序，根据网格上的物品摆放情况，计算比太郎释放的魔法威力。\n\n## 输入格式\n\n第一行包含两个正整数 $H, W$，分别表示网格的行数与列数。\n\n接下来 $H$ 行，每行包含一个长度为 $W$ 的字符串 $S_i$（$1 \\le i \\le H$），其中第 $j$ 个字符表示格子 $(i, j)$ 摆放的物品类型（保证仅为大写字母 `J`、`O` 或 `I`）。\n\n## 输出格式\n\n输出一行一个整数，表示魔法的威力。\n\n## 数据范围\n\n- $2 \\le H \\le 3000$\n- $2 \\le W \\le 3000$\n- $S_i$ 是长度为 $W$ 且仅由 `J`、`O`、`I` 构成的字符串\n\n子任务划分：\n\n- 子任务 1（20 分）：$H \\le 100, W \\le 100$\n- 子任务 2（30 分）：$H \\le 500, W \\le 500$\n- 子任务 3（50 分）：无特殊限制\n\n## 样例解释\n\n- 样例 1 中，满足条件的四元组 $(i, j, k, \\ell)$ 共有 $3$ 组：$(1, 1, 3, 2)$、$(2, 1, 3, 3)$ 和 $(2, 1, 3, 4)$，因此输出 `3`。\n- 样例 2 中，第 1 行的两个 `J` 和第 2 行的两个 `J` 右侧各有 $2$ 个 `O`、下方各有 $2$ 个 `I`，各自贡献 $2 \\times 2 = 4$；格子 $(3, 3)$ 的 `J` 右侧有 $1$ 个 `O`、下方有 $1$ 个 `I`，贡献 $1 \\times 1 = 1$；总计 $4 \\times 4 + 1 = 17$。",
+    "samples": [
+      {
+        "input": "3 4\nJOIJ\nJIOO\nIIII\n",
+        "output": "3\n"
+      },
+      {
+        "input": "4 4\nJJOO\nJJOO\nIIJO\nIIIJ\n",
+        "output": "17\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "二维后缀和预处理 + 枚举直角顶点（乘法原理）",
+        "time_complexity": "O(HW)",
+        "space_complexity": "O(HW)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int h, w;\n    if (!(cin >> h >> w)) return 0;\n\n    vector<string> grid(h);\n    for (int i = 0; i < h; ++i) {\n        cin >> grid[i];\n    }\n\n    // suf_o[i][j]: 第 i 行中列标严格大于 j 的 'O' 的个数\n    // suf_i[i][j]: 第 j 列中行标严格大于 i 的 'I' 的个数\n    vector<vector<int>> suf_o(h, vector<int>(w, 0));\n    vector<vector<int>> suf_i(h, vector<int>(w, 0));\n\n    for (int i = 0; i < h; ++i) {\n        for (int j = w - 2; j >= 0; --j) {\n            suf_o[i][j] = suf_o[i][j + 1] + (grid[i][j + 1] == 'O' ? 1 : 0);\n        }\n    }\n\n    for (int j = 0; j < w; ++j) {\n        for (int i = h - 2; i >= 0; --i) {\n            suf_i[i][j] = suf_i[i + 1][j] + (grid[i + 1][j] == 'I' ? 1 : 0);\n        }\n    }\n\n    long long total_power = 0;\n    for (int i = 0; i < h; ++i) {\n        for (int j = 0; j < w; ++j) {\n            if (grid[i][j] == 'J') {\n                total_power += 1LL * suf_o[i][j] * suf_i[i][j];\n            }\n        }\n    }\n\n    cout << total_power << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求在 $H \\times W$ 的字符网格中统计满足 $i < k$、$j < \\ell$ 且 $(i, j) = \\text{J}$、$(i, \\ell) = \\text{O}$、$(k, j) = \\text{I}$ 的四元组 $(i, j, k, \\ell)$ 总数。从几何位置来看，三个格子构成一个以 $(i, j)$ 为左上直角顶点、向右和向下延伸的“L 形”直角结构。",
+          "brute_force_bottleneck": "如果直接按定义四重循环枚举 $(i, j, k, \\ell)$，时间复杂度高达 $O(H^2 W^2)$；即使固定顶点 $(i, j)$ 后再分别向右、向下线性扫描统计 `O` 和 `I`，复杂度仍为 $O(HW(H + W))$。当 $H = W = 3000$ 时，运算量达到 $10^{10}$ 以上，必然超时。",
+          "core_insight_walkthrough": "核心突破在于**固定直角顶点 $(i, j)$，拆解独立维度并用后缀和消除重复扫描**：\n1. 一旦确定 $(i, j)$ 处为 `J`，向右挑选 `O`（行号固定为 $i$，列号 $\\ell > j$）与向下挑选 `I`（列号固定为 $j$，行号 $k > i$）互不干扰；\n2. 由乘法原理，以 $(i, j)$ 为顶点的合法方案数恰好等于 `suf_o[i][j] * suf_i[i][j]`；\n3. 沿每行从右往左递推即可在 $O(HW)$ 内求出所有 `suf_o[i][j]`，沿每列从下往上递推即可在 $O(HW)$ 内求出所有 `suf_i[i][j]`；\n4. 最后遍历网格，把所有 `J` 格子的乘积累加到 64 位整数 `total_power` 中，总时间复杂度降至 $O(HW)$。",
+          "pitfalls": [
+            "答案上限极易爆 32 位 `int`：当 $H = W = 3000$ 且左上四分之一全为 `J`、右上全为 `O`、左下全为 `I` 时，答案可达 $1500^4 = 5.0625 \\times 10^{12}$，必须使用 `long long` 并在相乘时乘上 `1LL` 防止乘法溢出。",
+            "后缀和定义要严格区分“含自身”与“不含自身”：本题要求 $\\ell > j$ 且 $k > i$，虽然顶点本身是 `J` 不会误算成 `O` 或 `I`，但清晰地定义为“右侧/下方严格区间”可避免逻辑混淆。",
+            "空间估算需谨慎：两个 $3000 \\times 3000$ 的 `int` 数组约占 $72\\text{ MB}$，在 $256\\text{ MB}$ 内存限制下安全；切勿无谓地将两个计数数组都开成 `long long`（会翻倍至 $144\\text{ MB}$）。"
+          ],
+          "annotated_code_notes": "代码分为三个清晰阶段：先读入 `grid`；再分别用倒序循环递推严格后缀计数表 `suf_o`（行内从 `w - 2` 扫到 `0`）和 `suf_i`（列内从 `h - 2` 扫到 `0`）；最后扫描所有格子，遇到 `J` 就将 `1LL * suf_o[i][j] * suf_i[i][j]` 累加至 `total_power`。边界处 `j = w - 1` 与 `i = h - 1` 保持初值 `0`，天然不越界。",
+          "pattern_mantra": "直角三元组定拐点，行列独立用乘算；右侧下方后缀和，先乘 1LL 防爆盘。"
+        }
+      },
+      {
+        "approach_name": "逐行流式状态递推（O(W) 空间贡献法 DP）",
+        "time_complexity": "O(HW)",
+        "space_complexity": "O(W)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int rows, cols;\n    if (!(cin >> rows >> cols)) return 0;\n\n    // col_jo[c]: 在当前行之前，列 c 作为 'J' 且其同行右侧存在 'O' 的合法 (J, O) 配对总数\n    vector<long long> col_jo(cols, 0);\n    long long answer = 0;\n    string line;\n    line.reserve(static_cast<size_t>(cols));\n\n    for (int r = 0; r < rows; ++r) {\n        cin >> line;\n        long long right_orbs = 0;\n        for (int c = cols - 1; c >= 0; --c) {\n            char ch = line[c];\n            if (ch == 'O') {\n                ++right_orbs;\n            } else if (ch == 'J') {\n                col_jo[c] += right_orbs;\n            } else if (ch == 'I') {\n                answer += col_jo[c];\n            }\n        }\n    }\n\n    cout << answer << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将合法四元组 $(i, j, k, \\ell)$ 按时间轴（从上到下逐行扫描）拆分为两阶段：先在第 $i$ 行形成一条横向的 `J -> O` 线段（左端落在第 $j$ 列），再在之后的某一行 $k > i$ 的同一列 $j$ 处遇到字符 `I` 完成闭环结算。",
+          "brute_force_bottleneck": "常规后缀和做法需要保存整个 $H \\times W$ 网格以及两张二维计数表，空间复杂度 $O(HW)$（接近 $80\\text{ MB}$），且需要多轮遍历内存。如果题面内存收紧到 $16\\text{ MB}$ 或网格按流式给出，二维数组做法就会超内存。",
+          "core_insight_walkthrough": "我们用一维 DP 状态 `col_jo[c]` 表示“已经处理完的所有上方行中，左端点位于第 $c$ 列的合法 `(J, O)` 水平对总数”。\n从上到下逐行读入 `line`，并在当前行内**从右往左**维护计数器 `right_orbs`（当前位置右侧已出现的 `O` 个数）：\n1. 若 `line[c] == 'O'`：`right_orbs` 加 $1$；\n2. 若 `line[c] == 'J'`：该 `J` 可与同行右侧全部 `right_orbs` 个 `O` 组成新配对，于是累加 `col_jo[c] += right_orbs`；\n3. 若 `line[c] == 'I'`：因为同一格子不可能同时是 `J` 又是 `I`，此时 `col_jo[c]` 恰好只包含严格在当前行上方的所有 `(J, O)` 配对，直接执行 `answer += col_jo[c]` 完成贡献结算！\n整个算法无需存储原网格，一遍流式扫描即可得到答案，空间压缩到极致的 $O(W)$。",
+          "pitfalls": [
+            "行内扫描方向必须是从右往左（`c = cols - 1` 到 `0`），这样遇到 `J` 时 `right_orbs` 才正好统计的是严格右侧的 `O`；若写成从左往右会导致计数错位。",
+            "务必在读入每一新行时将 `right_orbs` 清零，但 `col_jo` 数组绝不能清零，因为它记录的是跨行累积的历史状态。",
+            "虽然 `col_jo[c]` 的最大值约为 $H \\times W \\le 9 \\times 10^6$，但 `answer` 可高达 $5 \\times 10^{12}$，统一使用 `long long` 可以彻底杜绝溢出隐患。"
+          ],
+          "annotated_code_notes": "程序仅开辟一个长度为 `cols` 的 `col_jo` 数组和单行字符串 `line`。外层循环按行流式读入，内层循环从右到左单趟分派三种字符的转移逻辑：`'O'` 累加行内后缀、`'J'` 将行内配对沉淀到列状态、`'I'` 将列状态直接结算进最终答案，结构紧凑且缓存命中率极高。",
+          "pattern_mantra": "自顶向下流式扫，右向左数行内 O；遇 J 累加列状态，见 I 直接算总和。"
+        }
+      },
+      {
+        "approach_name": "四重循环暴力枚举（带合法性剪枝）",
+        "time_complexity": "O(H^2 W^2)",
+        "space_complexity": "O(HW)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<string> board(n);\n    for (int r = 0; r < n; ++r) {\n        cin >> board[r];\n    }\n\n    long long ways = 0;\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < m; ++j) {\n            if (board[i][j] != 'J') continue;\n            for (int l = j + 1; l < m; ++l) {\n                if (board[i][l] != 'O') continue;\n                for (int k = i + 1; k < n; ++k) {\n                    if (board[k][j] == 'I') {\n                        ++ways;\n                    }\n                }\n            }\n        }\n    }\n\n    cout << ways << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "直接对照题面定义，枚举所有满足 $0 \\le i < k < H$ 且 $0 \\le j < \\ell < W$ 的四元组 $(i, j, k, \\ell)$，统计同时满足 `board[i][j] == 'J'`、`board[i][l] == 'O'`、`board[k][j] == 'I'` 的组合个数。",
+          "brute_force_bottleneck": "即便在外层遇到非 `J` 和非 `O` 时立即 `continue` 剪枝，最坏情况下（网格按象限填满 `J`、`O`、`I`）内层仍会执行约 $(H/2)^2 (W/2)^2$ 次检查：当 $H = W = 100$ 时约 $6.25 \\times 10^6$ 次操作可在 $20\\text{ ms}$ 内稳过子任务 1；但当 $H = W = 500$ 时操作数暴涨至 $3.9 \\times 10^9$ 次，会在子任务 2 及子任务 3 必然超时（TLE）。",
+          "core_insight_walkthrough": "考场面对多子任务题时，当一时想不到最优预处理，先写一版逻辑绝对正确的带剪枝暴力枚举有两大价值：\n1. 能够稳定拿到子任务 1（$H, W \\le 100$）的 $20$ 分部分分；\n2. 可作为绝对正确的基准暴力程序，在本地生成小数据与正解进行对拍（Stress Testing），迅速验证后缀和或状态压缩 DP 是否存在边界遗漏。\n同时观察最内两层循环会发现：`k` 的循环结果与 `l` 完全无关，把这层重复扫描拆出来独立计数，就能自然推导出乘法原理与后缀和正解。",
+          "pitfalls": [
+            "切勿把所有 `if` 条件都堆到最内层循环里判断，否则 $H = W = 100$ 时循环次数高达 $2.5 \\times 10^7$ 次且缺乏剪枝；在每层确定一个字符后立即 `continue` 能让子任务 1 提速近十倍。",
+            "列下标 `l` 必须从 `j + 1` 开始，行下标 `k` 必须从 `i + 1` 开始，避免重复统计或把自身当成目标。",
+            "即使只冲部分分，计数器 `ways` 也应养成开 `long long` 的习惯，防止边界极端构造溢出。"
+          ],
+          "annotated_code_notes": "外层 `(i, j)` 定位字符 `'J'`，第三层向右枚举同行满足 `'O'` 的列 `l`，最内层向下扫描同列满足 `'I'` 的行 `k` 并递增 `ways`。代码短小直观，适合作为子任务 1 保底得分与对拍标尺。",
+          "pattern_mantra": "先写剪枝暴力保首档，小数据对拍验正解；发现内层互无关，乘法后缀立刻解。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(rows):\n    print(len(rows), len(rows[0]))\n    print(\"\\n\".join(rows))\n\ndef rand_row(rng, w, weights=None):\n    alphabet = \"JOI\"\n    if weights is None:\n        return \"\".join(rng.choices(alphabet, k=w))\n    return \"\".join(rng.choices(alphabet, weights=weights, k=w))\n\ndef main():\n    kind = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n\n    if kind == \"min_2x2\":\n        emit([\"JO\", \"II\"])\n    elif kind == \"zero_ans\":\n        rows = []\n        for r in range(12):\n            if r < 6:\n                rows.append(\"I\" * 7 + \"O\" * 8)\n            else:\n                rows.append(\"O\" * 7 + \"J\" * 8)\n        emit(rows)\n    elif kind == \"rand_small\":\n        emit([rand_row(rng, 50) for _ in range(50)])\n    elif kind == \"rand_sub1_max\":\n        emit([rand_row(rng, 100) for _ in range(100)])\n    elif kind == \"thin_sub2\":\n        emit([rand_row(rng, 500) for _ in range(3)])\n    elif kind == \"rand_sub2_mid\":\n        emit([rand_row(rng, 180) for _ in range(180)])\n    elif kind == \"cycle_sub2_max\":\n        base = [rand_row(rng, 500) for _ in range(12)]\n        rows = [base[(r * 5 + (r // 12)) % 12] for r in range(500)]\n        emit(rows)\n    elif kind == \"quad_sub2_overflow\":\n        top = \"J\" * 250 + \"O\" * 250\n        bot = \"I\" * 250 + \"J\" * 250\n        emit([top] * 250 + [bot] * 250)\n    elif kind == \"extreme_row\":\n        emit([rand_row(rng, 3000) for _ in range(2)])\n    elif kind == \"extreme_col\":\n        emit([rand_row(rng, 2) for _ in range(3000)])\n    elif kind == \"quad_max_3000\":\n        top = \"J\" * 1500 + \"O\" * 1500\n        bot = \"I\" * 1500 + \"J\" * 1500\n        mid = \"J\" * 1499 + \"I\" + \"O\" * 1500\n        rows = [top] * 1499 + [mid] + [bot] * 1500\n        emit(rows)\n    elif kind == \"cycle_max_3000\":\n        base = [rand_row(rng, 3000) for _ in range(8)]\n        rows = [base[(r * 3 + (r // 375)) % 8] for r in range(3000)]\n        emit(rows)\n    elif kind == \"striped_max_3000\":\n        alphabet = \"JOI\"\n        rows = []\n        for band in range(20):\n            band_rows = []\n            for phase in range(3):\n                chars = [alphabet[(phase + band + (c * 2 + (c // 150))) % 3] for c in range(3000)]\n                band_rows.append(\"\".join(chars))\n            for k in range(150):\n                rows.append(band_rows[k % 3])\n        emit(rows)\n    else:\n        raise ValueError(f\"unknown kind: {kind}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_2x2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "zero_ans",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "rand_small",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "rand_sub1_max",
+              "102"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "thin_sub2",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "rand_sub2_mid",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "cycle_sub2_max",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "quad_sub2_overflow",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "extreme_row",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "extreme_col",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "quad_max_3000",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "cycle_max_3000",
+              "304"
+            ]
+          },
+          {
+            "args": [
+              "striped_max_3000",
+              "305"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0354",
+    "batch_id": "exam_018",
+    "code": "AT_ARC003_2",
+    "pid": "AT_ARC003_2",
+    "slug": "at_arc003_2",
+    "source_uid": "atcoder:arc003_2",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 2,
+    "node_code": "p2_01_struct_custom_sort",
+    "secondary_node_codes": [
+      "p1_03_array_string",
+      "p2_06_divide_merge",
+      "p1_09_bigint_basic_sort",
+      "p2_02_stl_containers"
+    ],
+    "difficulty_rating": 1200,
+    "difficulty_tier": "S",
+    "tags": [
+      "ARC",
+      "AtCoder Regular Contest 003",
+      "自定义排序",
+      "字符串",
+      "归并排序",
+      "基数排序"
+    ],
+    "url": "https://atcoder.jp/contests/arc003/tasks/arc003_2",
+    "title": "倒序词典",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 128,
+    "content_md": "## 题目描述\n\n高桥君准备和朋友玩“逆向单词接龙”游戏：每轮需要说出一个新的英文单词，使它的末尾字母恰好等于上一个单词的首字母。为了更快找到合适结尾的单词，高桥君决定编写一本“倒序词典”。\n\n普通词典是从单词的**首字母**开始由前向后按英文字母顺序（`a` 到 `z`）逐位比较；而“倒序词典”则恰好相反，是从单词的**最后一个字母**开始，**由后向前**逐位按字母顺序比较：\n\n- 先比较两个单词的倒数第 $1$ 个字符，字母靠前的单词排在前面；\n- 若相同，则继续比较倒数第 $2$ 个字符，以此类推；\n- 如果某个单词已经比较到尽头（没有对应的前一个字符），而另一个单词仍有字符，则规定“无字符”排在 `a` 之前，即较短的单词排在前面。\n\n例如对于 `apple`、`bee`、`card` 三个单词：在普通词典中的顺序是 `apple`、`bee`、`card`；而在“倒序词典”中，`card` 以 `d` 结尾排第 $1$，`bee` 和 `apple` 都以 `e` 结尾，比较倒数第 $2$ 个字母时 `e` 早于 `l`，因此 `bee` 排第 $2$、`apple` 排第 $3$。\n\n现在给出 $N$ 个互不相同的英文单词，请你帮助高桥君将它们按照“倒序词典”的顺序从小到大排序并输出。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示单词的个数。\n\n接下来 $N$ 行，第 $i$ 行包含一个仅由小写英文字母组成的字符串 $s_i$（$1 \\le i \\le N$）。保证所有 $N$ 个单词互不相同。\n\n## 输出格式\n\n输出共 $N$ 行，按“倒序词典”顺序每行输出一个原始单词。\n\n## 数据范围\n\n- $1 \\le N \\le 100$\n- $1 \\le |s_i| \\le 20$（$1 \\le i \\le N$）\n- 每个字符串仅包含小写英文字母 `a` 到 `z`\n- 保证输入的 $N$ 个单词互不相同\n\n子任务划分：\n\n- 子任务 1（20 分）：$N \\le 10, |s_i| \\le 10$\n- 子任务 2（30 分）：$N \\le 50, |s_i| \\le 20$\n- 子任务 3（50 分）：无特殊限制\n\n## 样例解释\n\n- 样例 1 中，五个单词的末尾字符依次为 `i`、`o`、`s`、`w`、`o`。其中 `kensho` 与 `ao` 末尾同为 `o`，继续比较倒数第 $2$ 个字符 `h` 与 `a`，因 `a` 早于 `h`，故 `ao` 排在 `kensho` 之前。最终顺序为 `chokudai`、`ao`、`kensho`、`imos`、`yuichirw`。\n- 样例 2 中，`art` 与 `dart` 的倒数第 $1, 2, 3$ 个字符均为 `t`、`r`、`a`；比较倒数第 $4$ 个字符时，`art` 已无字符而 `dart` 为 `d`，按照“无字符早于 `a`”的规则，`art` 排在 `dart` 之前。",
+    "samples": [
+      {
+        "input": "5\nchokudai\nkensho\nimos\nyuichirw\nao\n",
+        "output": "chokudai\nao\nkensho\nimos\nyuichirw\n"
+      },
+      {
+        "input": "2\ndart\nart\n",
+        "output": "art\ndart\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "字符串双次翻转变换 + STL 标准排序",
+        "time_complexity": "O(N L log N)",
+        "space_complexity": "O(N L)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<string> words(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> words[i];\n        reverse(words[i].begin(), words[i].end());\n    }\n\n    sort(words.begin(), words.end());\n\n    for (int i = 0; i < n; ++i) {\n        reverse(words[i].begin(), words[i].end());\n        cout << words[i] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "我们需要把 $N$ 个小写英文单词按照“从末尾向开头逐字符比较，且短后缀优先于长串”的规则升序排列，并输出原始单词。",
+          "brute_force_bottleneck": "如果直接在双重循环里反复逐字符写各种下标边界判断来冒泡排序，代码冗长且容易在“一个串已结束而另一个串未结束”的边界写错条件。",
+          "core_insight_walkthrough": "本题最精妙的转化是**问题归约（双向可逆变换）**：\n1. 将每个单词 $s_i$ 整体翻转得到 $\\text{rev}(s_i)$；\n2. 此时，原串“从后往前逐位比较、短串优先”的规则，与翻转后字符串 $\\text{rev}(s_i)$ 的**标准正向字典序**完全等价（例如 `art` 翻转成 `tra`，`dart` 翻转成 `trad`，标准字典序天然满足 `tra < trad`）；\n3. 直接调用 `std::sort` 对翻转后的字符串数组排序，由于翻转是自逆操作（翻转两次回到原串），输出前再把每个字符串翻转回来即可。\n设单词最大长度为 $L$，翻转总耗时 $O(NL)$，排序总耗时 $O(NL \\log N)$，总复杂度 $O(NL \\log N)$。",
+          "pitfalls": [
+            "千万不要忘记在输出前把字符串**再次翻转**回原貌，否则输出的是倒写单词导致全盘 WA。",
+            "不要误把数组本身 `reverse(words.begin(), words.end())`（那只会颠倒单词列表顺序，而不是翻转每个单词内部的字符）。",
+            "若使用 `std::sort` 排序 `std::string`，请确保包含 `<algorithm>` 头文件。"
+          ],
+          "annotated_code_notes": "读入每个字符串后立即调用 `reverse(words[i].begin(), words[i].end())` 完成原地翻转；调用 `sort(words.begin(), words.end())` 按 C++ `std::string` 内置的字典序排序；最后遍历输出前再次原地 `reverse` 恢复原串。代码极简且零额外空间拷贝。",
+          "pattern_mantra": "倒序比较先翻转，标准快排天然成；输出莫忘翻回来，问题归约最省心。"
+        }
+      },
+      {
+        "approach_name": "原地倒序双指针比较器 + 手写归并排序",
+        "time_complexity": "O(N L log N)",
+        "space_complexity": "O(N L)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_01_struct_custom_sort",
+          "p2_06_divide_merge"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nbool reverseLexLess(const string& lhs, const string& rhs) {\n    int p = static_cast<int>(lhs.size()) - 1;\n    int q = static_cast<int>(rhs.size()) - 1;\n    while (p >= 0 && q >= 0) {\n        if (lhs[p] != rhs[q]) {\n            return lhs[p] < rhs[q];\n        }\n        --p;\n        --q;\n    }\n    return lhs.size() < rhs.size();\n}\n\nvoid mergeSortRange(vector<string>& arr, vector<string>& buf, int left, int right) {\n    if (right - left <= 1) return;\n    int mid = left + (right - left) / 2;\n    mergeSortRange(arr, buf, left, mid);\n    mergeSortRange(arr, buf, mid, right);\n\n    int i = left;\n    int j = mid;\n    int k = left;\n    while (i < mid && j < right) {\n        if (reverseLexLess(arr[i], arr[j])) {\n            buf[k++] = arr[i++];\n        } else {\n            buf[k++] = arr[j++];\n        }\n    }\n    while (i < mid) buf[k++] = arr[i++];\n    while (j < right) buf[k++] = arr[j++];\n\n    for (int idx = left; idx < right; ++idx) {\n        arr[idx] = buf[idx];\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<string> dict(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> dict[i];\n    }\n\n    vector<string> scratch(n);\n    mergeSortRange(dict, scratch, 0, n);\n\n    for (const string& word : dict) {\n        cout << word << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "当输入数据为只读字符串或不允许修改原串时，我们可以直接构造满足严格弱序（Strict Weak Ordering）的倒序比较函数，并结合分治归并排序在最坏情况下也稳定实现 $O(NL \\log N)$ 排序。",
+          "brute_force_bottleneck": "手写冒泡/选择排序在最坏输入（如完全逆序）下需要 $O(N^2)$ 次字符串比较；而若直接在比较器内部临时构造翻转字符串再比较，每次比较都会触发两次堆内存分配与字符拷贝，常数开销大。",
+          "core_insight_walkthrough": "分治归并排序与原地倒序双指针完美结合：\n1. 编写零拷贝比较器 `reverseLexLess(lhs, rhs)`：用两个有符号指针 `p = lhs.size() - 1` 与 `q = rhs.size() - 1` 同步向左推进；遇到首个不同字符时直接返回 `lhs[p] < rhs[q]`；若循环结束说明其中一个串是另一个串的后缀，返回 `lhs.size() < rhs.size()` 即可满足“无字符优先于 `a`”且满足严格弱序；\n2. 使用左闭右开区间 `[left, right)` 的手写归并排序 `mergeSortRange`，将区间二分递归排序后再按 `reverseLexLess` 线性合并至辅助数组 `buf` 并写回。\n由于归并排序在任意数据分布下比较次数严格不超过 $N \\lceil \\log_2 N \\rceil$，即使面对完全倒序数据也能保持稳定高效。",
+          "pitfalls": [
+            "双指针 `p` 和 `q` 绝不能声明为无符号类型 `size_t`！因为当 `p == 0` 再执行 `--p` 时，无符号整数会下溢回绕成一个极大正数，导致死循环或越界访问（RE）。",
+            "比较器必须满足严格弱序：当两串完全相同时必须返回 `false`（本代码中 `lhs.size() < rhs.size()` 对相等串返回 `false`，完全合规）。",
+            "归并排序的辅助缓冲区 `scratch` 应在主函数预先分配一次并传引用复用，切勿在每层递归内部重新 `vector` 分配，否则会产生额外内存碎片。"
+          ],
+          "annotated_code_notes": "`reverseLexLess` 以 `const string&` 传参避免拷贝，用 `int` 下标从尾部同步前扫；`mergeSortRange` 采用经典左闭右开分治模板 `[left, mid)` 与 `[mid, right)`，合并后统一回填，原字符串全程只读不被修改。",
+          "pattern_mantra": "双针倒扫用有符号，后缀重合比长短；分治归并稳有序，传参引用免拷贝。"
+        }
+      },
+      {
+        "approach_name": "27 进制稳定桶排序（LSD 基数排序）",
+        "time_complexity": "O((N + Sigma) * L)",
+        "space_complexity": "O(N L + Sigma)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <array>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int count;\n    if (!(cin >> count)) return 0;\n\n    vector<string> pool(count);\n    int max_len = 0;\n    for (int i = 0; i < count; ++i) {\n        cin >> pool[i];\n        int cur_len = static_cast<int>(pool[i].size());\n        if (cur_len > max_len) {\n            max_len = cur_len;\n        }\n    }\n\n    vector<int> order(count);\n    for (int i = 0; i < count; ++i) {\n        order[i] = i;\n    }\n\n    // 桶 0 表示该倒数位不存在（短串补空，优先于 'a'），桶 1..26 对应 'a'..'z'\n    array<vector<int>, 27> buckets;\n    for (int rev_pos = max_len - 1; rev_pos >= 0; --rev_pos) {\n        for (int b = 0; b < 27; ++b) {\n            buckets[b].clear();\n        }\n        for (int id : order) {\n            int len = static_cast<int>(pool[id].size());\n            int digit = 0;\n            if (rev_pos < len) {\n                digit = static_cast<int>(pool[id][len - 1 - rev_pos] - 'a') + 1;\n            }\n            buckets[digit].push_back(id);\n        }\n        int write_pos = 0;\n        for (int b = 0; b < 27; ++b) {\n            for (int id : buckets[b]) {\n                order[write_pos++] = id;\n            }\n        }\n    }\n\n    for (int id : order) {\n        cout << pool[id] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每个单词字符集极小（仅 `a`–`z` 共 26 种字母）且最大长度 $L \\le 20$。若将每个单词按倒序位置视为一个最多 $L$ 位的“27 进制数”（其中 `0` 表示该位缺失，`1..26` 表示 `'a'..'z'`），排序问题就等价于固定位宽的多关键字线性排序。",
+          "brute_force_bottleneck": "任何基于两两比较的排序算法（包括 `std::sort` 和归并排序）在比较次数上都存在 $\\Omega(N \\log N)$ 的下界，当单词数扩大到 $10^5$ 级别且共享极长公共后缀时，字符串比较耗时明显上升。",
+          "core_insight_walkthrough": "利用字符集 $\\Sigma = 27$ 很小的特征，采用**低位优先基数排序（LSD Radix Sort）**突破比较排序下界：\n1. 定义单词在倒数第 `rev_pos` 位（`0` 为末尾主关键字，`max_len - 1` 为最次要关键字）上的键值：若 `rev_pos >= len` 则键值为 `0`（精确对应“无字符早于 `a`”），否则为 `(s[len - 1 - rev_pos] - 'a') + 1`；\n2. 只对下标数组 `order` 排序（避免反复搬移字符串实体），按 `rev_pos` 从 `max_len - 1` 递减至 `0` 进行 $L$ 轮稳定分桶收集；\n3. 每一轮利用 $27$ 个桶稳定分配并按 $0 \\to 26$ 顺序回收，基于桶排序的稳定性，高优先级位相同的所有单词会自动保持低优先级位排好的相对顺序！\n时间复杂度降至严格线性的 $O((N + \\Sigma) \\cdot L)$。",
+          "pitfalls": [
+            "LSD 基数排序必须从**最次要关键字**（`rev_pos = max_len - 1`）向**最主要关键字**（`rev_pos = 0`）逆序迭代；如果方向写反，后一轮的次要位会覆盖前一轮的主关键字顺序导致 WA。",
+            "切忌把 `'a'` 映射到桶 `0`，因为桶 `0` 必须留给“该位无字符”的短串，这样短串才能排在以 `'a'` 补位的长串之前。",
+            "每轮分桶前务必清空 `buckets[0..26]`，同时用下标数组 `order` 代替直接拷贝 `std::string` 可显著降低常数开销。"
+          ],
+          "annotated_code_notes": "程序先求出最长单词长度 `max_len` 并初始化下标序列 `order = {0, 1, ..., count - 1}`；随后进行 `max_len` 轮 27 桶稳定分配与写回，最后直接按排好的 `order` 顺序输出原始单词 `pool[id]`，全程零字符反转、零两两比较。",
+          "pattern_mantra": "字符集小位长短，空位零桶字母后；次位向主稳分桶，线性基数排无忧。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport string\nimport sys\n\ndef emit(words):\n    assert 1 <= len(words) <= 100\n    assert len(set(words)) == len(words)\n    for w in words:\n        assert 1 <= len(w) <= 20 and w.islower() and w.isalpha()\n    print(len(words))\n    print(\"\\n\".join(words))\n\ndef gen_unique_random(rng, n, min_len=1, max_len=20, alphabet=string.ascii_lowercase):\n    seen = set()\n    res = []\n    while len(res) < n:\n        ln = rng.randint(min_len, max_len)\n        w = \"\".join(rng.choices(alphabet, k=ln))\n        if w not in seen:\n            seen.add(w)\n            res.append(w)\n    return res\n\ndef main():\n    kind = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n\n    if kind == \"single\":\n        emit([\"z\"])\n    elif kind == \"suffix_chain\":\n        emit([\"cba\", \"a\", \"fedcba\", \"ba\", \"edcba\", \"dcba\"])\n    elif kind == \"single_chars\":\n        emit([\"z\", \"a\", \"m\", \"b\", \"y\", \"c\", \"x\", \"d\"])\n    elif kind == \"shared_suffix_small\":\n        words = [\"running\", \"sing\", \"ing\", \"ring\", \"played\", \"ed\", \"red\", \"coder\", \"er\", \"her\"]\n        rng.shuffle(words)\n        emit(words)\n    elif kind == \"len_extremes\":\n        seen = set()\n        words = []\n        for ch in \"abcdefghijkl\":\n            words.append(ch)\n            seen.add(ch)\n            for _ in range(2):\n                while True:\n                    w = \"\".join(rng.choices(string.ascii_lowercase, k=19)) + ch\n                    if w not in seen:\n                        seen.add(w)\n                        words.append(w)\n                        break\n        rng.shuffle(words)\n        emit(words)\n    elif kind == \"heavy_common_suffix\":\n        suf = \"zzzzzzzzzz\"\n        seen = {suf}\n        words = [suf]\n        while len(words) < 40:\n            pre_len = rng.randint(1, 10)\n            w = \"\".join(rng.choices(\"abcz\", k=pre_len)) + suf\n            if w not in seen:\n                seen.add(w)\n                words.append(w)\n        rng.shuffle(words)\n        emit(words)\n    elif kind == \"palindromes_mix\":\n        base = [\n            \"a\", \"aa\", \"aba\", \"abba\", \"ab\", \"ba\", \"abc\", \"cba\", \"abca\", \"acba\",\n            \"racecar\", \"level\", \"civic\", \"deed\", \"noon\", \"refer\", \"rotor\", \"kayak\",\n            \"madam\", \"radar\", \"solos\", \"tenet\", \"stats\", \"abcba\", \"abccba\",\n            \"xyzyx\", \"xyyx\", \"xyz\", \"zyx\", \"yx\"\n        ]\n        rng.shuffle(base)\n        emit(base)\n    elif kind == \"rand_sub2\":\n        emit(gen_unique_random(rng, 50, 1, 20))\n    elif kind == \"binary_len20_max\":\n        suf = \"abababababab\"\n        seen = set()\n        words = []\n        while len(words) < 100:\n            pre = \"\".join(rng.choices(\"ab\", k=8))\n            w = pre + suf\n            if w not in seen:\n                seen.add(w)\n                words.append(w)\n        emit(words)\n    elif kind == \"suffix_families_max\":\n        families = [\"a\", \"ba\", \"cba\", \"xyz\", \"mnop\"]\n        seen = set()\n        words = []\n        for fam in families:\n            if fam not in seen:\n                seen.add(fam)\n                words.append(fam)\n            for k in range(1, 4):\n                cand = (\"a\" * k) + fam\n                if len(cand) <= 20 and cand not in seen:\n                    seen.add(cand)\n                    words.append(cand)\n        while len(words) < 100:\n            fam = rng.choice(families)\n            pre_len = rng.randint(1, 20 - len(fam))\n            w = \"\".join(rng.choices(\"abcxyz\", k=pre_len)) + fam\n            if w not in seen:\n                seen.add(w)\n                words.append(w)\n        rng.shuffle(words)\n        emit(words)\n    elif kind == \"reverse_ordered_max\":\n        words = gen_unique_random(rng, 100, 1, 20)\n        words.sort(key=lambda s: s[::-1], reverse=True)\n        emit(words)\n    elif kind == \"rand_max\":\n        emit(gen_unique_random(rng, 100, 1, 20))\n    else:\n        raise ValueError(f\"unknown kind: {kind}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "single",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "suffix_chain",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "single_chars",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "shared_suffix_small",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "len_extremes",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "heavy_common_suffix",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "palindromes_mix",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "rand_sub2",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "binary_len20_max",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "suffix_families_max",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "reverse_ordered_max",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "rand_max",
+              "304"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

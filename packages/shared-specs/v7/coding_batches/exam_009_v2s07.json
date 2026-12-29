@@ -1,0 +1,438 @@
+[
+  {
+    "queue_id": "EXAM-0173",
+    "batch_id": "exam_009",
+    "code": "V7EXM_P1_072",
+    "pid": "V7EXM_P1_072",
+    "slug": "v7exm_p1_072",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_072",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_02_bitwise_ops",
+    "primary_kp": "p1_02_bitwise_ops",
+    "secondary_kps": [
+      "p1_04_enum_optimize",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 962,
+    "tags": [
+      "位运算",
+      "按位异或",
+      "枚举优化",
+      "前缀和"
+    ],
+    "title": "无人机编队频段调度",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n某航空巡检基地共有 $n$ 架无人机准备执行联合巡检任务。第 $i$ 架无人机拥有一个固有频段编码 $a_i$（非负整数）和任务重要度权重 $w_i$（正整数）。\n\n地面指挥站需要向编队统一广播一个非负整数**指令码** $x$。受发射机功率上限限制，指令码必须满足 $0 \\le x \\le M$。当广播指令码为 $x$ 时，第 $i$ 架无人机产生的有效巡检收益为 $w_i \\times (a_i \\oplus x)$，其中 $\\oplus$ 表示按位异或运算（C++ 中的 `^` 运算符）。\n\n请你帮指挥站选择一个满足 $0 \\le x \\le M$ 的整数指令码 $x$，使所有无人机的**总巡检收益**最大，并输出这个最大总巡检收益：\n\n$$\\max_{0 \\le x \\le M} \\sum_{i=1}^{n} w_i \\times (a_i \\oplus x)$$\n\n## 输入格式\n\n第一行包含两个整数 $n, M$，分别表示无人机数量与指令码上限。\n\n接下来 $n$ 行，每行包含两个整数 $a_i, w_i$，分别表示第 $i$ 架无人机的固有频段编码与任务重要度权重。\n\n## 输出格式\n\n输出一行一个整数，表示能获得的最大总巡检收益。\n\n## 样例说明\n\n- **样例 1**：当 $x = 1$ 时，收益为 $2 \\times (3 \\oplus 1) + 3 \\times (6 \\oplus 1) = 2 \\times 2 + 3 \\times 7 = 25$，可验证 $x \\in [0, 5]$ 中 $25$ 最大。\n- **样例 2**：当 $x = 3$ 时，收益为 $5 \\times (4 \\oplus 3) + 2 \\times (5 \\oplus 3) + 1 \\times (0 \\oplus 3) = 35 + 12 + 3 = 50$；若取 $x = 4$，收益仅为 $6$。\n- **样例 3**：若第 $1$ 位（权值 $2$）贪心取 $1$，则受 $x \\le 6$ 限制第 $0$ 位只能取 $0$（$x = 6$），总收益为 $86$；而主动将第 $1$ 位改为 $0$ 以释放第 $0$ 位（取 $x = 5$），收益为 $9 \\times 5 + 8 \\times 7 = 101$，严格更优。\n\n## 数据范围\n\n对于全部测试数据，保证：$1 \\le n \\le 3000$，$0 \\le a_i, M < 2^{30}$，$1 \\le w_i \\le 10^5$。\n\n| 子任务 | 分值 | 数据范围与约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $1 \\le n \\le 200$，$0 \\le M \\le 2000$ |\n| Subtask 2 | 30 | $1 \\le n \\le 1000$，$0 \\le M < 2^{25}$ |\n| Subtask 3 | 40 | $1 \\le n \\le 3000$，$0 \\le M < 2^{30}$ |\n\n**提示**：最大总巡检收益可能超过 $32$ 位有符号整数范围，请使用 $64$ 位整数（如 `long long`）存储与计算。",
+    "samples": [
+      {
+        "input": "2 5\n3 2\n6 3\n",
+        "output": "25\n"
+      },
+      {
+        "input": "3 4\n4 5\n5 2\n0 1\n",
+        "output": "50\n"
+      },
+      {
+        "input": "2 6\n0 9\n2 8\n",
+        "output": "101\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "按位拆权与前缀和转折位枚举法",
+        "time_complexity": "O(n log V)",
+        "space_complexity": "O(log V)",
+        "target_stage": "Phase 1 · 位运算进阶满分",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_04_enum_optimize",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long M;\n    if (!(cin >> n >> M)) return 0;\n\n    const int BITS = 30;\n    long long w0[BITS] = {0};\n    long long w1[BITS] = {0};\n\n    for (int i = 0; i < n; ++i) {\n        long long a, w;\n        cin >> a >> w;\n        for (int b = 0; b < BITS; ++b) {\n            if ((a >> b) & 1LL) {\n                w1[b] += w;\n            } else {\n                w0[b] += w;\n            }\n        }\n    }\n\n    long long gain0[BITS];\n    long long gain1[BITS];\n    long long pref_best[BITS + 1];\n    pref_best[0] = 0;\n\n    for (int b = 0; b < BITS; ++b) {\n        long long unit = 1LL << b;\n        gain0[b] = w1[b] * unit;\n        gain1[b] = w0[b] * unit;\n        long long best_b = (gain0[b] > gain1[b]) ? gain0[b] : gain1[b];\n        pref_best[b + 1] = pref_best[b] + best_b;\n    }\n\n    long long ans = 0;\n    long long prefix_score = 0;\n    for (int b = BITS - 1; b >= 0; --b) {\n        if ((M >> b) & 1LL) {\n            long long cand = prefix_score + gain0[b] + pref_best[b];\n            if (cand > ans) ans = cand;\n            prefix_score += gain1[b];\n        } else {\n            prefix_score += gain0[b];\n        }\n    }\n    if (prefix_score > ans) ans = prefix_score;\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 n 架无人机的频段编码 a_i 和权重 w_i，需在 [0, M] 中选一个整数 x，最大化加权异或和 sum(w_i * (a_i ^ x))。异或运算在二进制每一位上互不进位、彼此独立，且 x <= M 的大小比较完全取决于二进制高位到低位的第一个分歧位。",
+          "brute_force_bottleneck": "直接枚举所有 x in [0, M] 并遍历 n 架无人机累加收益，时间复杂度为 O(n * M)。当 M 高达 2^30 - 1、n = 3000 时，运算次数约 3e12，远远超出 1 秒时限。",
+          "core_insight_walkthrough": "1. 按位独立拆权：对每个二进制位 b in [0, 29]，统计第 b 位为 0 的总权 w0[b] 和为 1 的总权 w1[b]。若 x 的第 b 位取 0，该位贡献 gain0[b] = w1[b] * 2^b；取 1 则贡献 gain1[b] = w0[b] * 2^b。\n2. 处理上界 x <= M：任何合法 x 要么恰好等于 M，要么从高位往下与 M 完全一致，直到某个满足 M 第 b 位为 1 的转折位 b 处主动将 x 的第 b 位改填为 0；一旦在位 b 严格小于 M，其所有更低位 0..b-1 就彻底不受上界约束，可各自独立取 max(gain0[j], gain1[j])。\n3. 预处理低位自由最优前缀和 pref_best[b] = sum_{j=0}^{b-1} max(gain0[j], gain1[j])，再从高位向低位扫描 M，边累计贴合上界的前缀收益 prefix_score，边在 M 第 b 位为 1 时尝试转折候选 prefix_score + gain0[b] + pref_best[b]，最后与完全贴合 x = M 的 prefix_score 取最大值。",
+          "pitfalls": [
+            "切忌从高位向低位逐位局部贪心：某一位贴紧 M 取 1 虽然当下略优，但可能锁死更低位的自由选择（见样例 3）。",
+            "最大总收益可达 3000 * 10^5 * 2^30 ≈ 3.2e17，远超 32 位 int 范围，w0/w1/gain/pref_best/ans 必须全用 long long。",
+            "不要忘记统计 x 恰好等于 M 本身这一候选，尤其是 M = 0 时循环内不会触发任何转折位。"
+          ],
+          "annotated_code_notes": "第一段双层循环按 0..29 位累计 w0[b] 与 w1[b]；第二段计算 gain0/gain1 并构造前缀和 pref_best；第三段从第 29 位降序扫描 M，每逢 (M >> b) & 1 为真即用 O(1) 计算该转折位最优候选，总复杂度 O(30n)。",
+          "pattern_mantra": "异或按位独立算，权值拆进零一桶；上界贴边找转折，转折以下全自由。"
+        }
+      },
+      {
+        "approach_name": "lowbit 二进制对齐区间分解与最优掩码合成法",
+        "time_complexity": "O(n log V + log^2 V)",
+        "space_complexity": "O(log V)",
+        "target_stage": "Phase 1 · 位运算进阶满分",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nstatic long long total_weight = 0;\nstatic long long bit_one_weight[30];\n\nlong long evaluate_mask(long long x) {\n    long long sum = 0;\n    for (int k = 0; k < 30; ++k) {\n        long long w1 = bit_one_weight[k];\n        long long contrib = ((x >> k) & 1LL) ? (total_weight - w1) : w1;\n        sum += contrib << k;\n    }\n    return sum;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long limit_m;\n    if (!(cin >> n >> limit_m)) return 0;\n\n    for (int i = 0; i < n; ++i) {\n        long long code, weight;\n        cin >> code >> weight;\n        total_weight += weight;\n        long long active = code;\n        while (active > 0) {\n            long long low = active & -active;\n            int pos = __builtin_ctzll(static_cast<unsigned long long>(low));\n            bit_one_weight[pos] += weight;\n            active ^= low;\n        }\n    }\n\n    long long ideal_mask = 0;\n    for (int k = 0; k < 30; ++k) {\n        if (total_weight - bit_one_weight[k] > bit_one_weight[k]) {\n            ideal_mask |= (1LL << k);\n        }\n    }\n\n    long long best_val = 0;\n    long long upper = limit_m + 1;\n    while (upper > 0) {\n        long long block_len = upper & -upper;\n        long long block_start = upper - block_len;\n        long long free_bits = block_len - 1;\n        long long candidate = block_start | (ideal_mask & free_bits);\n        long long val = evaluate_mask(candidate);\n        if (val > best_val) best_val = val;\n        upper = block_start;\n    }\n\n    cout << best_val << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "目标是在闭区间 [0, M] 内找使加权异或和最大的整数 x。若把闭区间改写为半开区间 [0, M + 1)，可从集合划分视角把所有合法候选 x 拆分为至多 30 个彼此不相交、且长度为 2 的幂的二进制对齐块。",
+          "brute_force_bottleneck": "逐个检验 [0, M] 中的整数耗时 O(n * M)；即便先预处理出每位的 1 权和 bit_one_weight[k]，若仍逐个代入 x in [0, M] 评估，也需要 O(M log V)，在 M = 2^30 - 1 时仍会超时。",
+          "core_insight_walkthrough": "1. 用 lowbit 技巧（active & -active 与 __builtin_ctzll）仅遍历每个 a_i 为 1 的位，统计总权 total_weight 以及每位上 1 的权重和 bit_one_weight[k]（0 的权重和即为 total_weight - bit_one_weight[k]）。\n2. 构造无上界约束时的全局理想掩码 ideal_mask：对每一位 k，若 0 的权重大于 1 的权重，则令 ideal_mask 第 k 位为 1。\n3. 令 upper = M + 1，循环剥离最低位 1：block_len = upper & -upper，block_start = upper - block_len。区间 [block_start, upper - 1] 内所有数的高位与 block_start 完全相同，而低 log2(block_len) 位可任意取值。因此该块内最优指令码可由一条位运算公式直接合成：candidate = block_start | (ideal_mask & (block_len - 1))。\n4. 封装 evaluate_mask(candidate) 计算该候选的精确总收益，对至多 30 个对齐块取最大即可，自然涵盖 x = M 与 M = 0。",
+          "pitfalls": [
+            "本题 M < 2^30 时 upper = limit_m + 1 <= 2^30 虽未触及 32 位 int 上限（2^31 - 1），但若数据上界放宽至 2^31 - 1，则 M + 1 = 2^31 会触发 32 位符号位溢出；因此统一用 64 位 long long 存储 upper、block_len 与掩码（并使用 1LL 位移常量）更为稳妥，同时注意 M = 0 时 upper = 1 会恰好执行一次循环，不可遗漏。",
+            "调用 __builtin_ctzll 时传入 64 位无符号参数，且仅在 active > 0 时调用，防止参数为 0 触发未定义行为。",
+            "计算 contrib << k 时需保证 contrib 为 64 位 long long，避免左移 29 位时发生 32 位溢出。"
+          ],
+          "annotated_code_notes": "evaluate_mask 函数封装单掩码 O(30) 评估逻辑；读入阶段用 lowbit 跳过 0 位高效累计 bit_one_weight；主循环不断令 upper -= (upper & -upper) 将 [0, M+1) 无缝拆成对齐块，并用位掩码直接拼出每块唯一最优解。",
+          "pattern_mantra": "区间加一剥 lowbit，高位定死低位放；理想掩码与低位，按块拼出真最优。"
+        }
+      },
+      {
+        "approach_name": "暴力枚举可行指令码法",
+        "time_complexity": "O(n * M)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1 · 暴力拿分基线",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p1_02_bitwise_ops",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    long long M;\n    if (!(cin >> n >> M)) return 0;\n\n    vector<long long> freq(n), wt(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> freq[i] >> wt[i];\n    }\n\n    long long max_score = 0;\n    for (long long x = 0; x <= M; ++x) {\n        long long cur = 0;\n        for (int i = 0; i < n; ++i) {\n            cur += wt[i] * (freq[i] ^ x);\n        }\n        if (cur > max_score) {\n            max_score = cur;\n        }\n    }\n\n    cout << max_score << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "题目直接要求在 [0, M] 范围内寻找整数 x，使 sum(w_i * (a_i ^ x)) 最大。在规模较小的子任务中，最直接的思路是将所有合法指令码 x 逐一尝试并比较收益。",
+          "brute_force_bottleneck": "外层循环枚举 x 从 0 到 M，内层循环遍历全部 n 架无人机计算加权异或和，总时间复杂度 O(n * M)。在 Subtask 1（n <= 200, M <= 2000）中至多 4e5 次运算，可轻松在数毫秒内通过；但在 Subtask 2/3 中 n * M 超过 8e9 乃至 3e12，必然发生超时（TLE）。",
+          "core_insight_walkthrough": "1. 用两个数组 freq 与 wt 分别保存每架无人机的频段编码和重要度权重。\n2. 外层从 x = 0 遍历至 M，内层累加 wt[i] * (freq[i] ^ x)，实时维护全局最大值 max_score。\n3. 该解法代码极简、绝对正确，既能在考场稳拿 Subtask 1 的 30 分，也能作为小数据对拍的权威基准。",
+          "pitfalls": [
+            "C++ 中按位异或运算符 ^ 的优先级低于乘法 *，必须写成 wt[i] * (freq[i] ^ x)，不能漏掉括号。",
+            "累加变量 cur 与答案 max_score 仍应使用 long long，防止个别较大频段乘权重后溢出 32 位整数。"
+          ],
+          "annotated_code_notes": "双层嵌套循环直接模拟题意定义，空间仅需 O(n) 存储输入数组，适合验证边界样例与小规模对拍。",
+          "pattern_mantra": "小数据先写暴力拍，异或括号别忘加；稳拿基础子任务，再拆按位冲满分。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(n, M, pairs):\n    out = [f\"{n} {M}\"]\n    out.extend(f\"{a} {w}\" for a, w in pairs)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(202607200 + cid * 997)\n\n    if cid == 1:\n        # Subtask 1: minimum boundary M = 0\n        emit(1, 0, [(0, 1)])\n    elif cid == 2:\n        # Subtask 1: MSB flip & near-tie trap\n        pairs = [(0, 9), (2, 8), (16, 15), (17, 14), (31, 5), (0, 3), (8, 7), (15, 6), (20, 11), (12, 9)]\n        emit(len(pairs), 16, pairs)\n    elif cid == 3:\n        # Subtask 1: M = 2^10 - 1 (all lower bits free)\n        n, M = 100, (1 << 10) - 1\n        pairs = [(rng.randint(0, (1 << 15) - 1), rng.randint(1, 5000)) for _ in range(n)]\n        emit(n, M, pairs)\n    elif cid == 4:\n        # Subtask 1 max: n=200, M=2000 (brute force <= 4e5 ops)\n        n, M = 200, 2000\n        pairs = [(rng.randint(0, (1 << 20) - 1), rng.randint(1, 100000)) for _ in range(n)]\n        emit(n, M, pairs)\n    elif cid == 5:\n        # Subtask 2: M = 2^24 - 1 (n*M > 8e9 -> brute force TLE)\n        n, M = 500, (1 << 24) - 1\n        pairs = [(rng.randint(0, (1 << 25) - 1), rng.randint(1, 100000)) for _ in range(n)]\n        emit(n, M, pairs)\n    elif cid == 6:\n        # Subtask 2: M = 2^24 power-of-2 MSB-flip hack\n        n, M = 700, 1 << 24\n        pairs = [((1 << 24) | rng.randint(0, (1 << 24) - 1), rng.randint(50000, 100000)) for _ in range(n)]\n        emit(n, M, pairs)\n    elif cid == 7:\n        # Subtask 2: identical frequencies & alternating M\n        n, M = 900, 0x1555555\n        fixed_a = 0x1AAAAAA\n        pairs = [(fixed_a if i % 3 else 0, rng.randint(1, 100000)) for i in range(n)]\n        emit(n, M, pairs)\n    elif cid == 8:\n        # Subtask 2 max: n=1000, M=31415926\n        n, M = 1000, 31415926\n        pairs = [(rng.randint(0, (1 << 25) - 1), rng.randint(1, 100000)) for _ in range(n)]\n        emit(n, M, pairs)\n    elif cid == 9:\n        # Subtask 3: M = 2^30 - 1 full 30-bit boundary\n        n, M = 1500, (1 << 30) - 1\n        pairs = [(rng.randint(0, (1 << 30) - 1), rng.randint(90000, 100000)) for _ in range(n)]\n        emit(n, M, pairs)\n    elif cid == 10:\n        # Subtask 3: adversarial pivot-bit trap (sacrificing bit k unlocks lower bits)\n        n = 2000\n        M = 0x2AAAAAAA\n        pairs = []\n        for i in range(n):\n            if i < n // 2:\n                pairs.append((0, 50001))\n            else:\n                pairs.append((0x2AA00000, 50000))\n        emit(n, M, pairs)\n    elif cid == 11:\n        # Subtask 3: extreme high-weight outlier + sparse drones\n        n, M = 2500, 998244353\n        pairs = [(0x3FFFFFFF, 100000)]\n        for _ in range(n - 1):\n            a = 0 if rng.random() < 0.2 else (1 << rng.randint(0, 29)) | rng.randint(0, 255)\n            pairs.append((a, rng.randint(1, 400)))\n        emit(n, M, pairs)\n    else:\n        # Subtask 3 max: n=3000, large M & max weights (tests 64-bit long long)\n        n, M = 3000, (1 << 30) - 4\n        pairs = [(rng.randint(0, (1 << 30) - 1), rng.randint(80000, 100000)) for _ in range(n)]\n        emit(n, M, pairs)\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0174",
+    "batch_id": "exam_009",
+    "code": "V7CCF_P1_031",
+    "pid": "V7CCF_P1_031",
+    "slug": "v7ccf_p1_031",
+    "source_uid": "ccf_adapt:exam_ccf_adapt:V7CCF_P1_031",
+    "source": "ccf_icpc",
+    "sub_source": "ccf_gesp_adapted",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_01_radix_twos_comp",
+    "primary_kp": "p1_01_radix_twos_comp",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_05_simulation"
+    ],
+    "difficulty_rating": 1005,
+    "tags": [
+      "进制转换",
+      "原码反码补码",
+      "模拟",
+      "位运算"
+    ],
+    "title": "博物馆安保日志译码",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n博物馆智能安保终端采用固定 $W$ 位二进制字长存储展厅传感器的有符号整数读数 $x$，支持三种经典有符号编码规则（最高位即第 $W-1$ 位为符号位，`0` 表示非负，`1` 表示负）：\n\n1. **原码（编号 `0`）**：\n   - 当 $0 \\le x \\le 2^{W-1}-1$ 时，符号位为 `0`，低 $W-1$ 位为 $x$ 的二进制表示；\n   - 当 $-(2^{W-1}-1) \\le x \\le -1$ 时，符号位为 `1`，低 $W-1$ 位为 $|x|$ 的二进制表示。\n   - 注：全 `0`（$+0$）与符号位为 `1` 其余全 `0`（$-0$）均表示数值 $0$；$-2^{W-1}$ 无法用 $W$ 位原码表示。\n2. **反码（编号 `1`）**：\n   - 当 $0 \\le x \\le 2^{W-1}-1$ 时，与原码相同；\n   - 当 $-(2^{W-1}-1) \\le x \\le -1$ 时，符号位为 `1`，低 $W-1$ 位为 $|x|$ 的二进制表示按位取反。\n   - 注：全 `0`（$+0$）与全 `1`（$-0$）均表示数值 $0$；$-2^{W-1}$ 无法用 $W$ 位反码表示。\n3. **补码（编号 `2`）**：\n   - 当 $0 \\le x \\le 2^{W-1}-1$ 时，与原码相同；\n   - 当 $-2^{W-1} \\le x \\le -1$ 时，其 $W$ 位二进制机内码视为无符号整数等于 $2^W + x$（当 $x > -2^{W-1}$ 时等价于反码加 $1$；当 $x = -2^{W-1}$ 时符号位为 `1`、其余全 `0`）。\n\n为了便于核查，旧终端会将这 $W$ 位二进制机内码视作无符号整数 $U \\in [0, 2^W - 1]$，转换为 $B_1$ 进制字符串 $S$ 写入日志。现在博物馆升级安保系统，给出 $Q$ 条独立日志，请你完成**逆向译码与跨码制转换**：\n\n1. 将 $B_1$ 进制串 $S$ 还原为 $W$ 位码制 $m_1$ 对应的真实十进制有符号整数 $x$；\n2. 再将 $x$ 编码为 $W$ 位目标码制 $m_2$ 的机内码，并转换为 $B_2$ 进制无符号字符串输出。\n\n**约定**：\n- 数值 $0$ 在任意目标码制下统一采用**正零标准表示**（即全 `0` 串，任意目标进制 $B_2$ 下均输出 `0`）；\n- 若真实读数 $x$ 超出 $W$ 位目标码制 $m_2$ 的表示范围（例如 $x = -2^{W-1}$ 需转为原码或反码），则目标码制位置输出 `OVERFLOW`。\n\n## 输入格式\n\n第一行包含一个正整数 $Q$，表示日志条数。\n\n接下来 $Q$ 行，每行依次包含六个空格分隔的字段：`W m1 B1 S m2 B2`，分别表示二进制位宽 $W$、源码制 $m_1$、源进制 $B_1$、源 $B_1$ 进制字符串 $S$、目标码制 $m_2$ 和目标进制 $B_2$。\n\n保证 $S$ 仅由字符 `0-9` 和大写字母 `A-F` 构成（允许含前导 `0`，长度不超过 $64$），且所有数码均合法、对应无符号数值满足 $0 \\le U < 2^W$。\n\n## 输出格式\n\n输出 $Q$ 行。第 $i$ 行先输出解码得到的十进制有符号整数 $x$，紧跟一个空格，再输出目标码制 $m_2$ 机内码的 $B_2$ 进制无符号字符串（不含多余前导 `0`，数值为 $0$ 时输出 `0`，大于 $9$ 的数码用大写字母 `A-F` 表示）；若无法表示则输出 `OVERFLOW`。\n\n## 样例说明\n\n- **样例 1 第 1 行**：`FB`（十六进制）$= 251 = (11111011)_2$，在 $8$ 位补码下表示 $x = 251 - 256 = -5$；$-5$ 的 $8$ 位原码为 $(10000101)_2$，输出 `-5 10000101`。\n- **样例 1 第 2 行**：$(10000000)_2$ 在 $8$ 位原码下为 $-0$，即真实数值 $x = 0$；在目标 $8$ 位补码下按标准正零表示，十六进制输出 `0`。\n- **样例 1 第 3 行**：`80`（十六进制）$= 128$，在 $8$ 位补码下表示 $x = -128$；$8$ 位反码仅能表示 $[-127, 127]$，故输出 `-128 OVERFLOW`。\n- **样例 1 第 4 行**：`FF`（十六进制）$= 255 = (11111111)_2$，在 $8$ 位反码下表示 $-0$，即 $x = 0$，标准输出 `0 0`。\n\n## 数据范围\n\n对于全部测试数据，保证：$1 \\le Q \\le 2000$，$4 \\le W \\le 32$，$m_1, m_2 \\in \\{0, 1, 2\\}$，$2 \\le B_1, B_2 \\le 16$，$1 \\le |S| \\le 64$。\n\n| 子任务 | 分值 | 数据范围与约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $1 \\le Q \\le 15$，$4 \\le W \\le 10$ |\n| Subtask 2 | 30 | $1 \\le Q \\le 200$，$22 \\le W \\le 24$ |\n| Subtask 3 | 40 | $1 \\le Q \\le 2000$，$4 \\le W \\le 32$ |\n\n**提示**：当 $W = 32$ 时，$2^W = 4294967296$ 会超出 $32$ 位整数范围，请使用 $64$ 位整数（如 `long long`）或数组模拟处理。",
+    "samples": [
+      {
+        "input": "4\n8 2 16 FB 0 2\n8 0 2 10000000 2 16\n8 2 16 80 1 10\n8 1 16 FF 2 10\n",
+        "output": "-5 10000101\n0 0\n-128 OVERFLOW\n0 0\n"
+      },
+      {
+        "input": "3\n5 1 10 26 2 8\n16 0 16 8001 2 16\n32 2 16 80000000 2 16\n",
+        "output": "-5 33\n-1 FFFF\n-2147483648 80000000\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "模权代数公式与秦九韶短除法",
+        "time_complexity": "O(Q * (|S| + W))",
+        "space_complexity": "O(|S| + W)",
+        "target_stage": "Phase 1 · 进制与补码满分",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_02_bitwise_ops",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint char_to_val(char ch) {\n    if (ch >= '0' && ch <= '9') return ch - '0';\n    return ch - 'A' + 10;\n}\n\nchar val_to_char(int v) {\n    if (v < 10) return static_cast<char>('0' + v);\n    return static_cast<char>('A' + (v - 10));\n}\n\nstring encode_base(long long u, int base) {\n    if (u == 0) return \"0\";\n    string res;\n    while (u > 0) {\n        res.push_back(val_to_char(static_cast<int>(u % base)));\n        u /= base;\n    }\n    reverse(res.begin(), res.end());\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int q;\n    if (!(cin >> q)) return 0;\n\n    while (q--) {\n        int W, m1, B1, m2, B2;\n        string s;\n        cin >> W >> m1 >> B1 >> s >> m2 >> B2;\n\n        long long u1 = 0;\n        for (size_t i = 0; i < s.size(); ++i) {\n            u1 = u1 * B1 + char_to_val(s[i]);\n        }\n\n        long long half = 1LL << (W - 1);\n        long long mod = 1LL << W;\n        long long x = 0;\n\n        if (u1 < half) {\n            x = u1;\n        } else if (m1 == 0) {\n            x = -(u1 - half);\n        } else if (m1 == 1) {\n            x = -(mod - 1 - u1);\n        } else {\n            x = u1 - mod;\n        }\n\n        if (x == -half && m2 != 2) {\n            cout << x << \" OVERFLOW\\n\";\n            continue;\n        }\n\n        long long u2 = 0;\n        if (x >= 0) {\n            u2 = x;\n        } else if (m2 == 0) {\n            u2 = half + (-x);\n        } else if (m2 == 1) {\n            u2 = (mod - 1) - (-x);\n        } else {\n            u2 = mod + x;\n        }\n\n        cout << x << ' ' << encode_base(u2, B2) << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "每条安保日志给出了位宽 W、源编码方式 m1、源进制 B1 与机内码串 S，需逆向还原真实有符号整数 x，再把 x 编码为 W 位目标码制 m2 并转成 B2 进制串输出；同时要正确处理原码/反码的 -0 与补码最小值 -2^(W-1) 的溢出边界。",
+          "brute_force_bottleneck": "若只掌握正向编码规则而在 [-2^(W-1), 2^(W-1)-1] 中暴力枚举候选 x 逐一正向比对，每条日志需要 O(2^W) 次验证，当 W >= 22 时单组即超过数百万次转换，必然超时。",
+          "core_insight_walkthrough": "1. 秦九韶算法解析 B1 进制串：用 64 位整数 u1 从高位到低位迭代 u1 = u1 * B1 + digit，天然忽略前导 0 且在 W <= 32 时绝不溢出。\n2. 利用 H = 2^(W-1) 与 M = 2^W 建立三种码制的精确代数双射（当 u1 >= H 即符号位为 1 时）：\n   - 原码：去符号位得绝对值 u1 - H，故 x = -(u1 - H)（当 u1 = H 时自动得到 x = 0，完美归一 -0）；\n   - 反码：低位按位取反等价于用全 1 数 M - 1 减去 u1，故 x = -(M - 1 - u1)（当 u1 = M - 1 时自动得到 x = 0）；\n   - 补码：由定义 u1 = M + x 直接反解得 x = u1 - M（当 u1 = H 时精确得到 x = -H = -2^(W-1)）。\n3. 越界判定与正向重编码：仅当 x == -H 且 m2 != 2 时输出 OVERFLOW；否则对 x >= 0 直接令 u2 = x，对 x < 0 按三种代数逆公式分别算出 u2，最后用短除法转成 B2 进制并反转输出。",
+          "pitfalls": [
+            "当 W = 32 时，1LL << 32 = 4294967296，若误写成 1 << W 会发生 32 位左移未定义行为，必须写 1LL << W。",
+            "不要将负数原码/反码的 -0 与补码的 -2^(W-1) 混淆：在 W 位下 u1 = 2^(W-1) 在原码是 -0（x = 0），在补码才是 -2^(W-1)。",
+            "数值 u2 == 0 时短除法循环不会执行，必须特判直接返回字符串 \"0\"，避免输出空串。"
+          ],
+          "annotated_code_notes": "char_to_val 与 val_to_char 负责 0-9 / A-F 映射；encode_base 用短除取余并 reverse 生成无前导零目标进制串；主循环用 half 和 mod 两个 64 位幂值，通过四分支对称完成逆向解码与正向重编码。",
+          "pattern_mantra": "先用秦九韶转无符号，半模全模定正负；原减半、反减全一、补减全模，正零归一判极负。"
+        }
+      },
+      {
+        "approach_name": "W 位二进制硬件逻辑模拟与大数进制直转法",
+        "time_complexity": "O(Q * (|S| * W + W^2))",
+        "space_complexity": "O(|S| + W)",
+        "target_stage": "Phase 1 · 硬件位模型满分",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_03_array_string",
+          "p1_05_simulation",
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic const char DIGITS[] = \"0123456789ABCDEF\";\n\nvoid flip_and_add_one(int bits[], int len) {\n    int carry = 1;\n    for (int i = 0; i < len; ++i) {\n        int flipped = 1 - bits[i];\n        int sum = flipped + carry;\n        bits[i] = sum & 1;\n        carry = sum >> 1;\n    }\n}\n\nbool is_all_zero(const int bits[], int len) {\n    for (int i = 0; i < len; ++i) {\n        if (bits[i] != 0) return false;\n    }\n    return true;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int q;\n    if (!(cin >> q)) return 0;\n\n    while (q--) {\n        int W, m1, B1, m2, B2;\n        string raw;\n        cin >> W >> m1 >> B1 >> raw >> m2 >> B2;\n\n        vector<int> src_digs;\n        src_digs.reserve(raw.size());\n        for (size_t i = 0; i < raw.size(); ++i) {\n            char c = raw[i];\n            src_digs.push_back((c <= '9') ? (c - '0') : (c - 'A' + 10));\n        }\n\n        int in_bits[32] = {0};\n        for (int k = 0; k < W; ++k) {\n            int rem = 0;\n            for (size_t i = 0; i < src_digs.size(); ++i) {\n                int cur = rem * B1 + src_digs[i];\n                src_digs[i] = cur >> 1;\n                rem = cur & 1;\n            }\n            in_bits[k] = rem;\n        }\n\n        int mag_bits[32] = {0};\n        bool neg = false;\n        bool is_min_twos = false;\n\n        if (in_bits[W - 1] == 0) {\n            for (int k = 0; k < W - 1; ++k) mag_bits[k] = in_bits[k];\n        } else if (m1 == 0) {\n            for (int k = 0; k < W - 1; ++k) mag_bits[k] = in_bits[k];\n            neg = !is_all_zero(mag_bits, W - 1);\n        } else if (m1 == 1) {\n            for (int k = 0; k < W - 1; ++k) mag_bits[k] = 1 - in_bits[k];\n            neg = !is_all_zero(mag_bits, W - 1);\n        } else {\n            if (is_all_zero(in_bits, W - 1)) {\n                is_min_twos = true;\n                neg = true;\n            } else {\n                for (int k = 0; k < W - 1; ++k) mag_bits[k] = in_bits[k];\n                flip_and_add_one(mag_bits, W - 1);\n                neg = true;\n            }\n        }\n\n        long long abs_val = 0;\n        if (is_min_twos) {\n            abs_val = 1LL << (W - 1);\n        } else {\n            for (int k = W - 2; k >= 0; --k) {\n                abs_val = (abs_val << 1) | mag_bits[k];\n            }\n        }\n        long long x = neg ? -abs_val : abs_val;\n\n        if (is_min_twos && m2 != 2) {\n            cout << x << \" OVERFLOW\\n\";\n            continue;\n        }\n\n        int out_bits[32] = {0};\n        if (is_min_twos) {\n            out_bits[W - 1] = 1;\n        } else if (!neg) {\n            out_bits[W - 1] = 0;\n            for (int k = 0; k < W - 1; ++k) out_bits[k] = mag_bits[k];\n        } else {\n            out_bits[W - 1] = 1;\n            if (m2 == 0) {\n                for (int k = 0; k < W - 1; ++k) out_bits[k] = mag_bits[k];\n            } else if (m2 == 1) {\n                for (int k = 0; k < W - 1; ++k) out_bits[k] = 1 - mag_bits[k];\n            } else {\n                for (int k = 0; k < W - 1; ++k) out_bits[k] = mag_bits[k];\n                flip_and_add_one(out_bits, W - 1);\n            }\n        }\n\n        vector<int> out_digs(1, 0);\n        for (int k = W - 1; k >= 0; --k) {\n            int carry = out_bits[k];\n            for (size_t i = 0; i < out_digs.size(); ++i) {\n                int cur = (out_digs[i] << 1) + carry;\n                out_digs[i] = cur % B2;\n                carry = cur / B2;\n            }\n            while (carry > 0) {\n                out_digs.push_back(carry % B2);\n                carry /= B2;\n            }\n        }\n\n        cout << x << ' ';\n        for (int i = static_cast<int>(out_digs.size()) - 1; i >= 0; --i) {\n            cout << DIGITS[out_digs[i]];\n        }\n        cout << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从计算机底层硬件视角看，原码、反码、补码本质是对固定长度 W 比特寄存器的符号位判断、按位取反与逐位加一进位操作。我们可以不依赖 2^W 算术模公式，全程在 W 位比特数组与数码数组上直接完成进制互转与码制变换。",
+          "brute_force_bottleneck": "暴力枚举所有有符号整数 x 的复杂度是指数级的 O(Q * 2^W)；而直接围绕 W 个二进制位操作，单次日志只需围绕位数 W <= 32 与串长 |S| <= 64 进行线性或平方级比特运算，即便 Q = 2000 总运算量也仅数百万次。",
+          "core_insight_walkthrough": "1. B1 进制直转 W 位二进制数组：将字符串转成数码数组 src_digs，重复执行 W 轮“B1 进制高精度除以 2”，每轮余数即为从低到高的第 k 个二进制位 in_bits[k]，全程无整数溢出风险且自动屏蔽前导零。\n2. 硬件比特级逆向解码：检查最高符号位 in_bits[W-1]。若为 0 直接取低 W-1 位作幅值；若为 1，原码直接取低位并判全零（-0），反码按位取反并判全零（-0），补码先判低位全零识别 -2^(W-1)，否则调用 flip_and_add_one 模拟“低 W-1 位按位取反再逐位加一”还原绝对值比特串 mag_bits。\n3. 硬件比特级正向重编码与 B2 进制直转：由 mag_bits 与符号标志按 m2 规则生成 out_bits[0..W-1]，再从高位向低位对 B2 进制数码数组 out_digs 执行 W 轮“乘 2 加当前比特并按 B2 进位”，逆序输出数码即可。",
+          "pitfalls": [
+            "补码中遇到符号位为 1 且低 W-1 位全 0 时，必须先单独标记 is_min_twos = true；若直接对其低 W-1 位取反加一会产生向第 W-1 位的溢出进位。",
+            "原码的 -0 与反码的 -0 还原出 mag_bits 全为 0 后，必须把 neg 置为 false，防止后续重编码时错误带上负号位 1。",
+            "大数乘 2 进位循环结束后，carry 可能大于 0，需用 while (carry > 0) 推入高位，尤其当 B2 = 2 时每次加位都可能产生进位。"
+          ],
+          "annotated_code_notes": "flip_and_add_one 精准模拟硬件反相器加串行进位链；Step 1 用 B1 进制逐位除 2 得到 in_bits；Step 2/3 完全在 32 元整型数组上完成原/反/补三态互转；Step 4 用 B2 进制倍增法输出无前导零目标串。",
+          "pattern_mantra": "源串除二拆位桶，反相进位真硬件；特判负零与极负，倍增加位直出目标进制。"
+        }
+      },
+      {
+        "approach_name": "暴力枚举有符号整数正向验证法",
+        "time_complexity": "O(Q * 2^W * W)",
+        "space_complexity": "O(|S| + W)",
+        "target_stage": "Phase 1 · 正向编码暴力基线",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p1_01_radix_twos_comp",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstring strip_leading_zeros(const string& s) {\n    size_t pos = 0;\n    while (pos + 1 < s.size() && s[pos] == '0') ++pos;\n    return s.substr(pos);\n}\n\nstring to_base_str(long long val, int base) {\n    if (val == 0) return \"0\";\n    string rev;\n    while (val > 0) {\n        int d = static_cast<int>(val % base);\n        rev.push_back(static_cast<char>(d < 10 ? ('0' + d) : ('A' + d - 10)));\n        val /= base;\n    }\n    string out;\n    for (int i = static_cast<int>(rev.size()) - 1; i >= 0; --i) {\n        out.push_back(rev[i]);\n    }\n    return out;\n}\n\nlong long forward_encode(long long x, int W, int mode) {\n    long long half = 1LL << (W - 1);\n    long long mod = 1LL << W;\n    if (x >= 0) return x;\n    if (mode == 0) return half - x;\n    if (mode == 1) return mod - 1 + x;\n    return mod + x;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int q;\n    if (!(cin >> q)) return 0;\n\n    while (q--) {\n        int W, m1, B1, m2, B2;\n        string s;\n        cin >> W >> m1 >> B1 >> s >> m2 >> B2;\n        string norm_s = strip_leading_zeros(s);\n\n        long long half = 1LL << (W - 1);\n        long long mod = 1LL << W;\n        long long lo = (m1 == 2) ? -half : -(half - 1);\n        long long hi = half - 1;\n\n        long long found_x = 0;\n        bool matched = false;\n\n        if (m1 == 0 && to_base_str(half, B1) == norm_s) {\n            found_x = 0;\n            matched = true;\n        } else if (m1 == 1 && to_base_str(mod - 1, B1) == norm_s) {\n            found_x = 0;\n            matched = true;\n        }\n\n        if (!matched) {\n            for (long long cand = lo; cand <= hi; ++cand) {\n                long long code = forward_encode(cand, W, m1);\n                if (to_base_str(code, B1) == norm_s) {\n                    found_x = cand;\n                    matched = true;\n                    break;\n                }\n            }\n        }\n\n        if (found_x == -half && m2 != 2) {\n            cout << found_x << \" OVERFLOW\\n\";\n        } else {\n            long long target_code = forward_encode(found_x, W, m2);\n            cout << found_x << ' ' << to_base_str(target_code, B2) << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "若只熟悉“已知有符号整数 x 求其 W 位原码/反码/补码”的正向编码过程，可将逆向译码转化为搜索问题：在 W 位合法数值范围内枚举每个可能的整数 cand，验证其正向编码转成 B1 进制后是否与去掉前导零的 S 一致。",
+          "brute_force_bottleneck": "W 位有符号整数共有 2^W 种可能取值，枚举并逐个执行短除转 B1 进制字符串的时间复杂度高达 O(Q * 2^W * W)。在 Subtask 1（W <= 10, Q <= 15）中最多枚举 15 * 1024 ≈ 1.5e4 次，不到 10 毫秒即可 AC；但在 Subtask 2/3（W >= 22）中单条查询即需数百万次字符串构造，必然超时（TLE）。",
+          "core_insight_walkthrough": "1. 先通过 strip_leading_zeros 去除输入串 S 的前导 0，便于与标准无前导零的 B1 进制串精确匹配。\n2. 针对原码与反码存在双零（+0 与 -0）的特性，先特判 S 是否匹配 -0 的机内码（原码 2^(W-1)、反码 2^W - 1），若是则直接确定 x = 0。\n3. 否则从下界 lo（补码为 -2^(W-1)，原码/反码为 -(2^(W-1)-1)）枚举到 2^(W-1)-1，调用 forward_encode 与 to_base_str 比对命中后跳出，再做溢出判定与目标码制转换。",
+          "pitfalls": [
+            "输入字符串 S 允许包含前导 0（如 00128），若不先规范化去除前导 0，与 to_base_str 的结果比对会永远失败。",
+            "原码与反码的 -0 对应的无符号机内码不同于 +0，仅靠正向编码 x = 0 -> 0 无法命中，必须单独检查。"
+          ],
+          "annotated_code_notes": "forward_encode 封装正向原/反/补编码，主循环线性枚举所有可能数值做正向校验；思路直观，适合小位宽子任务拿分与对拍验证。",
+          "pattern_mantra": "小位宽可正向枚举，先去前导再判负零；大位宽必须反解公式，别拿指数硬撞时限。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nDIGITS = \"0123456789ABCDEF\"\n\ndef to_base(u, base, pad=0):\n    if u == 0:\n        s = \"0\"\n    else:\n        arr = []\n        while u > 0:\n            arr.append(DIGITS[u % base])\n            u //= base\n        s = \"\".join(reversed(arr))\n    if pad > len(s):\n        s = \"0\" * (pad - len(s)) + s\n    return s\n\ndef emit(rows):\n    out = [str(len(rows))]\n    for W, m1, B1, s, m2, B2 in rows:\n        out.append(f\"{W} {m1} {B1} {s} {m2} {B2}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(202603100 + cid * 1009)\n    rows = []\n\n    if cid == 1:\n        # Subtask 1: 4-bit and 8-bit classic corner cases (+0, -0, -2^(W-1) overflow/valid)\n        rows = [\n            (4, 0, 2, \"0000\", 2, 16),\n            (4, 0, 2, \"1000\", 2, 10),\n            (4, 1, 2, \"1111\", 0, 16),\n            (4, 2, 2, \"1000\", 0, 10),\n            (4, 2, 2, \"1000\", 1, 16),\n            (4, 2, 2, \"1000\", 2, 8),\n            (8, 2, 16, \"FF\", 0, 2),\n            (8, 1, 16, \"80\", 2, 16),\n        ]\n    elif cid == 2:\n        # Subtask 1: W=8 all 9 (m1, m2) pairs\n        vals = [0, 1, 127, 128, 129, 254, 255, 200, 77]\n        idx = 0\n        for m1 in range(3):\n            for m2 in range(3):\n                u = vals[idx]\n                idx += 1\n                B1 = rng.choice([2, 8, 10, 16])\n                B2 = rng.choice([2, 8, 10, 16])\n                rows.append((8, m1, B1, to_base(u, B1), m2, B2))\n        rows.append((8, 0, 10, \"00128\", 1, 16))\n        rows.append((8, 1, 8, \"0377\", 0, 2))\n        rows.append((8, 2, 16, \"0080\", 0, 16))\n    elif cid == 3:\n        # Subtask 1: odd bit-widths W in {5, 7, 9} & non-standard radices 3..15\n        for _ in range(12):\n            W = rng.choice([5, 7, 9])\n            m1, m2 = rng.randint(0, 2), rng.randint(0, 2)\n            B1 = rng.choice([3, 5, 7, 11, 13, 15])\n            B2 = rng.choice([2, 3, 6, 9, 12, 14, 16])\n            u = rng.randint(0, (1 << W) - 1)\n            pad = rng.randint(0, 12)\n            rows.append((W, m1, B1, to_base(u, B1, pad), m2, B2))\n    elif cid == 4:\n        # Subtask 1 max: Q=15, W=10 (brute force <= 1.5e4 iters)\n        for i in range(15):\n            W = 10\n            m1, m2 = i % 3, (i // 3) % 3\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            u = [0, 1, 511, 512, 1023][i] if i < 5 else rng.randint(0, 1023)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n    elif cid == 5:\n        # Subtask 2: Q=80, W=22 (brute force TLE: > 1e8 base conversions)\n        W = 22\n        half = 1 << (W - 1)\n        mod = 1 << W\n        specials = [0, 1, half - 1, half, half + 1, mod - 2, mod - 1]\n        for i in range(80):\n            m1, m2 = rng.randint(0, 2), rng.randint(0, 2)\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            u = specials[i] if i < len(specials) else rng.randint(half // 4, half - 1)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n    elif cid == 6:\n        # Subtask 2: Q=120, W=23 with leading zeros & diverse radices\n        W = 23\n        half = 1 << (W - 1)\n        mod = 1 << W\n        for i in range(120):\n            m1, m2 = i % 3, (i + 1) % 3\n            B1 = rng.choice([2, 3, 7, 10, 15, 16])\n            B2 = rng.choice([2, 5, 8, 12, 16])\n            u = half if i == 0 else (mod - 1 if i == 1 else rng.randint(0, mod - 1))\n            pad = rng.randint(0, 28) if i % 4 == 0 else 0\n            rows.append((W, m1, B1, to_base(u, B1, pad), m2, B2))\n    elif cid == 7:\n        # Subtask 2: Q=180, W=24 extreme boundaries\n        W = 24\n        half = 1 << (W - 1)\n        mod = 1 << W\n        for i in range(180):\n            m1, m2 = rng.randint(0, 2), rng.randint(0, 2)\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            if i < 20:\n                u = rng.choice([0, 1, half - 1, half, half + 1, mod - 2, mod - 1])\n            else:\n                u = rng.randint(0, mod - 1)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n    elif cid == 8:\n        # Subtask 2 max: Q=200, W in [22, 24]\n        for i in range(200):\n            W = rng.randint(22, 24)\n            m1, m2 = (i // 3) % 3, i % 3\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            u = rng.randint(0, (1 << W) - 1)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n    elif cid == 9:\n        # Subtask 3: Q=500, W=32 full 32-bit overflow & boundary stress\n        W = 32\n        half = 1 << 31\n        mod = 1 << 32\n        extremes = [0, 1, 2, half - 2, half - 1, half, half + 1, mod - 2, mod - 1]\n        for i in range(500):\n            m1, m2 = (i // 3) % 3, i % 3\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            u = extremes[(i // 9) % len(extremes)] if i < 81 else rng.randint(0, mod - 1)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n    elif cid == 10:\n        # Subtask 3: Q=1000, W in [25, 32] with padded strings up to length 64\n        for i in range(1000):\n            W = rng.randint(25, 32)\n            m1, m2 = rng.randint(0, 2), rng.randint(0, 2)\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            u = rng.randint(0, (1 << W) - 1)\n            pad = 64 if i < 10 else (rng.randint(33, 64) if i % 5 == 0 else 0)\n            rows.append((W, m1, B1, to_base(u, B1, pad), m2, B2))\n    elif cid == 11:\n        # Subtask 3: Q=1500, W in {31, 32} heavy base-2/base-16 cross conversions\n        for i in range(1500):\n            W = 32 if i % 2 == 0 else 31\n            m1, m2 = rng.randint(0, 2), rng.randint(0, 2)\n            B1 = rng.choice([2, 4, 8, 10, 16]) if i % 3 == 0 else rng.randint(2, 16)\n            B2 = rng.choice([2, 4, 8, 10, 16]) if i % 3 == 1 else rng.randint(2, 16)\n            half = 1 << (W - 1)\n            mod = 1 << W\n            if i < 40:\n                u = rng.choice([0, half - 1, half, mod - 1])\n            else:\n                u = rng.randint(0, mod - 1)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n    else:\n        # Subtask 3 max: Q=2000, W in [4, 32] full mixed stress\n        for i in range(2000):\n            W = 32 if i < 400 else rng.randint(4, 32)\n            m1, m2 = rng.randint(0, 2), rng.randint(0, 2)\n            B1, B2 = rng.randint(2, 16), rng.randint(2, 16)\n            half = 1 << (W - 1)\n            mod = 1 << W\n            if i % 50 == 0:\n                u = half\n            elif i % 50 == 1:\n                u = mod - 1\n            elif i % 50 == 2:\n                u = 0\n            else:\n                u = rng.randint(0, mod - 1)\n            rows.append((W, m1, B1, to_base(u, B1), m2, B2))\n\n    emit(rows)\n\nif __name__ == \"__main__\":\n    main()",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

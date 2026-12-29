@@ -1,0 +1,490 @@
+[
+  {
+    "queue_id": "PUB-0423",
+    "batch_id": "pub_022",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "source_uid": "elite_mock:public:V7PUB_P3_101",
+    "code": "V7PUB_P3_101",
+    "pid": "V7PUB_P3_101",
+    "slug": "v7pub-p3-101",
+    "orig_title": "[CSP-S联考] 森林防火哨塔·线段树核心（带权限制版 V7PUB-101）",
+    "title": "森林防火哨塔调度",
+    "rating": 1783,
+    "difficulty_rating": 1783,
+    "difficulty_calibration_basis": "国内名校联考 CSP-S联考 原创改编规格 (Phase 3, p3_05_segment_tree_core) -> OI 1783",
+    "difficulty_tier": "A",
+    "target_phase": 3,
+    "node_code": "p3_05_segment_tree_core",
+    "primary_kp": "p3_05_segment_tree_core",
+    "secondary_kps": [
+      "p3_04_fenwick_bit",
+      "p2_04_binary_search"
+    ],
+    "tags": [
+      "CSP-S联考",
+      "线段树",
+      "懒标记",
+      "线段树二分",
+      "树状数组"
+    ],
+    "url": "",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n林区沿防火隔离带自西向东依次建有 $N$ 座森林防火哨塔，编号为 $1 \\sim N$。第 $i$ 座哨塔守护的林区具有固定的生态重要度权重 $w_i$，并实时记录着当前的火险指数 $a_i$。第 $i$ 座哨塔的**加权火险值**定义为 $w_i \\times a_i$。\n\n接下来依次发生 $Q$ 次事件或调度查询，每次操作为以下三种类型之一：\n\n1. `1 l r v`：气象变化使编号在区间 $[l, r]$ 内的所有哨塔火险指数同时增加 $v$（即对每个 $i \\in [l, r]$ 执行 $a_i \\leftarrow a_i + v$）。其中 $v$ 可正可负，分别代表高温干燥与人工降雨；数据保证每次操作完成后，所有哨塔的火险指数均满足 $a_i \\ge 0$。\n2. `2 l r`：统计区间 $[l, r]$ 内所有哨塔的加权火险总值，即输出 $\\sum_{i=l}^{r} w_i a_i$。\n3. `3 l K`：应急巡逻队从第 $l$ 座哨塔出发向东依次巡查，请求出最小的哨塔编号 $p$（$l \\le p \\le N$），使得区间 $[l, p]$ 内的加权火险总值达到或超过警戒阈值 $K$，即满足 $\\sum_{i=l}^{p} w_i a_i \\ge K$；若巡查至第 $N$ 座哨塔仍未达到 $K$，则输出 `-1`。\n\n## 输入格式\n\n第一行包含两个正整数 $N, Q$，分别表示哨塔数量和操作次数。\n\n第二行包含 $N$ 个正整数 $w_1, w_2, \\dots, w_N$，表示每座哨塔的生态重要度权重。\n\n第三行包含 $N$ 个非负整数 $a_1, a_2, \\dots, a_N$，表示每座哨塔的初始火险指数。\n\n接下来 $Q$ 行，每行描述一次操作，格式为 `1 l r v`、`2 l r` 或 `3 l K`。\n\n## 输出格式\n\n对于每一次操作 `2` 和操作 `3`，输出一行一个整数表示对应的查询结果。\n\n## 样例解释\n\n对于样例 1：\n- 初始权重 $w = [2, 1, 3, 2, 4]$，初始火险指数 $a = [1, 2, 0, 3, 1]$，加权火险值为 $[2, 2, 0, 6, 4]$。\n- 第 1 次操作 `2 1 5`：总和为 $2 + 2 + 0 + 6 + 4 = 14$。\n- 第 2 次操作 `3 2 10`：从第 2 座哨塔累加依次得到 $2, 2, 8, 12$，在第 5 座首次 $\\ge 10$，输出 `5`。\n- 第 3 次操作 `1 2 4 2`：$a$ 变为 $[1, 4, 2, 5, 1]$，加权火险值变为 $[2, 4, 6, 10, 4]$。\n- 第 4 次操作 `2 2 4`：总和为 $4 + 6 + 10 = 20$。\n- 第 5 次操作 `3 3 15`：从第 3 座累加依次得到 $6, 16$，在第 4 座首次 $\\ge 15$，输出 `4`。\n\n## 数据范围\n\n对于所有测试数据，保证：\n- $1 \\le N, Q \\le 2 \\times 10^5$；\n- $1 \\le w_i \\le 500$，$0 \\le a_i \\le 10^5$；\n- 对于操作 `1`：$1 \\le l \\le r \\le N$，$-500 \\le v \\le 500$，且保证每次操作后任意 $i \\in [1, N]$ 均有 $a_i \\ge 0$；\n- 对于操作 `2`：$1 \\le l \\le r \\le N$；\n- 对于操作 `3`：$1 \\le l \\le N$，$1 \\le K \\le 10^{16}$。\n\n本题采用捆绑测试（Subtask）：\n\n| 子任务 | 分值 | 数据范围与特殊性质 |\n| :---: | :---: | :--- |\n| Subtask 1 | 25 | $1 \\le N, Q \\le 800$ |\n| Subtask 2 | 30 | $1 \\le N, Q \\le 2 \\times 10^5$，不含操作 `3` |\n| Subtask 3 | 45 | $1 \\le N, Q \\le 2 \\times 10^5$，无特殊限制 |",
+    "samples": [
+      {
+        "input": "5 5\n2 1 3 2 4\n1 2 0 3 1\n2 1 5\n3 2 10\n1 2 4 2\n2 2 4\n3 3 15\n",
+        "output": "14\n5\n20\n4\n"
+      },
+      {
+        "input": "4 6\n3 5 2 4\n4 2 3 1\n1 1 3 -2\n2 1 4\n3 2 6\n3 2 7\n1 2 4 3\n3 1 29\n",
+        "output": "12\n4\n-1\n3\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "edge_min"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "edge_zero"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "small_rand"
+            ]
+          },
+          {
+            "args": [
+              "4",
+              "small_max"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5",
+              "sub2_rand_med"
+            ]
+          },
+          {
+            "args": [
+              "6",
+              "sub2_boundary"
+            ]
+          },
+          {
+            "args": [
+              "7",
+              "sub2_tle_killer"
+            ]
+          },
+          {
+            "args": [
+              "8",
+              "sub2_max_overflow"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 45,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9",
+              "sub3_rand_med"
+            ]
+          },
+          {
+            "args": [
+              "10",
+              "sub3_sparse_hack"
+            ]
+          },
+          {
+            "args": [
+              "11",
+              "sub3_tle_killer"
+            ]
+          },
+          {
+            "args": [
+              "12",
+              "sub3_max_all"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\nclass FenwickPair:\n    def __init__(self, n, w, a):\n        self.n = n\n        self.pw = [0] * (n + 1)\n        for i in range(1, n + 1):\n            self.pw[i] = self.pw[i - 1] + w[i - 1]\n        self.b1 = [0] * (n + 1)\n        self.b2 = [0] * (n + 1)\n        prev = 0\n        for i in range(1, n + 1):\n            d = a[i - 1] - prev\n            prev = a[i - 1]\n            self.b1[i] += d\n            self.b2[i] += d * self.pw[i - 1]\n            p = i + (i & -i)\n            if p <= n:\n                self.b1[p] += self.b1[i]\n                self.b2[p] += self.b2[i]\n\n    def _add(self, idx, delta):\n        if idx > self.n:\n            return\n        wd = delta * self.pw[idx - 1]\n        i = idx\n        n = self.n\n        b1 = self.b1\n        b2 = self.b2\n        while i <= n:\n            b1[i] += delta\n            b2[i] += wd\n            i += i & -i\n\n    def range_add(self, l, r, v):\n        self._add(l, v)\n        self._add(r + 1, -v)\n\n    def pref(self, p):\n        if p <= 0:\n            return 0\n        s1 = 0\n        s2 = 0\n        i = p\n        b1 = self.b1\n        b2 = self.b2\n        while i > 0:\n            s1 += b1[i]\n            s2 += b2[i]\n            i -= i & -i\n        return self.pw[p] * s1 - s2\n\n\ndef emit(n, w, a, ops):\n    out = [f\"{n} {len(ops)}\", \" \".join(map(str, w)), \" \".join(map(str, a))]\n    out.extend(ops)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef gen_small_exact(rng, n, q, zero_init=False):\n    w = [rng.randint(1, 500) for _ in range(n)]\n    a = [0] * n if zero_init else [rng.randint(0, 100000) for _ in range(n)]\n    cur = a[:]\n    ops = []\n    for qi in range(q):\n        if zero_init and qi < 8:\n            if qi % 2 == 0:\n                l = rng.randint(1, n)\n                ops.append(f\"3 {l} 1\")\n            else:\n                l = rng.randint(1, n)\n                r = rng.randint(l, n)\n                ops.append(f\"2 {l} {r}\")\n            continue\n        r_pick = rng.random()\n        if r_pick < 0.40:\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            mn = min(cur[l - 1 : r])\n            if mn > 0 and rng.random() < 0.45:\n                v = -rng.randint(1, min(500, mn))\n            else:\n                v = rng.randint(1, 500)\n            for i in range(l - 1, r):\n                cur[i] += v\n            ops.append(f\"1 {l} {r} {v}\")\n        elif r_pick < 0.70:\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            ops.append(f\"2 {l} {r}\")\n        else:\n            l = rng.randint(1, n)\n            target_idx = rng.randint(l, n)\n            s = sum(w[i] * cur[i] for i in range(l - 1, target_idx))\n            tot = s + sum(w[i] * cur[i] for i in range(target_idx, n))\n            choice = qi % 5\n            if choice == 0 and s >= 1:\n                k = s\n            elif choice == 1 and s >= 2:\n                k = s - 1\n            elif choice == 2:\n                k = max(1, s + 1)\n            elif choice == 3:\n                k = max(1, tot + 1)\n            else:\n                k = rng.randint(1, max(1, tot + 5))\n            k = min(k, 10**16)\n            ops.append(f\"3 {l} {k}\")\n    emit(n, w, a, ops)\n\n\ndef main():\n    seed = int(sys.argv[1])\n    mode = sys.argv[2]\n    rng = random.Random(20260522 + seed * 9973)\n\n    if mode == \"edge_min\":\n        n = 1\n        w = [500]\n        a = [0]\n        ops = [\n            \"2 1 1\",\n            \"3 1 1\",\n            \"1 1 1 10\",\n            \"2 1 1\",\n            \"3 1 5000\",\n            \"3 1 5001\",\n            \"1 1 1 -10\",\n            \"2 1 1\",\n            \"3 1 1\",\n            \"1 1 1 500\",\n            \"1 1 1 500\",\n            \"2 1 1\",\n            \"3 1 499999\",\n            \"3 1 500000\",\n        ]\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"edge_zero\":\n        gen_small_exact(rng, 50, 150, zero_init=True)\n        return\n\n    if mode == \"small_rand\":\n        gen_small_exact(rng, 300, 400, zero_init=False)\n        return\n\n    if mode == \"small_max\":\n        gen_small_exact(rng, 800, 800, zero_init=False)\n        return\n\n    if mode == \"sub2_rand_med\":\n        n, q = 1500, 1500\n        w = [rng.randint(1, 500) for _ in range(n)]\n        a = [rng.randint(50000, 100000) for _ in range(n)]\n        neg_budget = 50000\n        ops = []\n        for _ in range(q):\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            if rng.random() < 0.50:\n                if neg_budget > 0 and rng.random() < 0.35:\n                    v = -rng.randint(1, min(500, neg_budget))\n                    neg_budget += v\n                else:\n                    v = rng.randint(1, 500)\n                ops.append(f\"1 {l} {r} {v}\")\n            else:\n                ops.append(f\"2 {l} {r}\")\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub2_boundary\":\n        n, q = 1500, 1500\n        w = [rng.randint(450, 500) for _ in range(n)]\n        a = [rng.randint(80000, 100000) for _ in range(n)]\n        neg_budget = 80000\n        ops = []\n        for i in range(q):\n            if i % 7 == 0:\n                l, r = 1, n\n            elif i % 7 == 1:\n                l, r = 1, 1\n            elif i % 7 == 2:\n                l, r = n, n\n            else:\n                l = rng.randint(1, n)\n                r = rng.randint(l, n)\n            if i % 2 == 0:\n                if neg_budget > 0 and i % 6 == 0:\n                    v = -rng.randint(1, min(500, neg_budget))\n                    neg_budget += v\n                else:\n                    v = rng.randint(200, 500)\n                ops.append(f\"1 {l} {r} {v}\")\n            else:\n                ops.append(f\"2 {l} {r}\")\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub2_tle_killer\":\n        n, q = 200000, 160000\n        pat_w = [211, 499, 317, 128, 450, 389, 277, 500]\n        pat_a = [60000, 75000, 52000, 88000, 91000, 64000, 73000, 80000]\n        w = [pat_w[i & 7] for i in range(n)]\n        a = [pat_a[i & 7] for i in range(n)]\n        block = []\n        for k in range(1, 9):\n            l = k\n            r = n - k + 1\n            v = 100 + k * 45\n            block.append(f\"1 {l} {r} {v}\")\n            block.append(f\"2 {l} {r}\")\n            block.append(f\"1 {l} {r} {-v}\")\n            block.append(f\"2 {k + 1} {n - k}\")\n        ops = [block[i % len(block)] for i in range(q)]\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub2_max_overflow\":\n        n, q = 200000, 160000\n        w = [500] * n\n        a = [100000] * n\n        ops = []\n        for i in range(q):\n            if i % 800 == 799 or i == q - 1:\n                off = (i // 800) % 8\n                ops.append(f\"2 {1 + off} {n - off}\")\n            else:\n                off = i % 3\n                ops.append(f\"1 {1 + off} {n - off} 500\")\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub3_rand_med\":\n        n, q = 1500, 1500\n        w = [rng.randint(1, 500) for _ in range(n)]\n        a = [rng.randint(50000, 100000) for _ in range(n)]\n        bit = FenwickPair(n, w, a)\n        neg_budget = 50000\n        ops = []\n        for i in range(q):\n            p = rng.random()\n            if p < 0.35:\n                l = rng.randint(1, n)\n                r = rng.randint(l, n)\n                if neg_budget > 0 and rng.random() < 0.35:\n                    v = -rng.randint(1, min(500, neg_budget))\n                    neg_budget += v\n                else:\n                    v = rng.randint(1, 500)\n                bit.range_add(l, r, v)\n                ops.append(f\"1 {l} {r} {v}\")\n            elif p < 0.60:\n                l = rng.randint(1, n)\n                r = rng.randint(l, n)\n                ops.append(f\"2 {l} {r}\")\n            else:\n                l = rng.randint(1, n)\n                base = bit.pref(l - 1)\n                tot = bit.pref(n) - base\n                mid_p = rng.randint(l, n)\n                exact = bit.pref(mid_p) - base\n                c = i % 4\n                if c == 0:\n                    k = max(1, exact)\n                elif c == 1:\n                    k = max(1, exact + 1)\n                elif c == 2:\n                    k = max(1, tot + 1)\n                else:\n                    k = max(1, exact - 1)\n                ops.append(f\"3 {l} {min(k, 10**16)}\")\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub3_sparse_hack\":\n        n, q = 2000, 2000\n        w = [rng.randint(1, 500) for _ in range(n)]\n        a = [0] * n\n        bit = FenwickPair(n, w, a)\n        islands = [(i * 100 + 10, i * 100 + 14) for i in range(19)]\n        island_val = [0] * len(islands)\n        ops = []\n        for qi in range(q):\n            if qi < 19:\n                l, r = islands[qi]\n                v = rng.randint(100, 500)\n                island_val[qi] += v\n                bit.range_add(l, r, v)\n                ops.append(f\"1 {l} {r} {v}\")\n                continue\n            r_pick = rng.random()\n            if r_pick < 0.30:\n                idx = rng.randrange(len(islands))\n                l, r = islands[idx]\n                if island_val[idx] > 0 and rng.random() < 0.45:\n                    v = -min(500, island_val[idx])\n                else:\n                    v = rng.randint(1, 500)\n                island_val[idx] += v\n                bit.range_add(l, r, v)\n                ops.append(f\"1 {l} {r} {v}\")\n            elif r_pick < 0.50:\n                l = rng.randint(1, n)\n                r = rng.randint(l, n)\n                ops.append(f\"2 {l} {r}\")\n            else:\n                l = rng.randint(1, n)\n                base = bit.pref(l - 1)\n                tot = bit.pref(n) - base\n                if tot == 0:\n                    k = 1\n                else:\n                    mode_k = qi % 4\n                    if mode_k == 0:\n                        k = tot\n                    elif mode_k == 1:\n                        k = tot + 1\n                    elif mode_k == 2:\n                        k = 1\n                    else:\n                        k = rng.randint(1, tot)\n                ops.append(f\"3 {l} {min(k, 10**16)}\")\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub3_tle_killer\":\n        n, q = 200000, 160000\n        pat_w = [110, 230, 350, 470, 500, 190, 290, 410, 330, 250]\n        pat_a = [20000, 30000, 25000, 40000, 35000, 22000, 28000, 31000, 27000, 33000]\n        w = [pat_w[i % 10] for i in range(n)]\n        a = [pat_a[i % 10] for i in range(n)]\n        total_w = sum(w)\n        base_wa = sum(w[i] * a[i] for i in range(n))\n        w0a0 = w[0] * a[0]\n        up_wa = base_wa + 500 * total_w\n        up_w0a0 = w[0] * (a[0] + 500)\n        block = [\n            f\"3 1 {base_wa}\",\n            f\"3 1 {base_wa + 1}\",\n            f\"3 2 {base_wa - w0a0}\",\n            f\"1 1 {n} 500\",\n            f\"3 1 {up_wa}\",\n            f\"3 1 {up_wa + 1}\",\n            f\"3 2 {up_wa - up_w0a0}\",\n            f\"2 1 {n}\",\n            f\"3 1 {up_wa // 2}\",\n            f\"1 1 {n} -500\",\n        ]\n        ops = [block[i % len(block)] for i in range(q)]\n        emit(n, w, a, ops)\n        return\n\n    if mode == \"sub3_max_all\":\n        n, q = 200000, 160000\n        half = n // 2\n        w = [400 if i < half else 500 for i in range(n)]\n        a = [50000 if i < half else 60000 for i in range(n)]\n        s_left = half * 400 * 50000\n        s_right = (n - half) * 500 * 60000\n        s_tot = s_left + s_right\n        add_l = half * 400 * 300\n        add_r = (n - half) * 500 * 400\n        block = [\n            f\"1 1 {half} 300\",\n            f\"2 1 {n}\",\n            f\"3 1 {s_left + add_l}\",\n            f\"3 1 {s_left + add_l + 1}\",\n            f\"1 {half + 1} {n} 400\",\n            f\"3 {half + 1} {s_right + add_r}\",\n            f\"3 1 {s_tot + add_l + add_r + 1}\",\n            f\"3 {n} {500 * 60400}\",\n            f\"1 1 {half} -300\",\n            f\"1 {half + 1} {n} -400\",\n            f\"3 1 {10**16}\",\n            f\"2 {half} {half + 1}\",\n        ]\n        ops = [block[i % len(block)] for i in range(q)]\n        emit(n, w, a, ops)\n        return\n\n    raise ValueError(f\"unknown mode: {mode}\")\n\n\nif __name__ == \"__main__\":\n    main()",
+    "solutions": [
+      {
+        "approach_name": "带权懒标记线段树与线段树上二分",
+        "time_complexity": "O(N + Q log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3 核心满分标解",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct WeightedSegTree {\n    int n;\n    vector<long long> sum_w;\n    vector<long long> sum_wa;\n    vector<long long> lazy;\n\n    WeightedSegTree(const vector<long long>& w, const vector<long long>& a)\n        : n(static_cast<int>(w.size()) - 1),\n          sum_w(4 * n + 5, 0),\n          sum_wa(4 * n + 5, 0),\n          lazy(4 * n + 5, 0) {\n        build(1, 1, n, w, a);\n    }\n\n    void pull(int u) {\n        sum_wa[u] = sum_wa[u << 1] + sum_wa[u << 1 | 1];\n    }\n\n    void apply(int u, long long delta) {\n        sum_wa[u] += delta * sum_w[u];\n        lazy[u] += delta;\n    }\n\n    void push(int u) {\n        if (lazy[u] != 0) {\n            apply(u << 1, lazy[u]);\n            apply(u << 1 | 1, lazy[u]);\n            lazy[u] = 0;\n        }\n    }\n\n    void build(int u, int l, int r, const vector<long long>& w, const vector<long long>& a) {\n        if (l == r) {\n            sum_w[u] = w[l];\n            sum_wa[u] = w[l] * a[l];\n            return;\n        }\n        int mid = (l + r) >> 1;\n        build(u << 1, l, mid, w, a);\n        build(u << 1 | 1, mid + 1, r, w, a);\n        sum_w[u] = sum_w[u << 1] + sum_w[u << 1 | 1];\n        pull(u);\n    }\n\n    void range_add(int u, int l, int r, int ql, int qr, long long delta) {\n        if (ql <= l && r <= qr) {\n            apply(u, delta);\n            return;\n        }\n        push(u);\n        int mid = (l + r) >> 1;\n        if (ql <= mid) range_add(u << 1, l, mid, ql, qr, delta);\n        if (qr > mid) range_add(u << 1 | 1, mid + 1, r, ql, qr, delta);\n        pull(u);\n    }\n\n    long long range_query(int u, int l, int r, int ql, int qr) {\n        if (ql <= l && r <= qr) {\n            return sum_wa[u];\n        }\n        push(u);\n        int mid = (l + r) >> 1;\n        long long res = 0;\n        if (ql <= mid) res += range_query(u << 1, l, mid, ql, qr);\n        if (qr > mid) res += range_query(u << 1 | 1, mid + 1, r, ql, qr);\n        return res;\n    }\n\n    int find_first_reach(int u, int l, int r, int ql, long long& need) {\n        if (r < ql) {\n            return -1;\n        }\n        if (l >= ql && sum_wa[u] < need) {\n            need -= sum_wa[u];\n            return -1;\n        }\n        if (l == r) {\n            return l;\n        }\n        push(u);\n        int mid = (l + r) >> 1;\n        int ans = find_first_reach(u << 1, l, mid, ql, need);\n        if (ans != -1) {\n            return ans;\n        }\n        return find_first_reach(u << 1 | 1, mid + 1, r, ql, need);\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> w(n + 1, 0), a(n + 1, 0);\n    for (int i = 1; i <= n; ++i) cin >> w[i];\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    WeightedSegTree seg(w, a);\n    for (int i = 0; i < q; ++i) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int l, r;\n            long long v;\n            cin >> l >> r >> v;\n            seg.range_add(1, 1, n, l, r, v);\n        } else if (op == 2) {\n            int l, r;\n            cin >> l >> r;\n            cout << seg.range_query(1, 1, n, l, r) << '\\n';\n        } else {\n            int l;\n            long long k;\n            cin >> l >> k;\n            cout << seg.find_first_reach(1, 1, n, l, k) << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "每个位置 i 有固定正权重 w[i] 与动态非负值 a[i]，需要在线支持区间加 v、查询区间加权和 sum(w[i]*a[i])，以及从起点 l 出发找最小下标 p 使区间 [l, p] 加权和 >= K。",
+          "brute_force_bottleneck": "暴力扫描每次修改和查询都是 O(N)，在 N, Q <= 2e5 下总操作量达 4e10 必然超时；若用线段树查和再外层套二分答案，则单次操作 3 为 O(log^2 N)，常数偏大且没有充分利用线段树天然的分治结构。",
+          "core_insight_walkthrough": "1. 带权懒标记推导：当区间 [l, r] 内所有 a[i] 同时增加 delta 时，区间加权和增量恰为 delta * sum_{i=l}^r w[i]。因此只需在建树时静态维护每个节点的权重和 sum_w[u]，下放懒标记时执行 sum_wa[u] += delta * sum_w[u] 即可在 O(log N) 内完成区间修改与区间求和。\n2. 线段树上二分：因为 w[i] >= 1 且操作后恒有 a[i] >= 0，区间加权和具有非负可加性与前缀单调性。查询操作 3 时从根出发维护剩余需求量 need（传引用）：若当前区间完全在 ql 左侧直接跳过；若完全在 [ql, N] 内且 sum_wa[u] < need，则直接从 need 扣除 sum_wa[u] 并返回 -1；否则下传标记，先递归左子树，左子树未找到再递归右子树。由于至多只有一个落在 [ql, N] 内且满足 sum_wa >= need 的子树会被深入展开，单次查询严格 O(log N)。",
+          "pitfalls": [
+            "不开 long long 见祖宗：N <= 2e5, w[i] <= 500 且累加后 a[i] 可达 1e8，区间加权总和可达 1e16，sum_w、sum_wa、lazy、need 均必须使用 64 位整数。",
+            "懒标记下传时切忌乘区间长度 (r - l + 1)，必须乘该节点的静态权重和 sum_w[u]。",
+            "线段树上二分时，只有当整段节点完全位于 [ql, N]（即 l >= ql）且 sum_wa[u] < need 时才能整体扣除 need；部分重叠节点不可直接扣除。",
+            "每次操作 1 的 v 可以为负数，但下传懒标记判断应写成 lazy[u] != 0 而非 lazy[u] > 0。"
+          ],
+          "annotated_code_notes": "WeightedSegTree 将 sum_w、sum_wa、lazy 打包管理：build 在 O(N) 内自底向上预处理静态权重和 sum_w 与初始加权和 sum_wa；apply 封装核心转移 sum_wa[u] += delta * sum_w[u]；find_first_reach 通过引用参数 need 在单次 O(log N) 递归中同步完成前缀跳过与首次达标叶子定位。",
+          "pattern_mantra": "带权区间加乘权和，负懒标记判非零；单调前缀找首达，树上二分一次行。"
+        }
+      },
+      {
+        "approach_name": "差分代数变换、双树状数组与倍增定位",
+        "time_complexity": "O(N + Q log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3 替代满分高阶解",
+        "required_node_codes": [
+          "p3_04_fenwick_bit",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<long long> pref_w(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        long long wi;\n        cin >> wi;\n        pref_w[i] = pref_w[i - 1] + wi;\n    }\n\n    vector<long long> bit_d(n + 1, 0);\n    vector<long long> bit_dw(n + 1, 0);\n    long long prev_a = 0;\n    for (int i = 1; i <= n; ++i) {\n        long long cur_a;\n        cin >> cur_a;\n        long long diff = cur_a - prev_a;\n        prev_a = cur_a;\n        bit_d[i] += diff;\n        bit_dw[i] += diff * pref_w[i - 1];\n        int parent = i + (i & -i);\n        if (parent <= n) {\n            bit_d[parent] += bit_d[i];\n            bit_dw[parent] += bit_dw[i];\n        }\n    }\n\n    auto point_add = [&](int idx, long long delta) {\n        if (idx > n) return;\n        long long w_before = pref_w[idx - 1];\n        long long weighted_delta = delta * w_before;\n        for (int x = idx; x <= n; x += x & -x) {\n            bit_d[x] += delta;\n            bit_dw[x] += weighted_delta;\n        }\n    };\n\n    auto prefix_weighted = [&](int pos) -> long long {\n        if (pos <= 0) return 0LL;\n        long long sum_d = 0;\n        long long sum_dw = 0;\n        for (int x = pos; x > 0; x -= x & -x) {\n            sum_d += bit_d[x];\n            sum_dw += bit_dw[x];\n        }\n        return pref_w[pos] * sum_d - sum_dw;\n    };\n\n    int top_step = 1;\n    while ((top_step << 1) <= n) {\n        top_step <<= 1;\n    }\n\n    while (q--) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int l, r;\n            long long v;\n            cin >> l >> r >> v;\n            point_add(l, v);\n            point_add(r + 1, -v);\n        } else if (op == 2) {\n            int l, r;\n            cin >> l >> r;\n            cout << (prefix_weighted(r) - prefix_weighted(l - 1)) << '\\n';\n        } else {\n            int l;\n            long long k;\n            cin >> l >> k;\n            long long left_sum = prefix_weighted(l - 1);\n            long long all_sum = prefix_weighted(n);\n            if (all_sum - left_sum < k) {\n                cout << -1 << '\\n';\n                continue;\n            }\n            long long target = left_sum + k;\n            int pos = 0;\n            long long acc_d = 0;\n            long long acc_dw = 0;\n            for (int step = top_step; step > 0; step >>= 1) {\n                int cand = pos + step;\n                if (cand <= n) {\n                    long long nxt_d = acc_d + bit_d[cand];\n                    long long nxt_dw = acc_dw + bit_dw[cand];\n                    if (pref_w[cand] * nxt_d - nxt_dw < target) {\n                        pos = cand;\n                        acc_d = nxt_d;\n                        acc_dw = nxt_dw;\n                    }\n                }\n            }\n            cout << (pos + 1) << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "核心难点在于如何不借助递归线段树，直接用轻量的树状数组（BIT）同时支持“区间加 + 带权前缀和查询 + 首个达标位置查找”。",
+          "brute_force_bottleneck": "普通树状数组仅支持单点修改与前缀和，若直接维护 w[i]*a[i] 无法处理区间加；若将区间加拆成差分数组，普通公式仅适用于等权情形（即 w[i]=1），需要推广至一般权重数组 w[i]。",
+          "core_insight_walkthrough": "1. 带权差分展开（阿贝尔求和）：记差分数组 d[j] = a[j] - a[j-1]（a[0]=0），权重前缀和 W[p] = sum_{i=1}^p w[i]（W[0]=0）。则前 p 项加权和为：\nS(p) = sum_{i=1}^p w[i] * (sum_{j=1}^i d[j]) = sum_{j=1}^p d[j] * (W[p] - W[j-1]) = W[p] * sum_{j=1}^p d[j] - sum_{j=1}^p d[j] * W[j-1]。\n2. 双树状数组维护：用 bit_d 维护 d[j]，用 bit_dw 维护 d[j] * W[j-1]。区间 [l, r] 加 v 等价于仅在 l 处增加 v、在 r+1 处减少 v，每次修改仅需 2 次树状数组单点更新！\n3. 树状数组倍增求操作 3：先查出 left_sum = S(l-1) 与 all_sum = S(N)；若 all_sum - left_sum < K 直接输出 -1。否则令 target = left_sum + K（因 K >= 1 且 S 单调不减，必有 S(x) < target 对所有 x <= l-1 成立）。从最高二次幂步长向下倍增尝试 cand = pos + step，由于树状数组节点 bit_d[cand] 与 bit_dw[cand] 恰好存储区间 (pos, cand] 的累加值，可 O(1) 算出 S(cand) 并判断是否 < target。最终 pos + 1 即为严格 O(log N) 求得的答案！",
+          "pitfalls": [
+            "先判断 all_sum - left_sum < K 再计算 target = left_sum + K，可防止极端 K 导致加法溢出。",
+            "注意下标偏移：bit_dw 在位置 idx 处乘的是 W[idx - 1] 而非 W[idx]。",
+            "由阿贝尔恒等式可知任意树状数组区间节点之和的绝对值都不超过 2e16，在 long long 范围内安全，但不可使用 32 位 int。",
+            "线性 O(N) 建树时将 bit[i] 累加至父节点 i + (i & -i) 前，需先加上当前位置自身的初始差分值。"
+          ],
+          "annotated_code_notes": "代码无任何递归函数：线性初始化双树状数组 bit_d 与 bit_dw；point_add 同步更新两个树状数组；prefix_weighted 计算 W[pos]*sum_d - sum_dw；操作 3 通过从 top_step 开始的树状数组倍增，在单层循环内以极小常数 O(log N) 定位首个满足条件的哨塔。",
+          "pattern_mantra": "带权差分提公因，双树状数组省常数；先判无解防溢出，低位倍增一步定。"
+        }
+      },
+      {
+        "approach_name": "直接数组模拟与线性扫描（暴力部分分）",
+        "time_complexity": "O(N Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 考场暴力保底解",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p0_06_single_loop"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> w(n + 1), a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> w[i];\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    for (int qi = 0; qi < q; ++qi) {\n        int type;\n        cin >> type;\n        if (type == 1) {\n            int l, r;\n            long long v;\n            cin >> l >> r >> v;\n            for (int i = l; i <= r; ++i) {\n                a[i] += v;\n            }\n        } else if (type == 2) {\n            int l, r;\n            cin >> l >> r;\n            long long total = 0;\n            for (int i = l; i <= r; ++i) {\n                total += w[i] * a[i];\n            }\n            cout << total << '\\n';\n        } else {\n            int l;\n            long long k;\n            cin >> l >> k;\n            long long acc = 0;\n            int found = -1;\n            for (int i = l; i <= n; ++i) {\n                acc += w[i] * a[i];\n                if (acc >= k) {\n                    found = i;\n                    break;\n                }\n            }\n            cout << found << '\\n';\n        }\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "题目直接给出了三种针对数组的局部操作，可在不引入高级数据结构的前提下直接按题意维护原始数组 a[1..N]。",
+          "brute_force_bottleneck": "操作 1 遍历 [l, r] 直接累加，操作 2 遍历 [l, r] 累加 w[i]*a[i]，操作 3 从 l 向右扫描直到前缀和 >= K。单次操作最坏耗时 O(N)，当 N, Q <= 800 时最多仅 6.4e5 次循环可毫秒级稳过 Subtask 1；但在 Subtask 2 和 Subtask 3（N, Q = 2e5）下总运算量高达 4e10，必然超时（TLE）。",
+          "core_insight_walkthrough": "考场实战中，当尚未推导出带权线段树或双树状数组公式时，先用 30 行写出 100% 正确的 O(NQ) 暴力模拟不仅能稳定拿下 Subtask 1 的 25 分，还可以作为对拍程序（brute）验证复杂数据结构标程在随机小数据上的正确性。",
+          "pitfalls": [
+            "即使在暴力解法中，累加器 total 和 acc 仍可能超过 32 位 int 范围，必须使用 long long。",
+            "操作 3 扫描到首次满足 acc >= K 时要立刻 break 退出，避免继续向后覆盖最小下标。"
+          ],
+          "annotated_code_notes": "直接用两个 vector<long long> 存储 w 与 a，按 op 分类执行三段单层 for 循环，逻辑直白零出错，适合作为对拍基准与保底得分代码。",
+          "pattern_mantra": "暴力模拟稳保底，小点拿分兼对拍；循环长整别漏断，大点升级树上快。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0424",
+    "batch_id": "pub_022",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_uid": "atcoder:arc067_a",
+    "code": "AT_ARC067_A",
+    "pid": "AT_ARC067_A",
+    "slug": "at-arc067-a",
+    "orig_title": "[ABC052 C] C. Factors of Factorial",
+    "title": "阶乘的约数个数",
+    "rating": 1570,
+    "difficulty_rating": 1570,
+    "difficulty_calibration_basis": "AtCoder ABC Kenkoooo IRT d=967 -> OI 1570",
+    "difficulty_tier": "A",
+    "target_phase": 3,
+    "node_code": "p2_03_elem_number_theory",
+    "primary_kp": "p2_03_elem_number_theory",
+    "secondary_kps": [
+      "p3_15_combinatorics_mod"
+    ],
+    "tags": [
+      "ABC",
+      "初等数论",
+      "质因数分解",
+      "线性筛",
+      "勒让德公式",
+      "约数个数定理"
+    ],
+    "url": "https://atcoder.jp/contests/abc052/tasks/arc067_a",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个正整数 $N$，请你求出 $N!$（即 $1 \\times 2 \\times \\dots \\times N$）的正约数个数。\n\n由于答案可能非常大，请将结果对 $10^9 + 7$ 取模后输出。\n\n## 输入格式\n\n输入仅一行，包含一个正整数 $N$。\n\n## 输出格式\n\n输出一行一个整数，表示 $N!$ 的正约数个数对 $10^9 + 7$ 取模的结果。\n\n## 样例解释\n\n- 样例 1 中，$3! = 6$，其正约数共有 $1, 2, 3, 6$ 这 $4$ 个，因此输出 `4`。\n- 样例 2 中，$6! = 720 = 2^4 \\times 3^2 \\times 5^1$，正约数个数为 $(4 + 1)(2 + 1)(1 + 1) = 30$，因此输出 `30`。\n\n## 数据范围\n\n对于所有测试数据，保证 $1 \\le N \\le 10^3$。\n\n本题采用捆绑测试（Subtask）：\n\n| 子任务 | 分值 | 数据范围 |\n| :---: | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le N \\le 12$ |\n| Subtask 2 | 30 | $1 \\le N \\le 100$ |\n| Subtask 3 | 50 | $1 \\le N \\le 10^3$ |",
+    "samples": [
+      {
+        "input": "3\n",
+        "output": "4\n"
+      },
+      {
+        "input": "6\n",
+        "output": "30\n"
+      },
+      {
+        "input": "1000\n",
+        "output": "972926972\n"
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "20"
+            ]
+          },
+          {
+            "args": [
+              "31"
+            ]
+          },
+          {
+            "args": [
+              "67"
+            ]
+          },
+          {
+            "args": [
+              "100"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "257"
+            ]
+          },
+          {
+            "args": [
+              "521"
+            ]
+          },
+          {
+            "args": [
+              "997"
+            ]
+          },
+          {
+            "args": [
+              "1000"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import sys\n\n\ndef main():\n    n = int(sys.argv[1])\n    sys.stdout.write(f\"{n}\\n\")\n\n\nif __name__ == \"__main__\":\n    main()",
+    "solutions": [
+      {
+        "approach_name": "欧拉线性筛与勒让德公式（最优线性解）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3 数论最优标解",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p3_15_combinatorics_mod"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<bool> is_comp(n + 1, false);\n    vector<int> primes;\n    primes.reserve(n);\n    for (int i = 2; i <= n; ++i) {\n        if (!is_comp[i]) {\n            primes.push_back(i);\n        }\n        for (int p : primes) {\n            if (static_cast<long long>(i) * p > n) break;\n            is_comp[i * p] = true;\n            if (i % p == 0) break;\n        }\n    }\n\n    long long ans = 1;\n    for (int p : primes) {\n        long long exp_cnt = 0;\n        for (int t = n / p; t > 0; t /= p) {\n            exp_cnt += t;\n        }\n        ans = ans * ((exp_cnt + 1) % MOD) % MOD;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "求 N! 的正约数个数对 10^9+7 取模。当 N=1000 时 N! 超过 2500 位，既不能直接存入基本整型，也不能先对 N! 取模再求约数（取模会彻底破坏整除结构）。",
+          "brute_force_bottleneck": "直接算出 N! 再枚举约数在 N >= 20 时就会超时或溢出 64 位整数；即使对 1..N 逐项试除分解，复杂度也是 O(N sqrt(N))，如果 N 扩大到 10^6 以上便会超时。",
+          "core_insight_walkthrough": "1. 算术基本定理与约数个数定理：若正整数 M 的唯一质因数分解为 M = prod p_i^{e_i}，则每个质因子 p_i 的指数可在 0..e_i 中任选（共 e_i + 1 种），由乘法原理知正约数总数为 prod (e_i + 1)。\n2. 勒让德公式（Legendre's Formula）：N! 中只可能包含不超过 N 的质因子 p，且质因子 p 在 N! 中的指数恰为 v_p(N!) = floor(N/p) + floor(N/p^2) + floor(N/p^3) + ...，即不断将 t = N 整除 p 并累加商即可，完全避免计算 p^k 溢出！\n3. 结合欧拉线性筛在 O(N) 时间内筛出所有 <= N 的质数，总时间复杂度严格 O(N)，即使 N 扩大至 10^7 仍可轻松通过。",
+          "pitfalls": [
+            "严禁先算出 N! % MOD 再统计约数，取模运算不保持约数关系。",
+            "计算勒让德公式时用 t /= p 累除代替 p_pow *= p，可避免 p^k 溢出 32 位 int。",
+            "注意边界 N = 1：1! = 1 没有质因子，primes 为空，ans 初值为 1 恰好输出 1。",
+            "每次相乘都要用 64 位 long long 并立即对 10^9+7 取模。"
+          ],
+          "annotated_code_notes": "前半段用欧拉线性筛（每个合数只被最小质因子筛一次）求出全部 <= N 的质数列表 primes；后半段对每个质数 p 用循环 t = n / p; t > 0; t /= p 计算阶乘中质因子 p 的精确幂次 exp_cnt，按乘法原理累乘 (exp_cnt + 1) % MOD。",
+          "pattern_mantra": "阶乘约数不硬算，质数幂次加一乘；欧拉筛出全素数，勒让德连除最线成。"
+        }
+      },
+      {
+        "approach_name": "逐项试除质因数分解与指数桶统计",
+        "time_complexity": "O(N sqrt(N))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2 初等数论标准解",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p3_15_combinatorics_mod"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> exp_of(n + 1, 0);\n    for (int x = 2; x <= n; ++x) {\n        int cur = x;\n        for (int d = 2; d * d <= cur; ++d) {\n            while (cur % d == 0) {\n                exp_of[d]++;\n                cur /= d;\n            }\n        }\n        if (cur > 1) {\n            exp_of[cur]++;\n        }\n    }\n\n    long long total_divisors = 1;\n    for (int p = 2; p <= n; ++p) {\n        if (exp_of[p] > 0) {\n            total_divisors = total_divisors * (exp_of[p] + 1) % MOD;\n        }\n    }\n\n    cout << total_divisors << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "N! 是 1 到 N 这 N 个数的乘积，其质因数分解的各个质因子指数，等于把 2, 3, ..., N 各自质因数分解后将相同质因子的指数累加起来。",
+          "brute_force_bottleneck": "如果先乘出整个 N! 再分解会产生超高精度大数；但题目只需要各质因子的总指数，完全可以把乘法拆开逐项分解，根本无需存储 N! 本身。",
+          "core_insight_walkthrough": "建立大小为 N+1 的计数桶 exp_of[]。外层循环枚举 x = 2..N，内层用最经典的试除法枚举 d = 2..sqrt(x)，每当 cur 能被 d 整除就令 exp_of[d]++ 并将 cur /= d；循环结束后若剩余 cur > 1，说明 cur 本身是一个大质因子，令 exp_of[cur]++。最后遍历 2..N，对所有 exp_of[p] > 0 累乘 (exp_of[p] + 1) % MOD 即可。代码极短、思维直观、零额外数论公式记忆负担。",
+          "pitfalls": [
+            "内层试除结束后千万不要遗漏 if (cur > 1) exp_of[cur]++，否则所有大于 sqrt(x) 的质因子（包括质数自身）都会被漏掉。",
+            "内层试除需注意两点：(1) 循环条件须写 d * d <= cur 而非 d <= cur，否则遇到大质数时单次分解退化为 O(x)，总体复杂度会从 O(N sqrt(N)) 退化至 O(N^2)；(2) 试除时必须对 cur 执行 while (cur % d == 0) cur /= d; 彻底除尽因子（切忌对原数 x 直接判断 x % d == 0 而不做除法），这才是避免漏算高次幂与保证合数 d 绝不会被误计入的根本原因。",
+            "最终累乘结果 total_divisors 必须使用 long long，防止两次乘法之间溢出 int。"
+          ],
+          "annotated_code_notes": "无需任何筛法预处理：直接用桶 exp_of[1..N] 汇总 2..N 中每个数的质因子幂次，试除结束后所有非零桶下标必然全是质数，直接连乘 (exp_of[p] + 1) 取模即得正解。",
+          "pattern_mantra": "乘积分解拆单数，桶记质幂不溢出；试除根号留余素，加一连乘再取模。"
+        }
+      },
+      {
+        "approach_name": "最小质因子表与逆序频次合并（DAG 倒推）",
+        "time_complexity": "O(N log log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2-3 递推合并进阶解",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr long long MOD = 1000000007LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> spf(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        if (spf[i] == 0) {\n            for (int j = i; j <= n; j += i) {\n                if (spf[j] == 0) spf[j] = i;\n            }\n        }\n    }\n\n    vector<long long> freq(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        freq[i] = 1;\n    }\n\n    for (int x = n; x >= 2; --x) {\n        if (spf[x] != x) {\n            int p = spf[x];\n            freq[p] += freq[x];\n            freq[x / p] += freq[x];\n            freq[x] = 0;\n        }\n    }\n\n    long long ans = 1;\n    for (int x = 2; x <= n; ++x) {\n        if (freq[x] > 0) {\n            ans = ans * ((freq[x] + 1) % MOD) % MOD;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将 N! 看作初始频次数组 freq[2..N] = 1 所表示的乘积 prod_{x=2}^N x^{freq[x]}，目标是将所有合数底数全部拆解转移到质数底数上。",
+          "brute_force_bottleneck": "逐个对每个 x 不断除以最小质因子需要 O(N log N) 次链式跳转，而通过把分解看作从大到小的有向无环图（DAG）转移，每个合数只需一步 O(1) 拆分。",
+          "core_insight_walkthrough": "先用埃拉托斯特尼筛法预处理出每个数 x 的最小质因子 spf[x]。随后令 freq[2..N] = 1，并按拓扑逆序从 x = N 递减到 2 扫描：若 spf[x] != x（即 x 为合数），则 x = spf[x] * (x / spf[x])，由于 spf[x] < x 且 x / spf[x] < x，直接将 freq[x] 一次性累加给 freq[spf[x]] 和 freq[x / spf[x]] 并将 freq[x] 清零！倒推结束后，所有合数的 freq 均为 0，而每个质数 p 的 freq[p] 恰好等于其在 N! 中的总指数。这种逆序合并技巧在多组合数阶乘分解、多项式幂次统计中极为通用。",
+          "pitfalls": [
+            "合并循环必须严格从大到小（x = N 到 2），若从小到大遍历会导致新转移到较小合数的频次未被继续拆分。",
+            "合数拆分后必须将 freq[x] 置为 0，否则最后遍历统计时会误把合数也乘进答案。",
+            "在标记最小质因子 spf[j] 时只有 spf[j] == 0 才赋值，保证记录的是最小质因子。"
+          ],
+          "annotated_code_notes": "先通过埃氏筛求出最小质因子 spf[]，初始化 freq[2..N] = 1，然后用一层倒序循环在 O(N) 内完成全部合数向质因子的频次转移，最后扫描所有非零 freq[x] 累乘 (freq[x] + 1) % MOD。",
+          "pattern_mantra": "合数拆作双因子，逆序拓扑一次推；底数归零频次聚，筛表倒推巧生辉。"
+        }
+      },
+      {
+        "approach_name": "直接计算阶乘并枚举约数（暴力部分分）",
+        "time_complexity": "O(sqrt(N!))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1 暴力枚举保底解",
+        "required_node_codes": [
+          "p0_06_single_loop",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nstatic constexpr unsigned long long MOD = 1000000007ULL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    unsigned long long fact = 1;\n    for (int i = 2; i <= n; ++i) {\n        fact *= static_cast<unsigned long long>(i);\n    }\n\n    if (fact == 0) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    unsigned long long cnt = 0;\n    for (unsigned long long d = 1; d <= fact / d; ++d) {\n        if (fact % d == 0) {\n            cnt += (d * d == fact) ? 1ULL : 2ULL;\n        }\n    }\n\n    cout << (cnt % MOD) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "最直观的思路是不做任何数论转化，先直接累乘算出 N! 的数值，再按定义统计它的所有正约数个数。",
+          "brute_force_bottleneck": "一方面，N! 增长极快，21! 就已超过 64 位无符号整型上限（约 1.84e19）而溢出错误；另一方面，即便在 64 位不溢出的 N = 20，sqrt(20!) ≈ 1.56e9，试除循环也会严重超时（TLE）。但在 Subtask 1（N <= 12）中，12! = 479,001,600，sqrt(12!) 仅 21,886，毫秒级即可稳定通过。",
+          "core_insight_walkthrough": "先循环求出 fact = N!，再利用约数成对出现的性质：枚举 1 <= d <= floor(sqrt(fact))，若 fact % d == 0，当 d*d == fact 时计 1 个约数，否则计 d 与 fact/d 共 2 个约数。该暴力思路直观验证了小数据答案，也清晰暴露出“大数溢出 + 根号超时”两大瓶颈，从而自然引出质因数分解与约数个数定理的正解思路。",
+          "pitfalls": [
+            "循环条件写成 d <= fact / d 而非 d * d <= fact，可防止接近 64 位上限时 d * d 溢出导致死循环。",
+            "当 N >= 66 时 2^64 整除 N!，无符号溢出后 fact 会变为 0，需特判 fact == 0 防止除以零运行时错误（RE）。",
+            "完全平方数的平方根约数只能计 1 次，不能重复计 2 次。"
+          ],
+          "annotated_code_notes": "用 unsigned long long 直接累乘阶乘并配对枚举约数，代码短小清晰，在 Subtask 1（N <= 12）稳定通过，在 Subtask 2（N = 20）触发超时并在更大 N 触发溢出，直观体现暴力算法的局限性。",
+          "pattern_mantra": "阶乘直算根号找，成对计数防重算；小点秒过大点炸，逼出分解乘法篇。"
+        }
+      }
+    ]
+  }
+]
