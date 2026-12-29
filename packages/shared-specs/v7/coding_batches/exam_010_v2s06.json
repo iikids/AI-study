@@ -1,0 +1,517 @@
+[
+  {
+    "queue_id": "EXAM-0191",
+    "batch_id": "exam_010",
+    "code": "V7CCF_P1_025",
+    "pid": "V7CCF_P1_025",
+    "slug": "v7ccf-p1-025",
+    "source_uid": "ccf_adapt:exam_ccf_adapt:V7CCF_P1_025",
+    "source": "ccf_icpc",
+    "sub_source": "ccf_gesp_adapted",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "primary_kp": "p1_05_simulation",
+    "secondary_kps": [
+      "p1_02_bitwise_ops",
+      "p1_03_array_string"
+    ],
+    "difficulty_rating": 945,
+    "difficulty_tier": "S",
+    "tags": [
+      "精细模拟",
+      "状态维护",
+      "位运算",
+      "均摊分析"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "量子比特纠错模拟",
+    "content_md": "## 题目描述\n\n在量子计算实验中，为了抵抗环境噪声引起的比特翻转，实验人员使用**三比特重复码**来保护量子寄存器中的信息。\n\n该寄存器包含 $N$ 个**逻辑量子比特**（编号为 $1 \\sim N$），每个逻辑量子比特由 $3$ 个连续的**物理量子比特**（编号为 $1, 2, 3$）编码而成，每个物理量子比特的状态为 `0` 或 `1`。\n\n对于第 $i$ 个逻辑量子比特，设其 $3$ 个物理量子比特中状态为 `1` 的个数为 $c_i \\in \\{0, 1, 2, 3\\}$：\n- **解码逻辑值**：按多数表决原则确定。若 $c_i \\ge 2$，则其逻辑值为 `1`；否则（$c_i \\le 1$）逻辑值为 `0`。\n- **受扰状态**：若 $c_i \\in \\{0, 3\\}$（三个物理比特完全一致，即 `000` 或 `111`），则称该逻辑量子比特处于**稳定无错态**；若 $c_i \\in \\{1, 2\\}$（有两个一致、另一个不同），则称其处于**单比特受扰态**。\n- **多数表决纠错**：对一个逻辑量子比特执行纠错时，若其处于稳定无错态，则不做任何修改；若其处于单比特受扰态，则将少数派的那 $1$ 个物理比特翻转，使三个物理比特都等于当前多数值，并记为完成了 $1$ 次物理比特纠错。\n\n给定所有 $3N$ 个物理量子比特的初始状态，接下来将依次发生 $Q$ 次事件或查询，共 $5$ 种操作：\n- `1 i k`：第 $i$ 个逻辑量子比特的第 $k$（$1 \\le k \\le 3$）个物理量子比特受到噪声干扰发生翻转（`0` 变 `1`，`1` 变 `0`）。\n- `2 i`：对第 $i$ 个逻辑量子比特执行一次多数表决纠错。\n- `3`：对整个寄存器施加一次**全局量子非门**，所有 $3N$ 个物理量子比特同时翻转（`0` 变 `1`，`1` 变 `0`）。\n- `4`：对整个寄存器执行一次**全局同步纠错**，同时对所有 $N$ 个逻辑量子比特执行多数表决纠错。\n- `5`：输出当前寄存器的遥测状态，包含三个整数：`cnt_one`、`cnt_err` 和 `total_fixed`，分别表示当前逻辑值为 `1` 的逻辑量子比特数量、当前处于单比特受扰态的逻辑量子比特数量，以及自实验开始以来由操作 `2` 和操作 `4` 累计执行的物理比特纠错总次数（注意：操作 `1` 和操作 `3` 引起的翻转不计入纠错次数）。\n\n请你模拟整个过程，并回答每一次操作 `5` 的查询。\n\n## 输入格式\n\n第一行包含两个正整数 $N, Q$，分别表示逻辑量子比特的数量与操作总数。\n\n第二行包含一个长度为 $3N$ 的 `01` 字符串 $S$，表示所有物理量子比特的初始状态。其中第 $i$（$1 \\le i \\le N$）个逻辑量子比特的第 $1, 2, 3$ 个物理比特分别对应字符串的第 $3(i-1)+1, 3(i-1)+2, 3(i-1)+3$ 个字符。\n\n接下来 $Q$ 行，每行描述一个操作，格式为 `1 i k`、`2 i`、`3`、`4` 或 `5`。保证至少包含一次操作 `5`。\n\n## 输出格式\n\n对于每一次操作 `5`，输出一行三个以单个空格分隔的整数 `cnt_one cnt_err total_fixed`。\n\n## 样例说明\n\n对于样例 1，初始三个逻辑量子比特分别为 `000`、`101`、`110`：\n1. 首次查询：逻辑值分别为 `0, 1, 1`（`cnt_one = 2`），后两个处于受扰态（`cnt_err = 2`），尚未纠错（`total_fixed = 0`）。\n2. 执行 `1 1 2` 后，第 $1$ 个逻辑比特变为 `010`，此时三个均受扰，查询输出 `2 3 0`。\n3. 执行 `3`（全局翻转）后，状态变为 `101`、`010`、`001`，逻辑值变为 `1, 0, 0`，查询输出 `1 3 0`。\n4. 执行 `4`（全局纠错）后，三个受扰比特分别被修正为 `111`、`000`、`000`，累计纠错次数增加 $3$，查询输出 `1 0 3`。\n5. 执行 `1 2 1` 后，第 $2$ 个逻辑比特由 `000` 变为 `100`（再次进入受扰态），查询输出 `1 1 3`。\n\n## 数据范围\n\n对于所有测试数据，满足 $1 \\le N \\le 10^5$，$1 \\le Q \\le 10^5$，$1 \\le i \\le N$，$1 \\le k \\le 3$，字符串 $S$ 仅包含字符 `'0'` 和 `'1'`。\n\n| 子任务 | 分值 | 约束条件 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $N \\le 300,\\; Q \\le 300$ |\n| Subtask 2 | 30 | $N \\le 10^5,\\; Q \\le 5 \\times 10^4$，保证不含操作 `3` |\n| Subtask 3 | 40 | $N \\le 10^5,\\; Q \\le 10^5$，无特殊限制 |",
+    "samples": [
+      {
+        "input": "3 9\n000101110\n5\n1 1 2\n5\n3\n5\n4\n5\n1 2 1\n5\n",
+        "output": "2 2 0\n2 3 0\n1 3 0\n1 0 3\n1 1 3\n"
+      },
+      {
+        "input": "2 10\n010111\n1 1 2\n2 1\n5\n1 2 3\n1 2 1\n2 2\n4\n3\n2 1\n5\n",
+        "output": "1 0 0\n2 0 1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit_case(mode, n, q, seed):\n    rng = random.Random(seed)\n    out = [f\"{n} {q}\"]\n\n    if mode == \"min_boundary\":\n        out.append(\"010\")\n        ops = [\n            \"5\", \"1 1 2\", \"5\", \"2 1\", \"5\", \"1 1 1\", \"1 1 3\", \"5\",\n            \"3\", \"5\", \"4\", \"5\", \"4\", \"3\", \"3\", \"1 1 2\", \"2 1\", \"5\"\n        ]\n        out[0] = f\"1 {len(ops)}\"\n        out.extend(ops)\n        return \"\\n\".join(out) + \"\\n\"\n\n    # Build initial 3*n bitstring: full-random for small N, patterned + sparse noise for large N (compact ZIP!)\n    if mode == \"all_uniform\":\n        pat = \"111\" if seed % 2 == 0 else \"000\"\n        out.append(pat * n)\n    elif mode == \"all_disturbed\":\n        blocks = [\"001\", \"010\", \"100\", \"011\", \"101\", \"110\"]\n        out.append(\"\".join(blocks[(i + seed) % 6] for i in range(n)))\n    elif n <= 500:\n        blocks = [\"000\", \"001\", \"010\", \"011\", \"100\", \"101\", \"110\", \"111\"]\n        out.append(\"\".join(rng.choice(blocks) for _ in range(n)))\n    else:\n        # Realistic periodic base pattern + 600 random noise perturbations (compresses cleanly to ~3 KB)\n        base_cycle = [\"000\", \"010\", \"111\", \"101\", \"000\", \"110\", \"001\", \"111\", \"100\", \"011\"]\n        arr = [base_cycle[(i + seed) % len(base_cycle)] for i in range(n)]\n        for _ in range(min(n, 600)):\n            idx = rng.randrange(n)\n            b = list(arr[idx])\n            k = rng.randrange(3)\n            b[k] = \"1\" if b[k] == \"0\" else \"0\"\n            arr[idx] = \"\".join(b)\n        out.append(\"\".join(arr))\n\n    ops = []\n    if n <= 500:\n        # Small cases (Subtask 1): dense random mix of all 5 operations\n        for step in range(q - 1):\n            p = rng.random()\n            if p < 0.36:\n                ops.append(f\"1 {rng.randint(1, n)} {rng.randint(1, 3)}\")\n            elif p < 0.52:\n                ops.append(f\"2 {rng.randint(1, n)}\")\n            elif p < 0.72:\n                ops.append(\"3\")\n            elif p < 0.90:\n                ops.append(\"4\")\n            else:\n                ops.append(\"5\")\n        ops.append(\"5\")\n    elif mode.startswith(\"sub2_no3\"):\n        # Subtask 2 (NO Op 3): heavy Op 4 + periodic structured & random Op 1/2/5\n        hot = [1, 2, 3, n // 2, n // 2 + 1, n - 1, n]\n        rand_budget = 1200\n        for step in range(q - 1):\n            r = step % 40\n            if r < 34:\n                ops.append(\"4\")\n            elif r == 34:\n                if rand_budget > 0:\n                    rand_budget -= 1\n                    ops.append(f\"1 {rng.randint(1, n)} {rng.randint(1, 3)}\")\n                else:\n                    ops.append(f\"1 {hot[step % len(hot)]} {(step % 3) + 1}\")\n            elif r == 35:\n                ops.append(f\"1 {hot[(step // 40) % len(hot)]} {((step // 40) % 3) + 1}\")\n            elif r == 36:\n                ops.append(f\"1 {hot[(step // 40) % len(hot)]} {((step // 40 + 1) % 3) + 1}\")\n            elif r == 37:\n                ops.append(f\"2 {hot[(step // 40) % len(hot)]}\")\n            elif r == 38:\n                if rand_budget > 0:\n                    rand_budget -= 1\n                    ops.append(f\"2 {rng.randint(1, n)}\")\n                else:\n                    ops.append(\"4\")\n            else:\n                ops.append(\"5\" if (step // 40) % 10 == 0 else \"4\")\n        ops.append(\"5\")\n    elif mode == \"sub3_heavy34\":\n        # Heavy alternating Op 3 & Op 4 with both random and hot-spot Op 1 & Op 2\n        hot = [1, 2, 3, 7, 13, n // 3, n // 2, (2 * n) // 3, n - 1, n]\n        rand_budget = 1500\n        for step in range(q - 1):\n            r = step % 50\n            if r < 28:\n                ops.append(\"4\")\n            elif r < 43:\n                ops.append(\"3\")\n            elif r < 46:\n                if rand_budget > 0 and r == 43:\n                    rand_budget -= 1\n                    ops.append(f\"1 {rng.randint(1, n)} {rng.randint(1, 3)}\")\n                else:\n                    ops.append(f\"1 {hot[(step + r) % len(hot)]} {((step + r) % 3) + 1}\")\n            elif r == 46:\n                ops.append(f\"2 {hot[(step // 50) % len(hot)]}\")\n            elif r == 47:\n                ops.append(\"3\")\n            elif r == 48:\n                ops.append(\"4\")\n            else:\n                ops.append(\"5\" if (step // 50) % 12 == 0 else \"3\")\n        ops.append(\"5\")\n    elif mode == \"sub3_hack\":\n        # Adversarial: consecutive 3s, consecutive 4s, cycle all 3 bits of same qubit, fix clean qubit\n        hot = [1, 2, n // 2, n - 1, n]\n        rand_budget = 1200\n        for step in range(q - 1):\n            r = step % 50\n            if r in (0, 1, 2):\n                ops.append(\"3\")\n            elif r < 34:\n                ops.append(\"4\")\n            elif r in (34, 35, 36):\n                idx = hot[(step // 50) % len(hot)]\n                ops.append(f\"1 {idx} {r - 33}\")\n            elif r == 37:\n                idx = hot[(step // 50) % len(hot)]\n                ops.append(f\"2 {idx}\")\n            elif r in (38, 39):\n                idx = hot[(step // 50 + 1) % len(hot)]\n                ops.append(f\"1 {idx} {((step // 50) % 3) + 1}\")\n            elif r == 40:\n                ops.append(\"3\")\n            elif r == 41:\n                ops.append(\"4\")\n            elif r == 42 and rand_budget > 0:\n                rand_budget -= 1\n                ops.append(f\"1 {rng.randint(1, n)} {rng.randint(1, 3)}\")\n            elif r == 43 and rand_budget > 0:\n                rand_budget -= 1\n                ops.append(f\"2 {rng.randint(1, n)}\")\n            elif r < 49:\n                ops.append(\"4\" if r % 2 == 0 else \"3\")\n            else:\n                ops.append(\"5\" if (step // 50) % 10 == 0 else \"4\")\n        ops.append(\"5\")\n    else:\n        # Large general mix with bounded random budget so zip stays super compact\n        hot = [1, 2, 5, 10, n // 4, n // 2, (3 * n) // 4, n - 1, n]\n        rand_budget = 1400\n        for step in range(q - 1):\n            r = step % 45\n            if r < 24:\n                ops.append(\"4\")\n            elif r < 37:\n                ops.append(\"3\")\n            elif r < 41:\n                if rand_budget > 0 and r == 37:\n                    rand_budget -= 1\n                    ops.append(f\"1 {rng.randint(1, n)} {rng.randint(1, 3)}\")\n                else:\n                    ops.append(f\"1 {hot[(step // 45 + r) % len(hot)]} {(r % 3) + 1}\")\n            elif r < 44:\n                if rand_budget > 0 and r == 41:\n                    rand_budget -= 1\n                    ops.append(f\"2 {rng.randint(1, n)}\")\n                else:\n                    ops.append(f\"2 {hot[(step // 45 + r) % len(hot)]}\")\n            else:\n                ops.append(\"5\" if (step // 45) % 10 == 0 else \"4\")\n        ops.append(\"5\")\n\n    out.extend(ops)\n    return \"\\n\".join(out) + \"\\n\"\n\nif __name__ == \"__main__\":\n    mode = sys.argv[1]\n    n = int(sys.argv[2])\n    q = int(sys.argv[3])\n    seed = int(sys.argv[4])\n    sys.stdout.write(emit_case(mode, n, q, seed))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_boundary",
+              "1",
+              "18",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "60",
+              "150",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "all_uniform",
+              "240",
+              "300",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "all_disturbed",
+              "300",
+              "300",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub2_no3_heavy4",
+              "60000",
+              "45000",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "sub2_no3_heavy4",
+              "100000",
+              "50000",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "sub2_no3_mix",
+              "80000",
+              "40000",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "sub2_no3_periodic",
+              "100000",
+              "50000",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub3_heavy34",
+              "100000",
+              "90000",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "sub3_hack",
+              "100000",
+              "100000",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "periodic_sparse",
+              "80000",
+              "40000",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "all_disturbed",
+              "100000",
+              "80000",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "位掩码状态表 + 版本时间戳懒清算",
+        "time_complexity": "O(N + Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 满分解",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_02_bitwise_ops",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\n// 3-bit mask lookup tables for majority bit, error flag, and fixed mask\nstatic constexpr int MAJBIT[8] = {0, 0, 0, 1, 0, 1, 1, 1};\nstatic constexpr int IS_ERR[8] = {0, 1, 1, 1, 1, 1, 1, 0};\nstatic constexpr int FIX_TO[8] = {0, 0, 0, 7, 0, 7, 7, 7};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    string s;\n    cin >> s;\n\n    vector<int> raw_mask(n + 1, 0);\n    vector<int> stamp(n + 1, 0);\n\n    int cnt_one = 0;\n    int cnt_err = 0;\n    long long total_fixed = 0;\n    int g_flip = 0;      // 0 or 7: global XOR mask\n    int global_epoch = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        int m = 0;\n        int base = 3 * (i - 1);\n        if (s[base] == '1') m |= 1;\n        if (s[base + 1] == '1') m |= 2;\n        if (s[base + 2] == '1') m |= 4;\n        raw_mask[i] = m;\n        cnt_one += MAJBIT[m];\n        cnt_err += IS_ERR[m];\n    }\n\n    auto sync_qubit = [&](int idx) {\n        if (stamp[idx] < global_epoch) {\n            raw_mask[idx] = FIX_TO[raw_mask[idx]];\n            stamp[idx] = global_epoch;\n        }\n    };\n\n    for (int step = 0; step < q; ++step) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int idx, k;\n            cin >> idx >> k;\n            sync_qubit(idx);\n            int cur_real = raw_mask[idx] ^ g_flip;\n            cnt_one -= MAJBIT[cur_real];\n            cnt_err -= IS_ERR[cur_real];\n\n            raw_mask[idx] ^= (1 << (k - 1));\n            int nxt_real = raw_mask[idx] ^ g_flip;\n            cnt_one += MAJBIT[nxt_real];\n            cnt_err += IS_ERR[nxt_real];\n        } else if (op == 2) {\n            int idx;\n            cin >> idx;\n            sync_qubit(idx);\n            if (IS_ERR[raw_mask[idx]]) {\n                raw_mask[idx] = FIX_TO[raw_mask[idx]];\n                --cnt_err;\n                ++total_fixed;\n            }\n        } else if (op == 3) {\n            g_flip ^= 7;\n            cnt_one = n - cnt_one;\n        } else if (op == 4) {\n            ++global_epoch;\n            total_fixed += cnt_err;\n            cnt_err = 0;\n        } else if (op == 5) {\n            cout << cnt_one << ' ' << cnt_err << ' ' << total_fixed << '\\n';\n        }\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "共有 N 个逻辑量子比特，每个由 3 个物理比特（共 8 种 000~111 状态）编码。需要支持单物理比特翻转、单逻辑比特多数表决纠错、全局所有物理比特翻转、全局同步纠错，以及 O(1) 回答当前逻辑 1 数量、受扰比特数量与累计纠错物理比特次数。",
+          "brute_force_bottleneck": "每次操作 3、4、5 都遍历全部 N 个逻辑比特（3N 个物理比特）会导致时间复杂度退化为 O(NQ)，当 N, Q 达到 10^5 时操作量高达 10^10 级别，必然超时。",
+          "core_insight_walkthrough": "关键数学性质：全局翻转（异或 111）与多数表决纠错满足**交换律**，因为对 3 个比特先取反再取多数值，与先取多数值再取反结果完全一致（例如 010 先纠错得 000 再翻转得 111；先翻转得 101 再纠错同样得 111）。因此可将每个逻辑比特压缩为 0~7 的 3 位掩码 raw_mask[i]，维护全局异或标记 g_flip（0 或 7）与全局纠错版本号 global_epoch。操作 3 只需翻转 g_flip 并令 cnt_one = N - cnt_one（受扰数 cnt_err 不变）；操作 4 只需 global_epoch++、total_fixed += cnt_err、cnt_err = 0。仅当操作 1 或 2 访问某个逻辑比特 i 且发现其版本 stamp[i] < global_epoch 时，再把 raw_mask[i] 懒同步为 FIX_TO[raw_mask[i]] 并更新版本号。所有操作均严格 O(1)。",
+          "pitfalls": [
+            "操作 4 之后若再对某个逻辑比特执行操作 1，必须先按版本号将其历史受扰状态清算为 000 或 111，否则会误把之前已修复的物理比特当作旧值翻转。",
+            "全局翻转只改变 cnt_one（变为 N - cnt_one），绝不改变 cnt_err，因为 1 的个数为 1 或 2 在取反后仍为 2 或 1。",
+            "操作 2 对已经处于 000 或 111 的逻辑比特执行时，不能增加 total_fixed，也不能把 cnt_err 减成负数。",
+            "操作 1 和操作 3 的物理比特翻转属于噪声或门控操作，不计入 total_fixed。"
+          ],
+          "annotated_code_notes": "预计算长度为 8 的静态查表数组 MAJBIT、IS_ERR、FIX_TO，将三比特判定压缩为单次查表。sync_qubit(idx) 利用 stamp[idx] < global_epoch 在访问单点前完成 O(1) 懒纠错；操作 1 先扣除旧真实状态 raw_mask[idx]^g_flip 对 cnt_one/cnt_err 的贡献，异或目标位后再加回新贡献，代码简洁且无分支遗漏。",
+          "pattern_mantra": "全局操作找交换律，翻转取反打异或标，全体清算记版本号，单点访问先同步。"
+        }
+      },
+      {
+        "approach_name": "受扰脏表收集 + 势能均摊清算",
+        "time_complexity": "O(N + Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 满分解",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstruct QubitRegister {\n    int n;\n    int rev; // 0 or 1 global inversion flag\n    int ones_logical;\n    int broken_logical;\n    long long fixed_acc;\n    vector<int> b0, b1, b2;\n    vector<int> dirty_list;\n    vector<unsigned char> in_dirty;\n\n    explicit QubitRegister(int sz)\n        : n(sz),\n          rev(0),\n          ones_logical(0),\n          broken_logical(0),\n          fixed_acc(0),\n          b0(sz + 1, 0),\n          b1(sz + 1, 0),\n          b2(sz + 1, 0),\n          in_dirty(sz + 1, 0) {\n        dirty_list.reserve(sz);\n    }\n\n    inline int raw_sum(int idx) const {\n        return b0[idx] + b1[idx] + b2[idx];\n    }\n\n    inline int real_maj(int raw_s) const {\n        int real_s = rev ? (3 - raw_s) : raw_s;\n        return real_s >= 2 ? 1 : 0;\n    }\n\n    void load(const string &s) {\n        for (int i = 1; i <= n; ++i) {\n            int p = 3 * (i - 1);\n            b0[i] = s[p] - '0';\n            b1[i] = s[p + 1] - '0';\n            b2[i] = s[p + 2] - '0';\n            int rs = raw_sum(i);\n            ones_logical += (rs >= 2 ? 1 : 0);\n            if (rs == 1 || rs == 2) {\n                ++broken_logical;\n                in_dirty[i] = 1;\n                dirty_list.push_back(i);\n            }\n        }\n    }\n\n    void flip_physical(int idx, int pos) {\n        int old_s = raw_sum(idx);\n        ones_logical -= real_maj(old_s);\n        if (old_s == 1 || old_s == 2) --broken_logical;\n\n        if (pos == 1) b0[idx] ^= 1;\n        else if (pos == 2) b1[idx] ^= 1;\n        else b2[idx] ^= 1;\n\n        int new_s = raw_sum(idx);\n        ones_logical += real_maj(new_s);\n        if (new_s == 1 || new_s == 2) {\n            ++broken_logical;\n            if (!in_dirty[idx]) {\n                in_dirty[idx] = 1;\n                dirty_list.push_back(idx);\n            }\n        }\n    }\n\n    void fix_single(int idx) {\n        int rs = raw_sum(idx);\n        if (rs == 1 || rs == 2) {\n            int target = (rs >= 2 ? 1 : 0);\n            b0[idx] = b1[idx] = b2[idx] = target;\n            --broken_logical;\n            ++fixed_acc;\n        }\n    }\n\n    void flip_all() {\n        rev ^= 1;\n        ones_logical = n - ones_logical;\n    }\n\n    void fix_all_amortized() {\n        for (int idx : dirty_list) {\n            in_dirty[idx] = 0;\n            int rs = raw_sum(idx);\n            if (rs == 1 || rs == 2) {\n                int target = (rs >= 2 ? 1 : 0);\n                b0[idx] = b1[idx] = b2[idx] = target;\n                --broken_logical;\n                ++fixed_acc;\n            }\n        }\n        dirty_list.clear();\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    string init_bits;\n    cin >> init_bits;\n\n    QubitRegister reg(n);\n    reg.load(init_bits);\n\n    while (q--) {\n        int type;\n        cin >> type;\n        if (type == 1) {\n            int i, k;\n            cin >> i >> k;\n            reg.flip_physical(i, k);\n        } else if (type == 2) {\n            int i;\n            cin >> i;\n            reg.fix_single(i);\n        } else if (type == 3) {\n            reg.flip_all();\n        } else if (type == 4) {\n            reg.fix_all_amortized();\n        } else if (type == 5) {\n            cout << reg.ones_logical << ' ' << reg.broken_logical << ' ' << reg.fixed_acc << '\\n';\n        }\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在 O(N + Q) 时间内维护 N 个三比特逻辑单元的动态状态，支持单点翻转、单点纠错、全局翻转、全局纠错与三项遥测指标查询。",
+          "brute_force_bottleneck": "操作 4（全局纠错）之所以在朴素模拟中慢，是因为它反复扫描了大量本就处于稳定态（000 或 111）的逻辑量子比特；若只处理真正处于受扰态的逻辑比特，能否跳过所有无用扫描？",
+          "core_insight_walkthrough": "采用**脏表（dirty_list）+ 去重标记（in_dirty）**配合全局翻转标记 rev。初始化时将所有受扰比特下标加入 dirty_list。此后，只有操作 1 可能产生新的受扰逻辑比特：每当操作 1 让下标 idx 进入受扰态且 in_dirty[idx]==0 时，才将其加入 dirty_list。全局翻转操作 3 不改变受扰集合，只需 rev ^= 1 且 ones_logical = n - ones_logical。全局纠错操作 4 只需遍历 dirty_list 中记录的下标，将其中仍然受扰的逻辑比特真实修改为全 0 或全 1 并清零 in_dirty，最后清空 dirty_list。由势能分析可知：初始最多入队 N 个元素，每次操作 1 最多入队 1 个元素，每个入队元素至多被操作 4 弹出处理一次，因此全部操作 4 的总循环次数严格不超过 N + Q，总体复杂度达到均摊 O(N + Q)。",
+          "pitfalls": [
+            "操作 1 可能把同一个逻辑比特反复翻出再翻回受扰态，必须使用 in_dirty[idx] 去重，防止 dirty_list 出现重复下标而退化空间或重复计数。",
+            "某个在 dirty_list 中的逻辑比特可能已经被后续的操作 1 翻回稳定态或被操作 2 提前修复，因此操作 4 遍历 dirty_list 时必须重新检查 raw_sum(idx) 是否为 1 或 2。",
+            "在 rev == 1 时，raw_sum >= 2 与真实多数值恰好相反，计算 ones_logical 增量时需通过 real_maj 转换，而修改原始三比特数组时可直接按 raw_sum 多数值对齐（利用翻转与纠错的可交换性）。"
+          ],
+          "annotated_code_notes": "用 QubitRegister 结构体封装三个一维数组 b0/b1/b2 与 dirty_list/in_dirty，避免二维动态内存开销；fix_all_amortized() 仅扫描 dirty_list 并逐一清除标记，逻辑直观且完全不依赖时间戳抽象。",
+          "pattern_mantra": "全局修复只扫脏表，单点弄脏才入列表，去重标记保不重复，入一次队清一次零。"
+        }
+      },
+      {
+        "approach_name": "全物理比特字符串直接模拟",
+        "time_complexity": "O(N * Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 暴力部分分",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_03_array_string",
+          "p0_09_nested_control"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    string bits;\n    cin >> bits;\n\n    long long total_fixed = 0;\n\n    auto fix_block = [&](int idx) {\n        int base = 3 * (idx - 1);\n        int ones = (bits[base] == '1') + (bits[base + 1] == '1') + (bits[base + 2] == '1');\n        if (ones == 1 || ones == 2) {\n            char maj = (ones >= 2 ? '1' : '0');\n            bits[base] = bits[base + 1] = bits[base + 2] = maj;\n            ++total_fixed;\n        }\n    };\n\n    for (int step = 0; step < q; ++step) {\n        int op;\n        cin >> op;\n        if (op == 1) {\n            int i, k;\n            cin >> i >> k;\n            int pos = 3 * (i - 1) + (k - 1);\n            bits[pos] = (bits[pos] == '0' ? '1' : '0');\n        } else if (op == 2) {\n            int i;\n            cin >> i;\n            fix_block(i);\n        } else if (op == 3) {\n            for (int j = 0; j < 3 * n; ++j) {\n                bits[j] = (bits[j] == '0' ? '1' : '0');\n            }\n        } else if (op == 4) {\n            for (int i = 1; i <= n; ++i) {\n                fix_block(i);\n            }\n        } else if (op == 5) {\n            int cnt_one = 0;\n            int cnt_err = 0;\n            for (int i = 1; i <= n; ++i) {\n                int base = 3 * (i - 1);\n                int ones = (bits[base] == '1') + (bits[base + 1] == '1') + (bits[base + 2] == '1');\n                if (ones >= 2) ++cnt_one;\n                if (ones == 1 || ones == 2) ++cnt_err;\n            }\n            cout << cnt_one << ' ' << cnt_err << ' ' << total_fixed << '\\n';\n        }\n    }\n\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "直接使用长度为 3N 的 01 字符串忠实存储每个物理量子比特的实时状态，按题意逐条模拟 5 种操作。",
+          "brute_force_bottleneck": "操作 3 遍历 3N 个字符、操作 4 与操作 5 遍历全部 N 个三比特块，单次复杂度 O(N)。在 Subtask 1（N, Q <= 300）下总计算量不超过 3×10^5 可毫秒通过；但在 Subtask 2/3（N, Q 达 5×10^4 ~ 10^5）下操作总量超过 10^9 级，必然超时。",
+          "core_insight_walkthrough": "将第 i 个逻辑量子比特映射到字符串下标 [3(i-1), 3(i-1)+2]。封装 fix_block(idx) 函数统计块内字符 '1' 的个数：当计数为 1 或 2 时将三个字符统一改写为多数字符并累加 total_fixed。操作 1 直接翻转单字符，操作 2 调用 fix_block，操作 3 逐位取反整个字符串，操作 4 对 1..N 逐块调用 fix_block，操作 5 扫描全部 N 块统计 cnt_one 与 cnt_err。该做法零思维门槛，适合考场快速验证题意并稳拿 30 分部分分，也可作为对拍暴力标程。",
+          "pitfalls": [
+            "字符串采用 0-indexed，第 i 个逻辑比特的第 k 个物理比特对应下标 3*(i-1)+(k-1)，不要忘记减 1。",
+            "total_fixed 建议使用 long long 存储，避免在更大约束下发生溢出习惯隐患。",
+            "操作 5 每次查询前都需将局部变量 cnt_one、cnt_err 清零重新统计，切勿把它们定义成跨查询累加的变量。"
+          ],
+          "annotated_code_notes": "直接操作 string bits，通过 lambda 函数 fix_block 复用单块多数表决纠错逻辑，使操作 2 与操作 4 共享完全一致的判定规则，杜绝手写两份出现不一致。",
+          "pattern_mantra": "小数据先写直白模拟，抽离单块复用函数，稳拿部分兼做对拍。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0192",
+    "batch_id": "exam_010",
+    "code": "USACO_OPEN23_B2_1324",
+    "pid": "USACO_OPEN23_B2_1324",
+    "slug": "usaco-open23-b2-1324",
+    "source_uid": "usaco:1324",
+    "source": "international_oi_usaco",
+    "sub_source": "usaco_bronze",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "primary_kp": "p1_04_enum_optimize",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_05_simulation"
+    ],
+    "difficulty_rating": 1130,
+    "difficulty_tier": "S",
+    "tags": [
+      "枚举优化",
+      "贪心推导",
+      "分类讨论",
+      "字符串处理"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "title": "哞语造句",
+    "content_md": "## 题目描述\n\n农夫约翰想要更好地与农场里的奶牛交流，于是决定学习**哞语**。\n\n哞语的语法十分精炼，所有单词只分为 $4$ 种词性：\n- **名词**（`noun`）\n- **及物动词**（`transitive-verb`）\n- **不及物动词**（`intransitive-verb`）\n- **连词**（`conjunction`）\n\n哞语的标点符号只有两种：逗号与句号。\n\n一个合法的**简单句**必须符合以下两种格式之一：\n1. **第一类简单句**：`名词 + 不及物动词`（使用 $1$ 个名词、$1$ 个不及物动词，共 $2$ 个单词，不使用逗号）。\n2. **第二类简单句**：`名词 + 及物动词 + 至少 1 个名词`。若及物动词后接了 $k$（$k \\ge 1$）个名词，则除第 $1$ 个宾语名词外，后续的 $k - 1$ 个名词前必须各加 $1$ 个逗号（使用 $k + 1$ 个名词、$1$ 个及物动词、$k - 1$ 个逗号，共 $k + 2$ 个单词）。\n\n任意**两个**简单句之间可以插入 $1$ 个**连词**合并成一个**复合句**。注意：已经合并而成的复合句**不能**再与其他简单句或复合句继续合并（即每个复合句恰好由 $2$ 个简单句和 $1$ 个连词组成）。每个未合并的简单句以及每个复合句的末尾都必须使用 $1$ 个**句号**结束。\n\n现在农夫约翰的词库中有 $N$ 个单词、$C$ 个逗号和 $P$ 个句号。词库里的每条单词记录以及每个标点都至多使用一次（若同一拼写的单词在词库中出现多次，每次出现都可独立使用，且其词性相同）。请你帮约翰计算：利用现有词库和标点构造出的合法句子序列，**最多可以包含多少个单词**？（连词计入单词总数，逗号和句号不计入单词总数；若无法造出任何合法句子，答案为 $0$。）\n\n每个测试点包含 $T$ 组独立的测试数据。\n\n## 输入格式\n\n第一行包含一个正整数 $T$，表示测试数据的组数。\n\n对于每组测试数据：\n- 第一行包含三个正整数 $N, C, P$，分别表示单词数、逗号数与句号数。\n- 接下来 $N$ 行，每行包含两个由空格分隔的字符串 `word` 和 `type`，分别表示该单词（由 $1 \\sim 10$ 个小写英文字母组成）以及它的词性（保证为 `noun`、`transitive-verb`、`intransitive-verb`、`conjunction` 四者之一）。\n\n## 输出格式\n\n对于每组测试数据，输出一行一个整数，表示合法句子序列中最多可以包含的单词总数。\n\n## 样例说明\n\n对于样例 1：\n- 第 $1$ 组数据仅有 $1$ 个名词、没有动词，无法组成任何合法句子，答案为 $0$。\n- 第 $2$ 组数据有 $5$ 个名词、$1$ 个及物动词、$2$ 个不及物动词、$2$ 个连词、$5$ 个逗号、$4$ 个句号，可构造 $2$ 个第一类简单句和 $1$ 个第二类简单句（额外用 $1$ 个逗号拼接 $1$ 个名词），并用 $1$ 个连词合并其中两个句子，总词数为 $2 \\times 2 + 3 + 1 + 1 = 9$。\n- 第 $3$ 组数据最多可构造包含 $23$ 个单词的合法句子序列。\n\n对于样例 2：\n- 第 $1$ 组数据没有及物动词，因此尽管有 $4$ 个逗号和多余名词，也无法通过逗号扩展，只能用 $2$ 个第一类简单句配 $1$ 个连词和 $1$ 个句号，共 $5$ 个单词。\n- 第 $2$ 组数据没有连词且仅有 $1$ 个句号，最优方案是构造 $1$ 个第二类简单句并额外用 $3$ 个逗号连接 $3$ 个名词，共 $6$ 个单词。\n- 第 $3$ 组数据有 $2$ 个句号与 $2$ 个连词，最优方案是构造 $2$ 个第一类简单句与 $1$ 个第二类简单句并用 $1$ 个连词合并其中两句，共 $8$ 个单词。\n\n## 数据范围\n\n对于所有测试数据，满足 $1 \\le T \\le 100$，$1 \\le P, C \\le N \\le 1000$，所有单词长度在 $1 \\sim 10$ 之间且仅由小写字母组成。\n\n| 子任务 | 分值 | 约束条件 |\n| :---: | :---: | :--- |\n| Subtask 1 | 30 | $T \\le 20,\\; N \\le 25$ |\n| Subtask 2 | 30 | $T \\le 80,\\; N \\le 500$ |\n| Subtask 3 | 40 | $T \\le 100,\\; N \\le 1000$ |",
+    "samples": [
+      {
+        "input": "3\n1 1 1\nbessie noun\n10 5 4\nbessie noun\ntaught transitive-verb\nflew intransitive-verb\nelsie noun\nfarmer noun\njohn noun\nand conjunction\nand conjunction\nnhoj noun\nmooed intransitive-verb\n24 5 4\nbut conjunction\nbessie noun\ntaught transitive-verb\nflew intransitive-verb\nelsie noun\nfarmer noun\njohn noun\nand conjunction\nand conjunction\nnhoj noun\nmooed intransitive-verb\nbob noun\nimpressed transitive-verb\ncow noun\nimpressed transitive-verb\nleaped intransitive-verb\nelsie noun\nbella noun\nbuttercup noun\npushed transitive-verb\nmooed intransitive-verb\nenvy noun\njohn noun\nnhoj noun\n",
+        "output": "0\n9\n23\n"
+      },
+      {
+        "input": "3\n6 4 1\ncow noun\nbessie noun\nelsie noun\nmooed intransitive-verb\nflew intransitive-verb\nand conjunction\n8 3 1\na noun\nb noun\nc noun\nd noun\ne noun\nf noun\nsaw transitive-verb\nran intransitive-verb\n9 1 2\na noun\nb noun\nc noun\nd noun\nfed transitive-verb\nran intransitive-verb\nflew intransitive-verb\nand conjunction\nbut conjunction\n",
+        "output": "5\n6\n8\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nNOUNS = [\"cow\", \"bessie\", \"elsie\", \"farmer\", \"john\", \"nhoj\", \"moo\", \"hay\"]\nTVS = [\"taught\", \"pushed\", \"saw\", \"fed\"]\nIVS = [\"mooed\", \"flew\", \"ran\", \"leaped\"]\nCONJS = [\"and\", \"but\", \"or\"]\n\ndef emit_instance(nn, ntv, niv, nc, c, p, rng, structured=False):\n    n = nn + ntv + niv + nc\n    lines = [f\"{n} {c} {p}\"]\n    if structured:\n        # Highly compressible structured emission for large N=1000 stress cases\n        lines.extend([f\"{NOUNS[0]} noun\"] * nn)\n        lines.extend([f\"{TVS[0]} transitive-verb\"] * ntv)\n        lines.extend([f\"{IVS[0]} intransitive-verb\"] * niv)\n        lines.extend([f\"{CONJS[0]} conjunction\"] * nc)\n    else:\n        items = []\n        for i in range(nn):\n            items.append(f\"{NOUNS[i % len(NOUNS)]} noun\")\n        for i in range(ntv):\n            items.append(f\"{TVS[i % len(TVS)]} transitive-verb\")\n        for i in range(niv):\n            items.append(f\"{IVS[i % len(IVS)]} intransitive-verb\")\n        for i in range(nc):\n            items.append(f\"{CONJS[i % len(CONJS)]} conjunction\")\n        rng.shuffle(items)\n        lines.extend(items)\n    return lines\n\ndef gen_case(mode, seed):\n    rng = random.Random(seed)\n    instances = []\n\n    if mode == \"sub1_edge\":\n        # Hand-crafted boundary cases covering 0 answer, t2=0 comma trap, compound cap, parity\n        specs = [\n            (1, 0, 0, 0, 1, 1),\n            (0, 1, 0, 0, 1, 1),\n            (0, 0, 1, 0, 1, 1),\n            (0, 0, 0, 1, 1, 1),\n            (1, 1, 0, 0, 1, 1),\n            (2, 1, 0, 0, 3, 1),\n            (5, 0, 2, 1, 5, 1),\n            (5, 0, 3, 3, 5, 1),\n            (6, 2, 2, 0, 3, 2),  # tie between (t1=1,t2=1) and (t1=0,t2=2)\n            (7, 2, 2, 1, 3, 2),\n            (10, 1, 4, 2, 5, 2),\n            (10, 3, 3, 4, 2, 3),\n            (12, 4, 4, 2, 6, 3),\n            (15, 3, 5, 2, 10, 4),\n            (10, 5, 5, 5, 5, 5),\n        ]\n        for nn, ntv, niv, nc, c, p in specs:\n            n = nn + ntv + niv + nc\n            c = max(1, min(c, n))\n            p = max(1, min(p, n))\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=False))\n    elif mode == \"sub1_rand\":\n        t = 20\n        for _ in range(t):\n            n = rng.randint(5, 25)\n            nn = rng.randint(0, n)\n            rem = n - nn\n            ntv = rng.randint(0, rem)\n            rem -= ntv\n            niv = rng.randint(0, rem)\n            nc = rem - niv\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=False))\n    elif mode == \"sub1_max\":\n        t = 20\n        for _ in range(t):\n            n = 25\n            nn = rng.randint(8, 15)\n            ntv = rng.randint(2, 6)\n            niv = rng.randint(2, 6)\n            nc = max(0, n - nn - ntv - niv)\n            if nn + ntv + niv > n:\n                niv = n - nn - ntv\n                nc = 0\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=False))\n    elif mode == \"sub2_no_tv\":\n        t = 40\n        for _ in range(t):\n            n = rng.randint(100, 400)\n            nn = rng.randint(n // 3, (2 * n) // 3)\n            niv = rng.randint(1, n - nn)\n            nc = n - nn - niv\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, 0, niv, nc, c, p, rng, structured=True))\n    elif mode == \"sub2_no_iv\":\n        t = 40\n        for _ in range(t):\n            n = rng.randint(100, 400)\n            nn = rng.randint(n // 2, (3 * n) // 4)\n            ntv = rng.randint(1, n - nn)\n            nc = n - nn - ntv\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, ntv, 0, nc, c, p, rng, structured=True))\n    elif mode == \"sub2_heavy\":\n        # Balanced N=500, T=80 -> guaranteed TLE for O(N^4) brute force!\n        t = 80\n        for i in range(t):\n            n = 500\n            nn = 220 + (i % 41)\n            ntv = 95 + ((i * 3) % 21)\n            niv = 95 + ((i * 7) % 21)\n            nc = n - nn - ntv - niv\n            c = rng.randint(180, 400)\n            p = rng.randint(120, 300)\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=True))\n    elif mode == \"sub2_rand\":\n        t = 60\n        for _ in range(t):\n            n = rng.randint(250, 500)\n            nn = rng.randint(n // 3, (2 * n) // 3)\n            rem = n - nn\n            ntv = rng.randint(rem // 4, rem // 2)\n            rem -= ntv\n            niv = rng.randint(rem // 3, (2 * rem) // 3)\n            nc = rem - niv\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=True))\n    elif mode == \"sub3_max_stress\":\n        # T=100, N=1000 structured max-scale stress\n        t = 100\n        for i in range(t):\n            n = 1000\n            nn = 420 + (i % 101)\n            ntv = 180 + ((i * 5) % 61)\n            niv = 180 + ((i * 11) % 61)\n            nc = n - nn - ntv - niv\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=True))\n    elif mode == \"sub3_critical_hack\":\n        # Craft instances tightly around every piecewise-linear breakpoint & parity flip\n        t = 80\n        for i in range(t):\n            n = rng.randint(700, 1000)\n            pat = i % 8\n            if pat == 0:\n                nn = n // 2 + (i % 5)\n                ntv = n // 5\n                niv = n // 5\n                nc = n - nn - ntv - niv\n                p = rng.randint(1, nc + 5)\n                c = rng.randint(1, max(1, nn - niv))\n            elif pat == 1:\n                nn = (3 * n) // 5\n                ntv = n // 6\n                niv = n // 6\n                nc = n - nn - ntv - niv\n                p = max(1, (nn - niv) // 2 + (i % 3) - 1)\n                c = max(1, nn - p - rng.randint(0, 5))\n            elif pat == 2:\n                nn = n - 2\n                ntv = 1\n                niv = 1\n                nc = 0\n                p = 1\n                c = rng.randint(1, n)\n            elif pat == 3:\n                nn = n // 2\n                ntv = n // 4\n                niv = n // 4\n                nc = n - nn - ntv - niv\n                p = 1\n                c = n\n            elif pat == 4:\n                nn = n // 2 + 1\n                ntv = 1\n                niv = n // 3\n                nc = n - nn - ntv - niv\n                p = n // 4\n                c = n // 3\n            elif pat == 5:\n                nn = 2 * (n // 3)\n                ntv = n // 3\n                niv = 0\n                nc = n - nn - ntv\n                p = rng.randint(1, n)\n                c = 1\n            elif pat == 6:\n                nn = n // 3\n                ntv = n // 3\n                niv = n // 3\n                nc = n - nn - ntv - niv\n                p = n\n                c = n\n            else:\n                nn = rng.randint(1, n)\n                rem = n - nn\n                ntv = rng.randint(0, rem)\n                rem -= ntv\n                niv = rng.randint(0, rem)\n                nc = rem - niv\n                p = rng.randint(1, n)\n                c = rng.randint(1, n)\n            c = max(1, min(c, n))\n            p = max(1, min(p, n))\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=True))\n    elif mode == \"sub3_skewed\":\n        t = 80\n        for i in range(t):\n            n = 1000\n            pat = i % 5\n            if pat == 0:\n                nn, ntv, niv, nc, c, p = 999, 1, 0, 0, 1000, 1\n            elif pat == 1:\n                nn, ntv, niv, nc, c, p = 998, 0, 1, 1, 1000, 1000\n            elif pat == 2:\n                nn, ntv, niv, nc, c, p = 1, 333, 333, 333, 1, 1000\n            elif pat == 3:\n                nn, ntv, niv, nc, c, p = 600, 200, 100, 100, 1, 150\n            else:\n                nn, ntv, niv, nc, c, p = 500, 100, 200, 200, 500, 100\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=True))\n    else:\n        # sub3_rand_shuffled (moderate T so zip stays compact!)\n        t = 35\n        for _ in range(t):\n            n = rng.randint(600, 1000)\n            nn = rng.randint(n // 4, (3 * n) // 4)\n            rem = n - nn\n            ntv = rng.randint(0, rem)\n            rem -= ntv\n            niv = rng.randint(0, rem)\n            nc = rem - niv\n            c = rng.randint(1, n)\n            p = rng.randint(1, n)\n            instances.append(emit_instance(nn, ntv, niv, nc, c, p, rng, structured=True))\n\n    out = [str(len(instances))]\n    for inst in instances:\n        out.extend(inst)\n    return \"\\n\".join(out) + \"\\n\"\n\nif __name__ == \"__main__\":\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    sys.stdout.write(gen_case(mode, seed))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub1_edge",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "sub1_rand",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "sub1_rand",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "sub1_max",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub2_no_tv",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "sub2_no_iv",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "sub2_rand",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "sub2_heavy",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "sub3_max_stress",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "sub3_critical_hack",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "sub3_skewed",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "sub3_rand_shuffled",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "枚举第二类简单句数 + 单调贪心降维",
+        "time_complexity": "O(T * N)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1 满分解",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n, c, p;\n        cin >> n >> c >> p;\n        int nn = 0, ntv = 0, niv = 0, nc = 0;\n        for (int i = 0; i < n; ++i) {\n            string word, kind;\n            cin >> word >> kind;\n            if (kind[0] == 'n') ++nn;\n            else if (kind[0] == 't') ++ntv;\n            else if (kind[0] == 'i') ++niv;\n            else ++nc;\n        }\n\n        // Maximum number of simple sentences allowed by P periods and nc conjunctions\n        int max_sent = p + min(p, nc);\n        int max_t2 = min(ntv, min(nn / 2, max_sent));\n        int best = 0;\n\n        for (int t2 = 0; t2 <= max_t2; ++t2) {\n            // For any fixed t2, adding a Type-1 sentence adds >= +2 - 1 = +1 word, so maximize t1\n            int t1 = min(niv, min(nn - 2 * t2, max_sent - t2));\n            int total_sent = t1 + t2;\n            int used_conj = min(nc, total_sent / 2);\n            int rem_nouns = nn - t1 - 2 * t2;\n            int extra = (t2 > 0) ? min(rem_nouns, c) : 0;\n            int words = 2 * t1 + 3 * t2 + used_conj + extra;\n            if (words > best) best = words;\n        }\n\n        cout << best << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定四种词性的单词数量及逗号、句号上限，每个第一类句消耗 1 名词 + 1 不及物动词，每个第二类句消耗至少 2 名词 + 1 及物动词（此后每多接 1 名词耗 1 逗号），至多两句用 1 连词拼成复合句且每完整句末需 1 句号。求最大总词数。",
+          "brute_force_bottleneck": "决策变量包含第一类句数 t1、第二类句数 t2、连词数 k 和逗号附着名词数 e 共四维。若直接四重循环枚举，复杂度高达 O(T * N^4)，在 N=1000 时完全无法通过。",
+          "core_insight_walkthrough": "先推导句号与连词对总简单句数 S = t1 + t2 的上限：每个复合句至多合并 2 个简单句，因此至多有 P 个终止句，其中至多 min(P, nc) 个可升级为复合句，故 S 的充要上限为 max_sent = P + min(P, nc)，且对任意合法 S，使用 k = min(nc, floor(S/2)) 个连词既最大化词数又最小化句号消耗。接着枚举 t2（0 到 min(ntv, nn/2, max_sent)）。当 t2 固定时，每多造 1 个第一类句会增加 2 个基础词、可能增加 1 个连词、最多挤占 1 个逗号附加名词，净收益至少为 +2 - 1 = +1 > 0！因此 t1 必然越大越好，直接取 t1 = min(niv, nn - 2*t2, max_sent - t2)。最后当 t2 > 0 时用完 min(剩余名词, C) 个逗号附加名词即可，单组数据降至 O(N)。",
+          "pitfalls": [
+            "当 t2 == 0（没有任何第二类简单句）时，即使还有多余名词和逗号，也不能使用逗号拼接名词，extra 必须为 0。",
+            "复合句不能三句连拼，因此最多支持 P + min(P, nc) 个简单句，而不是 P + nc 个。",
+            "词库中同一单词可能重复出现，但只需按词性统计条目总数，不可去重。"
+          ],
+          "annotated_code_notes": "读入时仅依据词性首字母（n/t/i/c）完成四类计数，空间 O(1)。单层循环枚举 t2 后用三条 min 公式 O(1) 唯一确定最优的 t1、used_conj 与 extra，更新全局最优词数 best。",
+          "pattern_mantra": "多维枚举先定主元，算净收益证单调性，其余变量贪心取满，零句禁逗防掉陷阱。"
+        }
+      },
+      {
+        "approach_name": "分段线性临界点解析法（O(1) 极值求解）",
+        "time_complexity": "O(T * N)（读入计数后每组决策 O(1)）",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1 进阶优化解",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_07_func_recursion",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic int eval_given_t2(int t2, int nn, int niv, int nc, int c, int cap) {\n    int t1 = min(niv, min(nn - 2 * t2, cap - t2));\n    if (t1 < 0) return 0;\n    int s = t1 + t2;\n    int join_cnt = min(nc, s / 2);\n    int left_n = nn - t1 - 2 * t2;\n    int comma_n = (t2 > 0) ? min(left_n, c) : 0;\n    return 2 * t1 + 3 * t2 + join_cnt + comma_n;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int tests;\n    if (!(cin >> tests)) return 0;\n    while (tests--) {\n        int n, c, p;\n        cin >> n >> c >> p;\n        int cnt[4] = {0, 0, 0, 0}; // 0:noun, 1:tv, 2:iv, 3:conj\n        for (int i = 0; i < n; ++i) {\n            string w, tp;\n            cin >> w >> tp;\n            if (tp == \"noun\") ++cnt[0];\n            else if (tp == \"transitive-verb\") ++cnt[1];\n            else if (tp == \"intransitive-verb\") ++cnt[2];\n            else ++cnt[3];\n        }\n\n        int nn = cnt[0], ntv = cnt[1], niv = cnt[2], nc = cnt[3];\n        int cap = p + min(p, nc);\n        int hi = min(ntv, min(nn / 2, cap));\n\n        // Evaluate t2 = 0 separately, then check O(1) piecewise-linear critical breakpoints in [1, hi]\n        int ans = eval_given_t2(0, nn, niv, nc, c, cap);\n        if (hi >= 1) {\n            int pivots[10] = {\n                1,\n                hi,\n                (nn - niv) / 2,\n                cap - niv,\n                nn - cap,\n                2 * nc - niv,\n                nn - 2 * nc,\n                (nn - niv - c) / 2,\n                nn - cap - c,\n                cap / 2\n            };\n            for (int idx = 0; idx < 10; ++idx) {\n                for (int d = -2; d <= 2; ++d) {\n                    int cand = pivots[idx] + d;\n                    if (cand < 1) cand = 1;\n                    if (cand > hi) cand = hi;\n                    int val = eval_given_t2(cand, nn, niv, nc, c, cap);\n                    if (val > ans) ans = val;\n                }\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将词库统计为四类词数 (nn, ntv, niv, nc) 后，目标等价于在离散区间 [0, hi] 上最大化关于第二类句数 t2 的分段目标函数 F(t2)。",
+          "brute_force_bottleneck": "即便将四维枚举降维成关于 t2 的一维枚举，其决策仍需 O(N) 时间。当词数规模扩大到 10^9 级别时，连 O(N) 线性枚举也会超时。",
+          "core_insight_walkthrough": "将 t2 = 0 单独评估后，在 t2 >= 1 上把目标函数展开：F(t2) = 2*t1(t2) + 3*t2 + min(nc, floor((t1(t2)+t2)/2)) + min(nn - t1(t2) - 2*t2, C)，其中 t1(t2) = min(niv, nn - 2*t2, cap - t2)。所有 min 项的分段转折点仅来自三组线性方程的交点：(nn-niv)/2、cap-niv、nn-cap、2*nc-niv、nn-2*nc、(nn-niv-C)/2、nn-cap-C 以及区间端点 1 和 hi。在相邻转折点之间，每一项均为线性函数或步长周期为 2 的下取整函数，因此 F(t2 + 2) - F(t2) 保持定号（按奇偶分别单调）。由此严格推出：全局最大值必然出现在上述常数个临界点 ±2 邻域内的整点处！只需检查至多 50 个候选点，即可在 O(1) 时间内精确求得最优解。",
+          "pitfalls": [
+            "t2 = 0 处存在逗号启用开关的间断点（t2=0 时 comma_n 强制为 0），必须单独计算，不可混入 [1, hi] 连续区间。",
+            "由于 floor((t1+t2)/2) 带有周期 2 的奇偶阶跃，每个临界点不仅要查整除点本身，还必须向左右各扩展 2 步（d = -2..2）并裁剪到 [1, hi]。",
+            "需先判断 hi >= 1 再遍历 [1, hi] 候选点，避免当 ntv == 0 或 nn < 2 时传入非法 t2 = 1。"
+          ],
+          "annotated_code_notes": "将单点估价封装为独立函数 eval_given_t2；主循环先算 t2 = 0，再构建包含所有 min 分段交点的 10 元素数组 pivots，对每个临界点检查偏移 [-2, 2] 并钳位到 [1, hi]，读入后决策阶段为严格常数时间。",
+          "pattern_mantra": "线性取小分段单调，下取整项奇偶分治，收集交点邻域微调，常数时间锁死极值。"
+        }
+      },
+      {
+        "approach_name": "枚举总简单句数 + 第二类句贪心优先",
+        "time_complexity": "O(T * N)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1 满分解",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstruct WordBank {\n    int noun = 0;\n    int tv = 0;\n    int iv = 0;\n    int conj = 0;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int tc;\n    if (!(cin >> tc)) return 0;\n    for (int case_id = 0; case_id < tc; ++case_id) {\n        int n, commas, periods;\n        cin >> n >> commas >> periods;\n        WordBank wb;\n        for (int i = 0; i < n; ++i) {\n            string token, role;\n            cin >> token >> role;\n            switch (role[0]) {\n                case 'n': ++wb.noun; break;\n                case 't': ++wb.tv; break;\n                case 'i': ++wb.iv; break;\n                default: ++wb.conj; break;\n            }\n        }\n\n        int sent_limit = periods + min(periods, wb.conj);\n        int max_possible_s = min(sent_limit, min(wb.noun, wb.iv + wb.tv));\n        int best_words = 0;\n\n        // Enumerate total number of simple sentences S; for fixed S, maximize Type-2 sentences t2\n        for (int s = 1; s <= max_possible_s; ++s) {\n            int max_t2 = min(s, min(wb.tv, wb.noun - s));\n            int min_t2 = max(0, s - wb.iv);\n            if (min_t2 > max_t2) continue;\n\n            int t2 = max_t2;\n            int t1 = s - t2;\n            int conj_used = min(wb.conj, s / 2);\n            int spare_nouns = wb.noun - t1 - 2 * t2;\n            int extra_nouns = (t2 > 0) ? min(spare_nouns, commas) : 0;\n            int total_words = 2 * t1 + 3 * t2 + conj_used + extra_nouns;\n            if (total_words > best_words) best_words = total_words;\n        }\n\n        cout << best_words << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与按第二类句数枚举不同，也可以从句子总数 S = t1 + t2 的视角出发，在确定总简单句个数后再决定第一类与第二类句的分配比例。",
+          "brute_force_bottleneck": "若同时枚举 S 与 t2 仍需 O(T * N^2) 时间；需要找出在 S 固定时 t1 与 t2 之间是否存在确定的优劣替换关系。",
+          "core_insight_walkthrough": "固定总简单句数 S（1 <= S <= min(P + min(P, nc), nn, niv + ntv)）后，连词使用数 conj_used = min(nc, S/2) 随之完全锁定！此时比较将 1 个第一类句替换为 1 个第二类句的收益变化：基础词数 +1，名词消耗 +1；若原本已有 t2 >= 1，则逗号附加名词至多减少 1，总词数净变化 >= 0（不降）；若从 t2 = 0 变为 t2 = 1，还额外解锁了逗号功能，净变化 >= +1。因此对任意固定的 S，在合法区间 [max(0, S - niv), min(S, ntv, nn - S)] 内，直接令 t2 取上界 max_t2 必然达到该 S 下的最优词数！只需单层枚举 S 即可在 O(N) 时间内求解。",
+          "pitfalls": [
+            "当固定 S 时，必须检查可行区间下界 min_t2 = max(0, S - niv) 是否小于等于上界 max_t2 = min(S, ntv, nn - S)，若下界更大说明该 S 无法凑出合法方案，应直接跳过。",
+            "S = 0 对应词数 0，可直接通过初始化 best_words = 0 覆盖，枚举循环从 S = 1 开始。",
+            "max_possible_s 不能超过 wb.noun（每句至少消耗 1 个名词）以及 wb.iv + wb.tv（每句消耗 1 个动词）。"
+          ],
+          "annotated_code_notes": "定义 WordBank 结构体集中存储四类词数，使用 switch(role[0]) 分类统计；主循环枚举总句数 s，在判定可行性 min_t2 <= max_t2 后令 t2 = max_t2、t1 = s - t2，逻辑对称且与按 t2 枚举视角完全独立。",
+          "pattern_mantra": "先定总句锁死连词，同类替换二类不亏，上下界内取满二类，单层遍历稳过全场。"
+        }
+      },
+      {
+        "approach_name": "四维决策变量直接暴力枚举",
+        "time_complexity": "O(T * N^4)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1 暴力部分分",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p1_04_enum_optimize",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 4,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n, c, p;\n        cin >> n >> c >> p;\n        int nn = 0, ntv = 0, niv = 0, nc = 0;\n        for (int i = 0; i < n; ++i) {\n            string w, kind;\n            cin >> w >> kind;\n            if (kind == \"noun\") ++nn;\n            else if (kind == \"transitive-verb\") ++ntv;\n            else if (kind == \"intransitive-verb\") ++niv;\n            else ++nc;\n        }\n\n        int best = 0;\n        // Direct 4D brute-force over (t1, t2, extra_comma_nouns, used_conj)\n        for (int t1 = 0; t1 <= niv; ++t1) {\n            for (int t2 = 0; t2 <= ntv; ++t2) {\n                int s = t1 + t2;\n                int base_nouns = t1 + 2 * t2;\n                if (base_nouns > nn) break;\n                int max_e = (t2 > 0) ? c : 0;\n                for (int e = 0; e <= max_e; ++e) {\n                    if (base_nouns + e > nn) break;\n                    for (int k = 0; k <= nc; ++k) {\n                        if (2 * k <= s && s - k <= p) {\n                            int cur = 2 * t1 + 3 * t2 + k + e;\n                            if (cur > best) best = cur;\n                        }\n                    }\n                }\n            }\n        }\n        cout << best << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将合法句子序列抽象为四个非负整数决策变量：第一类简单句数 t1、第二类简单句数 t2、连词数 k 以及借助逗号附加的额外宾语名词数 e，直接检验所有约束并取词数最大值。",
+          "brute_force_bottleneck": "四层嵌套循环在最坏情况下需枚举约 (N/4)^4 次组合。对于 Subtask 1（T <= 20, N <= 25），加入简单名词越界剪枝后总循环次数在 10^5 级别，可瞬间通过；但当 N >= 500（Subtask 2/3）时循环次数激增至 10^9 ~ 10^10 级别，必然超时。",
+          "core_insight_walkthrough": "依次枚举 t1（0..niv）、t2（0..ntv）、k（0..nc）与 e（t2>0 时 0..C，否则仅取 0）。在循环内逐条核验题意约束：基础名词 t1 + 2*t2 + e <= nn，复合句配对 2*k <= t1 + t2，且总终止句数 (t1 + t2) - k <= P。所有合法组合的词数即为 2*t1 + 3*t2 + k + e，记录最大值即可。这种方法无需任何数学推导，是理解题意约束、拿稳 Subtask 1 与验证正解公式的绝佳基准。",
+          "pitfalls": [
+            "必须限制 2 * k <= t1 + t2，体现“每个复合句恰好合并两个简单句且不可继续合并”的核心限制。",
+            "当 t2 == 0 时内层循环上界 max_e 必须设为 0，防止错误地给第一类简单句加逗号。",
+            "外层遇到 t1 + 2*t2 > nn 或 2*k > s 时应及时 break 剪枝，保证 Subtask 1 极速通过。"
+          ],
+          "annotated_code_notes": "四层嵌套循环配合 break/continue 提前剪枝，逐条对应题面规则：名词守恒、复合句成对限制、句号上限与逗号启用条件，可读性极强。",
+          "pattern_mantra": "先列变量四重遍历，逐条翻译题意约束，早做剪枝稳拿小点，再推单调逐层消元。"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,498 @@
+[
+  {
+    "code": "V7EXM_P1_061",
+    "pid": "V7EXM_P1_061",
+    "slug": "v7exm_p1_061",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_061",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_01_radix_twos_comp",
+    "primary_kp": "p1_01_radix_twos_comp",
+    "secondary_kps": [
+      "p1_02_bitwise_ops",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 903,
+    "tags": [
+      "GESP3-4仿真",
+      "进制与补码",
+      "前缀和",
+      "双指针"
+    ],
+    "title": "音乐节舞台补码排期",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n夏日露天音乐节即将开幕，组委会共安排了 $N$ 个连续的演出时段（按时间先后编号为 $1 \\sim N$）。每个时段都配有一台老式声学稳压控制台，用于上报该时段的 8 位二进制声学能量偏差指令。\n\n由于现场设备来自三代不同型号，第 $i$ 个时段上报的数据包含一个编码制式编号 $t_i \\in \\{1, 2, 3\\}$ 与一个 2 位十六进制字符串 $H_i$（恰好对应 1 个字节的 8 位二进制编码 $b_7 b_6 b_5 b_4 b_3 b_2 b_1 b_0$，其中 $b_7$ 为最高位符号位，`0` 表示非负，`1` 表示负）：\n\n- 当 $t_i = 1$ 时，$H_i$ 采用 **8 位原码** 表示：若 $b_7 = 0$，真值为 $+(b_6 \\dots b_0)_2$；若 $b_7 = 1$，真值为 $-(b_6 \\dots b_0)_2$（特别地，`80` 表示 $-0 = 0$）。\n- 当 $t_i = 2$ 时，$H_i$ 采用 **8 位反码** 表示：若 $b_7 = 0$，真值为 $+(b_6 \\dots b_0)_2$；若 $b_7 = 1$，将低 7 位 $b_6 \\dots b_0$ 按位取反后得到数值部分，真值为其相反数（特别地，`FF` 表示 $-0 = 0$，`80` 表示 $-127$）。\n- 当 $t_i = 3$ 时，$H_i$ 采用 **8 位补码** 表示：若 $b_7 = 0$，真值为 $+(b_6 \\dots b_0)_2$；若 $b_7 = 1$，真值为对应无符号整数减去 $256$（特别地，`FF` 表示 $-1$，`80` 表示 $-128$）。\n\n记第 $i$ 个时段解码后的有符号真值为 $v_i \\in [-128, 127]$，该时段的**稳压负载**定义为真值的绝对值 $w_i = |v_i|$。\n\n为了避免单场设备持续过热，组委会决定将这 $N$ 个时段按先后顺序连续划分为**早场**、**午场**、**晚场**三个**非空**场次，即选择两个切分点 $i, j$（满足 $1 \\le i < j \\le N - 1$）：\n- 早场包含时段 $1 \\sim i$，总负载为 $A = \\sum_{k=1}^{i} w_k$；\n- 午场包含时段 $i+1 \\sim j$，总负载为 $B = \\sum_{k=i+1}^{j} w_k$；\n- 晚场包含时段 $j+1 \\sim N$，总负载为 $C = \\sum_{k=j+1}^{N} w_k$。\n\n请你帮助组委会选择最优的切分点 $(i, j)$，**最小化三场总负载中的最大值** $\\max(A, B, C)$，并输出该最小值。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示演出时段总数。\n\n接下来 $N$ 行，第 $i$ 行包含一个整数 $t_i$（$t_i \\in \\{1, 2, 3\\}$）和一个长度为 $2$ 的大写十六进制字符串 $H_i$（由字符 `0`–`9` 和 `A`–`F` 组成），用空格隔开。\n\n## 输出格式\n\n输出一行一个非负整数，表示所有合法三场划分方案中 $\\max(A, B, C)$ 的最小值。\n\n## 样例解释\n\n- **样例 1**：5 个时段的真值依次为：\n  - `1 80`（原码 $10000000_2$）$\\to v_1 = -0 = 0,\\; w_1 = 0$；\n  - `2 80`（反码 $10000000_2$）$\\to v_2 = -127,\\; w_2 = 127$；\n  - `3 80`（补码 $10000000_2$）$\\to v_3 = -128,\\; w_3 = 128$；\n  - `3 FF`（补码 $11111111_2$）$\\to v_4 = -1,\\; w_4 = 1$；\n  - `1 7F`（原码 $01111111_2$）$\\to v_5 = +127,\\; w_5 = 127$。\n  选择切分点 $i = 2, j = 3$，三场负载分别为 $0 + 127 = 127$、$128$、$1 + 127 = 128$，最大值为 $128$；由于第 $3$ 个时段本身负载已为 $128$，无法更小。\n- **样例 2**：6 个时段解码后的稳压负载为 $[10, 15, 10, 12, 0, 24]$，总和为 $71$。选择切分点 $i = 2, j = 4$，三场负载分别为 $25, 22, 24$，最大值为 $25$；可验证不存在最大值不超过 $24$ 的三场划分。\n\n## 数据范围\n\n- Subtask 1（30 分）：$3 \\le N \\le 250$。\n- Subtask 2（30 分）：$3 \\le N \\le 8500$。\n- Subtask 3（40 分）：$3 \\le N \\le 25000$。\n\n对于所有测试数据，保证 $3 \\le N \\le 25000$，$t_i \\in \\{1, 2, 3\\}$，$H_i$ 为合法的 2 位大写十六进制数（`00`–`FF`）。",
+    "samples": [
+      {
+        "input": "5\n1 80\n2 80\n3 80\n3 FF\n1 7F\n",
+        "output": "128\n"
+      },
+      {
+        "input": "6\n3 F6\n2 F0\n1 8A\n3 0C\n2 FF\n3 E8\n",
+        "output": "25\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef to_hex(val: int) -> str:\n    return f\"{val:02X}\"\n\n\ndef main() -> None:\n    mode = sys.argv[1]\n    n = int(sys.argv[2])\n    seed = int(sys.argv[3])\n    rng = random.Random(seed)\n    lines = [str(n)]\n\n    if mode == \"edge_min\":\n        fixed = [(1, 0x80), (2, 0x80), (3, 0x80)]\n        for t, u in fixed[:n]:\n            lines.append(f\"{t} {to_hex(u)}\")\n    elif mode == \"edge_codes\":\n        specials = [\n            (1, 0x00), (1, 0x7F), (1, 0x80), (1, 0x81),\n            (2, 0x00), (2, 0x7F), (2, 0x80), (2, 0xFF),\n            (3, 0x00), (3, 0x7F), (3, 0x80), (3, 0xFF),\n        ]\n        for i in range(n):\n            t, u = specials[i % len(specials)]\n            lines.append(f\"{t} {to_hex(u)}\")\n    elif mode == \"zeros_heavy\":\n        zero_codes = [(1, 0x00), (1, 0x80), (2, 0x00), (2, 0xFF), (3, 0x00)]\n        for _ in range(n):\n            if rng.random() < 0.72:\n                t, u = rng.choice(zero_codes)\n            else:\n                t = rng.randint(1, 3)\n                u = rng.randint(0, 255)\n            lines.append(f\"{t} {to_hex(u)}\")\n    elif mode == \"skewed\":\n        for i in range(n):\n            t = rng.randint(1, 3)\n            if i < n // 6:\n                u = rng.choice([0x7F, 0x80, 0x81, 0x82, 0x7E])\n            elif i > 5 * n // 6:\n                u = rng.randint(0, 255)\n            else:\n                u = rng.choice([0x00, 0x01, 0x02, 0x80, 0xFF])\n            lines.append(f\"{t} {to_hex(u)}\")\n    elif mode == \"extreme_alt\":\n        pattern = [(3, 0x80), (1, 0x80), (2, 0x80), (2, 0xFF), (3, 0xFF), (1, 0x7F), (3, 0x00)]\n        for i in range(n):\n            t, u = pattern[i % len(pattern)]\n            lines.append(f\"{t} {to_hex(u)}\")\n    elif mode == \"sparse_spikes\":\n        zeros = [(1, 0x80), (2, 0xFF), (3, 0x00)]\n        spikes = {n // 5, n // 3, n // 2, (2 * n) // 3, (4 * n) // 5}\n        for i in range(n):\n            if i in spikes or (i % 137 == 0 and i > 10):\n                t, u = 3, 0x80\n            else:\n                t, u = zeros[i % 3]\n            lines.append(f\"{t} {to_hex(u)}\")\n    else:\n        for _ in range(n):\n            t = rng.randint(1, 3)\n            u = rng.randint(0, 255)\n            lines.append(f\"{t} {to_hex(u)}\")\n\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "3",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "edge_codes",
+              "12",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "80",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "220",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "random",
+              "5000",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "zeros_heavy",
+              "6500",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "skewed",
+              "7500",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "8500",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "extreme_alt",
+              "25000",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "sparse_spikes",
+              "25000",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "18000",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "random",
+              "22000",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "公式解码与暴力三重循环模拟",
+        "time_complexity": "O(N^3)",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p0_09_nested_control",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic int hex_digit(char ch) {\n    if (ch >= '0' && ch <= '9') return ch - '0';\n    return ch - 'A' + 10;\n}\n\nstatic long long decode_signed_abs(int mode, const string &hex_str) {\n    int raw = hex_digit(hex_str[0]) * 16 + hex_digit(hex_str[1]);\n    int signed_val = 0;\n    if (raw < 128) {\n        signed_val = raw;\n    } else if (mode == 1) {\n        signed_val = -(raw - 128);\n    } else if (mode == 2) {\n        signed_val = -(255 - raw);\n    } else {\n        signed_val = raw - 256;\n    }\n    return signed_val < 0 ? -static_cast<long long>(signed_val) : static_cast<long long>(signed_val);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n    vector<long long> load(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        int mode = 0;\n        string code;\n        cin >> mode >> code;\n        load[i] = decode_signed_abs(mode, code);\n    }\n\n    long long best = (1LL << 60);\n    for (int cut1 = 1; cut1 <= n - 2; ++cut1) {\n        for (int cut2 = cut1 + 1; cut2 <= n - 1; ++cut2) {\n            long long s1 = 0;\n            for (int k = 1; k <= cut1; ++k) s1 += load[k];\n            long long s2 = 0;\n            for (int k = cut1 + 1; k <= cut2; ++k) s2 += load[k];\n            long long s3 = 0;\n            for (int k = cut2 + 1; k <= n; ++k) s3 += load[k];\n            long long peak = s1;\n            if (s2 > peak) peak = s2;\n            if (s3 > peak) peak = s3;\n            if (peak < best) best = peak;\n        }\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目分为两步：第一步是将每个时段的 2 位十六进制字节按指定编码规则（原码、反码或补码）转换为 8 位有符号整数真值并取绝对值，得到非负负载数组 w[1..N]；第二步是选择两个切分点 1 <= cut1 < cut2 <= N-1，把序列分成三段非空连续子段，使三段之和的最大值尽可能小。",
+          "brute_force_bottleneck": "最直观的做法是先用十六进制转十进制公式算出 w[1..N]，再枚举所有合法切分点对 (cut1, cut2)，并对每组切分点用三层循环重新累加三段负载。由于需要枚举 O(N^2) 对切分点，每次求和又耗时 O(N)，总时间复杂度达到 O(N^3)，在 Subtask 1（N <= 250）内可瞬间通过，但当 N >= 5000 时计算量突破百亿次必然超时。",
+          "core_insight_walkthrough": "设无符号字节值 raw = hi * 16 + lo（0..255）。若 raw < 128，最高位为 0，三种编码真值均为 raw；若 raw >= 128，最高位为 1，原码真值为 -(raw - 128)，反码真值为 -(255 - raw)，补码真值为 raw - 256。随后直接两重循环枚举 cut1 与 cut2，并在内层分别累加 [1..cut1]、[cut1+1..cut2]、[cut2+1..N] 三段之和，实时维护三者最大值的全局最小结果。",
+          "pitfalls": [
+            "8 位补码 0x80 的真值是 -128 而非 -0，取绝对值后为 128；原码 0x80 和反码 0xFF 才对应真值 -0（绝对值为 0）。",
+            "十六进制字母 A-F 对应的数值是 10-15，切勿错写成 ch - 'A' + 11 或忽略高位乘以 16。",
+            "三场均要求非空，因此切分点必须严格满足 1 <= cut1 < cut2 <= N - 1，不能把 0 或 N 当作切分点。"
+          ],
+          "annotated_code_notes": "decode_signed_abs 先把 2 位十六进制字符串转为 [0, 255] 无符号值，再按 mode 分支还原 8 位原码/反码/补码真值并取绝对值；主函数用三重循环遍历所有合法切分方案，清晰验证题意正确性，同时作为对拍基准程序。",
+          "pattern_mantra": "十六进制先转字节，原反补码看符号位；三段划分保非空，暴力枚举拿稳基分。"
+        }
+      },
+      {
+        "approach_name": "二进制位模拟解码与前缀和单调双指针",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic void fill_nibble(char ch, int bits[], int offset) {\n    int val = (ch >= '0' && ch <= '9') ? (ch - '0') : (ch - 'A' + 10);\n    for (int b = 3; b >= 0; --b) {\n        bits[offset + (3 - b)] = (val >> b) & 1;\n    }\n}\n\nstatic long long decode_by_bits(int mode, const string &hex_str) {\n    int bits[8];\n    fill_nibble(hex_str[0], bits, 0);\n    fill_nibble(hex_str[1], bits, 4);\n\n    if (bits[0] == 0) {\n        int mag = 0;\n        for (int k = 1; k < 8; ++k) {\n            mag = mag * 2 + bits[k];\n        }\n        return static_cast<long long>(mag);\n    }\n\n    if (mode == 1) {\n        int mag = 0;\n        for (int k = 1; k < 8; ++k) {\n            mag = mag * 2 + bits[k];\n        }\n        return static_cast<long long>(mag);\n    }\n\n    if (mode == 2) {\n        int mag = 0;\n        for (int k = 1; k < 8; ++k) {\n            mag = mag * 2 + (1 - bits[k]);\n        }\n        return static_cast<long long>(mag);\n    }\n\n    int inv[8];\n    for (int k = 0; k < 8; ++k) {\n        inv[k] = 1 - bits[k];\n    }\n    int carry = 1;\n    for (int k = 7; k >= 0; --k) {\n        int cur = inv[k] + carry;\n        inv[k] = cur & 1;\n        carry = cur >> 1;\n    }\n    int mag = 0;\n    for (int k = 0; k < 8; ++k) {\n        mag = mag * 2 + inv[k];\n    }\n    return static_cast<long long>(mag);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n    vector<long long> pre(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        int mode = 0;\n        string code;\n        cin >> mode >> code;\n        pre[i] = pre[i - 1] + decode_by_bits(mode, code);\n    }\n\n    long long total = pre[n];\n    long long answer = total;\n    int j = 2;\n\n    for (int i = 1; i <= n - 2; ++i) {\n        if (j <= i) j = i + 1;\n        long long limit = total + pre[i];\n        while (j + 1 <= n - 1 && 2LL * pre[j + 1] <= limit) {\n            ++j;\n        }\n        long long part1 = pre[i];\n        long long peak_cur = max<long long>(part1, max<long long>(pre[j] - part1, total - pre[j]));\n        answer = min<long long>(answer, peak_cur);\n\n        if (j + 1 <= n - 1) {\n            long long peak_next = max<long long>(part1, max<long long>(pre[j + 1] - part1, total - pre[j + 1]));\n            answer = min<long long>(answer, peak_next);\n        }\n    }\n\n    cout << answer << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "我们需要在 O(N) 时间内完成两个任务：准确将每个时段的 2 位十六进制字符串按原码/反码/补码解码为非负稳压负载 w[i] >= 0，并求出 min_{1 <= i < j <= N-1} max(sum(1..i), sum(i+1..j), sum(j+1..N))。",
+          "brute_force_bottleneck": "暴力三重循环重复计算区间和导致 O(N^3)，即便引入前缀和把区间和降为 O(1)，枚举所有 (i, j) 仍有 O(N^2) 次判断，在 N = 25000 时最坏需要约 3.1e8 次操作且缺乏单调性利用，仍有明显性能浪费。",
+          "core_insight_walkthrough": "解码阶段严格按计算机组成原理将两位十六进制拆成 8 位二进制数组 bits[0..7]：符号位为 0 直接按权展开；符号位为 1 时，原码直接展开后 7 位，反码将后 7 位取反展开，补码将全部 8 位取反再加 1 进位展开（天然兼容 10000000 取反加 1 仍得 10000000 = 128）。优化阶段构建前缀和 pre[0..N]，因为 w[k] >= 0 所以 pre 单调不降。固定左切分点 i 后，后两段负载分别为 B = pre[j] - pre[i] 与 C = total - pre[j]，两者之和固定为 total - pre[i]，故 max(B, C) 在 B 与 C 最接近时最小，即 2 * pre[j] 最接近 total + pre[i]。当 i 右移时目标值 total + pre[i] 单调不降，因此满足 2 * pre[j] <= total + pre[i] 的最大切分点 j 也单调不降！用单调双指针维护 j，每次只需检验 j 与 j + 1 两个候选位置即可在 O(N) 内得到全局最优解。",
+          "pitfalls": [
+            "当数组中存在负载为 0 的时段（如原码 80、反码 FF、编码 00）时，前缀和可能相等，判断推进条件必须用 2LL * pre[j + 1] <= total + pre[i]，且同时检查 j 与 j + 1。",
+            "左指针 i 右移后必须保证 j >= i + 1（即若 j <= i 则令 j = i + 1），防止午场变空。",
+            "8 位补码全位取反加 1 时必须包含第 0 位，这样 10000000（-128）取反得 01111111 加 1 恰好回到 10000000（数值 128），若只对后 7 位加 1 会漏掉进位而错算成 0。"
+          ],
+          "annotated_code_notes": "fill_nibble 将每个十六进制字符展开为 4 个二进制位；decode_by_bits 完整演示了原码、反码、补码的按位转换与进位加法；主循环利用前缀和与单调右指针 j 在一次线性扫描中完成最优三段切分。",
+          "pattern_mantra": "十六拆八按位算，补码全反再加一；固定左切平分右，目标单调指针推。"
+        }
+      },
+      {
+        "approach_name": "位运算真值解码与双向夹逼收敛",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_02_bitwise_ops",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic inline unsigned int parse_byte(const char s[3]) {\n    unsigned int hi = (s[0] <= '9') ? static_cast<unsigned int>(s[0] - '0') : static_cast<unsigned int>(s[0] - 'A' + 10);\n    unsigned int lo = (s[1] <= '9') ? static_cast<unsigned int>(s[1] - '0') : static_cast<unsigned int>(s[1] - 'A' + 10);\n    return (hi << 4) | lo;\n}\n\nstatic inline long long bitwise_magnitude(int mode, unsigned int byte_val) {\n    if ((byte_val & 0x80U) == 0U) {\n        return static_cast<long long>(byte_val);\n    }\n    if (mode == 1) {\n        return static_cast<long long>(byte_val & 0x7FU);\n    }\n    if (mode == 2) {\n        return static_cast<long long>((~byte_val) & 0x7FU);\n    }\n    return static_cast<long long>(256U - byte_val);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n    vector<long long> w(n + 1, 0);\n    long long total = 0;\n    for (int i = 1; i <= n; ++i) {\n        int mode = 0;\n        char buf[3];\n        cin >> mode >> buf;\n        w[i] = bitwise_magnitude(mode, parse_byte(buf));\n        total += w[i];\n    }\n\n    int left_cut = 1;\n    int right_cut = n - 1;\n    long long sum_left = w[1];\n    long long sum_right = w[n];\n    long long sum_mid = total - sum_left - sum_right;\n    long long ans = total;\n\n    while (left_cut < right_cut) {\n        long long cur_max = max<long long>(sum_left, max<long long>(sum_mid, sum_right));\n        if (cur_max < ans) ans = cur_max;\n        if (left_cut + 1 == right_cut) break;\n\n        long long cand_left = sum_left + w[left_cut + 1];\n        long long cand_right = sum_right + w[right_cut];\n        if (cand_left <= cand_right) {\n            ++left_cut;\n            sum_left = cand_left;\n            sum_mid -= w[left_cut];\n        } else {\n            sum_right = cand_right;\n            sum_mid -= w[right_cut];\n            --right_cut;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在将每个 2 位十六进制编码高效还原为非负负载 w[i] 后，我们需要寻找 1 <= L < R <= N - 1，把数组划分为 [1..L]、[L+1..R]、[R+1..N] 三段非空区间，使三段和的最大值最小。",
+          "brute_force_bottleneck": "逐位拆解二进制数组会引入内层循环常数，而传统前缀和双指针思路需要额外维护前缀和数组并区分临界点 j 与 j+1 的边界情况，是否有更简洁且无需前缀和数组的线性解法？",
+          "core_insight_walkthrough": "解码阶段直接使用位运算掩码一步到位：先合并高低四位得无符号字节 u，用 (u & 0x80U) 判断符号位；若为负数，原码直接取低 7 位 (u & 0x7FU)，反码取 (~u) & 0x7FU，补码则由模 256 定义直接得 256U - u（0x80 恰好给出 128，0xFF 恰好给出 1）。划分阶段采用『双向夹逼收敛』策略：初始令左切分点 L = 1、右切分点 R = N - 1，实时维护左段和 sum_left、中段和 sum_mid、右段和 sum_right。每轮先用 max(sum_left, sum_mid, sum_right) 更新答案；若 L + 1 < R，则比较向右扩展左段后的新左和 cand_left = sum_left + w[L + 1] 与向左扩展右段后的新右和 cand_right = sum_right + w[R]，贪心收缩较小的一侧。数学归纳可严格证明：设存在全局最优解 (L*, R*) 满足 L <= L* < R* <= R，若 cand_left <= cand_right 而算法将 L 推至 L + 1：只要 L < L* 显然保持包含关系；若 L == L* 且 R > R*，则 cand_left <= cand_right <= sum(R..N) <= sum(R*+1..N) <= M*，于是把左切点移到 L* + 1（并在必要时取右切点为 max(R*, L* + 2)）得到的三段和同样全部不超过 M*，最优解永远不会丢失！每步区间长度恰好减 1，总步数不超过 N - 2。",
+          "pitfalls": [
+            "按位取反 ~byte_val 会把高位全部翻转为 1，必须立刻与 0x7FU 做按位与屏蔽高位，不能漏掉掩码。",
+            "所有 max/min 比较应保持统一类型（如显式指定 max<long long>），避免在 64 位 Linux 下因无符号与有符号或不同整型混用触发编译错误。",
+            "当 left_cut + 1 == right_cut 时中段只剩单个元素，记录当前状态后必须立即终止循环，避免中段变空。"
+          ],
+          "annotated_code_notes": "parse_byte 与 bitwise_magnitude 以纯位运算无分支循环完成 8 位原反补码解码；主循环无需构造前缀和数组，仅靠 L、R 双端指针向中间夹逼，每步 O(1) 增量更新三段负载并记录最优峰值。",
+          "pattern_mantra": "掩码取反秒解码，左右夹逼向中靠；谁扩更小谁前移，最优不漏线性秒。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_P1_104",
+    "pid": "V7EXM_P1_104",
+    "slug": "v7exm_p1_104",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_104",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "primary_kp": "p1_04_enum_optimize",
+    "secondary_kps": [
+      "p1_03_array_string",
+      "p1_09_bigint_basic_sort",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1134,
+    "tags": [
+      "GESP3-4仿真",
+      "枚举优化",
+      "树上建模",
+      "双指针",
+      "桶计数"
+    ],
+    "title": "树上三机星形协作",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n智能仓储园区内有 $N$ 个巡检节点（编号为 $1 \\sim N$），节点之间通过 $N - 1$ 条双向通信通道连成一棵以 $1$ 号节点为根的树。其中，对于每个节点 $i$（$2 \\le i \\le N$），其直接父节点编号为 $fa_i$，且保证 $1 \\le fa_i < i$。每个节点 $i$ 部署一台巡检机器人时都会消耗一定的算力负载 $a_i$。\n\n园区计划选出三个互不相同的节点 $(u, v, w)$（满足 $1 \\le u < v < w \\le N$）部署三台机器人组成**星形协同小组**。若满足以下全部条件，则称 $(u, v, w)$ 是一组合法方案：\n\n1. **星形中继连通**：树上存在某个共同的相邻中继节点 $x$，同时与 $u, v, w$ 均有一条直接通信通道相连（等价于 $u, v, w$ 两两之间在树上的距离恰好均为 $2$）；\n2. **总负载受控**：三个节点的算力负载之和不超过给定安全上限 $S$，即 $a_u + a_v + a_w \\le S$。\n\n请你统计共有多少组不同的合法星形协同方案，并求出所有合法方案中最大的总负载 $a_u + a_v + a_w$（若不存在任何合法方案，则最大总负载输出 `-1`）。\n\n## 输入格式\n\n第一行包含两个正整数 $N, S$，分别表示树上节点总数与三机总负载安全上限。\n\n第二行包含 $N - 1$ 个正整数 $fa_2, fa_3, \\dots, fa_N$，依次表示节点 $2 \\sim N$ 的直接父节点编号（若 $N = 1$ 则本行为空，本题保证 $N \\ge 3$）。\n\n第三行包含 $N$ 个正整数 $a_1, a_2, \\dots, a_N$，依次表示每个节点的算力负载。\n\n## 输出格式\n\n输出一行两个整数，用单个空格隔开，依次表示合法星形协同方案的总数与合法方案中的最大总负载；若合法方案总数为 $0$，则第二个整数输出 `-1`。\n\n## 样例解释\n\n- **样例 1**：树中度数不小于 $3$ 的中继枢纽只有节点 $1$（相邻节点 $\\{2, 3, 6\\}$，负载 $\\{5, 4, 3\\}$）和节点 $2$（相邻节点为父节点 $1$ 与子节点 $\\{4, 5, 7\\}$，负载 $\\{2, 3, 6, 4\\}$）：\n  - 以 $1$ 为枢纽：唯一三元组 $(2, 3, 6)$ 负载和为 $5 + 4 + 3 = 12 > 11$，不合法；\n  - 以 $2$ 为枢纽：四个三元组中 $(1, 4, 7)$ 负载和为 $9 \\le 11$、$(1, 4, 5)$ 负载和为 $11 \\le 11$，其余两个负载和为 $12, 13$ 均超限。\n  因此共有 $2$ 组合法方案，最大总负载为 $11$。\n- **样例 2**：所有以 $1$ 为枢纽的三元组负载和均为 $3 + 3 + 3 = 9 > 8$，不存在合法方案，输出 `0 -1`。\n- **样例 3**：节点 $1$ 的相邻节点负载为 $[2, 3, 3, 4, 5]$，总负载不超过 $10$ 的三元组共有 $6$ 组（负载和分别为 $8, 9, 9, 10, 10, 10$），最大总负载为 $10$。\n\n## 数据范围\n\n- Subtask 1（30 分）：$3 \\le N \\le 160$。\n- Subtask 2（30 分）：$3 \\le N \\le 4200$。\n- Subtask 3（40 分）：$3 \\le N \\le 5000$。\n\n对于所有测试数据，保证 $3 \\le N \\le 5000$，$3 \\le S \\le 15000$，$1 \\le fa_i < i$（$2 \\le i \\le N$），$1 \\le a_i \\le 5000$。",
+    "samples": [
+      {
+        "input": "7 11\n1 1 2 2 1 2\n2 5 4 3 6 3 4\n",
+        "output": "2 11\n"
+      },
+      {
+        "input": "5 8\n1 1 1 1\n1 3 3 3 3\n",
+        "output": "0 -1\n"
+      },
+      {
+        "input": "6 10\n1 1 1 1 1\n100 2 3 3 4 5\n",
+        "output": "6 10\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef main() -> None:\n    mode = sys.argv[1]\n    n = int(sys.argv[2])\n    s_lim = int(sys.argv[3])\n    seed = int(sys.argv[4])\n    rng = random.Random(seed)\n\n    fa = [0] * (n + 1)\n    a = [0] * (n + 1)\n\n    if mode == \"min_no_sol\":\n        for i in range(2, n + 1):\n            fa[i] = 1\n        for i in range(1, n + 1):\n            a[i] = rng.randint(1, 5)\n    elif mode == \"small_mix\":\n        for i in range(2, n + 1):\n            fa[i] = rng.randint(1, min(i - 1, 4))\n        for i in range(1, n + 1):\n            a[i] = rng.choice([15, 25, 35, 35, 40, 45, 50, 60])\n    elif mode == \"star_tight\":\n        for i in range(2, n + 1):\n            fa[i] = 1\n        for i in range(1, n + 1):\n            a[i] = rng.choice([80, 90, 95, 100, 100, 105, 110, 120])\n    elif mode == \"multi_hub\":\n        hubs = [1, 2, 3, 4, 5, 6]\n        for i in range(2, min(n + 1, 7)):\n            fa[i] = 1\n        for i in range(7, n + 1):\n            fa[i] = rng.choice(hubs)\n        for i in range(1, n + 1):\n            a[i] = rng.randint(1, 5000)\n    elif mode == \"caterpillar\":\n        spine = min(n, max(10, n // 30))\n        for i in range(2, spine + 1):\n            fa[i] = i - 1\n        for i in range(spine + 1, n + 1):\n            fa[i] = rng.randint(1, spine)\n        for i in range(1, n + 1):\n            a[i] = rng.randint(1, 5000)\n    elif mode == \"multi_star\":\n        centers = [1]\n        cur = 2\n        k_stars = 7\n        for _ in range(k_stars - 1):\n            if cur <= n:\n                fa[cur] = rng.choice(centers)\n                centers.append(cur)\n                cur += 1\n        for i in range(cur, n + 1):\n            fa[i] = rng.choice(centers)\n        for i in range(1, n + 1):\n            a[i] = rng.randint(500, 4500)\n    elif mode == \"star_overflow\":\n        for i in range(2, n + 1):\n            fa[i] = 1\n        for i in range(1, n + 1):\n            a[i] = rng.randint(1, 5000)\n    elif mode == \"star_dup_hack\":\n        for i in range(2, n + 1):\n            fa[i] = 1\n        pool = [2495, 2498, 2499, 2500, 2500, 2500, 2501, 2502, 2505, 1, 5000]\n        for i in range(1, n + 1):\n            a[i] = rng.choice(pool)\n    elif mode == \"many_deg3\":\n        # Complete binary tree: nearly n/2 nodes have degree 3 (1 parent + 2 children)\n        for i in range(2, n + 1):\n            fa[i] = i // 2\n        for i in range(1, n + 1):\n            if i % 3 == 0:\n                a[i] = 1\n            elif i % 3 == 1:\n                a[i] = 5000\n            else:\n                a[i] = rng.randint(1, 5000)\n    elif mode == \"broom_hubs\":\n        # Mix of small deg-3 hubs, medium hubs, and one large hub with exact-S sums\n        for i in range(2, 201):\n            fa[i] = i // 2\n        big_hubs = [1, 2, 5, 17, 42, 99, 150, 200]\n        for i in range(201, n + 1):\n            if i % 5 == 0:\n                fa[i] = rng.randint(1, i - 1)\n            else:\n                fa[i] = rng.choice(big_hubs)\n        for i in range(1, n + 1):\n            if i % 7 == 0:\n                a[i] = s_lim // 3\n            else:\n                a[i] = rng.randint(1, 5000)\n    else:\n        for i in range(2, n + 1):\n            # Bias toward shallow-medium hubs so plenty of triples exist\n            if rng.random() < 0.7:\n                fa[i] = rng.randint(1, max(1, min(i - 1, 60)))\n            else:\n                fa[i] = rng.randint(1, i - 1)\n        for i in range(1, n + 1):\n            a[i] = rng.randint(1, 5000)\n\n    out = [\n        f\"{n} {s_lim}\",\n        \" \".join(str(fa[i]) for i in range(2, n + 1)),\n        \" \".join(str(a[i]) for i in range(1, n + 1)),\n    ]\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_no_sol",
+              "3",
+              "10",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small_mix",
+              "15",
+              "120",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "star_tight",
+              "80",
+              "300",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "multi_hub",
+              "160",
+              "9000",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "random_tree",
+              "3000",
+              "8500",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "caterpillar",
+              "3500",
+              "7500",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "multi_star",
+              "3800",
+              "9000",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "random_tree",
+              "4200",
+              "12000",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "star_overflow",
+              "5000",
+              "15000",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "star_dup_hack",
+              "5000",
+              "7500",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "many_deg3",
+              "5000",
+              "10000",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "broom_hubs",
+              "5000",
+              "9500",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力三元组枚举与父节点共枢纽判定",
+        "time_complexity": "O(N^3)",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_09_nested_control",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic inline bool share_common_hub(int u, int v, int w, const vector<int> &fa) {\n    // Since fa[i] < i and u < v < w, a common neighbor x can only be:\n    // (1) x = fa[u] = fa[v] = fa[w] (all three are children of x), or\n    // (2) x = fa[v] = fa[w] and u = fa[x] (u is parent of x, v & w are children of x).\n    int fv = fa[v];\n    if (fv != fa[w]) return false;\n    if (u >= 2 && fa[u] == fv) return true;\n    if (fv >= 2 && fa[fv] == u) return true;\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    long long s_lim = 0;\n    if (!(cin >> n >> s_lim)) return 0;\n\n    vector<int> fa(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> fa[i];\n    }\n    vector<long long> a(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    long long total_cnt = 0;\n    long long best_sum = -1;\n\n    for (int u = 1; u <= n - 2; ++u) {\n        for (int v = u + 1; v <= n - 1; ++v) {\n            long long uv = a[u] + a[v];\n            for (int w = v + 1; w <= n; ++w) {\n                if (!share_common_hub(u, v, w, fa)) continue;\n                long long sum = uv + a[w];\n                if (sum <= s_lim) {\n                    ++total_cnt;\n                    if (sum > best_sum) best_sum = sum;\n                }\n            }\n        }\n    }\n\n    cout << total_cnt << ' ' << best_sum << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定一棵由父节点数组 fa[2..N]（满足 fa[i] < i）描述的有根树及每个节点的负载 a[i]，要求统计所有满足『存在共同相邻枢纽 x』且『a[u] + a[v] + a[w] <= S』的无序三元组 {u, v, w} 数量，并求合法三元组的最大负载和。",
+          "brute_force_bottleneck": "直接用三重循环枚举所有 1 <= u < v < w <= N 的节点三元组，然后根据 fa[] 数组 O(1) 判断它们是否拥有共同相邻节点。由于需要枚举 C(N, 3) 组三元组，时间复杂度为 O(N^3)：在 Subtask 1（N <= 160，约 6.7e5 次）可以极快通过，但在 Subtask 2/3（N >= 3000，超过 4.5e9 次）必然超时。",
+          "core_insight_walkthrough": "利用题目给出的编号单调性质 fa[i] < i，当 u < v < w 时，若三点共用一个相邻枢纽 x，则只能出现两种拓扑形态：（1）u, v, w 全为 x 的子节点，即 u >= 2 且 fa[u] == fa[v] == fa[w]；（2）u 是 x 的父节点，而 v, w 是 x 的子节点，即 fa[v] == fa[w] 且 fa[fa[v]] == u。两种情况都不可能出现 v 或 w 为 x 的父节点（否则会与 fa[i] < i 矛盾），从而无需建图或图搜索即可 O(1) 判定每个三元组。",
+          "pitfalls": [
+            "切勿漏掉『一个父节点 + 两个子节点』共枢纽的情况！例如 fa[v] == fa[w] == x 且 fa[x] == u，此时 u、v、w 与 x 均有直接连边。",
+            "检查 fa[fa[v]] == u 前必须先判断 fa[v] >= 2，防止访问 fa[1]（为 0）误判或越界。",
+            "即使在暴力解法中，也建议用 long long 存储计数与负载和，为后续扩展到大范围养成良好习惯。"
+          ],
+          "annotated_code_notes": "share_common_hub 借助 fa[i] < i 的编号序用 4 行代码精准判定三点是否共枢纽；主函数三重循环枚举 (u, v, w) 并统计合法方案数与最大负载和，是验证题意和写对拍器的理想基准解。",
+          "pattern_mantra": "三点共邻分两类，三子同父或一祖两孙；编号递增巧判定，暴力先拿部分分。"
+        }
+      },
+      {
+        "approach_name": "枚举中心枢纽与希尔排序双指针剪枝",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic void shell_sort_asc(vector<long long> &arr, int len) {\n    int gap = 1;\n    while (gap < len / 3) {\n        gap = gap * 3 + 1;\n    }\n    while (gap >= 1) {\n        for (int i = gap; i < len; ++i) {\n            long long key = arr[i];\n            int j = i;\n            while (j >= gap && arr[j - gap] > key) {\n                arr[j] = arr[j - gap];\n                j -= gap;\n            }\n            arr[j] = key;\n        }\n        gap /= 3;\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    long long s_lim = 0;\n    if (!(cin >> n >> s_lim)) return 0;\n\n    vector<int> fa(n + 1, 0);\n    vector<int> deg(n + 1, 0);\n    for (int i = 2; i <= n; ++i) {\n        cin >> fa[i];\n        ++deg[i];\n        ++deg[fa[i]];\n    }\n\n    vector<long long> a(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    // Build compact static CSR neighbor array (pure prefix-offset array)\n    vector<int> start_pos(n + 2, 0);\n    for (int i = 1; i <= n; ++i) {\n        start_pos[i + 1] = start_pos[i] + deg[i];\n    }\n    vector<int> cur_pos = start_pos;\n    vector<long long> nbr_val(start_pos[n + 1], 0);\n    for (int i = 2; i <= n; ++i) {\n        int p = fa[i];\n        nbr_val[cur_pos[p]++] = a[i];\n        nbr_val[cur_pos[i]++] = a[p];\n    }\n\n    long long total_cnt = 0;\n    long long best_sum = -1;\n    vector<long long> buf(n, 0);\n\n    for (int hub = 1; hub <= n; ++hub) {\n        int k = deg[hub];\n        if (k < 3) continue;\n\n        int base = start_pos[hub];\n        for (int t = 0; t < k; ++t) {\n            buf[t] = nbr_val[base + t];\n        }\n        shell_sort_asc(buf, k);\n\n        // Upper/lower bound pruning on sorted neighbor loads\n        if (buf[0] + buf[1] + buf[2] > s_lim) continue;\n        long long top3 = buf[k - 3] + buf[k - 2] + buf[k - 1];\n        if (top3 <= s_lim) {\n            total_cnt += 1LL * k * (k - 1) * (k - 2) / 6LL;\n            if (top3 > best_sum) best_sum = top3;\n            continue;\n        }\n\n        for (int p = 0; p <= k - 3; ++p) {\n            if (buf[p] + buf[p + 1] + buf[p + 2] > s_lim) break;\n            if (buf[p] + buf[k - 2] + buf[k - 1] <= s_lim) {\n                long long rem_k = static_cast<long long>(k - 1 - p);\n                total_cnt += rem_k * (rem_k - 1) / 2LL;\n                long long cand = buf[p] + buf[k - 2] + buf[k - 1];\n                if (cand > best_sum) best_sum = cand;\n                continue;\n            }\n            int l = p + 1;\n            int r = k - 1;\n            while (l < r) {\n                long long cur = buf[p] + buf[l] + buf[r];\n                if (cur <= s_lim) {\n                    total_cnt += static_cast<long long>(r - l);\n                    if (cur > best_sum) best_sum = cur;\n                    ++l;\n                } else {\n                    --r;\n                }\n            }\n        }\n    }\n\n    cout << total_cnt << ' ' << best_sum << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在树上，任意合法的三机星形协同方案 (u, v, w) 都唯一对应一个与三者均直接相连的中心枢纽节点 x（因为树中无环，任意三个点不可能同时相邻于两个不同的点）。因此，全局统计等价于对每个度数 d_x >= 3 的枢纽 x 独立计算其邻接点集合中满足三数之和 <= S 的三元组个数与最大和。",
+          "brute_force_bottleneck": "暴力枚举三元组 (u, v, w) 浪费了大量时间在互不共邻的无效组合上。把枚举主体从『三个端点』切换为『中心枢纽 x』后，所有节点的度数之和满足 sum(d_x) = 2(N - 1)，从而自然满足 sum(d_x^2) <= (sum(d_x))^2 = O(N^2)（全树 sum(d_x^2) 最大在菊花图达到 N(N-1)，其中度数 >= 3 的枢纽贡献最大为 (N-1)^2）。只要单个枢纽能在 O(d_x^2) 内完成计数与极值求解，整体就只需 O(N^2)！",
+          "core_insight_walkthrough": "先利用前缀偏移数组（静态压缩邻接表 CSR）把每个节点的所有邻居（包含父节点 fa[i] 与所有子节点）存入连续数组 nbr_val。对每个度数 k = d_x >= 3 的枢纽，取出其邻居负载存入 buf[0..k-1]，用希尔排序（Phase 1 基础排序家族，Knuth 步长下经验平均约 O(k^1.25)、最坏 O(k^1.5)，虽为不稳定排序但本题仅关心负载数值且实战常数极小）升序排列。随后执行强力上下界剪枝：若最小三项之和 > S 直接跳过；若最大三项之和 <= S 则全部 C(k, 3) 组均合法，O(1) 累加并结束。一般情形下固定最小项下标 p，外层若 buf[p] + buf[p+1] + buf[p+2] > S 立即 break 剪枝；若 buf[p] + buf[k-2] + buf[k-1] <= S 则剩余两项任选均合法，O(1) 计入；否则对区间 [p+1, k-1] 使用相向双指针 l, r：当三数和 <= S 时，固定 l 后所有 r' in [l+1, r] 均合法，一次性累加 r - l 并更新最大和，然后 ++l；否则 --r。单枢纽最坏 O(k^2)，全树总复杂度 O(sum(d_x^2)) <= O(N^2)，在 N = 5000 下仅需十余毫秒。",
+          "pitfalls": [
+            "建邻接结构时必须把无向边 (fa[i], i) 和 (i, fa[i]) 双向加入，确保每个非根节点都把父节点算入邻居。",
+            "菊花图（N = 5000）下合法三元组总数最高可达 C(4999, 3) = 20,808,342,499，远超 32 位 int 上限，计数变量及组合数乘法必须全程使用 long long。",
+            "当双指针发现 buf[p] + buf[l] + buf[r] <= S 时，r 恰好对应当前 l 能配出的最大合法值，直接用 cur 更新 best_sum 即可，无需内层再扫。"
+          ],
+          "annotated_code_notes": "start_pos 与 nbr_val 用纯前缀偏移数组实现无动态扩容的扁平邻接表；shell_sort_asc 采用 Knuth 步长序列（1, 4, 13, 40...）对邻居负载排序；主循环结合三层上下界剪枝与相向双指针，不依赖任何高阶 STL 容器与递归图搜索即高效满分。",
+          "pattern_mantra": "换主枚举看枢纽，树无环路不重漏；排序剪枝双指针，度数平方总可控。"
+        }
+      },
+      {
+        "approach_name": "枚举中心枢纽与值域桶前缀和配对去重",
+        "time_complexity": "O(N * M + N^2)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_03_array_string",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic const int MAX_VAL = 5000;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int s_lim = 0;\n    if (!(cin >> n >> s_lim)) return 0;\n\n    vector<int> fa(n + 1, 0);\n    vector<int> head(n + 1, -1);\n    vector<int> to_node(2 * n, 0);\n    vector<int> nxt_edge(2 * n, -1);\n    vector<int> deg(n + 1, 0);\n    int edge_cnt = 0;\n\n    auto add_edge = [&](int u, int v) {\n        to_node[edge_cnt] = v;\n        nxt_edge[edge_cnt] = head[u];\n        head[u] = edge_cnt++;\n        ++deg[u];\n    };\n\n    for (int i = 2; i <= n; ++i) {\n        cin >> fa[i];\n        add_edge(fa[i], i);\n        add_edge(i, fa[i]);\n    }\n\n    vector<int> a(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    int freq[MAX_VAL + 2] = {0};\n    int pref[MAX_VAL + 2] = {0};\n    int nearest[MAX_VAL + 2] = {0};\n    vector<int> vals(n, 0);\n\n    long long total_cnt = 0;\n    int best_sum = -1;\n\n    for (int hub = 1; hub <= n; ++hub) {\n        int k = deg[hub];\n        if (k < 3) continue;\n\n        int min_v = MAX_VAL + 1;\n        int max_v = 0;\n        int idx = 0;\n        for (int e = head[hub]; e != -1; e = nxt_edge[e]) {\n            int val = a[to_node[e]];\n            vals[idx++] = val;\n            ++freq[val];\n            if (val < min_v) min_v = val;\n            if (val > max_v) max_v = val;\n        }\n\n        if (3 * min_v <= s_lim) {\n            int upper = min<int>(max_v, s_lim);\n            pref[min_v - 1] = 0;\n            nearest[min_v - 1] = 0;\n            int last_seen = 0;\n            for (int v = min_v; v <= upper; ++v) {\n                pref[v] = pref[v - 1] + freq[v];\n                if (freq[v] > 0) last_seen = v;\n                nearest[v] = last_seen;\n            }\n\n            long long triple_times_3 = 0;\n            for (int p = 0; p < k; ++p) {\n                int vp = vals[p];\n                if (vp + 2 * min_v > s_lim) continue;\n                for (int q = p + 1; q < k; ++q) {\n                    int vq = vals[q];\n                    int rem = s_lim - vp - vq;\n                    if (rem < min_v) continue;\n\n                    int cap = min<int>(rem, upper);\n                    int valid_c = pref[cap];\n                    if (vp <= cap) --valid_c;\n                    if (vq <= cap) --valid_c;\n                    triple_times_3 += static_cast<long long>(valid_c);\n\n                    if (valid_c > 0) {\n                        int cand = nearest[cap];\n                        while (cand > 0) {\n                            int used = (vp == cand ? 1 : 0) + (vq == cand ? 1 : 0);\n                            if (freq[cand] > used) break;\n                            cand = nearest[cand - 1];\n                        }\n                        if (cand > 0) {\n                            int sum3 = vp + vq + cand;\n                            if (sum3 > best_sum) best_sum = sum3;\n                        }\n                    }\n                }\n            }\n            total_cnt += triple_times_3 / 3LL;\n        }\n\n        for (int t = 0; t < k; ++t) {\n            freq[vals[t]] = 0;\n        }\n    }\n\n    cout << total_cnt << ' ' << best_sum << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样以树上中心枢纽 x 为枚举主体，注意到题目中单个节点负载的值域非常紧凑（1 <= a_i <= M = 5000）。我们可以完全放弃排序与双指针，改为利用『值域桶 + 前缀和 + 最近存在值表』在 O(1) 时间内响应任意两项配对后的第三项查询。",
+          "brute_force_bottleneck": "对单个枢纽的 k 个邻居直接枚举三元组需 O(k^3)。如果只枚举其中的无序对 (p, q)，剩下的第三项只需满足 vals[r] <= rem = S - vals[p] - vals[q] 且 r != p, r != q。借助值域前缀和，第三项的个数和最大值都能 O(1) 查出，彻底消除第三层循环！",
+          "core_insight_walkthrough": "采用静态链式前向星（head/to_node/nxt_edge）存储每个枢纽的双向邻接点。对于度数 k >= 3 的枢纽，扫描其邻居统计值域桶 freq[v] 以及最小负载 min_v 与最大负载 max_v。若 3 * min_v > S 直接剪枝跳过；否则仅在紧凑区间 [min_v, min(max_v, S)] 上构造两个辅助数组：前缀计数 pref[v]（不超过 v 的邻居总数）与最近有效值 nearest[v]（不超过 v 且 freq[t] > 0 的最大数值，哨兵 nearest[min_v - 1] = 0）。接着枚举无序对 0 <= p < q < k（外层加剪枝 vp + 2 * min_v > S 跳过，内层 rem < min_v 跳过）：令 cap = min(rem, upper)，不超过 rem 的合法第三项个数为 valid_c = pref[cap] - (vp <= cap) - (vq <= cap)。由于每个合法无序三元组 {p, q, r} 会在 (p, q)、(p, r)、(q, r) 三对中各被统计恰好 1 次，把所有对的 valid_c 累加后再除以 3 即得该枢纽的精确合法三元组数！求最大负载和时，从 cand = nearest[cap] 出发，只要 freq[cand] 已被 vp、vq 占满就跳到 nearest[cand - 1]；由于最多只有两个排除值 vp 和 vq，该跳转至多执行 2 次（严格 O(1)）即可精准命中最大可用第三项。处理完枢纽后仅用 vals[0..k-1] 将改动的 freq 桶清零，避免 memset 退化。树中度数 >= 3 的枢纽至多 N / 2 个，故总复杂度 O((N / 2) * M + sum(d_x^2))，实测同样在几十毫秒内满分通过。",
+          "pitfalls": [
+            "必须扣除 p 和 q 自身对 pref[cap] 的贡献：只有当 vp <= cap 时才减 1，vq <= cap 时才减 1，切勿无条件减 2。",
+            "处理重复负载时，最大第三项 cand 可能与 vp 或 vq 相等但频次有剩余（如 freq[cand] >= 2），因此必须用 freq[cand] > used 判断，而非简单要求 cand != vp && cand != vq。",
+            "哨兵 nearest[min_v - 1] = 0 必须在每轮枢纽扫描前重置，保证向上回退查找可用值时不会读取上一轮残留数据或越界访问。"
+          ],
+          "annotated_code_notes": "本解法使用静态数组链式前向星建邻接表，结合值域桶 freq、前缀和 pref、最近有效值表 nearest 与『枚举两项计数除 3』的容斥对称思想，全程不排序、不使用双指针，与解法二在数据结构和算法范式上完全独立。",
+          "pattern_mantra": "值域不大建频桶，前缀计数最近查；枚举两项扣自身，三对同计除以三。"
+        }
+      }
+    ]
+  }
+]

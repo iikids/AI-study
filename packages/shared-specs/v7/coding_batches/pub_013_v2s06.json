@@ -1,0 +1,521 @@
+[
+  {
+    "queue_id": "PUB-0251",
+    "batch_id": "pub_013",
+    "code": "LOJ10151",
+    "pid": "LOJ10151",
+    "slug": "loj10151",
+    "source_uid": "loj:10151",
+    "source": "cses_classic",
+    "sub_source": "loj_ybt_classic",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_11_interval_dp",
+    "difficulty_rating": 1661,
+    "difficulty_tier": "S",
+    "title": "分离与合体",
+    "tags": [
+      "区间 DP",
+      "方案还原",
+      "BFS 层序遍历",
+      "字典序最小"
+    ],
+    "url": "https://loj.ac/p/10151",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n经过在机房里数日的切磋，LYD 学会了「分离与合体」特技。为了检验他的掌握程度，教练准备了一条由 $n$ 个紧邻排列的区域组成的测试通道，区域从左到右编号为 $1, 2, \\dots, n$。第 $i$ 个区域内放置着一把价值为 $a_i$ 的金钥匙。\n\n教练规定不能直接一次性拿走所有金钥匙，必须通过如下**分离—收集—合体**流程获取收益：\n\n1. **分离阶段**：初始时 LYD 位于整个区间 $[1, n]$。对于任意长度不小于 $2$ 的区间 $[l, r]$（$l < r$），LYD 必须在 $[l, r - 1]$ 中选择一个区域 $k$ 进行分离，随后在区域 $k$ 与 $k + 1$ 之间升起一道隔墙，将 $[l, r]$ 划分为两个相互独立的子区间 $[l, k]$ 与 $[k + 1, r]$，并由两个分身分别继续对各自长度不小于 $2$ 的子区间执行同样的分离操作，直到每个分身所在区间都只剩下 $1$ 个区域为止。\n2. **合体阶段**：所有分身取走所在区域的金钥匙后，需要按与分离相反的顺序依次拆除隔墙、两两合体。当子区间 $[l, k]$ 与 $[k + 1, r]$ 合并回 $[l, r]$（即拆除曾在区域 $k$ 处升起的隔墙）时，本次合体获得的价值为：\n   $$(a_l + a_r) \\times a_k$$\n   例如，若区间 $[1, 3]$ 在 $k = 2$ 处分离为 $[1, 2]$ 与 $[3, 3]$，则它们合体回 $[1, 3]$ 时获得的价值为 $(a_1 + a_3) \\times a_2$。\n\n请你编程计算 LYD 最终能够获得的**最大总价值**，并按照**分离阶段从前到后（即从整段一分为二、再二分为四、再四分为八……的层序）、同一阶段内区域从左到右**的顺序，依次输出每次发生分离的区域编号 $k$。\n\n若存在多种方案均可取得最大总价值，请输出**字典序最小**的分离编号序列（等价于在保证总价值最大的前提下，每次分离点尽量靠左）。\n\n## 输入格式\n\n第一行包含一个正整数 $n$，表示区域的数量。\n\n第二行包含 $n$ 个用空格分隔的正整数 $a_1, a_2, \\dots, a_n$，依次表示每个区域内金钥匙的价值。\n\n## 输出格式\n\n第一行输出一个整数，表示能够获得的最大总价值。\n\n第二行输出 $n - 1$ 个用空格分隔的正整数，表示按分离阶段从前到后、同一阶段从左到右顺序排列的字典序最小的分离区域编号序列。\n\n## 样例解释\n\n- **样例 1**：$[1, 7]$ 依次在 $1, 2, 3, 4, 5, 6$ 处分离，每次都将 $a_7 = 7$ 保留在右端点，总价值为 $(1+7)\\times 1 + (2+7)\\times 2 + (3+7)\\times 3 + (4+7)\\times 4 + (5+7)\\times 5 + (6+7)\\times 6 = 238$。\n- **样例 2**：第一阶段将 $[1, 5]$ 在 $3$ 处分为 $[1, 3]$ 与 $[4, 5]$，贡献 $(10 + 9) \\times 10 = 190$；第二阶段从左到右分别在 $[1, 3]$ 的 $1$ 处和 $[4, 5]$ 的 $4$ 处分离，贡献 $(10 + 10) \\times 10 + (1 + 9) \\times 1 = 210$；第三阶段将剩余的 $[2, 3]$ 在 $2$ 处分离，贡献 $(9 + 10) \\times 9 = 171$。总价值为 $571$，按阶段层序输出为 `3 1 4 2`（注意不是前序遍历 `3 1 2 4`）。\n- **样例 3**：所有金钥匙价值均为 $5$，任意分离方案的总价值都是 $3 \\times (5 + 5) \\times 5 = 150$；为使输出序列字典序最小，每段都应选最靠左的分离点，故输出 `1 2 3`。\n\n## 数据范围\n\n本题采用多子任务捆绑评测：\n\n- **Subtask 1（20 分）**：$2 \\le n \\le 10$，$1 \\le a_i \\le 300$；\n- **Subtask 2（20 分）**：$2 \\le n \\le 50$，$1 \\le a_i \\le 300$；\n- **Subtask 3（60 分）**：$2 \\le n \\le 300$，$1 \\le a_i \\le 300$。\n\n保证所有运算过程及最终答案均在 $32$ 位有符号正整数范围内。",
+    "samples": [
+      {
+        "input": "7\n1 2 3 4 5 6 7\n",
+        "output": "238\n1 2 3 4 5 6\n"
+      },
+      {
+        "input": "5\n10 9 10 1 9\n",
+        "output": "571\n3 1 4 2\n"
+      },
+      {
+        "input": "4\n5 5 5 5\n",
+        "output": "150\n1 2 3\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef main() -> None:\n    args = sys.argv[1:]\n    mode = args[0] if len(args) >= 1 else \"rand\"\n    n = int(args[1]) if len(args) >= 2 else 10\n    seed = int(args[2]) if len(args) >= 3 else 1\n    rng = random.Random(seed * 10007 + n * 97)\n\n    if mode == \"min2\":\n        a = [17, 29]\n        n = 2\n    elif mode == \"equal\":\n        val = int(args[3]) if len(args) >= 4 else 5\n        a = [val] * n\n    elif mode == \"inc\":\n        a = [max(1, min(300, i)) for i in range(1, n + 1)]\n    elif mode == \"dec\":\n        a = [max(1, min(300, n - i + 1)) for i in range(1, n + 1)]\n    elif mode == \"mountain\":\n        a = []\n        mid = n // 2\n        for i in range(n):\n            dist = abs(i - mid)\n            a.append(max(1, 300 - dist * (280 // max(1, mid))))\n    elif mode == \"osc\":\n        a = [300 if i % 2 == 0 else rng.randint(1, 20) for i in range(n)]\n    elif mode == \"peaks\":\n        a = [rng.randint(1, 30) for _ in range(n)]\n        for i in range(0, n, 3):\n            a[i] = rng.randint(250, 300)\n    else:\n        a = [rng.randint(1, 300) for _ in range(n)]\n\n    print(n)\n    print(\" \".join(map(str, a)))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min2",
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "equal",
+              "6",
+              "2",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "8",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "peaks",
+              "10",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "rand",
+              "28",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "equal",
+              "45",
+              "6",
+              "300"
+            ]
+          },
+          {
+            "args": [
+              "mountain",
+              "50",
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 60,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "rand",
+              "150",
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "inc",
+              "300",
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "dec",
+              "300",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "equal",
+              "300",
+              "11",
+              "300"
+            ]
+          },
+          {
+            "args": [
+              "osc",
+              "300",
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "无记忆化分治回溯 + 分层合并还原",
+        "time_complexity": "$O(3^n)$",
+        "space_complexity": "$O(n^2)$",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Plan {\n    long long score;\n    vector<vector<int>> stages;\n};\n\nint n;\nlong long key_val[305];\n\nPlan merge_plans(int split_k, long long gain, const Plan& left_p, const Plan& right_p) {\n    Plan res;\n    res.score = left_p.score + right_p.score + gain;\n    size_t max_depth = left_p.stages.size();\n    if (right_p.stages.size() > max_depth) {\n        max_depth = right_p.stages.size();\n    }\n    res.stages.resize(max_depth + 1);\n    res.stages[0].push_back(split_k);\n    for (size_t d = 0; d < max_depth; ++d) {\n        if (d < left_p.stages.size()) {\n            for (int x : left_p.stages[d]) {\n                res.stages[d + 1].push_back(x);\n            }\n        }\n        if (d < right_p.stages.size()) {\n            for (int x : right_p.stages[d]) {\n                res.stages[d + 1].push_back(x);\n            }\n        }\n    }\n    return res;\n}\n\nPlan brute_split(int l, int r) {\n    if (l >= r) {\n        return {0LL, {}};\n    }\n    Plan best;\n    best.score = -1;\n    long long end_sum = key_val[l] + key_val[r];\n    for (int k = l; k < r; ++k) {\n        Plan lp = brute_split(l, k);\n        Plan rp = brute_split(k + 1, r);\n        long long gain = end_sum * key_val[k];\n        long long total = lp.score + rp.score + gain;\n        if (total > best.score) {\n            best = merge_plans(k, gain, lp, rp);\n        }\n    }\n    return best;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n)) {\n        return 0;\n    }\n    for (int i = 1; i <= n; ++i) {\n        cin >> key_val[i];\n    }\n\n    Plan ans = brute_split(1, n);\n    cout << ans.score << '\\n';\n    bool first = true;\n    for (const auto& layer : ans.stages) {\n        for (int pos : layer) {\n            if (!first) {\n                cout << ' ';\n            }\n            first = false;\n            cout << pos;\n        }\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将区间 $[1, n]$ 不断选点 $k \\in [l, r-1]$ 拆分为 $[l, k]$ 与 $[k+1, r]$，并在回溯合体时结算 $(a_l + a_r) \\times a_k$。核心要求有两个：一是总价值最大，二是按分离阶段（二叉树层序）从左到右输出的分离点序列字典序最小。",
+          "brute_force_bottleneck": "最直接的做法是写一个递归函数 `brute_split(l, r)`，直接枚举当前区间的所有合法分离点 $k \\in [l, r-1]$，递归求解左右两个子区间并合并层级方案。由于未缓存任何子区间答案，长度为 $m$ 的区间会触发 $T(m) = \\sum_{k=1}^{m-1}(T(k) + T(m-k) + O(1)) \\approx 3^{m-1}$ 次递归调用，当 $n \\le 10$ 时（$3^9 = 19683 \\approx 2 \\times 10^4$）可以毫秒级通过 Subtask 1；但当 $n \\ge 17$ 时仅递归调用次数便达 $3^{16} \\approx 4.3 \\times 10^7$（$n = 18$ 时更达 $3^{17} \\approx 1.3 \\times 10^8$），再叠加每次合并构造 `vector<vector<int>>` 的动态内存开销，在 $1\\text{ s}$ 时限内已稳定超时，面对 Subtask 2（$n \\le 50$）与 Subtask 3（$n \\le 300$）更是完全不可行。",
+          "core_insight_walkthrough": "分治回溯虽然速度慢，但它清晰揭示了问题的**最优子结构**与**字典序贪心性质**：一旦固定了区间 $[l, r]$ 的分离点 $k$，左右子区间 $[l, k]$ 与 $[k+1, r]$ 完全独立；同时按阶段层序输出时，当前深度节点的分离点必定比更深层节点先被比较，因此从小到大枚举 $k$ 且仅在**严格大于**历史最优值时更新，就能保证每一层从左到右都是字典序最小的最优解。在 `merge_plans` 中将当前 $k$ 放入第 $0$ 层，把左右子方案的同深度层依次拼接即可直接得到层序输出。",
+          "pitfalls": [
+            "比较候选答案时必须用严格大于 `total > best.score`，若写成 `>=` 会把靠右的分离点覆盖掉靠左的分离点，导致所有元素相等时字典序 WA。",
+            "合并左右子区间方案时不能简单把左方案整体接在右方案前面（那是 DFS 前序，样例 2 会错输出 `3 1 2 4`），必须按深度逐层拼接。",
+            "长度区间 $l = r$ 时不再发生分离，返回空层级数组与价值 $0$，切勿向输出序列中推入叶子编号。"
+          ],
+          "annotated_code_notes": "`Plan` 结构体同时封装区间最优得分 `score` 与按层保存的分离点 `stages`；`brute_split(l, r)` 枚举 $k \\in [l, r-1]$，调用 `merge_plans` 将当前 `split_k` 放在 `stages[0]`，并将左右子方案的第 $d$ 层按先左后右顺序拼接到 `stages[d + 1]`，最后顺序展平输出。",
+          "pattern_mantra": "暴力分治先理清，左右独立分层拼；严格大于保靠左，十点以内稳拿分。"
+        }
+      },
+      {
+        "approach_name": "自底向上区间 DP（按长度递推）+ 队列 BFS 还原",
+        "time_complexity": "$O(n^3)$",
+        "space_complexity": "$O(n^2)$",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p2_09_bfs_shortest"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <utility>\n\nusing namespace std;\n\nconstexpr int MAXN = 305;\n\nlong long a[MAXN];\nlong long dp[MAXN][MAXN];\nint opt_cut[MAXN][MAXN];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) {\n        return 0;\n    }\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n    }\n\n    for (int len = 2; len <= n; ++len) {\n        for (int l = 1; l + len - 1 <= n; ++l) {\n            int r = l + len - 1;\n            long long edge_sum = a[l] + a[r];\n            long long best_val = -1;\n            int best_k = l;\n            for (int k = l; k < r; ++k) {\n                long long cand = dp[l][k] + dp[k + 1][r] + edge_sum * a[k];\n                if (cand > best_val) {\n                    best_val = cand;\n                    best_k = k;\n                }\n            }\n            dp[l][r] = best_val;\n            opt_cut[l][r] = best_k;\n        }\n    }\n\n    cout << dp[1][n] << '\\n';\n\n    queue<pair<int, int>> q;\n    if (n >= 2) {\n        q.push({1, n});\n    }\n    bool first = true;\n    while (!q.empty()) {\n        auto cur = q.front();\n        q.pop();\n        int l = cur.first;\n        int r = cur.second;\n        int k = opt_cut[l][r];\n        if (!first) {\n            cout << ' ';\n        }\n        first = false;\n        cout << k;\n        if (l < k) {\n            q.push({l, k});\n        }\n        if (k + 1 < r) {\n            q.push({k + 1, r});\n        }\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每个合法的分离与合体过程都对应一棵以 $[1, n]$ 为根、叶子为单点 $[i, i]$ 的满二叉树。节点 $[l, r]$ 选择划分点 $k$ 的边际贡献仅依赖两端点 $a_l, a_r$ 与切点 $a_k$，与外部合并顺序无关，且输出要求恰好是这棵分裂二叉树的 BFS 层序遍历。",
+          "brute_force_bottleneck": "朴素递归将同一个子区间 $[l, r]$ 重复计算了指数次。实际上所有可能出现的子区间总数只有 $\\binom{n}{2} = O(n^2)$ 个，每个区间枚举切点 $k$ 仅需 $O(n)$，将重复子问题用二维 DP 表存下即可从 $O(3^n)$ 骤降至 $O(n^3)$。",
+          "core_insight_walkthrough": "设 `dp[l][r]` 表示区间 $[l, r]$ 完成全部分离与合体可获得的最大总价值，`opt_cut[l][r]` 记录取得该最大值时**最靠左**的切点 $k$。按区间长度 `len` 从 $2$ 到 $n$ 递推：$$dp[l][r] = \\max_{l \\le k < r} \\bigl(dp[l][k] + dp[k+1][r] + (a_l + a_r) \\cdot a_k\\bigr)$$ 按 $k$ 从小到大扫描，仅在 `cand > best_val` 时更新 `opt_cut[l][r]`。为什么逐层局部取最小切点就是全局层序字典序最小？归纳可知：前 $d-1$ 层切点一旦唯一确定，第 $d$ 层所有待分裂区间 $I_1, \\dots, I_m$ 及其输出位置就全部固定且互相独立，此时各自取最小最优切点必使第 $d$ 层（从而整个序列）字典序严格最小。DP 结束后，将 $(1, n)$ 入队，用标准 `std::queue` 做 BFS：弹出 $(l, r)$ 输出 `k = opt_cut[l][r]`，若 $l < k$ 入队 $(l, k)$，若 $k + 1 < r$ 入队 $(k+1, r)$。",
+          "pitfalls": [
+            "边界初始化：`dp[i][i] = 0`，外层循环必须按区间长度 `len` 从 $2$ 到 $n$ 递增，保证转移时 `dp[l][k]` 和 `dp[k+1][r]` 均已计算完毕。",
+            "BFS 入队条件必须判断区间长度 $\\ge 2$（即 `l < k` 和 `k + 1 < r`），否则长度为 $1$ 的单点区间会被压入队列并输出非法的 `opt_cut[i][i] = 0`。",
+            "虽然题目保证结果在 $32$ 位有符号正整数范围内，但建议统一使用 `long long` 避免边界乘法或加法风险。"
+          ],
+          "annotated_code_notes": "主循环三重嵌套按 `len -> l -> k` 填表，将 `edge_sum = a[l] + a[r]` 提到内层循环外减少重复访存；严格不等号 `cand > best_val` 锁定最左切点；最后用 `queue<pair<int, int>>` 精确模拟「一分为二、二分为四」的 BFS 分离波次。",
+          "pattern_mantra": "区间长度小到大，两端之和乘切点；严格更新留最左，队列广搜按层展。"
+        }
+      },
+      {
+        "approach_name": "自顶向下记忆化搜索 + 按深度分桶前序 DFS 还原",
+        "time_complexity": "$O(n^3)$",
+        "space_complexity": "$O(n^2)$",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_11_interval_dp",
+          "p2_08_dfs_backtrack",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nclass IntervalSolver {\npublic:\n    explicit IntervalSolver(int size, const vector<long long>& vals)\n        : n_(size), stride_(size + 1), w_(vals),\n          memo_(static_cast<size_t>(size + 1) * static_cast<size_t>(size + 1), -1),\n          choice_(static_cast<size_t>(size + 1) * static_cast<size_t>(size + 1), 0) {}\n\n    long long solve(int l, int r) {\n        if (l >= r) {\n            return 0;\n        }\n        size_t pos = index_of(l, r);\n        if (memo_[pos] != -1) {\n            return memo_[pos];\n        }\n        long long best = -1;\n        int best_mid = l;\n        long long border = w_[l] + w_[r];\n        for (int mid = l; mid < r; ++mid) {\n            long long val = solve(l, mid) + solve(mid + 1, r) + border * w_[mid];\n            if (val > best) {\n                best = val;\n                best_mid = mid;\n            }\n        }\n        memo_[pos] = best;\n        choice_[pos] = best_mid;\n        return best;\n    }\n\n    void gather_levels(int l, int r, int depth, vector<vector<int>>& buckets) const {\n        if (l >= r) {\n            return;\n        }\n        if (static_cast<int>(buckets.size()) <= depth) {\n            buckets.resize(static_cast<size_t>(depth + 1));\n        }\n        int mid = choice_[index_of(l, r)];\n        buckets[static_cast<size_t>(depth)].push_back(mid);\n        gather_levels(l, mid, depth + 1, buckets);\n        gather_levels(mid + 1, r, depth + 1, buckets);\n    }\n\nprivate:\n    size_t index_of(int l, int r) const {\n        return static_cast<size_t>(l) * static_cast<size_t>(stride_) + static_cast<size_t>(r);\n    }\n\n    int n_;\n    int stride_;\n    vector<long long> w_;\n    vector<long long> memo_;\n    vector<int> choice_;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) {\n        return 0;\n    }\n    vector<long long> w(static_cast<size_t>(n + 1), 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> w[static_cast<size_t>(i)];\n    }\n\n    IntervalSolver solver(n, w);\n    long long best_score = solver.solve(1, n);\n    cout << best_score << '\\n';\n\n    vector<vector<int>> buckets;\n    solver.gather_levels(1, n, 0, buckets);\n    vector<int> sequence;\n    sequence.reserve(static_cast<size_t>(n));\n    for (const auto& layer : buckets) {\n        for (int mid : layer) {\n            sequence.push_back(mid);\n        }\n    }\n    for (size_t i = 0; i < sequence.size(); ++i) {\n        if (i > 0) {\n            cout << ' ';\n        }\n        cout << sequence[i];\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与自底向上递推互补，本题的状态转移天然对应「从整段 $[1, n]$ 开始不断向下分裂」的思维模型；同时除了显式队列 BFS 外，二叉树层序遍历还可以用带深度参数的前序 DFS 分桶实现。",
+          "brute_force_bottleneck": "直接分治搜索的问题在于同一区间 $[l, r]$ 被反复求解。只需给 `solve(l, r)` 加上一维扁平化记忆化数组 `memo_`，即可在不改变直观递归结构的前提下将复杂度压到 $O(n^3)$，同时用连续内存布局提升缓存命中率。",
+          "core_insight_walkthrough": "封装 `IntervalSolver` 类，将二维状态 $(l, r)$ 映射到连续一维下标 `l * (n + 1) + r`。`solve(l, r)` 首次访问时枚举切点 `mid` 从 $l$ 到 $r-1$，严格大于才更新 `best` 与 `choice_`，随后缓存返回。方案还原阶段无需 `std::queue`：执行前序遍历 `gather_levels(l, r, depth, buckets)`，先将当前切点 `mid` 推入 `buckets[depth]`，再依次递归左子区间 `(l, mid, depth + 1)` 和右子区间 `(mid + 1, r, depth + 1)`。因为前序遍历对任意同一深度 `depth` 的节点严格满足**先左后右**的访问次序，所以最终按 `depth = 0, 1, 2, ...` 顺序输出每个桶内的编号，与队列 BFS 结果完全一致。",
+          "pitfalls": [
+            "`memo_` 初始值必须设为 `-1`（而非 `0`），虽说本题所有正整数钥匙的区间价值均 $> 0$，但用 `-1` 标记「未计算」是记忆化搜索防止零值状态重复计算的通用规范。",
+            "递归 `gather_levels` 中要先判断 `l >= r` 直接返回，再对 `buckets` 按需扩容，避免为单点叶子多开空层。",
+            "使用 `size_t` 计算扁平化下标并与 `buckets.size()` 比较时做好显式类型转换，避免 `-Wall -Wextra` 下的有符号/无符号混用警告。"
+          ],
+          "annotated_code_notes": "`IntervalSolver` 使用扁平一维 `vector` 存 `memo_` 与 `choice_`；`solve` 负责自顶向下按需记忆化求解，`gather_levels` 借助前序遍历在同层保持从左到右序的性质直接按深度分桶收集答案，省去队列数据结构且逻辑极其紧凑。",
+          "pattern_mantra": "一维扁平记状态，负一判空防重算；前序分桶按深排，无须队列亦层展。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0252",
+    "batch_id": "pub_013",
+    "code": "LOJ42714",
+    "pid": "LOJ42714",
+    "slug": "loj42714",
+    "source_uid": "loj:42714",
+    "source": "ccf_icpc",
+    "sub_source": "loj_icpc_ccpc",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 5,
+    "node_code": "p5_06_linear_basis_gf",
+    "node_links": [
+      {
+        "code": "p5_06_linear_basis_gf",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p4_09_constructive_game",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p2_13_knapsack_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "difficulty": 5,
+    "difficulty_rating": 2400,
+    "difficulty_tier": "NOI",
+    "title": "新生之梦",
+    "tags": [
+      "线性基",
+      "高斯消元",
+      "构造",
+      "分组背包",
+      "bitset 优化"
+    ],
+    "url": "https://loj.ac/p/42714",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 128,
+    "content_md": "## 题目描述\n\n小 J 正在学习矩阵乘法。一旁的小 L 告诉他：「只要将两个矩阵对应位置的元素直接相乘，就能得到矩阵乘积。」这当然是错误的（常被戏称为「新生之梦」），但小 L 打算继续恶作剧：她想在自己的评测系统上放一道模 $2$ 意义下的矩阵乘法题，使得「按位置对应相乘」也能得到与标准矩阵乘法完全一致的结果。\n\n小 L 已经准备好了 $n \\times n$ 的 $01$ 矩阵 $A$。现在请你帮她构造另一个 $n \\times n$ 的 $01$ 矩阵 $B$，满足以下两个条件：\n\n1. 对任意 $1 \\le i, j \\le n$，标准矩阵乘积 $(AB)_{ij}$ 与对应位置乘积 $A_{ij} B_{ij}$ 在模 $2$ 意义下同余，即：\n   $$\\sum_{t=1}^{n} A_{it} B_{tj} \\equiv A_{ij} B_{ij} \\pmod 2$$\n2. 为了不让做题人轻易看穿（例如直接提交全 $0$ 矩阵），矩阵 $B$ 中必须**恰好包含 $k$ 个 $1$**，即 $\\sum_{i=1}^{n} \\sum_{j=1}^{n} B_{ij} = k$。\n\n若存在多个满足条件的 $01$ 矩阵 $B$，请输出**按列优先字典序最小**的矩阵 $B$（即先将矩阵按第 $1$ 列从第 $1$ 行到第 $n$ 行、再第 $2$ 列从第 $1$ 行到第 $n$ 行……直至第 $n$ 列依次展开成长度为 $n^2$ 的 $01$ 串，取字典序最小者）。若不存在任何满足条件的矩阵 $B$，则报告无解。\n\n## 输入格式\n\n第一行包含两个整数 $n, k$，分别表示矩阵的阶数以及要求矩阵 $B$ 中 $1$ 的个数。\n\n接下来 $n$ 行，每行包含 $n$ 个用空格分隔的整数 $a_{ij} \\in \\{0, 1\\}$，依次表示矩阵 $A$ 的元素。\n\n## 输出格式\n\n如果不存在满足条件的 $01$ 矩阵 $B$，输出一行一个整数 `-1`。\n\n否则，第一行输出一个整数 `1`，接下来 $n$ 行每行输出 $n$ 个用空格分隔的整数（均为 $0$ 或 $1$），表示按列优先字典序最小的合法矩阵 $B$。\n\n## 样例解释\n\n- **样例 1**：$A$ 为 $3 \\times 3$ 单位矩阵，当 $k = 3$ 时唯一合法的矩阵 $B$ 也是单位矩阵，此时 $AB = I_3 = A \\odot B$ 且恰有 $3$ 个 $1$。\n- **样例 2**：当 $A = \\begin{pmatrix} 1 & 1 \\\\ 0 & 1 \\end{pmatrix}$ 且 $k = 1$ 时，$B_1 = \\begin{pmatrix} 1 & 0 \\\\ 0 & 0 \\end{pmatrix}$ 与 $B_2 = \\begin{pmatrix} 0 & 1 \\\\ 0 & 0 \\end{pmatrix}$ 均合法；按列优先展开，$B_1$ 为 `1000`，$B_2$ 为 `0010`，故字典序最小解为 $B_2$。\n- **样例 3**：对于同样的 $2 \\times 2$ 矩阵 $A$，合法矩阵 $B$ 中至多包含 $2$ 个 $1$，因此 $k = 3$ 无解，输出 `-1`。\n\n## 数据范围\n\n本题采用多子任务捆绑评测，对于所有测试数据，均有 $2 \\le n \\le 100$，$0 \\le k \\le n^2$，$a_{ij} \\in \\{0, 1\\}$：\n\n- **Subtask 1（20 分）**：$2 \\le n \\le 4$，$a_{ij} \\in \\{0, 1\\}$ 任意；\n- **Subtask 2（30 分）**：$10 \\le n \\le 40$，除特殊构造数据外 $a_{ij}$ 独立均匀随机（保证每一列对应齐次线性方程组的解空间维数均不超过 $10$）；\n- **Subtask 3（50 分）**：$n = 100$，所有 $a_{ij}$ 均为独立均匀随机生成的 $01$ 变量（与 THUPC 2023 原题满数据分布一致，保证每一列对应齐次线性方程组的解空间维数均不超过 $10$）。",
+    "samples": [
+      {
+        "input": "3 3\n1 0 0\n0 1 0\n0 0 1\n",
+        "output": "1\n1 0 0\n0 1 0\n0 0 1\n"
+      },
+      {
+        "input": "2 1\n1 1\n0 1\n",
+        "output": "1\n0 1\n0 0\n"
+      },
+      {
+        "input": "2 3\n1 1\n0 1\n",
+        "output": "-1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef analyze_matrix(a):\n    n = len(a)\n    dp = 1\n    max_dim = 0\n    for j in range(n):\n        bv = [0] * n\n        bc = [0] * n\n        null_basis = []\n        for c in range(n):\n            vec = 0\n            for r in range(n):\n                bit = a[r][c]\n                if r == c:\n                    bit ^= a[c][j]\n                if bit:\n                    vec |= 1 << r\n            comb = 1 << c\n            while vec:\n                lsb = (vec & -vec).bit_length() - 1\n                if bv[lsb]:\n                    vec ^= bv[lsb]\n                    comb ^= bc[lsb]\n                else:\n                    bv[lsb] = vec\n                    bc[lsb] = comb\n                    break\n            else:\n                null_basis.append(comb)\n        dim = len(null_basis)\n        if dim > max_dim:\n            max_dim = dim\n        if dim > 12:\n            return None, max_dim\n        weights = set()\n        cur = 0\n        weights.add(0)\n        for step in range(1, 1 << dim):\n            bit = (step & -step).bit_length() - 1\n            cur ^= null_basis[bit]\n            weights.add(bin(cur).count(\"1\"))\n        ndp = 0\n        for w in weights:\n            ndp |= dp << w\n        dp = ndp\n    return dp, max_dim\n\n\ndef pick_k(dp, n, k_mode):\n    if k_mode.startswith(\"fixed:\"):\n        val = int(k_mode.split(\":\", 1)[1])\n        if not (0 <= val <= n * n):\n            raise ValueError(f\"fixed k={val} out of range [0, {n * n}]\")\n        return val\n    if dp is None:\n        raise ValueError(\"analyze_matrix returned None (nullspace dimension exceeded limit)\")\n    reachable = [s for s in range(n * n + 1) if (dp >> s) & 1]\n    pos_reach = [s for s in reachable if s > 0]\n    max_k = reachable[-1]\n    if k_mode == \"mid\":\n        if not pos_reach:\n            raise ValueError(\"no positive reachable k exists for k_mode='mid'\")\n        target = max(1, max_k // 2)\n        return min(pos_reach, key=lambda x: (abs(x - target), x))\n    if k_mode == \"min_pos\":\n        if not pos_reach:\n            raise ValueError(\"no positive reachable k exists for k_mode='min_pos'\")\n        return pos_reach[0]\n    if k_mode == \"max_ok\":\n        return max_k\n    if k_mode == \"over_max\":\n        if max_k < n * n:\n            return max_k + 1\n        for s in range(n * n, 0, -1):\n            if not ((dp >> s) & 1):\n                return s\n        raise ValueError(f\"no unreachable k exists in [0, {n * n}] for k_mode='over_max'\")\n    if k_mode == \"impossible\":\n        for s in range(n * n, 0, -1):\n            if not ((dp >> s) & 1):\n                return s\n        raise ValueError(f\"no unreachable k exists in [0, {n * n}] for k_mode='impossible'\")\n    return reachable[len(reachable) // 2]\n\n\ndef main() -> None:\n    args = sys.argv[1:]\n    mode = args[0] if len(args) >= 1 else \"rand\"\n    n = int(args[1]) if len(args) >= 2 else 4\n    seed = int(args[2]) if len(args) >= 3 else 1\n    k_mode = args[3] if len(args) >= 4 else \"mid\"\n\n    if mode == \"asym2\":\n        a = [[1, 1], [0, 1]]\n        n = 2\n        dp, _ = analyze_matrix(a)\n        k = pick_k(dp, n, k_mode)\n    elif mode == \"zero\":\n        if n > 4:\n            raise ValueError(f\"mode='zero' is restricted to Subtask 1 (n <= 4), got n={n}\")\n        a = [[0] * n for _ in range(n)]\n        dp = (1 << (n * n + 1)) - 1\n        k = pick_k(dp, n, k_mode)\n    elif mode == \"eye\":\n        a = [[1 if i == j else 0 for j in range(n)] for i in range(n)]\n        dp, _ = analyze_matrix(a)\n        k = pick_k(dp, n, k_mode)\n    else:\n        attempt = 0\n        while True:\n            rng = random.Random(seed * 100003 + attempt * 997 + n * 31)\n            a = [[rng.randint(0, 1) for _ in range(n)] for _ in range(n)]\n            dp, max_dim = analyze_matrix(a)\n            attempt += 1\n            if dp is None or max_dim > 10:\n                continue\n            max_k = dp.bit_length() - 1\n            if k_mode in (\"mid\", \"min_pos\", \"max_ok\") and max_k == 0:\n                continue\n            if k_mode in (\"over_max\", \"impossible\") and max_k == n * n:\n                continue\n            k = pick_k(dp, n, k_mode)\n            break\n\n    print(f\"{n} {k}\")\n    for row in a:\n        print(\" \".join(map(str, row)))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "asym2",
+              "2",
+              "1",
+              "fixed:1"
+            ]
+          },
+          {
+            "args": [
+              "zero",
+              "3",
+              "2",
+              "fixed:4"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "4",
+              "3",
+              "mid"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "4",
+              "4",
+              "impossible"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "rand",
+              "20",
+              "5",
+              "mid"
+            ]
+          },
+          {
+            "args": [
+              "eye",
+              "30",
+              "6",
+              "fixed:15"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "40",
+              "7",
+              "over_max"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "rand",
+              "100",
+              "101",
+              "mid"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "100",
+              "102",
+              "min_pos"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "100",
+              "103",
+              "max_ok"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "100",
+              "104",
+              "over_max"
+            ]
+          },
+          {
+            "args": [
+              "rand",
+              "100",
+              "105",
+              "fixed:0"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "按列优先组合回溯搜索（暴力枚举 01 矩阵）",
+        "time_complexity": "$O(\\binom{n^2}{k} \\cdot n^3)$",
+        "space_complexity": "$O(n^2)$",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint n, target_k;\nint matA[105][105];\nint matB[105][105];\n\nbool check_valid() {\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            int prod = 0;\n            for (int t = 0; t < n; ++t) {\n                prod ^= (matA[i][t] & matB[t][j]);\n            }\n            if (prod != (matA[i][j] & matB[i][j])) {\n                return false;\n            }\n        }\n    }\n    return true;\n}\n\nbool backtrack(int pos, int rem) {\n    int total = n * n;\n    if (rem < 0 || rem > total - pos) {\n        return false;\n    }\n    if (pos == total) {\n        return check_valid();\n    }\n    int col = pos / n;\n    int row = pos % n;\n\n    matB[row][col] = 0;\n    if (backtrack(pos + 1, rem)) {\n        return true;\n    }\n    if (rem > 0) {\n        matB[row][col] = 1;\n        if (backtrack(pos + 1, rem - 1)) {\n            return true;\n        }\n        matB[row][col] = 0;\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n >> target_k)) {\n        return 0;\n    }\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            cin >> matA[i][j];\n        }\n    }\n\n    if (!backtrack(0, target_k)) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    cout << 1 << '\\n';\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            if (j > 0) {\n                cout << ' ';\n            }\n            cout << matB[i][j];\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "我们需要在所有含恰有 $k$ 个 $1$ 的 $n \\times n$ 阶 $01$ 矩阵中，找出按列优先展开字典序最小且满足 $(AB)_{ij} \\equiv A_{ij} B_{ij} \\pmod 2$ 的矩阵 $B$，若不存在则输出 `-1`。",
+          "brute_force_bottleneck": "不利用任何代数性质时，只能把矩阵 $B$ 的 $n^2$ 个格子按列优先排成一维序列，暴力回溯决定每个位置填 $0$ 还是填 $1$（并保证总计恰填 $k$ 个 $1$），填完后按定义 $O(n^3)$ 校验 $AB$ 与 $A \\odot B$ 是否模 $2$ 相等。当 $n \\le 4$ 时最多有 $\\binom{16}{8} = 12870$ 个叶子，可在数毫秒内通过 Subtask 1；但当 $n = 20$ 时状态数可达 $\\binom{400}{k}$，完全无法在时限内完成。",
+          "core_insight_walkthrough": "为了让暴力解天然满足「按列优先字典序最小」，回溯索引 `pos` 应映射到 `col = pos / n, row = pos % n`，并且每个位置严格**先尝试填 `0`、再尝试填 `1`**。这样所有叶子节点恰好按列优先字典序严格递增生成，搜索到的第一个合法矩阵必然是全局最优解，直接返回即可。配合剩余格子数剪枝 `rem < 0 || rem > total - pos`，可避免生成 $1$ 的个数不等于 $k$ 的无效分支。",
+          "pitfalls": [
+            "列优先映射必须是 `col = pos / n`、`row = pos % n`；若写反成行优先，在多解情况下（如样例 2）会得到错误的字典序结果。",
+            "回溯退出前必须把 `matB[row][col]` 恢复为 `0`，防止脏状态污染后续分支。",
+            "模 $2$ 矩阵乘法中加法对应异或 `^`，乘法对应按位与 `&`，切勿误写成普通加法忘记取模。"
+          ],
+          "annotated_code_notes": "`backtrack(pos, rem)` 按列优先深度搜索，先试 `0` 后试 `1` 并实时剪枝剩余 $1$ 的个数；到达叶子 `pos == n * n` 时调用 `check_valid()` 逐格比对模 $2$ 矩阵乘积与对应位置乘积。",
+          "pattern_mantra": "列序展开先试零，余格剪枝控个数；首逢合法即最优，小图对拍最可靠。"
+        }
+      },
+      {
+        "approach_name": "按列解耦 + RREF 高斯消元 + 格雷码零空间 + 后缀 bitset 分组背包",
+        "time_complexity": "$O(n^4 / w + n^2 \\cdot 2^d + n \\cdot d_{\\text{wt}} \\cdot \\text{MAXK} / w)$（$\\text{MAXK} = \\Theta(n^2)$）",
+        "space_complexity": "$O(n \\cdot \\text{MAXK} / w + n^3 / w + n^2)$（即 $O(n^3 / w + n^2)$）",
+        "target_stage": "P5",
+        "required_node_codes": [
+          "p5_06_linear_basis_gf",
+          "p2_13_knapsack_dp",
+          "p1_02_bitwise_ops",
+          "p4_09_constructive_game"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <bitset>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nconstexpr int MAXN = 104;\nconstexpr int MAXK = 10005;\n\nusing ColBits = bitset<MAXN>;\n\nbool lex_smaller(const ColBits& lhs, const ColBits& rhs, int n) {\n    for (int i = 0; i < n; ++i) {\n        if (lhs[i] != rhs[i]) {\n            return !lhs[i] && rhs[i];\n        }\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int k = 0;\n    if (!(cin >> n >> k)) {\n        return 0;\n    }\n\n    vector<vector<int>> matA(n, vector<int>(n, 0));\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            cin >> matA[i][j];\n        }\n    }\n\n    vector<vector<int>> col_weights(n);\n    vector<vector<ColBits>> best_vec(n, vector<ColBits>(n + 1));\n    vector<vector<char>> has_weight(n, vector<char>(n + 1, 0));\n\n    for (int j = 0; j < n; ++j) {\n        vector<ColBits> eq(n);\n        for (int r = 0; r < n; ++r) {\n            for (int c = 0; c < n; ++c) {\n                int val = matA[r][c];\n                if (r == c) {\n                    val ^= matA[r][j];\n                }\n                if (val) {\n                    eq[r].set(c);\n                }\n            }\n        }\n\n        vector<int> pivot_row(n, -1);\n        int cur_row = 0;\n        for (int col = 0; col < n && cur_row < n; ++col) {\n            int sel = -1;\n            for (int r = cur_row; r < n; ++r) {\n                if (eq[r].test(col)) {\n                    sel = r;\n                    break;\n                }\n            }\n            if (sel == -1) {\n                continue;\n            }\n            swap(eq[cur_row], eq[sel]);\n            pivot_row[col] = cur_row;\n            for (int r = 0; r < n; ++r) {\n                if (r != cur_row && eq[r].test(col)) {\n                    eq[r] ^= eq[cur_row];\n                }\n            }\n            ++cur_row;\n        }\n\n        vector<ColBits> basis;\n        for (int col = 0; col < n; ++col) {\n            if (pivot_row[col] != -1) {\n                continue;\n            }\n            ColBits v;\n            v.set(col);\n            for (int p = 0; p < n; ++p) {\n                if (pivot_row[p] != -1 && eq[pivot_row[p]].test(col)) {\n                    v.set(p);\n                }\n            }\n            basis.push_back(v);\n        }\n\n        int dim = static_cast<int>(basis.size());\n        ColBits cur;\n        has_weight[j][0] = 1;\n        best_vec[j][0] = cur;\n\n        int total_masks = 1 << dim;\n        for (int step = 1; step < total_masks; ++step) {\n            int bit = __builtin_ctz(static_cast<unsigned int>(step));\n            cur ^= basis[bit];\n            int wt = static_cast<int>(cur.count());\n            if (!has_weight[j][wt] || lex_smaller(cur, best_vec[j][wt], n)) {\n                has_weight[j][wt] = 1;\n                best_vec[j][wt] = cur;\n            }\n        }\n\n        for (int w = 0; w <= n; ++w) {\n            if (has_weight[j][w]) {\n                col_weights[j].push_back(w);\n            }\n        }\n    }\n\n    vector<bitset<MAXK>> suf(n + 1);\n    suf[n].set(0);\n    for (int j = n - 1; j >= 0; --j) {\n        bitset<MAXK> nxt;\n        for (int w : col_weights[j]) {\n            nxt |= (suf[j + 1] << w);\n        }\n        suf[j] = nxt;\n    }\n\n    if (!suf[0].test(k)) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    vector<ColBits> ans_cols(n);\n    int rem = k;\n    for (int j = 0; j < n; ++j) {\n        int chosen_w = -1;\n        for (int w : col_weights[j]) {\n            if (w <= rem && suf[j + 1].test(rem - w)) {\n                if (chosen_w == -1 || lex_smaller(best_vec[j][w], best_vec[j][chosen_w], n)) {\n                    chosen_w = w;\n                }\n            }\n        }\n        ans_cols[j] = best_vec[j][chosen_w];\n        rem -= chosen_w;\n    }\n\n    cout << 1 << '\\n';\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            if (j > 0) {\n                cout << ' ';\n            }\n            cout << (ans_cols[j].test(i) ? 1 : 0);\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "核心难点在于矩阵 $B$ 有 $n^2 = 10^4$ 个未知变量，且同时受代数同余条件与全局 $1$ 的总数 $k$ 的双重约束，并且还要求输出按列优先字典序最小的合法矩阵。",
+          "brute_force_bottleneck": "暴力搜索把整个 $n \\times n$ 矩阵耦合在一起枚举，完全忽略了矩阵乘法中「$B$ 的各列之间互不干扰」的天然结构，导致复杂度停留在 $O(\\binom{n^2}{k})$ 级别。",
+          "core_insight_walkthrough": "将条件 $(AB)_{ij} \\equiv A_{ij} B_{ij} \\pmod 2$ 按 $B$ 的列拆开！设 $x^{(j)} = B_{*, j} \\in \\mathbb{F}_2^n$ 为 $B$ 的第 $j$ 列，则对所有行 $i$ 有 $(A x^{(j)})_i \\oplus A_{ij} x^{(j)}_i = 0$，写成矩阵方程即：$$M^{(j)} x^{(j)} = \\mathbf{0} \\pmod 2, \\quad M^{(j)} = A \\oplus \\operatorname{diag}(A_{*, j})$$ 于是原问题彻底解耦为 $n$ 个独立的 $\\mathbb{F}_2$ 齐次线性方程组！记机器字长 $w = 64$，记单列零空间最大维数为 $d = \\max_{0 \\le j < n} \\dim(\\ker M^{(j)})$，记单列零空间中不同汉明权重（$1$ 的个数）的最大数量为 $d_{\\text{wt}} = \\max_{0 \\le j < n} |\\{\\operatorname{popcount}(v) \\mid v \\in \\ker M^{(j)}\\}| \\le \\min(n + 1, 2^d)$。对于随机 $01$ 矩阵 $A$，$M^{(j)}$ 几乎均匀随机，$d_j$ 满足 $\\Pr[d_j = 0] \\approx 0.29,\\ \\Pr[d_j = 1] \\approx 0.58,\\ \\Pr[d_j = 2] \\approx 0.13$，几乎恒有 $d \\le 6$。每列用 `std::bitset<104>` 做高斯-若尔当行最简消元（RREF，总计 $O(n^4 / w)$）求出 $d_j$ 个基向量，再用**格雷码**（`__builtin_ctz(step)`）遍历全部 $2^{d_j}$ 个合法列向量：每步异或和 `count()` 为 $O(n / w)$，调用 `lex_smaller(cur, best_vec[j][wt], n)` 逐位比较字典序最坏为 $O(n)$，故 $n$ 列零空间枚举总时间为 $O(n^2 \\cdot 2^d)$；对每个可达汉明权重 $c$ 仅保留字典序最小的代表向量 `best_vec[j][c]`。最后转化为**分组背包可行性**：用编译期定长的后缀 `bitset<MAXK> suf[j]`（其中 $\\text{MAXK} = 10005 = \\Theta(n^2)$，位宽不随小 $k$ 缩减）从右往左递推 `suf[j] |= (suf[j+1] << c)`，耗时 $O(n \\cdot d_{\\text{wt}} \\cdot \\text{MAXK} / w)$；若 `suf[0][k]` 为真，则从第 $0$ 列到第 $n-1$ 列依次贪心选取满足 `suf[j+1][rem - c] == 1` 且对应 `best_vec[j][c]` 字典序最小的权值 $c$，唯一构造出全局按列优先字典序最小的矩阵 $B$！空间上 `suf` 占 $O(n \\cdot \\text{MAXK} / w) = O(n^3 / w)$，`best_vec` 占 $n(n+1)$ 个 `bitset<104>` 即 $O(n^3 / w)$，`matA` 占 $O(n^2)$，总空间 $O(n \\cdot \\text{MAXK} / w + n^3 / w + n^2) = O(n^3 / w + n^2)$。",
+          "pitfalls": [
+            "构造 $M^{(j)}$ 时只对主对角线元素 $(r, r)$ 异或 $A_{r, j}$（把 $A$ 的第 $j$ 列叠加到对角线上），千万不要把第 $j$ 行或整个第 $j$ 列都异或掉。",
+            "格雷码循环从 `step = 1` 开始，循环前必须先将全零向量（权值 $0$）登记到 `has_weight[j][0]` 与 `best_vec[j][0]`，否则会漏掉全零列解（尤其 $d_j = 0$ 或 $k = 0$ 时直接 WA）。",
+            "贪心还原列优先字典序最小解时，依赖的是**后缀可达表 `suf[j+1]`** 而非前缀 DP 表；并且同一列里比较的是**列向量的字典序**（从第 $0$ 行到第 $n-1$ 行逐位比较），而不是比较权值大小！"
+          ],
+          "annotated_code_notes": "对每列用 `bitset<104>` 执行完整 RREF 消元（$O(n^4 / w)$）并直接读出自由元对应的零空间基；格雷码枚举配合逐位 `lex_smaller` 维护各权值的最小列向量（最坏 $O(n^2 \\cdot 2^d)$）；后缀定长 `bitset<MAXK>`（$\\text{MAXK} = 10005 = \\Theta(n^2)$）分组背包以 $O(n \\cdot d_{\\text{wt}} \\cdot \\text{MAXK} / w)$ 时间与 $O(n^3 / w + n^2)$ 空间完成可行性判定，最后一次正序贪心还原矩阵并按行输出。",
+          "pattern_mantra": "列间解耦成齐次，对角异或该列值；行简格雷搜零空，后缀位压贪心取。"
+        }
+      },
+      {
+        "approach_name": "列向量线性基求零空间 + 双字位压 DFS 枚举 + 稀疏活跃状态表分组背包",
+        "time_complexity": "$O(n^4 / w + n^2 \\cdot 2^d / w + n \\cdot d_{\\text{wt}} \\cdot k)$",
+        "space_complexity": "$O(n k + n^2)$（最坏 $k = n^2$ 时为 $O(n^3)$）",
+        "target_stage": "P5",
+        "required_node_codes": [
+          "p5_06_linear_basis_gf",
+          "p2_13_knapsack_dp",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Bits128 {\n    uint64_t lo = 0;\n    uint64_t hi = 0;\n\n    bool is_zero() const {\n        return lo == 0 && hi == 0;\n    }\n\n    void set_bit(int pos) {\n        if (pos < 64) {\n            lo |= (uint64_t(1) << pos);\n        } else {\n            hi |= (uint64_t(1) << (pos - 64));\n        }\n    }\n\n    int get_bit(int pos) const {\n        if (pos < 64) {\n            return static_cast<int>((lo >> pos) & uint64_t(1));\n        }\n        return static_cast<int>((hi >> (pos - 64)) & uint64_t(1));\n    }\n\n    int lowest_bit() const {\n        if (lo != 0) {\n            return __builtin_ctzll(lo);\n        }\n        return 64 + __builtin_ctzll(hi);\n    }\n\n    int popcount() const {\n        return __builtin_popcountll(lo) + __builtin_popcountll(hi);\n    }\n\n    Bits128 operator^(const Bits128& other) const {\n        return {lo ^ other.lo, hi ^ other.hi};\n    }\n\n    Bits128& operator^=(const Bits128& other) {\n        lo ^= other.lo;\n        hi ^= other.hi;\n        return *this;\n    }\n};\n\nbool lex_less_128(const Bits128& x, const Bits128& y) {\n    if (x.lo != y.lo) {\n        uint64_t diff = x.lo ^ y.lo;\n        int pos = __builtin_ctzll(diff);\n        return ((y.lo >> pos) & uint64_t(1)) != 0;\n    }\n    if (x.hi != y.hi) {\n        uint64_t diff = x.hi ^ y.hi;\n        int pos = __builtin_ctzll(diff);\n        return ((y.hi >> pos) & uint64_t(1)) != 0;\n    }\n    return false;\n}\n\nstruct ColumnChoice {\n    int weight;\n    Bits128 vec;\n};\n\nvoid enumerate_span(\n    int idx,\n    const Bits128& current,\n    const vector<Bits128>& null_basis,\n    vector<uint8_t>& seen,\n    vector<Bits128>& best_by_wt\n) {\n    if (idx == static_cast<int>(null_basis.size())) {\n        int wt = current.popcount();\n        if (!seen[wt] || lex_less_128(current, best_by_wt[wt])) {\n            seen[wt] = 1;\n            best_by_wt[wt] = current;\n        }\n        return;\n    }\n    enumerate_span(idx + 1, current, null_basis, seen, best_by_wt);\n    enumerate_span(idx + 1, current ^ null_basis[idx], null_basis, seen, best_by_wt);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    int k = 0;\n    if (!(cin >> n >> k)) {\n        return 0;\n    }\n\n    vector<vector<int>> grid(n, vector<int>(n, 0));\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            cin >> grid[i][j];\n        }\n    }\n\n    vector<vector<ColumnChoice>> groups(n);\n\n    for (int j = 0; j < n; ++j) {\n        vector<Bits128> basis_val(n);\n        vector<Bits128> basis_comb(n);\n        vector<uint8_t> basis_used(n, 0);\n        vector<Bits128> null_basis;\n\n        for (int c = 0; c < n; ++c) {\n            Bits128 col_vec;\n            for (int r = 0; r < n; ++r) {\n                int entry = grid[r][c];\n                if (r == c) {\n                    entry ^= grid[c][j];\n                }\n                if (entry) {\n                    col_vec.set_bit(r);\n                }\n            }\n            Bits128 comb;\n            comb.set_bit(c);\n\n            while (!col_vec.is_zero()) {\n                int pivot = col_vec.lowest_bit();\n                if (basis_used[pivot]) {\n                    col_vec ^= basis_val[pivot];\n                    comb ^= basis_comb[pivot];\n                } else {\n                    basis_used[pivot] = 1;\n                    basis_val[pivot] = col_vec;\n                    basis_comb[pivot] = comb;\n                    break;\n                }\n            }\n            if (col_vec.is_zero()) {\n                null_basis.push_back(comb);\n            }\n        }\n\n        vector<uint8_t> seen(n + 1, 0);\n        vector<Bits128> best_by_wt(n + 1);\n        enumerate_span(0, Bits128{}, null_basis, seen, best_by_wt);\n\n        for (int w = 0; w <= n; ++w) {\n            if (seen[w]) {\n                groups[j].push_back({w, best_by_wt[w]});\n            }\n        }\n    }\n\n    vector<vector<uint8_t>> reachable(n + 1, vector<uint8_t>(k + 1, 0));\n    reachable[n][0] = 1;\n    vector<int> active_sums = {0};\n\n    for (int j = n - 1; j >= 0; --j) {\n        vector<int> next_sums;\n        next_sums.reserve(active_sums.size() * 2);\n        for (int prev_s : active_sums) {\n            for (const auto& item : groups[j]) {\n                int ns = prev_s + item.weight;\n                if (ns <= k && !reachable[j][ns]) {\n                    reachable[j][ns] = 1;\n                    next_sums.push_back(ns);\n                }\n            }\n        }\n        active_sums.swap(next_sums);\n    }\n\n    if (!reachable[0][k]) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    vector<Bits128> picked(n);\n    int rem = k;\n    for (int j = 0; j < n; ++j) {\n        int best_idx = -1;\n        for (int idx = 0; idx < static_cast<int>(groups[j].size()); ++idx) {\n            int w = groups[j][idx].weight;\n            if (w <= rem && reachable[j + 1][rem - w]) {\n                if (best_idx == -1 || lex_less_128(groups[j][idx].vec, groups[j][best_idx].vec)) {\n                    best_idx = idx;\n                }\n            }\n        }\n        picked[j] = groups[j][best_idx].vec;\n        rem -= groups[j][best_idx].weight;\n    }\n\n    cout << 1 << '\\n';\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < n; ++j) {\n            if (j > 0) {\n                cout << ' ';\n            }\n            cout << picked[j].get_bit(i);\n        }\n        cout << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从列向量的线性相关性视角重新审视方程 $M^{(j)} x = \\mathbf{0}$：矩阵乘以向量本质上是**列的线性组合** $\\bigoplus_{c : x_c = 1} M^{(j)}_{*, c} = \\mathbf{0}$。因此寻找零空间基等价于把 $M^{(j)}$ 的 $n$ 个列向量依次插入 $\\mathbb{F}_2$ 线性基并记录组合掩码。",
+          "brute_force_bottleneck": "常规做法需要构建增广矩阵并做行交换、回代（或 RREF）来分离主元与自由元；且若直接用 `std::bitset` 逐位循环比较字典序，在高频比较场景下会带来 $O(n^2 \\cdot 2^d)$ 的逐位扫描。我们可以手写 $128$ 位双字位压结构 `Bits128` 配合线性基插入，将零空间字典序比较降至按字 $O(n / w)$（对 $n \\le 128$ 即 $O(1)$），同时用按实参 $k$ 动态开空间的稀疏状态表替代定长 `bitset`。",
+          "core_insight_walkthrough": "记机器字长 $w = 64$，单列零空间最大维数 $d = \\max_{0 \\le j < n} \\dim(\\ker M^{(j)})$，单列零空间中不同汉明权重（$1$ 的个数）的最大数量为 $d_{\\text{wt}} = \\max_{0 \\le j < n} |\\{\\operatorname{popcount}(v) \\mid v \\in \\ker M^{(j)}\\}| \\le \\min(n + 1, 2^d)$。核心由三部分组成：\n1. **列向量线性基直出零空间（$O(n^4 / w)$）**：对固定列 $j$，依次构造 $M^{(j)}$ 的第 $c$ 列 `col_vec`（第 $r$ 位为 $A_{r, c}$，当 $r = c$ 时再异或 $A_{c, j}$），同时维护组合系数 `comb = e_c`。按最低有效位 `lowest_bit()` 将 `(col_vec, comb)` 插入线性基 `(basis_val, basis_comb)`：若遇冲突则同时异或消去；一旦 `col_vec` 消为全 $0$，说明 `comb` 对应的列集合异或和为 $\\mathbf{0}$，且 `comb` 含有一个此前从未出现的新位置 $c$，故所有消成 $0$ 时产生的 `comb` 天然构成 $\\ker(M^{(j)})$ 的一组线性无关基！无需行交换、无需回代。\n2. **双字 `Bits128` 递归展开与按字 $O(n / w)$ 字典序比较（$O(n^2 \\cdot 2^d / w)$）**：用 `uint64_t lo, hi` 存储 $n \\le 100$ 位向量（对一般 $n$ 为 $\\lceil n / w \\rceil$ 字，对 $n \\le 128$ 为常数 $2$ 字），DFS 展开全部 $2^{d_j}$ 个向量，利用 `__builtin_popcountll` 与 `__builtin_ctzll(lo_x ^ lo_y)` 按字完成权值统计与行优先（位 $0$ 到 $n-1$）字典序比较，总耗时 $O(n^2 \\cdot 2^d / w)$。\n3. **稀疏活跃列表后缀分组背包（时间 $O(n \\cdot d_{\\text{wt}} \\cdot k)$，空间 $O(nk + n^2)$）**：不借助定长 `bitset`，而是开 $(n + 1) \\times (k + 1)$ 的 `uint8_t` 可达表 `reachable` 与当前后缀活跃权值和列表 `active_sums`（长度至多 $k + 1$），每列只从活跃和向外扩展至多 $d_{\\text{wt}}$ 次，当 $k$ 较小时时间和空间都会随 $k$ 同步缩减（最坏 $k = n^2$ 时空间为 $O(n^3)$，对 $n = 100$ 仅约 $1\\text{ MB}$），最后正序贪心选出每列字典序最小的可行向量。",
+          "pitfalls": [
+            "线性基插入的必须是 $M^{(j)}$ 的**列向量**（$M^{(j)}_{r, c}$ 固定 $c$ 遍历 $r$），而不是行向量；若误插行向量，求出的将是左零空间 $\\ker((M^{(j)})^\\top)$ 导致 WA。",
+            "使用 `uint64_t(1) << pos` 与 `__builtin_ctzll(diff)` 时必须严格防护未定义行为（UB）：移位量须保证在 $[0, 63]$ 内，调用 `ctzll` 前必须确认参数非零。",
+            "字典序比较 `lex_less_128(x, y)` 中，第 $0$ 行对应 `lo` 的最低位（第 $0$ 位），所以要用最低差异位 `__builtin_ctzll`（而非最高位 `clzll`），且当且仅当该位在 `y` 中为 $1$（即 `x` 为 $0$、`y` 为 $1$）时返回 `true`。"
+          ],
+          "annotated_code_notes": "`Bits128` 封装 $128$ 位异或、最低位定位、popcount 与按字 $O(1)$ 字典序比较；主循环中列向量线性基十余行代码即直接抽出 `null_basis`；`enumerate_span` 递归统计每列至多 $d_{\\text{wt}} \\le \\min(n + 1, 2^d)$ 个不同权值的最优代表向量；后缀背包用 `reachable[n+1][k+1]` 与 `active_sums` 稀疏转移，整体在 $O(nk + n^2)$ 空间（当 $k = \\Theta(n^2)$ 时最坏为 $O(n^3)$）内完成字典序最优解构造。",
+          "pattern_mantra": "列向量入线性基，消零掩码即解基；双字尾零秒比序，活跃列表做背包。"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,496 @@
+[
+  {
+    "queue_id": "PUB-0259",
+    "batch_id": "pub_013",
+    "code": "AT_ABC159_E",
+    "pid": "AT_ABC159_E",
+    "slug": "at-abc159-e",
+    "source_uid": "atcoder:abc159_e",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_13_bitmask_dp",
+    "node_links": [
+      {
+        "code": "p3_13_bitmask_dp",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_07_greedy_models",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.75
+      },
+      {
+        "code": "p1_10_complexity_prefix_two_ptr",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.55
+      }
+    ],
+    "title": "切分巧克力",
+    "difficulty": 4,
+    "difficulty_rating": 1902,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "tags": [
+      "状态压缩",
+      "贪心",
+      "二分倍增",
+      "二维前缀和",
+      "AtCoder ABC159"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n有一块被划分为 $H$ 行 $W$ 列小方格的矩形巧克力。从上往下第 $i$ 行、从左往右第 $j$ 列的方格记为 $(i, j)$：若字符 $S_{i,j}$ 为 `0`，表示该方格是黑巧克力；若 $S_{i,j}$ 为 `1`，表示该方格是白巧克力。\n\n你可以对整块巧克力进行若干次**贯穿式直线切割**：每次切割必须沿着某两条相邻行之间或某两条相邻列之间的格线，从巧克力的一端一直切到另一端（不允许只切开其中一部分）。\n\n请你计算**最少**需要切割多少次，才能使切割后得到的**每一小块**巧克力中，白巧克力方格的数量都不超过 $K$。\n\n## 输入格式\n\n第一行包含三个正整数 $H, W, K$，分别表示巧克力的行数、列数以及每块允许包含的白巧克力数量上限。\n\n接下来 $H$ 行，每行一个长度为 $W$ 且仅包含字符 `0` 和 `1` 的字符串，其中第 $i$ 行第 $j$ 个字符表示 $S_{i,j}$。\n\n## 输出格式\n\n输出一行一个非负整数，表示满足条件所需的最小切割次数。\n\n## 样例说明\n\n- **样例 1**：可以在第 $1$ 行与第 $2$ 行之间横切一刀，再在第 $3$ 列与第 $4$ 列之间竖切一刀，共切 $2$ 刀。得到的 $4$ 块中白巧克力数量分别为 $3, 0, 2, 3$，均不超过 $K = 4$。容易验证只切 $1$ 刀无法满足要求。\n- **样例 2**：整块巧克力共有 $8$ 格白巧克力，已不超过 $K = 8$，因此不需要切割，答案为 $0$。\n\n## 数据范围\n\n对于全部测试数据，保证：$1 \\le H \\le 10$，$1 \\le W \\le 1000$，$1 \\le K \\le H \\times W$，$S_{i,j} \\in \\{\\texttt{0}, \\texttt{1}\\}$。\n\n| 子任务 | 分值 | 数据范围 |\n| :--- | :---: | :--- |\n| Subtask 1 | 20 | $1 \\le H \\le 4,\\; 1 \\le W \\le 10$ |\n| Subtask 2 | 30 | $1 \\le H \\le 10,\\; 1 \\le W \\le 100$ |\n| Subtask 3 | 50 | $1 \\le H \\le 10,\\; 1 \\le W \\le 1000$ |\n",
+    "samples": [
+      {
+        "input": "3 5 4\n11100\n10001\n00111\n",
+        "output": "2\n"
+      },
+      {
+        "input": "3 5 8\n11100\n10001\n00111\n",
+        "output": "0\n"
+      },
+      {
+        "input": "4 10 4\n1110010010\n1000101110\n0011101001\n1101000111\n",
+        "output": "3\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(h: int, w: int, k: int, grid: list[str]) -> None:\n    assert 1 <= h <= 10 and 1 <= w <= 1000 and 1 <= k <= h * w\n    assert len(grid) == h and all(len(row) == w for row in grid)\n    out = [f\"{h} {w} {k}\", *grid]\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main() -> None:\n    cid = int(sys.argv[1]) if len(sys.argv) > 1 else 1\n    rng = random.Random(20260159 * 100 + cid)\n\n    if cid == 1:\n        # Subtask 1: minimal 1x1 boundary\n        emit(1, 1, 1, [\"1\"])\n    elif cid == 2:\n        # Subtask 1: small non-trivial tradeoff\n        grid = [\n            \"110101\",\n            \"011010\",\n            \"101101\",\n        ]\n        emit(3, 6, 3, grid)\n    elif cid == 3:\n        # Subtask 1: max small case H=4, W=10\n        h, w, k = 4, 10, 4\n        grid = [\"\".join(\"1\" if rng.random() < 0.55 else \"0\" for _ in range(w)) for _ in range(h)]\n        emit(h, w, k, grid)\n    elif cid == 4:\n        # Subtask 2: medium random H=6, W=40\n        h, w, k = 6, 40, 10\n        grid = [\"\".join(\"1\" if rng.random() < 0.5 else \"0\" for _ in range(w)) for _ in range(h)]\n        emit(h, w, k, grid)\n    elif cid == 5:\n        # Subtask 2: clustered bands H=8, W=60\n        h, w, k = 8, 60, 8\n        grid = []\n        for r in range(h):\n            p = 0.65 if r in (1, 4, 6) else 0.2\n            grid.append(\"\".join(\"1\" if rng.random() < p else \"0\" for _ in range(w)))\n        emit(h, w, k, grid)\n    elif cid == 6:\n        # Subtask 2: max medium H=10, W=100\n        h, w, k = 10, 100, 12\n        grid = [\"\".join(\"1\" if rng.random() < 0.45 else \"0\" for _ in range(w)) for _ in range(h)]\n        emit(h, w, k, grid)\n    elif cid == 7:\n        # Subtask 3: H=1 single-row boundary, W=1000, K=1\n        h, w, k = 1, 1000, 1\n        row = \"\".join(\"1\" if (c % 2 == 0 or c % 7 == 0) else \"0\" for c in range(w))\n        emit(h, w, k, [row])\n    elif cid == 8:\n        # Subtask 3: W=1 single-column boundary, H=10, all 1, K=1 (answer = 9)\n        emit(10, 1, 1, [\"1\"] * 10)\n    elif cid == 9:\n        # Subtask 3: all 0 grid, H=10, W=1000, K=1 (answer = 0)\n        emit(10, 1000, 1, [\"0\" * 1000 for _ in range(10)])\n    elif cid == 10:\n        # Subtask 3: all 1 dense stress, H=10, W=1000, K=10\n        emit(10, 1000, 10, [\"1\" * 1000 for _ in range(10)])\n    elif cid == 11:\n        # Subtask 3: structured bands + vertical bursts, H=10, W=1000, K=25\n        h, w, k = 10, 1000, 25\n        grid = []\n        for r in range(h):\n            chars = []\n            for c in range(w):\n                if (c // 37) % 3 == 0:\n                    p = 0.72 if r < 5 else 0.18\n                elif (c // 37) % 3 == 1:\n                    p = 0.18 if r < 5 else 0.72\n                else:\n                    p = 0.42\n                chars.append(\"1\" if rng.random() < p else \"0\")\n            grid.append(\"\".join(chars))\n        emit(h, w, k, grid)\n    else:\n        # Subtask 3: adversarial small K=4 checkerboard + hotspots, H=10, W=1000\n        h, w, k = 10, 1000, 4\n        grid = []\n        for r in range(h):\n            chars = []\n            for c in range(w):\n                if (r + c) % 5 == 0:\n                    chars.append(\"1\")\n                else:\n                    chars.append(\"1\" if rng.random() < 0.15 else \"0\")\n            grid.append(\"\".join(chars))\n        emit(h, w, k, grid)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "二维切割全枚举（DFS 回溯 + 二维前缀和校验）",
+        "time_complexity": "O(2^{H+W-2} * H * W)",
+        "space_complexity": "O(H * W)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_08_dfs_backtrack"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint H, W, K;\nint pref[12][1005];\nvector<int> rowEnds, colEnds;\nint bestCuts;\n\ninline int rectSum(int r1, int c1, int r2, int c2) {\n    return pref[r2][c2] - pref[r1 - 1][c2] - pref[r2][c1 - 1] + pref[r1 - 1][c1 - 1];\n}\n\nvoid evaluatePartition() {\n    int cuts = static_cast<int>(rowEnds.size()) - 1 + static_cast<int>(colEnds.size()) - 1;\n    if (cuts >= bestCuts) return;\n\n    int prevR = 0;\n    for (int r : rowEnds) {\n        int prevC = 0;\n        for (int c : colEnds) {\n            if (rectSum(prevR + 1, prevC + 1, r, c) > K) {\n                return;\n            }\n            prevC = c;\n        }\n        prevR = r;\n    }\n    bestCuts = cuts;\n}\n\nvoid dfsCols(int col) {\n    if (col == W) {\n        colEnds.push_back(W);\n        evaluatePartition();\n        colEnds.pop_back();\n        return;\n    }\n    dfsCols(col + 1);\n    colEnds.push_back(col);\n    dfsCols(col + 1);\n    colEnds.pop_back();\n}\n\nvoid dfsRows(int row) {\n    if (row == H) {\n        rowEnds.push_back(H);\n        dfsCols(1);\n        rowEnds.pop_back();\n        return;\n    }\n    dfsRows(row + 1);\n    rowEnds.push_back(row);\n    dfsRows(row + 1);\n    rowEnds.pop_back();\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> H >> W >> K)) return 0;\n    for (int i = 1; i <= H; ++i) {\n        string line;\n        cin >> line;\n        for (int j = 1; j <= W; ++j) {\n            int val = (line[j - 1] == '1') ? 1 : 0;\n            pref[i][j] = pref[i - 1][j] + pref[i][j - 1] - pref[i - 1][j - 1] + val;\n        }\n    }\n\n    bestCuts = (H - 1) + (W - 1);\n    dfsRows(1);\n    cout << bestCuts << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "共有 H-1 条横向候选切线与 W-1 条纵向候选切线，每次切割都是贯穿整块巧克力的直线。横切线集合与竖切线集合的笛卡尔积会把原矩形划分成若干规则子矩形，要求每个子矩形内白巧克力格数均不超过 K，且总切线数最少。",
+          "brute_force_bottleneck": "最直接的想法是对每一条横线和每一条竖线都枚举“切或不切”，共有 2^{H-1} * 2^{W-1} 种切割方案，并用二维前缀和 O(1) 查询每块子矩形的白格数来校验合法性。当 H <= 4, W <= 10 时总方案数不超过 4096，可以稳过 Subtask 1；但当 W 增至 100 或 1000 时，2^{W-1} 呈指数爆炸，必然超时。",
+          "core_insight_walkthrough": "先预处理二维前缀和 pref[i][j] 表示左上角 (1,1) 到 (i,j) 的白巧克力总数，从而任意子矩形 (r1,c1)~(r2,c2) 的白格数可在 O(1) 时间内求得。随后外层 DFS 枚举 H-1 条横切线的选择结果存入 rowEnds，内层 DFS 枚举 W-1 条竖切线存入 colEnds。抵达叶节点时，先判断当前总刀数是否已不优于 bestCuts，再双重循环校验所有子块是否都不超过 K。",
+          "pitfalls": [
+            "切线数量是 (H - 1) 和 (W - 1)，而非 H 和 W，必须在递归终止时把末行 H 与末列 W 作为最后一段的右边界压入数组。",
+            "切忌把无解时的初始答案设为 0 或过小值；由于 K >= 1，切满所有横竖线 (H-1)+(W-1) 刀时每块仅 1 格，一定合法，可作为安全上界。",
+            "H = 1 或 W = 1 时没有任何对应方向的切线，递归入口若直接从 1 开始，必须先判断 row == H / col == W 再向下分支，避免越界死递归。"
+          ],
+          "annotated_code_notes": "pref[12][1005] 维护 1-indexed 二维前缀和；rectSum 封装容斥查询；dfsRows 与 dfsCols 分别递归决策每条相邻行列间的格线；evaluatePartition 在切法确定后用切线数剪枝并逐块检验白格上限。",
+          "pattern_mantra": "行列切线全回溯，二维前缀快速查；小点稳拿基础分，看清维度找瓶颈。"
+        }
+      },
+      {
+        "approach_name": "行状态压缩枚举 + 列方向贪心线性扫描",
+        "time_complexity": "O(2^{H-1} * H * W)",
+        "space_complexity": "O(H * W)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p2_07_greedy_models",
+          "p3_13_bitmask_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int H, W, K;\n    if (!(cin >> H >> W >> K)) return 0;\n    vector<string> grid(H);\n    for (int r = 0; r < H; ++r) {\n        cin >> grid[r];\n    }\n\n    int totalMasks = 1 << (H - 1);\n    int ans = (H - 1) + (W - 1);\n    vector<int> groupId(H);\n    vector<int> curSum(H), colSum(H);\n\n    for (int mask = 0; mask < totalMasks; ++mask) {\n        int groups = 0;\n        groupId[0] = 0;\n        for (int r = 1; r < H; ++r) {\n            if ((mask >> (r - 1)) & 1) {\n                ++groups;\n            }\n            groupId[r] = groups;\n        }\n        ++groups;\n\n        int cuts = groups - 1;\n        if (cuts >= ans) continue;\n\n        fill(curSum.begin(), curSum.begin() + groups, 0);\n        bool feasible = true;\n\n        for (int c = 0; c < W; ++c) {\n            fill(colSum.begin(), colSum.begin() + groups, 0);\n            for (int r = 0; r < H; ++r) {\n                if (grid[r][c] == '1') {\n                    ++colSum[groupId[r]];\n                }\n            }\n\n            bool needCut = false;\n            for (int g = 0; g < groups; ++g) {\n                if (colSum[g] > K) {\n                    feasible = false;\n                    break;\n                }\n                if (curSum[g] + colSum[g] > K) {\n                    needCut = true;\n                }\n            }\n            if (!feasible) break;\n\n            if (needCut) {\n                ++cuts;\n                if (cuts >= ans) {\n                    feasible = false;\n                    break;\n                }\n                for (int g = 0; g < groups; ++g) {\n                    curSum[g] = colSum[g];\n                }\n            } else {\n                for (int g = 0; g < groups; ++g) {\n                    curSum[g] += colSum[g];\n                }\n            }\n        }\n\n        if (feasible) {\n            ans = min(ans, cuts);\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "观察数据范围可发现两维极度不对称：H <= 10 而 W <= 1000。横切线的选择方案至多只有 2^{H-1} <= 512 种。一旦横切方案固定，巧克力被分为若干互不干扰的水平条带，问题就退化为“用最少的竖切线把所有水平条带同步分割，使每段内每个条带的白格数都不超过 K”。",
+          "brute_force_bottleneck": "暴力解法对行、列两维同时做指数枚举导致 2^{W-1} 爆炸；其实在横切固定后，列方向完全不需要搜索或 O(W^2) 动态规划，每一刀竖切越靠右、留给剩余右侧列的白格越少，天然具有贪心最优子结构。",
+          "core_insight_walkthrough": "用 0 到 2^{H-1}-1 的二进制掩码 mask 枚举横切方案：第 r-1 位为 1 表示在第 r-1 行和第 r 行之间切一刀，从而为每一行分配所属水平条带编号 groupId[r]，水平刀数即为 groups - 1。随后从左到右逐列扫描：先统计当前列在各条带中的白格数 colSum[g]；若存在某个条带单列就超过 K，说明该横切方案必然无解直接跳过；若将当前列并入当前段会导致任意条带 curSum[g] + colSum[g] > K，则必须在当前列左侧切一竖刀，将各条带累计重置为 colSum[g]；否则安全累加。",
+          "pitfalls": [
+            "切忌只在 curSum[g] + colSum[g] > K 时直接竖切而不检查单列 colSum[g] > K：若某条带在单个列内白格数已超过 K，即使立刻竖切该块依然超标，必须直接判定当前 mask 无解！",
+            "当 H = 1 时，1 << (H - 1) 等于 1，mask 仅取 0，注意不能写 1 << (H - 2) 造成负位移未定义行为。",
+            "切出一竖刀后，当前列属于新一段的起始列，因此重置 curSum[g] = colSum[g]，而不是清零为 0（否则会漏算当前列）。"
+          ],
+          "annotated_code_notes": "外层循环 mask 枚举全部横切集合并线性构建 groupId；内层按列 c 从 0 到 W-1 扫描，先算 colSum 并做单列可行性特判，再决定“续接当前段”还是“切一刀并开启新段”，同时附带 cuts >= ans 的最优性剪枝。",
+          "pattern_mantra": "小维状压定横刀，大维贪心向右捞；单列超标先判死，超限即切莫回逃。"
+        }
+      },
+      {
+        "approach_name": "二维前缀和 + 行状态压缩 + 倍增跳跃",
+        "time_complexity": "O(H * W + 2^{H-1} * H * min(W, (C + 1) * log W))",
+        "space_complexity": "O(H * W)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_04_binary_search",
+          "p3_03_sparse_table",
+          "p3_13_bitmask_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int H, W, K;\n    if (!(cin >> H >> W >> K)) return 0;\n\n    vector<vector<int>> ps(H + 1, vector<int>(W + 1, 0));\n    for (int r = 1; r <= H; ++r) {\n        string row;\n        cin >> row;\n        int rowAcc = 0;\n        for (int c = 1; c <= W; ++c) {\n            rowAcc += (row[c - 1] == '1');\n            ps[r][c] = ps[r - 1][c] + rowAcc;\n        }\n    }\n\n    array<int, 10> topRow{}, botRow{};\n    int best = (H - 1) + (W - 1);\n    int limitMask = 1 << (H - 1);\n\n    for (int mask = 0; mask < limitMask; ++mask) {\n        int bandCnt = 0;\n        int startR = 1;\n        for (int r = 1; r < H; ++r) {\n            if ((mask >> (r - 1)) & 1) {\n                topRow[bandCnt] = startR;\n                botRow[bandCnt] = r;\n                ++bandCnt;\n                startR = r + 1;\n            }\n        }\n        topRow[bandCnt] = startR;\n        botRow[bandCnt] = H;\n        ++bandCnt;\n\n        int usedCuts = bandCnt - 1;\n        if (usedCuts >= best) continue;\n\n        auto segmentValid = [&](int leftCol, int rightCol) -> bool {\n            for (int b = 0; b < bandCnt; ++b) {\n                int r1 = topRow[b] - 1;\n                int r2 = botRow[b];\n                int cnt = ps[r2][rightCol] - ps[r1][rightCol] - ps[r2][leftCol] + ps[r1][leftCol];\n                if (cnt > K) return false;\n            }\n            return true;\n        };\n\n        int leftCol = 0;\n        bool ok = true;\n        while (leftCol < W) {\n            // Single column must already fit into K\n            if (!segmentValid(leftCol, leftCol + 1)) {\n                ok = false;\n                break;\n            }\n            // Exponential search forward, then binary shrink to exact farthest valid column\n            int cur = leftCol + 1;\n            int step = 1;\n            while (cur + step <= W && segmentValid(leftCol, cur + step)) {\n                cur += step;\n                step <<= 1;\n            }\n            for (step >>= 1; step > 0; step >>= 1) {\n                if (cur + step <= W && segmentValid(leftCol, cur + step)) {\n                    cur += step;\n                }\n            }\n\n            if (cur < W) {\n                ++usedCuts;\n                if (usedCuts >= best) {\n                    ok = false;\n                    break;\n                }\n            }\n            leftCol = cur;\n        }\n\n        if (ok) {\n            best = min(best, usedCuts);\n        }\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样利用 H <= 10 枚举所有横切掩码，将矩阵划分为 bandCnt 个水平条带 [topRow[b], botRow[b]]。对于固定左边界 leftCol，我们希望一次性找出最远合法右边界 rightCol，使每个条带在列区间 (leftCol, rightCol] 中的白格数均不超过 K。",
+          "brute_force_bottleneck": "逐列线性扫描在每个 mask 下都必须遍历全部 W 列，当 K 较大、实际只需切很少竖刀时，大量中间列都在做重复的逐格累加。若把每个条带的列白格和借助二维前缀和做成 O(1) 区间查询，再利用区间和的单调性进行倍增跳跃，就可以直接跨过整段合法区域。",
+          "core_insight_walkthrough": "先 O(HW) 预处理全局二维前缀和 ps[r][c]，则任意水平条带 [topRow[b], botRow[b]] 在列区间 (leftCol, rightCol] 内的白格数可 O(1) 求出，验证一个候选右端点仅需 O(bandCnt) <= O(H)。在每个 mask 下从 leftCol = 0 出发：先验证单列 (leftCol, leftCol+1] 是否合法；若合法，使用倍增探测（指数扩张 step = 1, 2, 4, ... 直到越界或不合法，再折半收缩 step /= 2 精确落点）定位最远合法右端点 cur。设第 i 段跨度为 d_i，倍增跳跃代价仅 O(H log(d_i + 1))，由 Jensen 不等式总复杂度严格上界为 O(H * min(W, (C+1) log W))，兼顾极端密集与极端稀疏场景。",
+          "pitfalls": [
+            "倍增扩张前必须先单独检查 segmentValid(leftCol, leftCol + 1)：如果单列已超标，直接跳出判定当前 mask 无解，否则会陷入 leftCol 停滞不前的死循环。",
+            "二维前缀和采用 1-indexed，而列区间采用左开右闭 (leftCol, rightCol]，计算矩形和时上边界减一为 topRow[b] - 1，左边界直接用 leftCol 无需再减一。",
+            "只有当 cur < W 时才需要增加一刀竖切；抵达最右端 cur == W 时最后一段自然结束，不可多算一刀。"
+          ],
+          "annotated_code_notes": "ps 一次性预处理二维前缀和；mask 循环中把条带记录为起止行区间 [topRow[b], botRow[b]]；lambda segmentValid 在 O(H) 内判定列区间合法性；while 指数倍增 + for 折半收缩精确求出每段最远右端 cur。",
+          "pattern_mantra": "前缀和把块化点，行维状压拆条带；倍增扩张再折半，一步跨段更快哉。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0260",
+    "batch_id": "pub_013",
+    "code": "CF1578H",
+    "pid": "CF1578H",
+    "slug": "cf1578h",
+    "source_uid": "cf:CF1578H",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_16_hash_trie_csps_subtask",
+    "node_links": [
+      {
+        "code": "p3_16_hash_trie_csps_subtask",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_02_stl_containers",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.8
+      },
+      {
+        "code": "p2_10_tree_binary_tree",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.75
+      }
+    ],
+    "title": "高阶函数类型阶数",
+    "difficulty": 3,
+    "difficulty_rating": 1700,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "tags": [
+      "语法解析",
+      "递归下降",
+      "栈",
+      "表达式树",
+      "树形DP",
+      "Codeforces"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n海伦正在学习函数式编程，并对**高阶函数**（能够将其他函数作为参数的函数）的“阶数”概念非常着迷。为了研究任意复杂函数类型的阶数，她定义了一套简洁的类型文法。\n\n在该文法中，一个合法的类型非终结符 $T$ 由以下三条产生式递归定义，并同时给出其阶数 $\\operatorname{order}(T)$ 的计算规则：\n\n1. **单位类型**：`()` 是一个合法类型，且 $\\operatorname{order}(\\texttt{()}) = 0$。\n2. **括号类型**：若 $T$ 是合法类型，则 `(` $T$ `)` 也是合法类型，且 $\\operatorname{order}(\\texttt{(}T\\texttt{)}) = \\operatorname{order}(T)$。\n3. **函数类型**：若 $T_1$ 与 $T_2$ 都是合法类型，则 $T_1\\texttt{->}T_2$ 也是合法类型，且\n   $$\\operatorname{order}(T_1\\texttt{->}T_2) = \\max\\big(\\operatorname{order}(T_1) + 1,\\; \\operatorname{order}(T_2)\\big)$$\n\n需要特别注意的是，函数类型构造符 `->` 是**右结合（right-associative）**的：\n- 例如 `()->()->()` 等价于 `()->(()->())`（表示返回一个函数的函数），其阶数为 $\\max(0 + 1, \\max(0 + 1, 0)) = 1$；\n- 而 `(()->())->()` 表示以一个 $1$ 阶函数 `(()->())` 作为参数的函数，其阶数为 $\\max(1 + 1, 0) = 2$。\n\n现在给定一个符合上述文法的合法类型字符串，请你帮助海伦编写程序，计算该类型的阶数。\n\n## 输入格式\n\n输入仅一行，包含一个仅由字符 `(`、`)`、`-`、`>` 组成的字符串 $S$，保证 $S$ 是按照题目描述的文法生成的合法类型表达式。\n\n## 输出格式\n\n输出一行一个非负整数，表示给定类型的阶数。\n\n## 样例说明\n\n- **样例 1**：`()` 为单位类型，阶数为 $0$。\n- **样例 2**：`()->()` 为一阶函数，阶数为 $\\max(0 + 1, 0) = 1$。\n- **样例 3**：因 `->` 满足右结合律，`()->()->()` 解析为 `()->(()->())`，阶数为 $\\max(0 + 1, 1) = 1$。\n- **样例 4**：`(()->())->()` 的左侧参数类型阶数为 $1$，整体阶数为 $\\max(1 + 1, 0) = 2$。\n\n## 数据范围\n\n对于全部测试数据，保证输入字符串长度满足 $2 \\le |S| \\le 10^4$，且严格符合题述类型文法。\n\n| 子任务 | 分值 | 数据范围 |\n| :--- | :---: | :--- |\n| Subtask 1 | 20 | $2 \\le |S| \\le 100$ |\n| Subtask 2 | 30 | $2 \\le |S| \\le 2000$ |\n| Subtask 3 | 50 | $2 \\le |S| \\le 10^4$ |\n",
+    "samples": [
+      {
+        "input": "()\n",
+        "output": "0\n"
+      },
+      {
+        "input": "()->()\n",
+        "output": "1\n"
+      },
+      {
+        "input": "()->()->()\n",
+        "output": "1\n"
+      },
+      {
+        "input": "(()->())->()\n",
+        "output": "2\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nsys.setrecursionlimit(25000)\n\n\ndef gen_random_type(rng: random.Random, budget: int, is_atom: bool = False) -> str:\n    if budget < 4:\n        return \"()\"\n    if is_atom:\n        if budget < 6 and rng.random() < 0.5:\n            return \"()\"\n        if rng.random() < 0.22:\n            return \"()\"\n        return \"(\" + gen_random_type(rng, budget - 2, is_atom=False) + \")\"\n\n    # Type: either wrapped atom or arrow chain A1->A2->...->Ak\n    if budget < 6 or rng.random() < 0.22:\n        return \"(\" + gen_random_type(rng, budget - 2, is_atom=False) + \")\"\n\n    max_k = min(6, (budget + 2) // 4)\n    k = rng.randint(2, max_k)\n    rem = budget - 2 * (k - 1) - 2 * k\n    parts = [2] * k\n    for _ in range(max(0, rem // 2)):\n        idx = rng.randrange(k)\n        parts[idx] += 2\n    atoms = [gen_random_type(rng, b, is_atom=True) for b in parts]\n    return \"->\".join(atoms)\n\n\ndef build_balanced(depth: int) -> str:\n    if depth == 0:\n        return \"()\"\n    if depth == 1:\n        return \"()->()\"\n    sub = build_balanced(depth - 1)\n    return f\"({sub})->({sub})\"\n\n\ndef main() -> None:\n    cid = int(sys.argv[1]) if len(sys.argv) > 1 else 1\n    rng = random.Random(20261578 * 100 + cid)\n\n    if cid == 1:\n        # Subtask 1: minimal unit type\n        s = \"()\"\n    elif cid == 2:\n        # Subtask 1: small left-leaning + right-associative contrast\n        s = \"((()->())->())->()->(()->())\"\n    elif cid == 3:\n        # Subtask 1: random <= 100\n        s = gen_random_type(rng, 92, is_atom=False)\n    elif cid == 4:\n        # Subtask 2: pure right-associative chain (length 1994, answer = 1)\n        s = \"->\".join([\"()\"] * 499)\n    elif cid == 5:\n        # Subtask 2: balanced binary arrow tree depth 8 (length 1530, answer = 8)\n        s = build_balanced(8)\n    elif cid == 6:\n        # Subtask 2: random <= 2000\n        s = gen_random_type(rng, 1950, is_atom=False)\n    elif cid == 7:\n        # Subtask 3: extreme redundant nesting (4999 pairs around (), len = 10000, answer = 0)\n        s = \"(\" * 4999 + \"()\" + \")\" * 4999\n    elif cid == 8:\n        # Subtask 3: extreme left-leaning chain (len = 9996, answer = 1666)\n        s = \"()->()\"\n        for _ in range(1665):\n            s = f\"({s})->()\"\n    elif cid == 9:\n        # Subtask 3: extreme right-associative chain (len = 9998, answer = 1)\n        s = \"->\".join([\"()\"] * 2500)\n    elif cid == 10:\n        # Subtask 3: alternating left/right nesting + redundant parens (len <= 10000)\n        s = \"()\"\n        step = 0\n        while len(s) + 6 <= 10000:\n            mode = step % 5\n            if mode in (0, 2):\n                s = f\"({s})->()\"\n            elif mode in (1, 3):\n                s = f\"()->({s})\"\n            else:\n                s = f\"({s})\"\n            step += 1\n    elif cid == 11:\n        # Subtask 3: comb of diverse complex atoms joined by ->\n        atoms: list[str] = []\n        total_len = 0\n        idx = 0\n        while True:\n            rem = 9980 - total_len - (2 if atoms else 0)\n            if rem < 20:\n                break\n            if idx % 3 == 0:\n                inner = build_balanced(min(5, rng.randint(2, 5)))\n                atom = f\"({inner})\"\n            elif idx % 3 == 1:\n                depth = rng.randint(3, 18)\n                t = \"()->()\"\n                for _ in range(depth):\n                    t = f\"({t})->()\"\n                atom = f\"({t})\"\n            else:\n                b = min(rem, rng.randint(30, 240))\n                atom = gen_random_type(rng, b, is_atom=True)\n            if len(atom) > rem:\n                atom = \"()\"\n            if atoms:\n                total_len += 2\n            atoms.append(atom)\n            total_len += len(atom)\n            idx += 1\n        s = \"->\".join(atoms)\n    else:\n        # Subtask 3: max-size random valid type expression <= 10000\n        s = gen_random_type(rng, 9990, is_atom=False)\n\n    assert 2 <= len(s) <= 10000, f\"bad length {len(s)}\"\n    sys.stdout.write(s + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "LL(1) 递归下降文法解析（迭代折叠右结合链）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_07_func_recursion",
+          "p1_03_array_string",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nstring expr;\nint pos = 0;\n\nint parseType() {\n    int maxArgPlusOne = -1;\n    int lastOrder = 0;\n    int n = static_cast<int>(expr.size());\n\n    while (true) {\n        // Parse one atomic type: either \"()\" or \"(\" Type \")\"\n        ++pos; // consume '('\n        int curOrder = 0;\n        if (pos < n && expr[pos] == ')') {\n            ++pos; // unit type \"()\"\n        } else {\n            curOrder = parseType();\n            ++pos; // consume matching ')'\n        }\n\n        if (pos < n && expr[pos] == '-') {\n            maxArgPlusOne = max(maxArgPlusOne, curOrder + 1);\n            pos += 2; // consume \"->\"\n        } else {\n            lastOrder = curOrder;\n            break;\n        }\n    }\n\n    return max(maxArgPlusOne, lastOrder);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> expr)) return 0;\n    pos = 0;\n    cout << parseType() << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定符合无二义性上下文无关文法的类型字符串，要求在 O(N) 时间内精确按右结合律计算其函数阶数。核心难点在于区分单位类型 `()` 与括号包裹类型 `(` T `)`，以及正确处理同一括号层级内连续多个 `->` 的右结合求值。",
+          "brute_force_bottleneck": "如果对每一层区间都暴力扫描寻找顶层 `->` 来拆分，既容易在多层冗余括号 `((...()))` 上退化到 O(N^2)，又容易写错左/右结合方向。其实只需将文法改写为无左递归的 LL(1) 范式，用一个全局扫描指针 pos 即可单遍完成解析。",
+          "core_insight_walkthrough": "将任意合法类型展开为同层原子链 T = A_1 -> A_2 -> ... -> A_k，其中每个原子 A_i 要么是 `()`（阶数为 0），要么是 `(` T' `)`（阶数为 order(T')）。根据右结合递推式展开可得封闭结论：order(A_1 -> ... -> A_k) = max(max_{1<=i<=k-1}(order(A_i) + 1), order(A_k))！因此在 parseType() 中只需用循环顺序读入同层所有原子：每当后面紧跟 `->`，就把 curOrder + 1 更新到 maxArgPlusOne 并跳过 2 个字符；当不再紧跟 `->` 时，把最后一项记为 lastOrder 并返回 max(maxArgPlusOne, lastOrder)。这样对长箭头链完全不增加递归深度。",
+          "pitfalls": [
+            "切忌将连续箭头 `()->()->()` 误按左结合计算成 `(()->())->()`（会错误输出 2 而非 1）；注意只有前 k-1 个参数项需要 +1，最后一项返回类型不 +1。",
+            "当只有单个原子（k = 1）时，maxArgPlusOne 必须初始化为 -1（而非 0），否则对 `()` 以外虽不影响，但养成哨兵习惯可防止逻辑错乱。",
+            "跳过箭头 `->` 时指针必须前进 2 位（pos += 2），且在判断 expr[pos] == '-' 之前务必先检查 pos < n 防止越界。"
+          ],
+          "annotated_code_notes": "全局变量 expr 与 pos 使每次递归帧仅存 2 个整型局部变量，极大压缩栈空间；parseType() 用 while 循环串联同层所有原子项，遇到 `()` 直接消费并返回 0，遇到嵌套 `(` 则递归求解内部类型再消费匹配 `)`，最终返回 max(maxArgPlusOne, lastOrder)。",
+          "pattern_mantra": "文法改写成原子链，前项加一末项留；循环吞箭防爆栈，单指针遍扫最清流。"
+        }
+      },
+      {
+        "approach_name": "双栈移进-规约状态机（非递归右结合求值）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p1_05_simulation",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n    int len = static_cast<int>(s.size());\n\n    vector<char> opStack;\n    vector<int> valStack;\n    opStack.reserve(len);\n    valStack.reserve(len);\n\n    auto foldArrows = [&]() {\n        while (!opStack.empty() && opStack.back() == '>') {\n            opStack.pop_back();\n            int rhs = valStack.back();\n            valStack.pop_back();\n            int lhs = valStack.back();\n            valStack.pop_back();\n            valStack.push_back(max(lhs + 1, rhs));\n        }\n    };\n\n    for (int i = 0; i < len;) {\n        if (s[i] == '(') {\n            if (i + 1 < len && s[i + 1] == ')') {\n                valStack.push_back(0);\n                i += 2;\n            } else {\n                opStack.push_back('(');\n                ++i;\n            }\n        } else if (s[i] == ')') {\n            foldArrows();\n            if (!opStack.empty() && opStack.back() == '(') {\n                opStack.pop_back();\n            }\n            ++i;\n        } else if (s[i] == '-') {\n            // Defer reduction so LIFO stack naturally folds right-to-left\n            opStack.push_back('>');\n            i += 2;\n        } else {\n            ++i;\n        }\n    }\n\n    foldArrows();\n    cout << valStack.back() << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将类型表达式看作经典的算术表达式求值问题：单位类型 `()` 是唯一的操作数常量 0，`->` 是唯一的二元运算符（运算规则为 a -> b = max(a + 1, b)），而 `(` 与 `)` 是改变运算优先级的括号。目标是在零递归下实现线性求值。",
+          "brute_force_bottleneck": "递归下降写法在极端嵌套 5000 层括号时仍依赖系统调用栈；如果使用调度场（Shunting-Yard）双栈模型，不仅完全消除递归栈溢出风险，而且能将“右结合律”转化为极其优雅的栈弹出顺序。",
+          "core_insight_walkthrough": "维护操作符栈 opStack（存放 `(` 和代表 `->` 的 `>`）与操作数栈 valStack（存放已算出的阶数）。从左到右扫描字符串：(1) 遇到 `()` 直接压入操作数 0；(2) 遇到普通左括号 `(` 压入 opStack；(3) 遇到 `->` 时，由于 `->` 是右结合的，绝不立即规约栈顶先前的 `->`，而是直接把 `>` 压栈暂存；(4) 遇到右括号 `)` 或扫描到字符串末尾时，连续弹出栈顶所有 `>` 并执行二元合并 max(lhs + 1, rhs)——正因栈是后进先出（LIFO），最右侧的 `->` 天然最先被弹出并合并，恰好严格实现了右结合律！最后弹出配对的 `(` 即可。",
+          "pitfalls": [
+            "弹出二元运算的两个操作数时顺序不可搞反：栈顶先弹出的是右操作数 rhs，次栈顶弹出的是左操作数 lhs，合并公式为 max(lhs + 1, rhs)。",
+            "扫描到 `(` 时必须先向前看一位区分 `()`（操作数 0，步进 2）与真正开启子表达式的 `(`（操作符入栈，步进 1），切勿把 `()` 拆成空括号处理。",
+            "右结合运算符入栈时不能触发栈顶同级运算符的规约（那会变成左结合）；只需在遇到 `)` 和字符串结束时统一执行 foldArrows()。"
+          ],
+          "annotated_code_notes": "opStack 与 valStack 预分配容量 len 避免扩容抖动；lambda foldArrows 负责将当前括号层内所有暂存的 `>` 按从右到左的顺序折叠完毕；主循环依据当前字符做四分支状态转移，结束时再调用一次 foldArrows 合并顶层箭头。",
+          "pattern_mantra": "空括号作零入数栈，右结箭头暂留存；遇右括号顺栈卷，后进先出正右奔。"
+        }
+      },
+      {
+        "approach_name": "括号匹配预处理 + 显式语法树（AST）构造 + 逆序树形 DP",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_02_stl_containers",
+          "p2_10_tree_binary_tree",
+          "p3_12_tree_reroot_dp",
+          "p3_16_hash_trie_csps_subtask"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstruct BuildFrame {\n    int nodeId;\n    int leftIdx;\n    int rightIdx;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n    int n = static_cast<int>(s.size());\n\n    // Step 1: Precompute matching right parenthesis for every '('\n    vector<int> matchR(n, -1);\n    vector<int> parenStk;\n    parenStk.reserve(n);\n    for (int i = 0; i < n; ++i) {\n        if (s[i] == '(') {\n            parenStk.push_back(i);\n        } else if (s[i] == ')') {\n            int l = parenStk.back();\n            parenStk.pop_back();\n            matchR[l] = i;\n        }\n    }\n\n    // Step 2: Iteratively construct the explicit right-leaning binary AST\n    vector<int> leftChild(1, -1);\n    vector<int> rightChild(1, -1);\n    leftChild.reserve(n / 2 + 2);\n    rightChild.reserve(n / 2 + 2);\n\n    vector<BuildFrame> work;\n    work.reserve(n / 2 + 2);\n    work.push_back({0, 0, n - 1});\n\n    while (!work.empty()) {\n        BuildFrame fr = work.back();\n        work.pop_back();\n        int u = fr.nodeId;\n        int l = fr.leftIdx;\n        int r = fr.rightIdx;\n\n        // Strip all redundant outer parenthesis pairs: \"(\" T \")\"\n        while (l + 1 < r && s[l] == '(' && matchR[l] == r) {\n            ++l;\n            --r;\n        }\n\n        // Unit leaf node \"()\"\n        if (r - l == 1) {\n            continue;\n        }\n\n        // Leftmost atomic term is s[l..mid], followed by \"->\" and s[mid+3..r]\n        int mid = matchR[l];\n        int lc = static_cast<int>(leftChild.size());\n        leftChild.push_back(-1);\n        rightChild.push_back(-1);\n        int rc = static_cast<int>(leftChild.size());\n        leftChild.push_back(-1);\n        rightChild.push_back(-1);\n\n        leftChild[u] = lc;\n        rightChild[u] = rc;\n\n        work.push_back({rc, mid + 3, r});\n        work.push_back({lc, l, mid});\n    }\n\n    // Step 3: Reverse topological order DP on the constructed AST\n    int nodeCnt = static_cast<int>(leftChild.size());\n    vector<int> dp(nodeCnt, 0);\n    for (int u = nodeCnt - 1; u >= 0; --u) {\n        if (leftChild[u] != -1) {\n            dp[u] = max(dp[leftChild[u]] + 1, dp[rightChild[u]]);\n        }\n    }\n\n    cout << dp[0] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从图论与树形结构视角重新建模：任意合法类型表达式本质上都对应一棵唯一的抽象语法二叉树（AST），叶节点代表单位类型 `()`（权值 0），每个内部节点代表一次 `->` 函数构造，其值满足树形 DP 转移 dp[u] = max(dp[lch] + 1, dp[rch])。",
+          "brute_force_bottleneck": "若在区间 [l, r] 内通过线性扫括号深度找分割点来建树，在长链或深嵌套时会退化为 O(N^2)。而如果先用栈 O(N) 预处理出每个左括号对应的右括号下标 matchR[l]，任意区间去壳与寻找最左侧顶层分割点都可以 O(1) 定位！",
+          "core_insight_walkthrough": "分三阶段完成：(1) 栈预处理 matchR[i]，记录每个 `(` 的配对 `)` 位置。(2) 使用显式任务栈 work 迭代构造二叉树：对于区间 [l, r]，先用 while 循环剥去所有包裹整段的外层冗余括号（s[l] == '(' 且 matchR[l] == r 且 r - l > 1）；若剩余长度 r - l == 1 则为叶节点 `()`；否则 s[l] 必为最左原子项的起始左括号，其配对位置 mid = matchR[l] 恰好就是最左顶层 `->` 之前的位置！于是左子树对应 [l, mid]，右子树对应 [mid + 3, r]，自然构造出右倾二叉树。(3) 由于父节点编号严格小于子节点编号，无需再写 DFS，直接从 nodeCnt - 1 倒序遍历到 0 即可完成自底向上的树形 DP。",
+          "pitfalls": [
+            "剥除最外层括号的循环条件必须是 l + 1 < r && s[l] == '(' && matchR[l] == r：若缺少 l + 1 < r，会把合法叶节点 `()` 的一对括号也剥掉导致区间越界！",
+            "不要用 if 只剥一层括号，因为像 `(((())))` 这样的多重冗余括号必须用 while 一次性剥尽，直到露出 `()` 或顶层 `->`。",
+            "分割出左原子 [l, mid] 后，mid + 1 和 mid + 2 分别是 `-` 与 `>`，因此右子树区间的左端点必须是 mid + 3。"
+          ],
+          "annotated_code_notes": "第一步 parenStk 线性求 matchR；第二步 work 栈非递归分配节点编号并填充 leftChild/rightChild 数组；第三步利用“子编号大于父编号”的拓扑序性质，单层倒序循环完成整棵表达式树的 DP 求值。",
+          "pattern_mantra": "括号配对先打表，去壳定位最左腰；显式建树零递归，倒序拓扑把 DP 跑。"
+        }
+      }
+    ]
+  }
+]

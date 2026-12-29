@@ -1,0 +1,526 @@
+[
+  {
+    "queue_id": "EXAM-0175",
+    "batch_id": "exam_009",
+    "code": "AT_ARC118_A",
+    "pid": "AT_ARC118_A",
+    "slug": "at-arc118-a",
+    "source_uid": "atcoder:arc118_a",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "secondary_node_codes": [
+      "p1_03_array_string",
+      "p1_05_simulation"
+    ],
+    "difficulty_rating": 1096,
+    "difficulty_calibration_basis": "AtCoder ARC Kenkoooo IRT d=418 -> OI 1096",
+    "difficulty_tier": "S",
+    "tags": [
+      "枚举优化",
+      "周期性",
+      "一维数组",
+      "数学"
+    ],
+    "title": "无法出现的含税价格",
+    "content_md": "## 题目描述\n\n某国实行 $t\\%$ 的消费税率，其中 $t$ 是一个正整数。\n\n该国有一家“整数商店”，专门售卖每一个正整数 $A$。正整数 $A$ 的不含税价格为 $A$ 元，加上消费税后的含税价格为\n\n$$\\left\\lfloor \\frac{100 + t}{100} \\times A \\right\\rfloor \\text{ 元}$$\n\n其中 $\\lfloor x \\rfloor$ 表示不超过实数 $x$ 的最大整数。\n\n虽然商店出售所有的正整数 $A$（$A \\ge 1$），但仍然存在一些正整数，它们无法表示为任何正整数 $A$ 的含税价格。请你求出在所有**无法作为含税价格出现**的正整数中，第 $N$ 小的数是多少。\n\n## 输入格式\n\n输入一行，包含两个以空格分隔的正整数 $t$ 和 $N$。\n\n## 输出格式\n\n输出一行一个正整数，表示无法作为含税价格出现的第 $N$ 小的正整数。\n\n## 数据范围\n\n- Subtask 1（30 分）：$1 \\le t \\le 50$，$1 \\le N \\le 10^4$。\n- Subtask 2（30 分）：$1 \\le t \\le 50$，$1 \\le N \\le 10^9$，且保证 $t$ 整除 $100$。\n- Subtask 3（40 分）：$1 \\le t \\le 50$，$1 \\le N \\le 10^9$，无特殊限制。\n\n### 样例说明\n\n- 样例 1 中税率为 $10\\%$：当 $A = 9$ 时，含税价格为 $\\lfloor 1.1 \\times 9 \\rfloor = 9$；当 $A = 10$ 时，含税价格为 $\\lfloor 1.1 \\times 10 \\rfloor = 11$。此前 $1 \\sim 9$ 均可取到，而 $10$ 无法取到，因此第 $1$ 小的无法出现的含税价格为 $10$。\n- 样例 2 中税率为 $3\\%$：前 $5$ 个无法出现的含税价格依次为 $34, 68, 102, 137, 171$，因此第 $5$ 小的是 $171$。\n",
+    "samples": [
+      {
+        "input": "10 1\n",
+        "output": "10\n"
+      },
+      {
+        "input": "3 5\n",
+        "output": "171\n"
+      },
+      {
+        "input": "1 1000000000\n",
+        "output": "100999999999\n"
+      }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 1024,
+    "solutions": [
+      {
+        "approach_name": "暴力逐项枚举模拟法",
+        "time_complexity": "O(100N / t)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_04_operators",
+          "p0_06_single_loop",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long t, n;\n    if (!(cin >> t >> n)) return 0;\n\n    long long prev_price = 0;\n    long long missing_cnt = 0;\n    for (long long a = 1; ; ++a) {\n        long long cur_price = ((100 + t) * a) / 100;\n        for (long long p = prev_price + 1; p < cur_price; ++p) {\n            ++missing_cnt;\n            if (missing_cnt == n) {\n                cout << p << '\\n';\n                return 0;\n            }\n        }\n        prev_price = cur_price;\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定税率 $t\\%$（$1 \\le t \\le 50$）和目标序号 $N$，含税价函数 $f(A) = \\lfloor \\frac{(100 + t)A}{100} \\rfloor$ 随着正整数 $A$ 严格递增。我们需要找出正整数序列中所有不在 $f(A)$ 值域内的数，并输出第 $N$ 小的那个。",
+          "brute_force_bottleneck": "最直接的想法是从 $A = 1$ 开始逐个计算 $f(A)$，每当相邻两个含税价格 $f(A-1)$ 与 $f(A)$ 之间出现“断层”（差值大于 $1$），就把中间跳过的整数计入空缺计数，直到数到第 $N$ 个。由于每增大 $100$ 个 $A$ 只会跳过 $t$ 个数，找到第 $N$ 个空缺大约需要枚举 $A \\approx \\frac{100N}{t}$ 次。在 Subtask 1（$N \\le 10^4$）时最多枚举 $10^6$ 次，可在毫秒级通过；但当 $t = 1, N = 10^9$ 时循环次数高达 $10^{11}$，必然超时（TLE）。",
+          "core_insight_walkthrough": "虽然暴力法无法拿满分，但在考场中它是稳拿 Subtask 1 的 30 分与后续写对拍程序的重要基石。关键在于严格用整数运算 `((100 + t) * a) / 100` 替代浮点乘法，并令初始 `prev_price = 0`（对应 $f(0) = 0$），因为 $t \\le 50$ 时 $f(1) = 1$，从 $0$ 开始扫描恰好不会漏掉任何正整数空缺。",
+          "pitfalls": [
+            "切忌使用 `double` 计算 `floor((1.0 + t / 100.0) * a)`，例如 `t = 14` 时 IEEE-754 浮点误差会把精确整数向小偏置导致向下取整出错，必须使用 64 位整数 `long long` 做整数除法。",
+            "`a`、`(100 + t) * a` 和答案均需使用 `long long`，防止大 $N$ 时 32 位 `int` 溢出。",
+            "内层扫描空缺的区间是开区间 `(prev_price, cur_price)`，不能包含端点 `cur_price`。"
+          ],
+          "annotated_code_notes": "外层循环无上限递增税前价 `a`，用 `((100 + t) * a) / 100` 精确算出当前含税价 `cur_price`。内层循环枚举严格位于 `prev_price` 与 `cur_price` 之间的所有未出现整数并累加 `missing_cnt`，一旦命中第 `n` 个立刻输出并结束程序。",
+          "pattern_mantra": "逐项模拟找断层，整数整除避浮点，小分稳拿兼对拍。"
+        }
+      },
+      {
+        "approach_name": "一维数组周期打表法",
+        "time_complexity": "O(100 + t)",
+        "space_complexity": "O(100 + t)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long t, n;\n    if (!(cin >> t >> n)) return 0;\n\n    int period = static_cast<int>(100 + t);\n    bool seen[160] = {};\n    for (int a = 1; a <= 100; ++a) {\n        int price = (period * a) / 100;\n        seen[price] = true;\n    }\n\n    int holes[60];\n    int hole_cnt = 0;\n    for (int p = 1; p <= period; ++p) {\n        if (!seen[p]) {\n            holes[hole_cnt++] = p;\n        }\n    }\n\n    long long blocks = (n - 1) / hole_cnt;\n    int rem = static_cast<int>((n - 1) % hole_cnt);\n    long long ans = blocks * period + holes[rem];\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "我们需要快速定位在 $f(A) = \\lfloor \\frac{(100 + t)A}{100} \\rfloor$（$A \\ge 1$）的值域之外的第 $N$ 个正整数，其中 $t \\le 50$ 非常小，而 $N$ 最大可达 $10^9$。",
+          "brute_force_bottleneck": "逐个枚举 $A$ 的暴力法瓶颈在于 $N$ 太大，无法线性走到第 $N$ 个空缺。我们需要观察函数 $f(A)$ 的结构规律，把 $O(N)$ 级别的枚举压缩到与 $N$ 无关的常数规模。",
+          "core_insight_walkthrough": "注意到对于任意正整数 $A$，当 $A$ 增加 $100$ 时：\n$$f(A + 100) = \\left\\lfloor \\frac{(100 + t)(A + 100)}{100} \\right\\rfloor = \\left\\lfloor \\frac{(100 + t)A}{100} \\right\\rfloor + (100 + t) = f(A) + (100 + t)$$\n这说明“哪些价格能出现、哪些价格是空缺”具有严格的周期性，周期长度为 $P = 100 + t$！\n在第一个周期 $[1, 100 + t]$ 内，$A = 1, 2, \\dots, 100$ 恰好产生 $100$ 个互不相同的含税价格（因为 $f(A+1) - f(A) \\ge 1$ 且 $f(1)=1, f(100)=100+t$），因此第一个周期内恰有 $t$ 个无法出现的价格，记为数组 `holes[0..t-1]`。后续第 $k$ 个完整周期（$k \\ge 0$）内的空缺只是把 `holes` 整体平移 $+ k(100 + t)$。因此第 $N$ 个空缺位于第 `blocks = (N - 1) / t` 个完整周期之后的第 `rem = (N - 1) % t` 个位置，答案直接为 `blocks * (100 + t) + holes[rem]`。",
+          "pitfalls": [
+            "下标从 $1$ 开始的第 $N$ 个元素映射到 $0$-based 周期索引时，必须用 `(n - 1) / t` 和 `(n - 1) % t`；若误写成 `n / t` 和 `n % t`，当 $N$ 是 $t$ 的倍数时会越界或算错周期。",
+            "`blocks * period` 在 $t = 1, N = 10^9$ 时约为 $1.01 \\times 10^{11}$，必须保证 `blocks` 为 `long long`（防止 `int * int` 溢出）。",
+            "布尔标记数组 `seen` 的容量至少要开到 $151$ 以上（因 $100 + t \\le 150$），并且要初始化为 `false`。"
+          ],
+          "annotated_code_notes": "先令 `period = 100 + t`，用长度为 `160` 的静态布尔数组 `seen` 标记 $A \\in [1, 100]$ 对应的全部含税价格；随后扫描 $1 \\sim \\text{period}$ 将未标记的 $t$ 个空缺依次存入 `holes` 数组；最后利用整除与取模一步定位所属周期 `blocks` 与周期内偏移 `rem`，输出 `blocks * period + holes[rem]`。",
+          "pattern_mantra": "税前加百价增整，百加税率成周期；打表首段存空缺，商乘周期加余移。"
+        }
+      },
+      {
+        "approach_name": "数学计数直接反推法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_04_operators",
+          "p1_04_enum_optimize",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nlong long ceil_div(long long num, long long den) {\n    return (num + den - 1) / den;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long t, n;\n    if (!(cin >> t >> n)) return 0;\n\n    long long first_a = ceil_div(100LL * n, t);\n    long long price_at_a = first_a + (t * first_a) / 100;\n    cout << price_at_a - 1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将含税价改写为 $f(A) = A + \\lfloor \\frac{tA}{100} \\rfloor$，由于 $1 \\le t \\le 50$，每一步 $A$ 增 $1$ 时 $\\lfloor \\frac{tA}{100} \\rfloor$ 要么不变、要么恰好加 $1$。我们要找出第 $N$ 次发生“加 $1$ 跳格”时被跳过的那个整数。",
+          "brute_force_bottleneck": "暴力模拟需要一步步走到第 $N$ 次跳格，时间复杂度 $O(N)$；即使周期打表也需要 $O(100 + t)$ 的预处理。如果我们能直接算出第 $N$ 次跳格发生在哪个税前价 $A$，就能达到真正的 $O(1)$ 时间与空间。",
+          "core_insight_walkthrough": "因为 $f(1) = 1$ 且 $f(A)$ 严格递增，所以在区间 $[1, f(A)]$ 的全部 $f(A)$ 个正整数里，恰有 $A$ 个数是含税价格（即 $f(1), f(2), \\dots, f(A)$），因此不超过 $f(A)$ 的**空缺总数**恰好等于\n$$g(A) = f(A) - A = \\left\\lfloor \\frac{tA}{100} \\right\\rfloor$$\n由于 $0 < \\frac{t}{100} \\le \\frac{1}{2} < 1$，$g(A)$ 每次最多增加 $1$，不会一次跳过两个空缺。因此第 $N$ 个空缺恰好发生在满足 $g(A) \\ge N$ 的**最小**正整数 $A$ 处（此时 $g(A-1) = N - 1$，$g(A) = N$，区间 $(f(A-1), f(A))$ 中唯一被跳过的整数正是 $f(A) - 1$）。\n解不等式 $\\lfloor \\frac{tA}{100} \\rfloor \\ge N$，由于右侧 $N$ 是整数，它等价于 $\\frac{tA}{100} \\ge N \\iff A \\ge \\lceil \\frac{100N}{t} \\rceil$。于是最小 $A = \\lceil \\frac{100N}{t} \\rceil = \\lfloor \\frac{100N + t - 1}{t} \\rfloor$，最终答案即为 $f(A) - 1 = A + N - 1$。",
+          "pitfalls": [
+            "`100LL * n` 必须显式使用 64 位长整型，否则 `100 * n` 在 $N = 10^9$ 时会发生 32 位 `int` 溢出。",
+            "向上取整公式 `(num + den - 1) / den` 仅适用于正整数 `num, den`；本题 $100N \\ge 100, t \\ge 1$ 严格满足条件。",
+            "结论“每次最多跳过一个数”依赖条件 $t \\le 100$（本题 $t \\le 50$）；当 $t = 100$ 时虽然 $f(1) = 2 \\ne 1$，但每步仍只跳过一个数（所有正奇数）且公式 $A + N - 1$ 依然成立；仅当变式题出现 $t > 100$ 时才会在单步内一次跳过多个数，需重新推导。"
+          ],
+          "annotated_code_notes": "封装 `ceil_div(num, den)` 计算正整数向上取整，直接求出首次使空缺数达到 $N$ 的税前价格 `first_a = ceil_div(100LL * n, t)`，再代入含税价公式得到 `price_at_a` 并减 $1$ 输出被跳过的那个正整数。全程无循环、无数组、无浮点运算。",
+          "pattern_mantra": "含税减原得空缺，向下取整反推界；百倍上取再加项，一式常数瞬秒解。"
+        }
+      }
+    ],
+    "testdata_generator": "import sys\n\n\ndef main() -> None:\n    args = sys.argv[1:]\n    if len(args) >= 2:\n        t = int(args[0])\n        n = int(args[1])\n    else:\n        seed = int(args[0]) if args else 1\n        presets = [\n            (10, 1),\n            (1, 1),\n            (50, 1),\n            (3, 10000),\n            (1, 10000),\n            (1, 1000000000),\n            (2, 987654321),\n            (5, 500000000),\n            (25, 999999999),\n            (50, 1000000000),\n            (3, 1000000000),\n            (7, 999999997),\n            (14, 876543210),\n            (47, 999999989),\n            (49, 1000000000),\n        ]\n        t, n = presets[(seed - 1) % len(presets)]\n    assert 1 <= t <= 50 and 1 <= n <= 10**9\n    print(f\"{t} {n}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "10",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "50",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "10000"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "10000"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1000000000"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "987654321"
+            ]
+          },
+          {
+            "args": [
+              "5",
+              "500000000"
+            ]
+          },
+          {
+            "args": [
+              "25",
+              "999999999"
+            ]
+          },
+          {
+            "args": [
+              "50",
+              "1000000000"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1000000000"
+            ]
+          },
+          {
+            "args": [
+              "7",
+              "999999997"
+            ]
+          },
+          {
+            "args": [
+              "14",
+              "876543210"
+            ]
+          },
+          {
+            "args": [
+              "47",
+              "999999989"
+            ]
+          },
+          {
+            "args": [
+              "49",
+              "1000000000"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0176",
+    "batch_id": "exam_009",
+    "code": "AT_ARC106_A",
+    "pid": "AT_ARC106_A",
+    "slug": "at-arc106-a",
+    "source_uid": "atcoder:arc106_a",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "secondary_node_codes": [
+      "p1_07_func_recursion",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1000,
+    "difficulty_calibration_basis": "AtCoder ARC Kenkoooo IRT d=277 -> OI 1000",
+    "difficulty_tier": "S",
+    "tags": [
+      "枚举优化",
+      "递推",
+      "双指针",
+      "防溢出"
+    ],
+    "title": "三与五的幂次之和",
+    "content_md": "## 题目描述\n\n给定一个正整数 $N$。\n\n请你判断是否存在一对**正整数** $(A, B)$，满足\n\n$$3^A + 5^B = N$$\n\n如果存在，请找出一组满足条件的正整数 $(A, B)$；如果不存在，请输出 `-1`。\n\n## 输入格式\n\n输入一行，包含一个正整数 $N$。\n\n## 输出格式\n\n若不存在满足条件的正整数对 $(A, B)$，输出 `-1`。\n\n若存在，输出一行两个以空格分隔的正整数 $A$ 和 $B$。如果存在多组解，输出任意一组即可。\n\n## 数据范围\n\n- Subtask 1（30 分）：$1 \\le N \\le 10^5$。\n- Subtask 2（30 分）：$1 \\le N \\le 10^{10}$。\n- Subtask 3（40 分）：$1 \\le N \\le 10^{18}$。\n\n### 样例说明\n\n- 样例 1 中，$3^4 + 5^2 = 81 + 25 = 106$，因此输出 `4 2`。\n- 样例 2 中，不存在任何正整数 $(A, B)$ 使得 $3^A + 5^B = 1024$，因此输出 `-1`。\n- 样例 3 中，$3^{21} + 5^1 = 10460353203 + 5 = 10460353208$，因此输出 `21 1`。\n",
+    "samples": [
+      {
+        "input": "106\n",
+        "output": "4 2\n"
+      },
+      {
+        "input": "1024\n",
+        "output": "-1\n"
+      },
+      {
+        "input": "10460353208\n",
+        "output": "21 1\n"
+      }
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 1024,
+    "solutions": [
+      {
+        "approach_name": "值域拆分暴力枚举法",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_06_single_loop",
+          "p0_09_nested_control",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) return 0;\n\n    for (long long x = 3; x <= n - 5; ++x) {\n        long long tx = x;\n        int a = 0;\n        while (tx % 3 == 0) {\n            tx /= 3;\n            ++a;\n        }\n        if (tx != 1 || a == 0) continue;\n\n        long long ty = n - x;\n        int b = 0;\n        while (ty % 5 == 0) {\n            ty /= 5;\n            ++b;\n        }\n        if (ty == 1 && b >= 1) {\n            cout << a << ' ' << b << '\\n';\n            return 0;\n        }\n    }\n    cout << -1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定正整数 $N$，需要将其拆分为两个正整数之和 $N = x + y$，使得 $x = 3^A$（$A \\ge 1$）且 $y = 5^B$（$B \\ge 1$）。",
+          "brute_force_bottleneck": "按照“枚举数值”的朴素思路，枚举第一部分 $x \\in [3, N - 5]$，分别通过不断除以 $3$ 和除以 $5$ 来判定 $x$ 与 $N - x$ 是否分别是 $3$ 和 $5$ 的正整数次幂。所有 $x$ 累计执行除以 $3$ 的总次数严格上界为 $\\sum_{k \\ge 1} \\lfloor N / 3^k \\rfloor < N / 2$（平摊每步 $O(1)$），且内层判定 $5$ 的幂次仅对至多 $\\lfloor \\log_3 N \\rfloor$ 个 $3$ 的幂次触发，耗时仅 $O(\\log_3 N \\cdot \\log_5 N)$，因此该算法的紧致时间复杂度为 $O(N)$。它在 Subtask 1（$N \\le 10^5$）上仅需几毫秒；但在 Subtask 2（$N \\le 10^{10}$）与 Subtask 3（$N \\le 10^{18}$）上循环次数远超每秒 $10^8$ 次的上限，必然超时。",
+          "core_insight_walkthrough": "本题的瓶颈在于选错了枚举对象：我们在巨大的“值域 $N$”上逐一试探，浪费了 $99.99\\%$ 以上的时间去检查根本不是 $3$ 的幂次的普通数字。不过在考场中先写出值域暴力法可快速拿下 30 分，也能启发我们转换视角——改为直接枚举“指数 $A, B$”。",
+          "pitfalls": [
+            "题目要求 $A, B$ 必须是**正整数**（$A \\ge 1, B \\ge 1$），因此 $x$ 至少为 $3^1 = 3$，$y$ 至少为 $5^1 = 5$，千万不能把 $3^0 = 1$ 或 $5^0 = 1$ 当成合法解。",
+            "判断一个正整数是否为 $3$ 的正整数次幂时，除了不断除以 $3$，最后还必须检查剩余值 `tx == 1` 且除的次数 `a >= 1`。",
+            "读入 $N$ 必须使用 `long long`，防止在 Subtask 2/3 输入时发生读入溢出。"
+          ],
+          "annotated_code_notes": "循环枚举 $x$ 从 $3$ 到 $N - 5$，先对 `tx = x` 反复除以 $3$ 统计次数 `a`，只有当 `tx == 1` 时才说明 $x = 3^a$；随后再检查 `ty = n - x` 是否能被 $5$ 整除归 $1$，若满足则输出 `a b` 并直接结束，循环结束后仍未找到则输出 `-1`。",
+          "pattern_mantra": "值域枚举步步试，除尽判幂验归一；小分虽稳大数崩，换维枚指破瓶颈。"
+        }
+      },
+      {
+        "approach_name": "单层枚举指数与递归判幂法",
+        "time_complexity": "O(log_3 N * log_5 N)",
+        "space_complexity": "O(log_5 N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_01_radix_twos_comp",
+          "p1_04_enum_optimize",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint exact_log5(long long val) {\n    if (val == 1) return 0;\n    if (val <= 0 || val % 5 != 0) return -1;\n    int sub = exact_log5(val / 5);\n    return sub == -1 ? -1 : sub + 1;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) return 0;\n\n    long long pow3 = 3;\n    int a = 1;\n    while (pow3 < n) {\n        long long rem = n - pow3;\n        if (rem >= 5) {\n            int b = exact_log5(rem);\n            if (b >= 1) {\n                cout << a << ' ' << b << '\\n';\n                return 0;\n            }\n        }\n        if (pow3 > (n - 1) / 3) break;\n        pow3 *= 3;\n        ++a;\n    }\n    cout << -1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "判断 $N \\le 10^{18}$ 能否写成 $3^A + 5^B$（$A, B \\ge 1$），本质上是在找一个满足 $3^A < N$ 的正整数 $A$，使得余数 $N - 3^A$ 恰好等于某个 $5^B$（$B \\ge 1$）。",
+          "brute_force_bottleneck": "逐个尝试值域中的 $x$ 需要 $O(N)$ 次循环；但 $3^A$ 呈指数级爆炸增长，在 $10^{18}$ 范围内满足 $3^A < 10^{18}$ 的正整数 $A$ 只有 $1 \\sim 37$ 共 $37$ 个！将枚举维度从“值”切换为“指数 $A$”，枚举量瞬间从 $10^{18}$ 骤降为 $37$。",
+          "core_insight_walkthrough": "我们从小到大递推维护 `pow3 = 3^a`（初值 $a = 1, \\text{pow3} = 3$）。每确定一个 $3^A < N$，剩下的部分 `rem = n - pow3` 唯一确定。判断 `rem` 是否为 $5^B$（等价于判断 `rem` 在五进制下是否形如 `100...0`）可以封装成递归函数 `exact_log5(val)`：若 `val == 1` 返回 $0$；若不能被 $5$ 整除返回 `-1`；否则递归求 `exact_log5(val / 5)` 并加 $1$。只要返回值 $B \\ge 1$ 就直接得到合法解！\n为了绝对避免 `pow3 *= 3` 超出 64 位 `long long` 上界（$3^{40} > 2^{63} - 1$），在乘 $3$ 之前用除法判断 `if (pow3 > (n - 1) / 3) break;`——这样既保证了下一步 `3 * pow3 <= n - 1 < n`，又彻底杜绝了任何有符号整数溢出。",
+          "pitfalls": [
+            "切勿使用 `pow(3, a)` 等浮点函数！`double` 只有 $53$ 位有效二进制精度（约 $9 \\times 10^{15}$），在 $N \\le 10^{18}$ 时会产生严重舍入误差导致 WA。",
+            "当 $N$ 接近 `long long` 上界或固定循环次数超过 $39$ 次时，$3^{40} > 2^{63} - 1$ 会触发有符号溢出（UB）；即使本题 $N \\le 10^{18}$ 时 $3^{38} \\approx 1.35 \\times 10^{18}$ 暂未溢出，也应养成在乘 $3$ 前用 `pow3 > (n - 1) / 3` 判界的通用防溢出习惯。",
+            "当 `rem == 1` 时 `exact_log5(1)` 返回 $0$，对应 $B = 0$，属于不合法解，必须严格校验 `rem >= 5` 或 `b >= 1`。"
+          ],
+          "annotated_code_notes": "递归函数 `exact_log5` 用五进制逐位去零的方式精确求解正整数对 $5$ 的整幂次，递归深度最多 $26$ 层；主循环从 $a = 1$ 开始安全递推 `pow3`，每次计算 `rem = n - pow3` 并验证 `b >= 1`，先判溢出再乘 $3$，简洁且无额外数组开销。",
+          "pattern_mantra": "指数增长极快收，三十七步尽囊中；先除防溢再累乘，五进递归验余踪。"
+        }
+      },
+      {
+        "approach_name": "幂次预处理与相向双指针法",
+        "time_complexity": "O(log_3 N + log_5 N)",
+        "space_complexity": "O(log_3 N + log_5 N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n;\n    if (!(cin >> n)) return 0;\n\n    long long pow3[45], pow5[35];\n    int cnt3 = 0, cnt5 = 0;\n\n    for (long long v = 3; v < n; ) {\n        pow3[++cnt3] = v;\n        if (v > (n - 1) / 3) break;\n        v *= 3;\n    }\n    for (long long v = 5; v < n; ) {\n        pow5[++cnt5] = v;\n        if (v > (n - 1) / 5) break;\n        v *= 5;\n    }\n\n    int i = 1, j = cnt5;\n    while (i <= cnt3 && j >= 1) {\n        long long target = n - pow5[j];\n        if (pow3[i] == target) {\n            cout << i << ' ' << j << '\\n';\n            return 0;\n        } else if (pow3[i] < target) {\n            ++i;\n        } else {\n            --j;\n        }\n    }\n    cout << -1 << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将所有小于 $N$ 的正整数次幂 $3^1, 3^2, \\dots, 3^{cnt3}$ 与 $5^1, 5^2, \\dots, 5^{cnt5}$ 分别视为两个严格递增的一维数组，问题转化为经典的“在两个有序数组中各选一个元素使其和等于目标值 $N$”。",
+          "brute_force_bottleneck": "即便已经转成枚举指数，如果对两个幂次数组做双重循环两两求和，时间复杂度为 $O(\\log_3 N \\cdot \\log_5 N)$。利用两个数组天然严格单调递增的性质，我们可以用相向双指针把时间复杂度进一步压到严格的线性对数和 $O(\\log_3 N + \\log_5 N)$。",
+          "core_insight_walkthrough": "由于 $3^{37} < 10^{18} < 3^{38}$ 且 $5^{25} < 10^{18} < 5^{26}$，两个幂次数组的长度分别不超过 $37$ 和 $25$。\n我们分别用防溢出递推生成严格递增数组 `pow3[1..cnt3]` 与 `pow5[1..cnt5]`。接着设左指针 `i = 1` 指向最小的 $3^i$，右指针 `j = cnt5` 指向最大的 $5^j$：\n- 若 `pow3[i] == n - pow5[j]`，说明找到精确解 `(i, j)`；\n- 若 `pow3[i] < n - pow5[j]`，说明当前和太小，即使配上当前最大的 `pow5[j]` 仍不足 $N$，故 `pow3[i]` 不可能与任何更小的 `pow5` 凑出 $N$，安全右移 `++i`；\n- 若 `pow3[i] > n - pow5[j]`，说明当前和太大，即使配上当前最小的 `pow3[i]` 仍超出 $N$，安全左移 `--j`。\n每一步至少排除一个位置，总步数不超过 `cnt3 + cnt5 <= 62` 步！",
+          "pitfalls": [
+            "双指针比较时优先写成 `pow3[i] == n - pow5[j]`（用减法而非加法 `pow3[i] + pow5[j]`），尽管本题 $2 \\times 10^{18} < 9.22 \\times 10^{18}$ 暂未溢出，但用减法防加法溢出是更通用的安全习惯。",
+            "当 $N \\le 7$ 时 `cnt3` 或 `cnt5` 可能为 $0$，此时 `while (i <= cnt3 && j >= 1)` 不会执行，直接输出 `-1`，切勿在循环外盲目访问 `pow3[1]` 或 `pow5[cnt5]`。",
+            "数组下标从 $1$ 开始恰好让下标 `i`、`j` 与指数 $A, B$ 一一对应，数组大小需留足余量（`pow3[45]`、`pow5[35]`）。"
+          ],
+          "annotated_code_notes": "先通过两个防溢出 `for` 循环分别打表出小于 $N$ 的全部 $3$ 的正幂与 $5$ 的正幂存入 $1$-based 数组；随后用经典的相向双指针 `i = 1`、`j = cnt5` 线性夹逼目标差值 `target = n - pow5[j]`，全程无需除法求幂、无需嵌套循环，至多 62 次比较必出结果。",
+          "pattern_mantra": "双表预存天然序，一左一右双指针；偏小右移偏大左，线性夹逼定乾坤。"
+        }
+      }
+    ],
+    "testdata_generator": "import sys\n\n\ndef main() -> None:\n    args = sys.argv[1:]\n    if len(args) >= 2 and args[0] == \"val\":\n        n = int(args[1])\n    elif len(args) >= 3 and args[0] == \"pow\":\n        a = int(args[1])\n        b = int(args[2])\n        n = (3 ** a) + (5 ** b)\n    elif len(args) >= 4 and args[0] == \"pow_offset\":\n        a = int(args[1])\n        b = int(args[2])\n        off = int(args[3])\n        n = (3 ** a if a > 0 else 0) + (5 ** b if b > 0 else 0) + off\n    else:\n        seed = int(args[0]) if args else 1\n        presets = [\n            1,\n            8,\n            28,\n            626,\n            3 ** 10 + 5 ** 6,\n            3 ** 20 + 5 ** 14,\n            3 ** 1 + 5 ** 14,\n            3 ** 20 + 5 ** 1,\n            9999999998,\n            3 ** 20 + 1,\n            3 ** 37 + 5 ** 25,\n            3 ** 37 + 5 ** 1,\n            3 ** 1 + 5 ** 25,\n            3 ** 28 + 5 ** 22,\n            10 ** 18,\n            5 ** 25 + 1,\n        ]\n        n = presets[(seed - 1) % len(presets)]\n    assert 1 <= n <= 10**18\n    print(n)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "val",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "val",
+              "626"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "10",
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "pow",
+              "20",
+              "14"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "1",
+              "14"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "20",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "val",
+              "9999999998"
+            ]
+          },
+          {
+            "args": [
+              "pow_offset",
+              "20",
+              "0",
+              "1"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "pow",
+              "37",
+              "25"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "37",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "1",
+              "25"
+            ]
+          },
+          {
+            "args": [
+              "pow",
+              "28",
+              "22"
+            ]
+          },
+          {
+            "args": [
+              "val",
+              "1000000000000000000"
+            ]
+          },
+          {
+            "args": [
+              "pow_offset",
+              "0",
+              "25",
+              "1"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
