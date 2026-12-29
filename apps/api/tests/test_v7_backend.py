@@ -1335,6 +1335,10 @@ async def test_v7_teacher_problem_bank_and_pool_management(client: httpx.AsyncCl
     assert items[0]["verified_solution_count"] == 1
     assert items[0]["is_exam_reserved"] is False
     assert items[0]["audit_status"] == "unreviewed"
+    assert items[0]["source_key"] == "ccf_gesp"
+    assert items[0]["source_label"] == "CCF / GESP 真题"
+    assert items[0]["source_series"] == "gesp"
+    assert items[0]["source_url"] is None
     summary1 = list_body["summary"]
     assert set(summary1.keys()) == {
         "total",
@@ -1343,18 +1347,25 @@ async def test_v7_teacher_problem_bank_and_pool_management(client: httpx.AsyncCl
         "needs_fix",
         "exam_reserved",
         "multi_solution",
+        "source_breakdown",
     }
     assert summary1["total"] >= 1
     assert summary1["unreviewed"] >= 1
     assert summary1["multi_solution"] >= 1
+    assert isinstance(summary1["source_breakdown"], list)
+    assert sum(b["count"] for b in summary1["source_breakdown"]) == summary1["total"]
 
-    # Detail endpoint exposes full solutions + required_node_titles
+    # Detail endpoint exposes full solutions + required_node_titles + source metadata
     r_det = await client.get(
         f"/api/v1/teacher/problems/{pid}",
         headers=hdr_coach,
     )
     assert r_det.status_code == 200
     det = r_det.json()
+    assert det["source_key"] == "ccf_gesp"
+    assert det["source_label"] == "CCF / GESP 真题"
+    assert det["source_series"] == "gesp"
+    assert det["source_url"] is None
     assert len(det["solutions"]) == 2
     assert node_title in det["solutions"][0]["required_node_titles"]
     assert det["solutions"][0]["std_code"] == "int main(){return 0;}"
@@ -1394,3 +1405,248 @@ async def test_v7_teacher_problem_bank_and_pool_management(client: httpx.AsyncCl
     assert summary2["verified"] == summary1["verified"] + 1
     assert summary2["unreviewed"] == summary1["unreviewed"] - 1
     assert summary2["exam_reserved"] == summary1["exam_reserved"] + 1
+
+
+@pytest.mark.asyncio
+async def test_v7_teacher_problem_sources_filter_breakdown_and_redaction(
+    client: httpx.AsyncClient,
+) -> None:
+    """Verify teacher source_key/source_label/source_uid/source_url, SQL filter parity & internal redaction."""
+    hdr_coach = await login_as(client, "coach", "Coach123!")
+    hdr_stu = await login_as(client, "student", "Student123!")
+
+    created_ids: dict[str, str] = {}
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .limit(1)
+            )
+        ).scalar_one()
+
+        fixtures = [
+            # 1. AtCoder with missing/original source_series (inferred via pid prefix AT_)
+            dict(
+                slug="v7-src-at-abc133-e",
+                pid="AT_ABC133_E",
+                title="树上染色方案数",
+                source_series="original",
+                eval_spec={},
+            ),
+            # 2. Codeforces
+            dict(
+                slug="v7-src-cf1700c",
+                pid="CF1700C",
+                title="帮帮农夫差分",
+                source_series="codeforces",
+                eval_spec={},
+            ),
+            # 3. USACO with explicit source_meta
+            dict(
+                slug="v7-src-usaco-dec18-g2",
+                pid="USACO_DEC18_G2_862",
+                title="奶牛口味兼容性",
+                source_series="international_oi_usaco",
+                eval_spec={
+                    "source_meta": {
+                        "source": "international_oi_usaco",
+                        "sub_source": "usaco_gold",
+                        "source_uid": "usaco:862",
+                        "source_url": "https://usaco.org/index.php?page=viewproblem2&cpid=862",
+                    }
+                },
+            ),
+            # 4. LOJ & CSES
+            dict(
+                slug="v7-src-loj41190",
+                pid="LOJ41190",
+                title="经典线段树合并",
+                source_series="cses_classic",
+                eval_spec={},
+            ),
+            dict(
+                slug="v7-src-cses-2164",
+                pid="CSES_2164",
+                title="约瑟夫问题查询",
+                source_series="original",
+                eval_spec={},
+            ),
+            # 5. CCF / GESP + LEG_GESP override
+            dict(
+                slug="v7-src-gesp-2406",
+                pid="GESP240602T1",
+                title="平方之和",
+                source_series="ccf_gesp",
+                eval_spec={},
+            ),
+            dict(
+                slug="v7-src-leg-gesp310",
+                pid="LEG_GESP310",
+                title="GESP 三级模拟",
+                source_series="original",
+                eval_spec={"source_meta": {"source_uid": "leg:truing:GESP:GESP310"}},
+            ),
+            # 6. OI Mock + SQL underscore escape guard (ATM_901 must NOT match AT_!)
+            dict(
+                slug="v7-src-v7exm-037",
+                pid="V7EXM_P0_037",
+                title="社团招新配额",
+                source_series="oi_elite_mock",
+                eval_spec={},
+            ),
+            dict(
+                slug="v7-src-atm-901",
+                pid="ATM_901",
+                title="下划线转义回归验证",
+                source_series="original",
+                eval_spec={},
+            ),
+            # 7. Legacy bank with hostile internal handles / IPs that MUST be redacted
+            dict(
+                slug="qy-tr118-9999",
+                pid="LEG_TR118",
+                title="经典存量题测试",
+                source_series="cses_classic",
+                eval_spec={
+                    "source_meta": {
+                        "source_uid": "leg:truing:ybttg:TR118",
+                        "source_url": "http://198.51.100.10/p/TR118",
+                    }
+                },
+            ),
+            dict(
+                slug="qy-qy5158-5158",
+                pid="QY5158",
+                title="树状数组模板",
+                source_series="qycode_internal",
+                eval_spec={
+                    "source_meta": {
+                        "source_uid": "qycode:5158",
+                        "source_url": "https://192.168.1.50/p/5158",
+                    }
+                },
+            ),
+        ]
+        for fx in fixtures:
+            p = Problem(
+                tenant_id=tenant.id,
+                track_id=node.track_id,
+                node_id=node.id,
+                competition="oi",
+                kind="oi_code",
+                difficulty=3,
+                difficulty_rating=1500,
+                cognitive_level="T2",
+                quality_tier="A",
+                usage_pools=["practice_pool"],
+                audit_status="verified",
+                content_md="题目内容",
+                **fx,
+            )
+            db.add(p)
+            await db.flush()
+            created_ids[fx["pid"]] = p.id
+        await db.commit()
+
+    # Fetch full list & verify source_breakdown sum == total
+    r_all = await client.get(
+        "/api/v1/teacher/problems",
+        headers=hdr_coach,
+        params={"page_size": 100},
+    )
+    assert r_all.status_code == 200
+    body_all = r_all.json()
+    summary = body_all["summary"]
+    breakdown = summary["source_breakdown"]
+    assert len(breakdown) >= 7
+    assert sum(b["count"] for b in breakdown) == summary["total"]
+
+    # Verify 100% SQL <-> Python parity for EVERY source_key in breakdown!
+    for bucket in breakdown:
+        skey = bucket["key"]
+        r_flt = await client.get(
+            "/api/v1/teacher/problems",
+            headers=hdr_coach,
+            params={"source": skey, "page_size": 100},
+        )
+        assert r_flt.status_code == 200
+        fb = r_flt.json()
+        assert fb["total"] == bucket["count"], f"SQL/Python mismatch for {skey}: {fb['total']} != {bucket['count']}"
+        assert all(it["source_key"] == skey and it["source_label"] == bucket["label"] for it in fb["items"])
+
+    # Alias filtering & unknown filter
+    r_cf_alias = await client.get("/api/v1/teacher/problems", headers=hdr_coach, params={"source": "cf", "page_size": 100})
+    assert r_cf_alias.status_code == 200
+    assert any(it["pid"] == "CF1700C" for it in r_cf_alias.json()["items"])
+
+    r_unknown = await client.get("/api/v1/teacher/problems", headers=hdr_coach, params={"source": "nonexistent_src"})
+    assert r_unknown.status_code == 200
+    assert r_unknown.json()["total"] == 0
+
+    # Verify exact item fields across all fixture rows
+    by_pid = {it["pid"]: it for it in body_all["items"] if it["pid"] in created_ids}
+    assert by_pid["AT_ABC133_E"]["source_key"] == "atcoder"
+    assert by_pid["AT_ABC133_E"]["source_label"] == "AtCoder"
+    assert by_pid["AT_ABC133_E"]["source_uid"] == "ABC133_E"
+    assert by_pid["AT_ABC133_E"]["source_url"] == "https://atcoder.jp/contests/abc133/tasks/abc133_e"
+
+    assert by_pid["CF1700C"]["source_key"] == "codeforces"
+    assert by_pid["CF1700C"]["source_uid"] == "CF1700C"
+    assert by_pid["CF1700C"]["source_url"] == "https://codeforces.com/problemset/problem/1700/C"
+
+    assert by_pid["USACO_DEC18_G2_862"]["source_key"] == "usaco_intl"
+    assert by_pid["USACO_DEC18_G2_862"]["source_uid"] == "USACO_DEC18_G2_862"
+    assert by_pid["USACO_DEC18_G2_862"]["source_url"] == "https://usaco.org/index.php?page=viewproblem2&cpid=862"
+
+    assert by_pid["LOJ41190"]["source_key"] == "loj_cses"
+    assert by_pid["LOJ41190"]["source_uid"] == "LOJ41190"
+    assert by_pid["LOJ41190"]["source_url"] == "https://loj.ac/p/41190"
+
+    assert by_pid["CSES_2164"]["source_key"] == "loj_cses"
+    assert by_pid["CSES_2164"]["source_uid"] == "CSES_2164"
+    assert by_pid["CSES_2164"]["source_url"] == "https://cses.fi/problemset/task/2164"
+
+    assert by_pid["GESP240602T1"]["source_key"] == "ccf_gesp"
+    assert by_pid["GESP240602T1"]["source_uid"] == "GESP240602T1"
+    assert by_pid["GESP240602T1"]["source_url"] is None
+
+    assert by_pid["LEG_GESP310"]["source_key"] == "ccf_gesp"
+    assert by_pid["LEG_GESP310"]["source_uid"] == "GESP310"
+
+    assert by_pid["V7EXM_P0_037"]["source_key"] == "oi_mock"
+    assert by_pid["V7EXM_P0_037"]["source_uid"] == "V7EXM_P0_037"
+
+    # Underscore autoescape check: ATM_901 must stay oi_mock, NOT atcoder!
+    assert by_pid["ATM_901"]["source_key"] == "oi_mock"
+
+    # Legacy redaction check: ZERO leaks of qycode/truing/ybttg/IPs!
+    for legacy_pid in ("LEG_TR118", "QY5158"):
+        row = by_pid[legacy_pid]
+        assert row["source_key"] == "legacy_bank"
+        assert row["source_label"] == "存量题库精选"
+        assert row["source_uid"] is None
+        assert row["source_url"] is None
+        blob = f"{row['source_key']} {row['source_label']} {row['source_series']}".lower()
+        for forbidden in ("qycode", "truing", "ybttg", "198.51", "192.168"):
+            assert forbidden not in blob
+
+    # Detail drawer consistency + RBAC check
+    r_det_at = await client.get(f"/api/v1/teacher/problems/{created_ids['AT_ABC133_E']}", headers=hdr_coach)
+    assert r_det_at.status_code == 200
+    d_at = r_det_at.json()
+    assert d_at["source_key"] == "atcoder"
+    assert d_at["source_label"] == "AtCoder"
+    assert d_at["source_uid"] == "ABC133_E"
+    assert d_at["source_url"] == "https://atcoder.jp/contests/abc133/tasks/abc133_e"
+
+    r_det_leg = await client.get(f"/api/v1/teacher/problems/{created_ids['LEG_TR118']}", headers=hdr_coach)
+    assert r_det_leg.status_code == 200
+    d_leg = r_det_leg.json()
+    assert d_leg["source_key"] == "legacy_bank"
+    assert d_leg["source_uid"] is None
+    assert d_leg["source_url"] is None
+
+    r_stu_forbid = await client.get(f"/api/v1/teacher/problems/{created_ids['AT_ABC133_E']}", headers=hdr_stu)
+    assert r_stu_forbid.status_code == 403

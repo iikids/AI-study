@@ -73,6 +73,12 @@ from app.services.normalizers import (
     normalize_six_part_analysis,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
+from app.services.problem_sources import (
+    format_source_breakdown,
+    normalize_source_filter_key,
+    problem_source_key_sql_expr,
+    resolve_problem_source,
+)
 from app.services.smart_exam_service import (
     PRESET_BY_LEVEL,
     _get_preset_core_node_ids,
@@ -1365,6 +1371,7 @@ async def list_teacher_problems(
     node_id: str | None = Query(default=None),
     kind: str | None = Query(default=None),
     quality_tier: str | None = Query(default=None),
+    source: str | None = Query(default=None),
     source_series: str | None = Query(default=None),
     cognitive_level: str | None = Query(default=None),
     audit_status: str | None = Query(default=None),
@@ -1445,6 +1452,16 @@ async def list_teacher_problems(
     multi_sol_count = int(
         (await db.execute(select(func.count()).select_from(multi_sol_subq))).scalar() or 0
     )
+    src_key_expr = problem_source_key_sql_expr()
+    src_rows = (
+        await db.execute(
+            select(src_key_expr.label("source_key"), func.count(Problem.id))
+            .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+            .where(*base_filters)
+            .group_by(src_key_expr)
+        )
+    ).all()
+    source_breakdown = format_source_breakdown({str(k): int(c or 0) for k, c in src_rows})
     catalog_summary = {
         "total": int(summary_row[0] or 0),
         "verified": int(summary_row[1] or 0),
@@ -1452,6 +1469,7 @@ async def list_teacher_problems(
         "needs_fix": int(summary_row[3] or 0),
         "exam_reserved": int(summary_row[4] or 0),
         "multi_solution": multi_sol_count,
+        "source_breakdown": source_breakdown,
     }
 
     filters = list(base_filters)
@@ -1491,6 +1509,9 @@ async def list_teacher_problems(
         filters.append(Problem.kind == kind.strip())
     if quality_tier and quality_tier.strip():
         filters.append(func.upper(Problem.quality_tier) == quality_tier.strip().upper())
+    norm_source = normalize_source_filter_key(source)
+    if norm_source:
+        filters.append(src_key_expr == norm_source)
     if source_series and source_series.strip():
         filters.append(func.lower(Problem.source_series) == source_series.strip().lower())
     if cognitive_level and cognitive_level.strip():
@@ -1511,7 +1532,14 @@ async def list_teacher_problems(
         filters.append(Problem.id.in_(sol_subq))
     if q and q.strip():
         like = f"%{q.strip()}%"
-        filters.append(or_(Problem.title.ilike(like), Problem.pid.ilike(like), Problem.slug.ilike(like)))
+        filters.append(
+            or_(
+                Problem.title.ilike(like),
+                Problem.pid.ilike(like),
+                Problem.slug.ilike(like),
+                Problem.source_series.ilike(like),
+            )
+        )
 
     total = int(
         (
@@ -1537,6 +1565,7 @@ async def list_teacher_problems(
                 Problem.cognitive_level,
                 Problem.quality_tier,
                 Problem.source_series,
+                Problem.eval_spec,
                 Problem.usage_pools,
                 Problem.audit_status,
                 Problem.audit_notes,
@@ -1580,8 +1609,15 @@ async def list_teacher_problems(
         ).all()
         sol_stats = {pid: (int(tot or 0), int(ver or 0)) for pid, tot, ver in s_rows}
 
-    return {
-        "items": [
+    items_out: list[dict[str, Any]] = []
+    for r in rows:
+        src_info = resolve_problem_source(
+            source_series=r.source_series,
+            pid=r.pid,
+            slug=r.slug,
+            eval_spec=r.eval_spec,
+        )
+        items_out.append(
             {
                 "id": r.id,
                 "pid": r.pid,
@@ -1596,7 +1632,11 @@ async def list_teacher_problems(
                 "difficulty_rating": int(r.difficulty_rating or 1000),
                 "cognitive_level": r.cognitive_level or "T2",
                 "quality_tier": r.quality_tier or "A",
-                "source_series": r.source_series or "original",
+                "source_key": src_info["source_key"],
+                "source_label": src_info["source_label"],
+                "source_series": src_info["source_series"],
+                "source_uid": src_info["source_uid"],
+                "source_url": src_info["source_url"],
                 "usage_pools": list(r.usage_pools or ["practice_pool"]),
                 "is_exam_reserved": "exam_reserved" in (r.usage_pools or []),
                 "audit_status": r.audit_status or "unreviewed",
@@ -1609,8 +1649,10 @@ async def list_teacher_problems(
                 "verified_solution_count": sol_stats.get(r.id, (0, 0))[1],
                 "tags": r.tags or [],
             }
-            for r in rows
-        ],
+        )
+
+    return {
+        "items": items_out,
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -1668,6 +1710,12 @@ async def get_teacher_problem_detail(
 
     sols_sorted = sorted(problem.solutions or [], key=lambda s: int(s.sort_order or 0))
     pools = list(problem.usage_pools or ["practice_pool"])
+    src_info = resolve_problem_source(
+        source_series=problem.source_series,
+        pid=problem.pid,
+        slug=problem.slug,
+        eval_spec=problem.eval_spec,
+    )
     return {
         "id": problem.id,
         "pid": problem.pid,
@@ -1683,7 +1731,11 @@ async def get_teacher_problem_detail(
         "difficulty_rating": int(problem.difficulty_rating or 1000),
         "cognitive_level": problem.cognitive_level or "T2",
         "quality_tier": problem.quality_tier or "A",
-        "source_series": problem.source_series or "original",
+        "source_key": src_info["source_key"],
+        "source_label": src_info["source_label"],
+        "source_series": src_info["source_series"],
+        "source_uid": src_info["source_uid"],
+        "source_url": src_info["source_url"],
         "usage_pools": pools,
         "is_exam_reserved": "exam_reserved" in pools,
         "copyright_status": problem.copyright_status or "clean",

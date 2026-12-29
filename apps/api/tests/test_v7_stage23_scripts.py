@@ -1342,3 +1342,56 @@ int main() {
         ).scalar_one()
         assert p_spj_db.audit_status == "verified"
         assert "checker_type: testlib" in (p_spj_db.config_yaml or "")
+
+
+def test_v7_importer_source_meta_and_series_normalization() -> None:
+    """Verify v7_import_verified_batch preserves clean source_meta and blocks internal handle/IP leaks."""
+    from app.services.problem_sources import build_source_meta_from_item, resolve_problem_source
+    from v7_import_verified_batch import _resolve_import_source_series
+
+    at_item = {
+        "pid": "AT_ARC143_B",
+        "source": "atcoder",
+        "sub_source": "atcoder_arc",
+        "source_uid": "atcoder:arc143_b",
+        "url": "https://atcoder.jp/contests/arc143/tasks/arc143_b",
+    }
+    assert _resolve_import_source_series(at_item, "AT_ARC143_B", default="original") == "atcoder"
+    at_meta = build_source_meta_from_item(at_item)
+    assert at_meta == {
+        "source": "atcoder",
+        "sub_source": "atcoder_arc",
+        "source_uid": "ARC143_B",
+        "source_url": "https://atcoder.jp/contests/arc143/tasks/arc143_b",
+    }
+    resolved_at = resolve_problem_source(
+        source_series="atcoder",
+        pid="AT_ARC143_B",
+        eval_spec={"source_meta": at_meta},
+    )
+    assert resolved_at["source_key"] == "atcoder"
+    assert resolved_at["source_label"] == "AtCoder"
+    assert resolved_at["source_uid"] == "ARC143_B"
+    assert resolved_at["source_url"] == "https://atcoder.jp/contests/arc143/tasks/arc143_b"
+
+    leg_item = {
+        "pid": "LEG_TR118",
+        "source": "cses_classic",
+        "source_series": "cses_classic",
+        "sub_source": "legacy_ybt_classic",
+        "source_uid": "leg:truing:ybttg:TR118",
+        "url": "http://198.51.100.10/problem/TR118",
+    }
+    assert _resolve_import_source_series(leg_item, "LEG_TR118", default="original") == "legacy_bank"
+    leg_meta = build_source_meta_from_item(leg_item)
+    assert "source_uid" not in leg_meta
+    assert "source_url" not in leg_meta
+
+    leg_gesp = {
+        "pid": "LEG_GESP310",
+        "source": "ccf_icpc",
+        "sub_source": "legacy_gesp",
+        "source_uid": "leg:truing:GESP:GESP310",
+    }
+    assert _resolve_import_source_series(leg_gesp, "LEG_GESP310", default="original") == "ccf_gesp"
+    assert build_source_meta_from_item(leg_gesp)["source_uid"] == "GESP310"

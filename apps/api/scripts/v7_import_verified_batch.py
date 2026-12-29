@@ -81,10 +81,26 @@ from app.services.normalizers import (  # noqa: E402
     normalize_dimension_weights,
     normalize_six_part_analysis,
 )
+from app.services.problem_sources import (  # noqa: E402
+    build_source_meta_from_item,
+    sanitize_source_series,
+)
 from app.services.v3_helpers import invalidate_v3_curriculum_cache  # noqa: E402
 
 DEFAULT_MAX_ZIP_BYTES = 250 * 1024  # 250 KB strict compact cap per problem testdata.zip
 _AUDITOR_TAG = "v7_dual_neon_xhigh"
+
+
+def _resolve_import_source_series(item: dict[str, Any], pid: str, *, default: str) -> str:
+    raw_ss = str(item.get("source_series") or "").strip()
+    raw_src = str(item.get("source") or "").strip()
+    pid_u = (pid or "").strip().upper()
+    chosen = raw_ss or raw_src or default
+    if pid_u.startswith("LEG_GESP") and not raw_ss:
+        chosen = "ccf_gesp"
+    elif pid_u.startswith("LEG_") and chosen.lower() in ("", "original", "cses_classic"):
+        chosen = "legacy_bank"
+    return sanitize_source_series(chosen)
 
 
 def load_input_items(inputs: list[Path]) -> list[dict[str, Any]]:
@@ -1184,7 +1200,11 @@ async def run_mode_import_objective(
                     .where(Problem.tenant_id == tenant_id, Problem.slug == slug)
                 )
             ).scalar_one_or_none()
-            eval_spec = {"type": "objective", "questions": norm_qs}
+            eval_spec: dict[str, Any] = {"type": "objective", "questions": norm_qs}
+            source_meta = build_source_meta_from_item(item)
+            if source_meta:
+                eval_spec["source_meta"] = source_meta
+            resolved_series = _resolve_import_source_series(item, pid, default="gesp")
             if existing is None:
                 prob = Problem(
                     tenant_id=tenant_id,
@@ -1198,7 +1218,7 @@ async def run_mode_import_objective(
                     difficulty=int(item.get("difficulty") or 2),
                     difficulty_rating=int(item.get("difficulty_rating") or 1000),
                     cognitive_level=str(item.get("cognitive_level") or "T2"),
-                    source_series=str(item.get("source_series") or "gesp"),
+                    source_series=resolved_series,
                     quality_tier=str(item.get("quality_tier") or "A"),
                     usage_pools=pools,
                     copyright_status="clean",
@@ -1234,7 +1254,8 @@ async def run_mode_import_objective(
                 prob.title = str(item["title"]).strip()[:200]
                 prob.difficulty = int(item.get("difficulty") or prob.difficulty)
                 prob.difficulty_rating = int(item.get("difficulty_rating") or prob.difficulty_rating)
-                prob.source_series = str(item.get("source_series") or prob.source_series)
+                if item.get("source_series") or item.get("source"):
+                    prob.source_series = resolved_series
                 prob.quality_tier = str(item.get("quality_tier") or prob.quality_tier)
                 prob.usage_pools = pools
                 prob.content_md = content_md
@@ -1758,6 +1779,8 @@ async def run_mode_import_coding(
                 f"{bres['subtask_count']} Subtask / {bres['case_count']} 点, "
                 f"zip={bres['zip_size']}B"
             )
+            resolved_series = _resolve_import_source_series(item, pid, default="original")
+            source_meta = build_source_meta_from_item(item)
             if existing is None:
                 prob = Problem(
                     tenant_id=tenant_id,
@@ -1771,13 +1794,14 @@ async def run_mode_import_coding(
                     difficulty=int(item.get("difficulty") or 3),
                     difficulty_rating=int(item.get("difficulty_rating") or 1600),
                     cognitive_level=str(item.get("cognitive_level") or "T3"),
-                    source_series=str(item.get("source_series") or "original"),
+                    source_series=resolved_series,
                     quality_tier=str(item.get("quality_tier") or "A"),
                     usage_pools=pools,
                     copyright_status="clean",
                     dimension_weights=normalize_dimension_weights(item.get("dimension_weights")),
                     content_md=str(item["content_md"]).strip(),
                     tags=list(item.get("tags") or []),
+                    eval_spec={"source_meta": source_meta} if source_meta else {},
                     time_limit_ms=int(item.get("time_limit_ms") or 1000),
                     memory_limit_mb=int(item.get("memory_limit_mb") or 256),
                     config_yaml=bres["config_yaml"],
@@ -1800,11 +1824,14 @@ async def run_mode_import_coding(
                 prob.difficulty = int(item.get("difficulty") or prob.difficulty)
                 prob.difficulty_rating = int(item.get("difficulty_rating") or prob.difficulty_rating)
                 prob.cognitive_level = str(item.get("cognitive_level") or prob.cognitive_level)
-                prob.source_series = str(item.get("source_series") or prob.source_series)
+                if item.get("source_series") or item.get("source"):
+                    prob.source_series = resolved_series
                 prob.quality_tier = str(item.get("quality_tier") or prob.quality_tier)
                 prob.usage_pools = pools
                 prob.content_md = str(item["content_md"]).strip()
                 prob.tags = list(item.get("tags") or prob.tags)
+                if source_meta:
+                    prob.eval_spec = {**(prob.eval_spec or {}), "source_meta": source_meta}
                 prob.time_limit_ms = int(item.get("time_limit_ms") or prob.time_limit_ms)
                 prob.memory_limit_mb = int(item.get("memory_limit_mb") or prob.memory_limit_mb)
                 prob.config_yaml = bres["config_yaml"]

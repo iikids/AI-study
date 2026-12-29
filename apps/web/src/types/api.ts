@@ -2177,6 +2177,12 @@ export interface StressTestResponse {
   elapsed_ms?: number;
 }
 
+export interface ProblemSourceBreakdownItem {
+  key: string;
+  label: string;
+  count: number;
+}
+
 export interface TeacherProblemListItem extends ProblemListItem {
   audit_status?: ProblemAuditStatus;
   audit_notes?: string | null;
@@ -2185,6 +2191,10 @@ export interface TeacherProblemListItem extends ProblemListItem {
   solution_count?: number;
   verified_solution_count?: number;
   is_exam_reserved?: boolean;
+  source_key?: string;
+  source_label?: string;
+  source_uid?: string | null;
+  source_url?: string | null;
   solutions_summary?: Array<{
     id?: string;
     approach_name: string;
@@ -2205,6 +2215,7 @@ export interface TeacherProblemsResponse {
     needs_fix: number;
     exam_reserved: number;
     multi_solution: number;
+    source_breakdown?: ProblemSourceBreakdownItem[];
   };
 }
 
@@ -2216,4 +2227,8 @@ export interface TeacherProblemDetail extends ProblemDetail {
   is_exam_reserved?: boolean;
   solution_count?: number;
   verified_solution_count?: number;
+  source_key?: string;
+  source_label?: string;
+  source_uid?: string | null;
+  source_url?: string | null;
 }

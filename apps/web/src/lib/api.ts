@@ -1299,6 +1299,7 @@ export const api = {
     node_id?: string;
     quality_tier?: string;
     cognitive_level?: string;
+    source?: string;
     source_series?: string;
     audit_status?: string;
     min_solutions?: number;

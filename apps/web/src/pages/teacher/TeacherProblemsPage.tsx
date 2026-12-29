@@ -10,6 +10,7 @@ import {
   Code2,
   Copy,
   Cpu,
+  ExternalLink,
   Eye,
   Layers,
   Lock,
@@ -44,20 +45,54 @@ type ProblemsTab = 'catalog' | 'authoring' | 'queue';
 
 const PAGE_SIZE = 25;
 
-const SOURCE_SERIES_OPTIONS = [
-  { value: '', label: '全部题源' },
-  { value: 'ccf_gesp', label: 'CCF GESP' },
-  { value: 'ccf_csp_j', label: 'CCF CSP-J' },
-  { value: 'ccf_csp_s', label: 'CCF CSP-S' },
-  { value: 'ccf_noip', label: 'CCF NOIP' },
-  { value: 'codeforces', label: 'Codeforces' },
-  { value: 'atcoder_abc', label: 'AtCoder ABC' },
-  { value: 'atcoder_edpc', label: 'AtCoder EDPC' },
-  { value: 'cses', label: 'CSES' },
-  { value: 'usaco', label: 'USACO' },
-  { value: 'joi', label: 'JOI' },
-  { value: 'classic_original', label: '经典原创' },
+const DEFAULT_SOURCE_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: 'ccf_gesp', label: 'CCF / GESP 真题' },
+  { key: 'codeforces', label: 'Codeforces 精选' },
+  { key: 'atcoder', label: 'AtCoder' },
+  { key: 'usaco_intl', label: 'USACO / 国际赛' },
+  { key: 'loj_cses', label: 'LOJ / CSES 经典' },
+  { key: 'oi_mock', label: '国内模拟 / 原创' },
+  { key: 'legacy_bank', label: '存量题库精选' },
 ];
+
+const SOURCE_BADGE_CLS: Record<string, string> = {
+  ccf_gesp:
+    'bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/60 dark:text-sky-300 dark:border-blue-800',
+  codeforces:
+    'bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800',
+  atcoder:
+    'bg-cyan-50 text-cyan-700 border-cyan-200/80 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800',
+  usaco_intl:
+    'bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800',
+  loj_cses:
+    'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800',
+  oi_mock:
+    'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+  legacy_bank:
+    'bg-slate-100 text-slate-600 border-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+};
+
+function isSafeHttpsUrl(url?: string | null): url is string {
+  return Boolean(url && /^https:\/\/[^\s]+$/i.test(url.trim()));
+}
+
+const SourceBadge: React.FC<{ sourceKey?: string; label?: string | null }> = ({
+  sourceKey,
+  label,
+}) => {
+  const display =
+    label ||
+    DEFAULT_SOURCE_OPTIONS.find((o) => o.key === sourceKey)?.label ||
+    '存量题库精选';
+  const cls = (sourceKey && SOURCE_BADGE_CLS[sourceKey]) || SOURCE_BADGE_CLS.legacy_bank;
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-medium whitespace-nowrap ${cls}`}
+    >
+      {display}
+    </span>
+  );
+};
 
 const KIND_LABELS: Record<ProblemKind, string> = {
   oi_objective: 'OI 客观',
@@ -119,7 +154,7 @@ export const TeacherProblemsPage: React.FC = () => {
 
   // Tab 1: V7 Teacher Problem Catalog state
   const [query, setQuery] = useState('');
-  const [sourceSeries, setSourceSeries] = useState('');
+  const [sourceFilter, setSourceFilter] = useState('');
   const [qualityTier, setQualityTier] = useState('');
   const [cognitiveLevel, setCognitiveLevel] = useState('');
   const [auditStatus, setAuditStatus] = useState<'' | ProblemAuditStatus>('');
@@ -172,7 +207,7 @@ export const TeacherProblemsPage: React.FC = () => {
     setPage(1);
   }, [
     query,
-    sourceSeries,
+    sourceFilter,
     qualityTier,
     cognitiveLevel,
     auditStatus,
@@ -187,7 +222,7 @@ export const TeacherProblemsPage: React.FC = () => {
     try {
       const res = await api.getTeacherProblems({
         q: query.trim() || undefined,
-        source_series: sourceSeries || undefined,
+        source: sourceFilter || undefined,
         quality_tier: qualityTier || undefined,
         cognitive_level: cognitiveLevel || undefined,
         audit_status: auditStatus || undefined,
@@ -209,7 +244,7 @@ export const TeacherProblemsPage: React.FC = () => {
     }
   }, [
     query,
-    sourceSeries,
+    sourceFilter,
     qualityTier,
     cognitiveLevel,
     auditStatus,
@@ -470,6 +505,47 @@ export const TeacherProblemsPage: React.FC = () => {
             </div>
           )}
 
+          {/* Compact Source Breakdown Strip (Clickable 1-Click Source Filter) */}
+          {catalogSummary?.source_breakdown && catalogSummary.source_breakdown.length > 0 && (
+            <div
+              data-testid="teacher-source-breakdown"
+              className="flex flex-wrap items-center gap-1.5 text-xs"
+            >
+              <span className="text-[11px] font-medium text-slate-400 mr-1">题目来源</span>
+              <button
+                type="button"
+                onClick={() => setSourceFilter('')}
+                className={`h-7 px-2.5 rounded-full border text-[11px] font-medium transition-colors ${
+                  !sourceFilter
+                    ? 'border-blue-600 bg-blue-600 text-white'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-blue-400'
+                }`}
+              >
+                全部 {catalogSummary.total.toLocaleString()}
+              </button>
+              {catalogSummary.source_breakdown.map((sb) => {
+                const active = sourceFilter === sb.key;
+                return (
+                  <button
+                    key={sb.key}
+                    type="button"
+                    onClick={() => setSourceFilter(active ? '' : sb.key)}
+                    className={`h-7 px-2.5 rounded-full border text-[11px] font-medium inline-flex items-center gap-1.5 tabular-nums transition-colors ${
+                      active
+                        ? 'border-blue-600 bg-blue-600 text-white'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-blue-400'
+                    }`}
+                  >
+                    <span>{sb.label}</span>
+                    <span className={active ? 'text-blue-100' : 'text-slate-400'}>
+                      {sb.count.toLocaleString()}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Filter Bar */}
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
@@ -508,14 +584,21 @@ export const TeacherProblemsPage: React.FC = () => {
             </select>
 
             <select
-              aria-label="题源筛选"
-              value={sourceSeries}
-              onChange={(e) => setSourceSeries(e.target.value)}
+              aria-label="题目来源筛选"
+              data-testid="teacher-source-filter"
+              value={sourceFilter}
+              onChange={(e) => setSourceFilter(e.target.value)}
               className="h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-700 dark:text-slate-200"
             >
-              {SOURCE_SERIES_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+              <option value="">全部来源</option>
+              {(catalogSummary?.source_breakdown && catalogSummary.source_breakdown.length > 0
+                ? catalogSummary.source_breakdown
+                : DEFAULT_SOURCE_OPTIONS.map((o) => ({ ...o, count: null as number | null }))
+              ).map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.count != null
+                    ? `${opt.label} (${opt.count.toLocaleString()})`
+                    : opt.label}
                 </option>
               ))}
             </select>
@@ -578,7 +661,7 @@ export const TeacherProblemsPage: React.FC = () => {
             </button>
 
             {(query ||
-              sourceSeries ||
+              sourceFilter ||
               qualityTier ||
               cognitiveLevel ||
               auditStatus ||
@@ -589,7 +672,7 @@ export const TeacherProblemsPage: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setQuery('');
-                  setSourceSeries('');
+                  setSourceFilter('');
                   setQualityTier('');
                   setCognitiveLevel('');
                   setAuditStatus('');
@@ -622,6 +705,7 @@ export const TeacherProblemsPage: React.FC = () => {
                     <tr className="border-b border-slate-100 dark:border-slate-800 text-[11px] font-semibold text-slate-400">
                       <th className="py-3 pl-5 pr-2.5 w-24">题号</th>
                       <th className="py-3 px-2.5">题目与题池</th>
+                      <th className="py-3 px-2.5 w-44">题目来源</th>
                       <th className="py-3 px-2.5 w-28">审核状态</th>
                       <th className="py-3 px-2.5 w-24">解法</th>
                       <th className="py-3 px-2.5 w-20">Rating</th>
@@ -665,6 +749,31 @@ export const TeacherProblemsPage: React.FC = () => {
                                   <Lock className="w-2.5 h-2.5" />
                                   考试隔离池
                                 </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-2.5">
+                            <div className="space-y-0.5 min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <SourceBadge sourceKey={p.source_key} label={p.source_label} />
+                                {isSafeHttpsUrl(p.source_url) && (
+                                  <a
+                                    href={p.source_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    title="查看原题链接"
+                                    aria-label={`打开 ${p.title} 原题链接`}
+                                    className="text-slate-400 hover:text-blue-600 dark:hover:text-sky-400 transition-colors shrink-0"
+                                  >
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                              {p.source_uid && (
+                                <div className="font-mono text-[11px] text-slate-400 truncate max-w-[168px]">
+                                  {p.source_uid}
+                                </div>
                               )}
                             </div>
                           </td>
@@ -942,6 +1051,9 @@ export const TeacherProblemsPage: React.FC = () => {
                     {detail?.title || '加载题目详情...'}
                   </h2>
                   {detail && <AuditStatusBadge status={detail.audit_status} />}
+                  {detail && (
+                    <SourceBadge sourceKey={detail.source_key} label={detail.source_label} />
+                  )}
                 </div>
                 {detail?.audited_at && (
                   <div className="text-[11px] text-slate-400 mt-0.5 tabular-nums">
@@ -1013,6 +1125,49 @@ export const TeacherProblemsPage: React.FC = () => {
                 </div>
               ) : detail ? (
                 <>
+                  {/* Problem Source Metadata Strip */}
+                  <div
+                    data-testid="teacher-detail-source-meta"
+                    className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-slate-400">题目来源</span>
+                        <SourceBadge sourceKey={detail.source_key} label={detail.source_label} />
+                      </div>
+                      {detail.source_uid && (
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-slate-400">原题编号</span>
+                          <span className="font-mono font-medium text-slate-700 dark:text-slate-200">
+                            {detail.source_uid}
+                          </span>
+                        </div>
+                      )}
+                      {detail.source_series &&
+                        detail.source_series !== detail.source_label &&
+                        detail.source_series !== detail.source_key &&
+                        !/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(detail.source_series) && (
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-slate-400">系列</span>
+                            <span className="font-mono text-slate-600 dark:text-slate-300">
+                              {detail.source_series}
+                            </span>
+                          </div>
+                        )}
+                    </div>
+                    {isSafeHttpsUrl(detail.source_url) && (
+                      <a
+                        href={detail.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-blue-600 dark:text-sky-400 font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
+                      >
+                        原题链接
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                  </div>
+
                   {/* Quick Audit Control Strip */}
                   <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/50 p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
