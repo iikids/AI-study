@@ -1,0 +1,930 @@
+[
+  {
+    "id": "4fe3572e-075e-4dbc-b5b4-2218820fb1ed",
+    "pid": "CF1113A",
+    "code": "CF1113A",
+    "slug": "qy-cf1113a-3910",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "贪心闭式等差数列公式",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, v;\n    if (!(cin >> n >> v)) return 0;\n\n    long long total_dist = n - 1;\n    if (v >= total_dist) {\n        cout << total_dist << '\\n';\n        return 0;\n    }\n\n    long long extra = total_dist - v;\n    long long cost = v + extra * (extra + 3) / 2;\n    cout << cost << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "有 $n$ 座位于直线上的城市（编号 $1 \\sim n$），相邻相距 $1$ 公里，油箱容量为 $v$ 升且初始为空，每公里耗油 $1$ 升，在第 $i$ 座城市加油单价为 $i$ 美元，求从城市 $1$ 抵达城市 $n$ 的最小总油费。",
+          "brute_force_bottleneck": "若盲目枚举在每座城市购买多少升油，搜索树呈指数级膨胀；即便使用带油箱余量状态的二维 DP 也需要 $O(nv)$ 时间与额外数组空间，而本题油价严格单调递增，完全无需模拟过程。",
+          "core_insight_walkthrough": "全程固定需要消耗总油量 $D = n - 1$ 升。因为油价按城市编号 $1 < 2 < \\dots < n$ 严格递增，任何一升油都应尽量在最靠左（最便宜）且油箱容量允许的城市购买。若 $v \\ge D$，在城市 $1$ 一次性买足 $D$ 升即可，花费 $D$；否则在城市 $1$ 先加满 $v$ 升（花费 $v$），随后每向前行驶 $1$ 公里油箱恰好空出 $1$ 升，就在当前城市立刻补购 $1$ 升，直到累计买满 $D$ 升为止——即在第 $2, 3, \\dots, D - v + 1$ 座城市各买 $1$ 升。令 $k = D - v = n - 1 - v$，总花费为 $v + \\sum_{i=2}^{k+1} i = v + \\frac{k(k+3)}{2}$。",
+          "pitfalls": "- 当油箱容量 v >= n - 1 时，只需买 n - 1 升而非加满油箱 v 升，漏判会导致多买无用燃油。\n- 等差数列求和范围是 2 到 n - v（共 k = n - 1 - v 项），注意上界不是 n - v + 1。\n- 使用 long long 存储中间乘积与结果，防止数据扩展至大整数时发生 32 位溢出。",
+          "annotated_code_notes": "读入 `n` 与 `v` 并计算总路程 `total_dist = n - 1`；若 `v >= total_dist` 直接输出 `total_dist`，否则计算还需补购的升数 `extra = total_dist - v` 并套用等差数列闭式公式 `v + extra * (extra + 3) / 2` 输出。",
+          "pattern_mantra": "油价递增越早买，首城加满莫徘徊；剩余每城补一升，等差求和一步裁。"
+        }
+      },
+      {
+        "approach_name": "油量状态动态规划（滚动完全背包）",
+        "time_complexity": "O(n * min(n, v))",
+        "space_complexity": "O(min(n, v))",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, v;\n    if (!(cin >> n >> v)) return 0;\n\n    if (n <= 1) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    int cap = min(v, n - 1);\n    const long long kInf = (1LL << 60);\n    vector<long long> dp(cap + 1, kInf);\n    dp[0] = 0;\n\n    for (int city = 1; city < n; ++city) {\n        for (int fuel = 1; fuel <= cap; ++fuel) {\n            if (dp[fuel - 1] + city < dp[fuel]) {\n                dp[fuel] = dp[fuel - 1] + city;\n            }\n        }\n        for (int fuel = 0; fuel < cap; ++fuel) {\n            dp[fuel] = dp[fuel + 1];\n        }\n        dp[cap] = kInf;\n    }\n\n    cout << dp[0] << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将旅行抽象为沿城市 $1 \\to n$ 推进的多阶段决策问题：在每座城市可选择购买任意整数升油（不超过有效油箱上限 $\\min(v, n-1)$），随后消耗 $1$ 升油前往下一座城市，求到达城市 $n$ 时的最小总花费。",
+          "brute_force_bottleneck": "若在状态转移时显式枚举当前城市购买的油量 $k \\in [0, v - f]$，三层循环复杂度会达到 $O(n v^2)$；实际上同一城市的连续购油具有完全背包结构，可降掉一维枚举。",
+          "core_insight_walkthrough": "设 `dp[fuel]` 表示刚抵达当前城市时油箱恰好剩余 `fuel` 升油的最小总花费，有效容量上界可截断为 `cap = min(v, n - 1)`。在城市 `city` 内：第一步做完全背包松弛，正序枚举 `fuel = 1..cap` 执行 `dp[fuel] = min(dp[fuel], dp[fuel - 1] + city)`，等价于在该城购买任意升数燃油；第二步开往 `city + 1` 消耗 $1$ 升油，整体将数组左移一位 `dp[fuel] = dp[fuel + 1]` 并将 `dp[cap]` 置为无穷大。抵达城市 $n$ 后，`dp[0]` 即最优总花费（即使油价任意非单调也完全成立）。",
+          "pitfalls": "- 有效容量上界应取 cap = min(v, n - 1)，避免 v 远大于 n 时白白扩大 DP 状态维数。\n- 买油转移必须按 fuel 从小到大正序遍历，这样才能体现同一城市可多次购买 1 升油的完全背包语义。\n- 驶往下一城时必须把 dp[cap] 重置为 kInf，否则会残留上一城满油状态的脏数据。",
+          "annotated_code_notes": "用一维滚动数组 `dp[0..cap]` 初始化 `dp[0] = 0`；对 `city = 1..n-1` 依次执行正序购油完全背包更新与行驶左移一位消耗 $1$ 升油，循环结束后输出 `dp[0]`。",
+          "pattern_mantra": "逐城推演油箱态，正序加一拟买油；行进左移耗一升，通解无惧价起伏。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "6875c16f-c549-4f1d-a6fa-a27f437e734f",
+    "pid": "CF1138A",
+    "code": "CF1138A",
+    "slug": "qy-cf1138a-3915",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "连续同色游程压缩（单遍在线扫描）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    int prev_type = 0;\n    int prev_run = 0;\n    int cur_run = 0;\n    int best_half = 0;\n\n    for (int i = 0; i < n; ++i) {\n        int t;\n        cin >> t;\n        if (t == prev_type) {\n            ++cur_run;\n        } else {\n            best_half = max(best_half, min(prev_run, cur_run));\n            prev_run = cur_run;\n            cur_run = 1;\n            prev_type = t;\n        }\n    }\n    best_half = max(best_half, min(prev_run, cur_run));\n\n    cout << best_half * 2 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 $n$（$2 \\le n \\le 10^5$）的 $1/2$ 序列，求最长的合法连续子段长度，要求子段总长为偶数且前半段全为同一种寿司、后半段全为另一种寿司。",
+          "brute_force_bottleneck": "枚举所有起止区间 $[l, r]$ 再逐一检查前后两半是否纯色且互异，时间复杂度为 $O(n^3)$ 或 $O(n^2)$，在 $n = 10^5$ 规模下必然触发 TLE。",
+          "core_insight_walkthrough": "任意合法子段必然横跨且仅横跨一对相邻的极长同色连续段（游程）。若将原序列压缩成相邻极长同色块长度 $L_1, L_2, \\dots, L_m$，则相邻两块 $L_k$ 与 $L_{k+1}$ 必为异色，围绕二者交界处最多能各取 $\\min(L_k, L_{k+1})$ 块寿司，形成长度为 $2 \\min(L_k, L_{k+1})$ 的合法子段。因此无需存储原数组，在线读入时仅维护上一块长度 `prev_run` 与当前块长度 `cur_run`，每当寿司类型切换以及扫描结束时用 `min(prev_run, cur_run)` 更新答案即可。",
+          "pitfalls": "- 循环结束后必须对最后一对 (prev_run, cur_run) 再结算一次，否则当最长合法子段落在序列末尾时会被漏算。\n- 最终输出的是子段总长度 2 * best_half，切勿错输出半长 best_half。\n- 首个元素进入时 prev_run = 0，min(0, 0) = 0 不会误污染答案。",
+          "annotated_code_notes": "流式读入每个 `t`：与 `prev_type` 相同则 `++cur_run`；不同时结算 `min(prev_run, cur_run)`，并滚动更新 `prev_run = cur_run`、`cur_run = 1`、`prev_type = t`。循环后再结算末段并输出 `best_half * 2`。",
+          "pattern_mantra": "同色压块成游程，异色相邻定乾坤；两段取小乘以二，末段莫忘再核分。"
+        }
+      },
+      {
+        "approach_name": "答案二分 + 前缀和区间纯色判定",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> pref_one(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        int x;\n        cin >> x;\n        pref_one[i] = pref_one[i - 1] + (x == 1 ? 1 : 0);\n    }\n\n    auto feasible = [&](int half) -> bool {\n        if (half == 0) return true;\n        for (int split = half; split <= n - half; ++split) {\n            int left_ones = pref_one[split] - pref_one[split - half];\n            int right_ones = pref_one[split + half] - pref_one[split];\n            if ((left_ones == half && right_ones == 0) ||\n                (left_ones == 0 && right_ones == half)) {\n                return true;\n            }\n        }\n        return false;\n    };\n\n    int lo = 1, hi = n / 2, best_half = 0;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (feasible(mid)) {\n            best_half = mid;\n            lo = mid + 1;\n        } else {\n            hi = mid - 1;\n        }\n    }\n\n    cout << best_half * 2 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "需要求最大合法子段长度 $2k$，等价于求最大可行半长 $k \\in [1, \\lfloor n/2 \\rfloor]$，使得存在分界点 `split` 满足区间 `[split - k + 1, split]` 与 `[split + 1, split + k]` 恰好一侧全为 $1$、另一侧全为 $2$。",
+          "brute_force_bottleneck": "若直接从大到小线性枚举半长 $k$ 再逐个分界点检验，最坏时间复杂度仍高达 $O(n^2)$；必须利用可行性的单调性与前缀和 $O(1)$ 区间计数来加速。",
+          "core_insight_walkthrough": "半长 $k$ 具有严格单调性：若存在长度为 $2k$ 的合法子段，将其左右两端各去掉 $1$ 块寿司必然得到长度为 $2(k-1)$ 的合法子段。因此可在 $[1, \\lfloor n/2 \\rfloor]$ 上二分最大可行半长 `mid`。预处理前缀数组 `pref_one[i]` 记录前 $i$ 个位置中类型 $1$ 的个数：长度为 `half` 的区间全为 $1$ 当且仅当区间内 $1$ 的个数为 `half`，全为 $2$ 当且仅当为 $0$。`feasible(half)` 只需枚举分界点 `split` 做 $O(1)$ 判定，单次检验 $O(n)$，总时间 $O(n \\log n)$。",
+          "pitfalls": "- 枚举分界点 split 的合法闭区间为 [half, n - half]，越界会访问负下标或超出 pref_one[n]。\n- 两种合法排布（左 1 右 2 与左 2 右 1）必须同时判定，漏掉任意一种都会在部分样例上 WA。\n- 二分的是半长 half，最终输出务必乘以 2。",
+          "annotated_code_notes": "构建 `1`-based 前缀和 `pref_one`；lambda `feasible(half)` 在 `[half, n - half]` 扫描所有中分点，利用两次前缀相减 $O(1)$ 检查左右是否一纯 `1` 一纯 `2`；外层二分最大化 `best_half` 后输出 `best_half * 2`。",
+          "pattern_mantra": "合法半长单调减，红蓝二分定上限；前缀判纯常数算，对数线性稳通关。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "93f2ed21-1e2e-4865-a421-e267feae5469",
+    "pid": "CF1665B",
+    "code": "CF1665B",
+    "slug": "qy-cf1665b-4008",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "排序统计众数频次 + 倍增克隆闭式计数",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n\n    while (T--) {\n        int n;\n        cin >> n;\n        vector<int> a(n);\n        for (int i = 0; i < n; ++i) {\n            cin >> a[i];\n        }\n        sort(a.begin(), a.end());\n\n        int max_freq = 1;\n        int cur_freq = 1;\n        for (int i = 1; i < n; ++i) {\n            if (a[i] == a[i - 1]) {\n                ++cur_freq;\n            } else {\n                cur_freq = 1;\n            }\n            if (cur_freq > max_freq) {\n                max_freq = cur_freq;\n            }\n        }\n\n        long long clones = 0;\n        long long avail = max_freq;\n        while (avail < n) {\n            avail <<= 1;\n            ++clones;\n        }\n\n        long long ans = static_cast<long long>(n - max_freq) + clones;\n        cout << ans << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "多组测试数据（$\\sum n \\le 10^5$，$|a_i| \\le 10^9$），初始有 $1$ 份长度为 $n$ 的数组，每次可执行「克隆任意已有副本」或「任意两副本间交换两元素」，求得到某个全相等副本的最少总操作数。",
+          "brute_force_bottleneck": "由于值域高达 $[-10^9, 10^9]$ 无法开静态计数桶，若用 $O(n^2)$ 统计每个数的频次会直接 TLE；若直接使用未加盐的 `unordered_map` 在 Codeforces 风格反哈希数据下也可能退化到 $O(n^2)$。",
+          "core_insight_walkthrough": "显然最终统一成的目标值应取原数组的众数（设出现次数为 $f$）。分析两类操作的下界与可达性：（1）目标副本初始已有 $f$ 个目标值，其余 $n - f$ 个位置每个都至少需要 $1$ 次交换才能被替换成目标值，故交换次数至少为 $n - f$；（2）每执行 $1$ 次克隆，所有副本中目标值的总供应量至多翻倍，因此经过 $c$ 次克隆后最多拥有 $f \\cdot 2^c$ 个目标值，必须满足 $f \\cdot 2^c \\ge n$。只要每次克隆当前拥有目标值最多的副本并尽可能将其全部换入，就能恰好用 $c$ 次克隆与 $n - f$ 次交换达成目标。将数组排序后线性扫描求得 $f$，再用 `avail <<= 1` 计算最小 $c$，总答案为 $(n - f) + c$。",
+          "pitfalls": "- 倍增变量 avail 需用 long long 防止极端规模下左移溢出，且当 max_freq == n（含 n = 1）时循环不执行，clones = 0，答案恰好为 0。\n- 数组元素可能为负数（低至 -10^9），绝不能用静态数组下标直接计数。\n- 排序后统计连续相等段长度时，n = 1 时循环不进入，max_freq 必须初始化为 1 而非 0。",
+          "annotated_code_notes": "对每组数据读入 `vector<int> a` 并 `sort`，线性扫描求出最大连续相等段长度 `max_freq`；随后用 `while (avail < n)` 倍增统计最少克隆次数 `clones`，输出 `(n - max_freq) + clones`。",
+          "pattern_mantra": "排序扫众定基数，差额即是交换步；克隆翻倍凑满员，合算即得最优途。"
+        }
+      },
+      {
+        "approach_name": "防碰撞哈希表统计 + 逐轮贪心克隆交换模拟",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <chrono>\n#include <cstdint>\n#include <iostream>\n#include <unordered_map>\nusing namespace std;\n\nstruct SplitMix64 {\n    static uint64_t mix(uint64_t x) {\n        x += 0x9e3779b97f4a7c15ULL;\n        x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;\n        x = (x ^ (x >> 27)) * 0x94d049bb133111ebULL;\n        return x ^ (x >> 31);\n    }\n    size_t operator()(uint64_t x) const {\n        static const uint64_t kSeed =\n            static_cast<uint64_t>(chrono::steady_clock::now().time_since_epoch().count());\n        return static_cast<size_t>(mix(x + kSeed));\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n\n    while (T--) {\n        int n;\n        cin >> n;\n        unordered_map<int, int, SplitMix64> freq;\n        freq.reserve(static_cast<size_t>(n) * 2);\n        freq.max_load_factor(0.7f);\n\n        int have = 0;\n        for (int i = 0; i < n; ++i) {\n            int val;\n            cin >> val;\n            int cnt = ++freq[val];\n            if (cnt > have) have = cnt;\n        }\n\n        long long ops = 0;\n        long long cur = have;\n        while (cur < n) {\n            long long gain = min(cur, static_cast<long long>(n) - cur);\n            ops += 1 + gain;\n            cur += gain;\n        }\n        cout << ops << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在期望线性时间内求数组中任意元素出现的最大次数 `have`，并通过按轮次模拟「克隆主数组 + 将新副本中全部目标值换入主数组」累计算出总操作次数。",
+          "brute_force_bottleneck": "常规 `std::map` 或排序虽能保证 $O(n \\log n)$，但带对数因子；而直接用默认 `std::unordered_map<int, int>` 在针对 GCC 哈希桶构造的卡哈希测试点上会退化为 $O(n^2)$ 导致 TLE。",
+          "core_insight_walkthrough": "为 `unordered_map` 编写基于随机时间种子与 `SplitMix64` 混淆的自定义哈希仿函数，并按每组 $n$ 提前 `reserve`，既达到期望 $O(n)$ 时间复杂度，又彻底免疫反哈希构造。找到众数出现次数 `cur = have` 后，按真实操作流程逐轮模拟：只要 `cur < n`，先花 $1$ 次操作克隆当前主数组，得到 `cur` 个可搬运的目标元素；最多只需搬运 `gain = min(cur, n - cur)` 个即可填满空位，本轮消耗 `1 + gain` 次操作并令 `cur += gain`。由于非最后一轮 `cur` 恰好翻倍、最后一轮直接触达 `n` 结束，模拟循环至多执行 $\\lceil \\log_2 n \\rceil \\le 17$ 次。",
+          "pitfalls": "- 每次仅需向主数组搬运 min(cur, n - cur) 个元素，最后一轮不能直接加 cur，否则会多算超出 n 的无效交换。\n- 多组数据时哈希表应在循环内局部创建，按当前组 n 大小 reserve，切勿按最大 10^5 预留导致 T = 10^4 组小数据时清空超时。\n- 自定义哈希种子用 steady_clock 静态初始化一次即可，确保单次运行内哈希一致且不可预测。",
+          "annotated_code_notes": "定义 `SplitMix64` 防碰撞哈希器；每组测试用局部 `unordered_map` 边读入边更新最高频次 `have`，随后在 `while (cur < n)` 中按轮累加 `1 + min(cur, n - cur)` 输出结果。",
+          "pattern_mantra": "加盐哈希避卡常，线性统计众数强；按轮克隆搬余缺，倍增模拟十余行。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "71f59e79-73e1-4908-a0ed-77d6f773857e",
+    "pid": "CF205A",
+    "code": "CF205A",
+    "slug": "qy-cf205a-4088",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "在线单遍打擂台维护最小值与出现次数",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <climits>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    long long best_time = LLONG_MAX;\n    int best_city = -1;\n    int tie_count = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        long long t;\n        cin >> t;\n        if (t < best_time) {\n            best_time = t;\n            best_city = i;\n            tie_count = 1;\n        } else if (t == best_time) {\n            ++tie_count;\n        }\n    }\n\n    if (tie_count == 1) {\n        cout << best_city << '\\n';\n    } else {\n        cout << \"Still Rozdil\\n\";\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n$（$1 \\le n \\le 10^5$）座城市的路程时间 $t_i \\le 10^9$，找出唯一最小时间对应的 $1$-based 城市编号；若最小值并列出现至少两次，则输出 `Still Rozdil`。",
+          "brute_force_bottleneck": "若先扫描一遍求最小值，再二次扫描统计出现次数虽可行但需开 $O(n)$ 数组存储全部输入；对于纯最值判唯一问题，其实完全可以边读边算、不占额外内存。",
+          "core_insight_walkthrough": "维护三元组状态 `(best_time, best_city, tie_count)`，分别记录迄今为止见过的最小时间、该最小值首次出现的城市编号及其出现次数。顺序读入第 $i$ 座城市的时间 $t$：若 $t < \\text{best\\_time}$，刷新最小值、记下编号 $i$ 并将 `tie_count` 重置为 $1$；若 $t == \\text{best\\_time}$，仅令 `++tie_count`。单遍扫描结束后，`tie_count == 1` 当且仅当全局最小值唯一，输出 `best_city`，否则输出 `Still Rozdil`。",
+          "pitfalls": "- 发现更小的 t 时必须将 tie_count 重置为 1，切勿忘记清零之前更大最小值累计的并列次数。\n- 城市编号从 1 开始而非 0 开始，循环直接用 1..n 最不易错。\n- 注意输出字符串 \"Still Rozdil\" 的大小写与空格拼写，以及 best_time 初始值须严格大于最大可能输入（使用 LLONG_MAX）。",
+          "annotated_code_notes": "初始化 `best_time = LLONG_MAX`、`tie_count = 0`；循环 `i = 1..n` 在线读入 `t` 并分 `<` 与 `==` 两支更新三元组状态；最后据 `tie_count == 1` 输出编号或 `Still Rozdil`。",
+          "pattern_mantra": "单遍流式打擂台，刷新重数归为一；相等累加判并列，空间常数零多余。"
+        }
+      },
+      {
+        "approach_name": "带编号二元组排序对比最小与次小值",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<pair<long long, int>> cities(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> cities[i].first;\n        cities[i].second = i + 1;\n    }\n\n    sort(cities.begin(), cities.end());\n\n    if (n == 1 || cities[0].first < cities[1].first) {\n        cout << cities[0].second << '\\n';\n    } else {\n        cout << \"Still Rozdil\\n\";\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将每座城市的到达时间与其原始 $1$-based 编号绑定，通过排序将最小的两座城市排到最前面，直接通过首两项比较判定最小值是否唯一。",
+          "brute_force_bottleneck": "仅对原数组排序会丢失每个时间值原本对应的城市编号，导致无法输出原始序号；若排序后再回原数组线性查找下标则代码冗长且易错。",
+          "core_insight_walkthrough": "用 `pair<long long, int>` 将 `{时间, 原始编号}` 打包存入 `vector`，调用 `std::sort` 按默认字典序升序排列（优先按时间升序）。排序后，全局最小值必然位于 `cities[0].first`：当 $n = 1$ 或严格满足 `cities[0].first < cities[1].first` 时，说明最小值唯一，直接输出绑定好的 `cities[0].second`；否则前两项时间相等即存在并列最小值，输出 `Still Rozdil`。",
+          "pitfalls": "- 必须先判 n == 1 再访问 cities[1]，利用逻辑或 || 的短路特性避免 n = 1 时发生数组越界。\n- pair 的第一关键字必须是时间、第二关键字是编号，放反会导致按编号排序而非按时间排序。\n- 原始编号应存为 i + 1（1-based）。",
+          "annotated_code_notes": "读入 `{time, i + 1}` 存入 `cities` 并执行 `sort`；通过 `n == 1 || cities[0].first < cities[1].first` 一步判断最小值唯一性并输出答案。",
+          "pattern_mantra": "键值成对绑编号，排序首尾现端倪；首项严小次项值，独一无二定城池。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "114bb0d4-2cdc-4e42-80a4-18810d700ff0",
+    "pid": "CF215A",
+    "code": "CF215A",
+    "slug": "qy-cf215a-4105",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "双重循环枚举齿轮对 + 动态更新最大整数比",
+        "time_complexity": "O(n * m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> pedal(n);\n    for (int i = 0; i < n; ++i) cin >> pedal[i];\n\n    int m;\n    cin >> m;\n    vector<int> rear(m);\n    for (int j = 0; j < m; ++j) cin >> rear[j];\n\n    int best_ratio = -1;\n    int ways = 0;\n    for (int i = 0; i < n; ++i) {\n        for (int j = 0; j < m; ++j) {\n            if (rear[j] % pedal[i] != 0) continue;\n            int ratio = rear[j] / pedal[i];\n            if (ratio > best_ratio) {\n                best_ratio = ratio;\n                ways = 1;\n            } else if (ratio == best_ratio) {\n                ++ways;\n            }\n        }\n    }\n\n    cout << ways << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n$ 个前齿轮齿数 $a_i$ 与 $m$ 个后齿轮齿数 $b_j$（$1 \\le n, m \\le 50$，$1 \\le a_i, b_j \\le 10^4$），统计所有满足 $b_j / a_i$ 为整数且该整数传动比达到最大值的齿轮对 $(i, j)$ 个数。",
+          "brute_force_bottleneck": "本题 $n, m \\le 50$，总齿轮对数最多仅 $2500$ 对；常见误区是用浮点除法再判断是否为整数，容易引入不必要的浮点精度风险，其实直接用整数取模即可精确判定。",
+          "core_insight_walkthrough": "两重循环枚举所有前后齿轮组合 `(pedal[i], rear[j])`：若 `rear[j] % pedal[i] == 0`，则该对的精确整数传动比为 `ratio = rear[j] / pedal[i]`。采用打擂台方式同步维护当前最大整数传动比 `best_ratio` 及其出现次数 `ways`：遇到严格更大的 `ratio` 时刷新 `best_ratio` 并重置 `ways = 1`；相等时令 `++ways`。遍历完毕后 `ways` 即为答案。",
+          "pitfalls": "- 整除判定必须是后轮除以踏板轴（rear[j] % pedal[i] == 0），切勿颠倒分子分母。\n- 遇到新的严格更大传动比时务必将 ways 重置为 1，而不是继续累加。\n- 题目保证至少存在一组整数传动比，best_ratio 初始化为 -1 可保证首个合法比值必然刷新。",
+          "annotated_code_notes": "分别读入 `pedal` 与 `rear` 数组；两重循环过滤 `rear[j] % pedal[i] == 0`，在线维护 `best_ratio` 与 `ways` 并输出。",
+          "pattern_mantra": "后除前余零为整，双层枚举规模轻；比值刷新计数一，相等累加算总群。"
+        }
+      },
+      {
+        "approach_name": "后轮齿数约数分解 + 有序前轮二分查找",
+        "time_complexity": "O(n log n + m * sqrt(max B) * log n)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <map>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    sort(a.begin(), a.end());\n\n    int m;\n    cin >> m;\n    vector<int> b(m);\n    for (int j = 0; j < m; ++j) cin >> b[j];\n\n    auto count_matches = [&](int target) -> long long {\n        auto range = equal_range(a.begin(), a.end(), target);\n        return static_cast<long long>(range.second - range.first);\n    };\n\n    map<int, long long> ratio_freq;\n    for (int bj : b) {\n        for (int d = 1; static_cast<long long>(d) * d <= bj; ++d) {\n            if (bj % d != 0) continue;\n            long long c1 = count_matches(d);\n            if (c1 > 0) ratio_freq[bj / d] += c1;\n            int other = bj / d;\n            if (other != d) {\n                long long c2 = count_matches(other);\n                if (c2 > 0) ratio_freq[d] += c2;\n            }\n        }\n    }\n\n    cout << (ratio_freq.empty() ? 0LL : ratio_freq.rbegin()->second) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将「枚举所有 $(a_i, b_j)$ 判断整除」转换为数论视角：对每个后轮齿数 $b_j$，其能配对的合法前轮齿数必然是 $b_j$ 的正约数 $d$，对应传动比为 $b_j / d$。",
+          "brute_force_bottleneck": "当 $n$ 很大（例如 $n = 10^5$）且 $m$ 较大而 $b_j$ 较小时，直接 $O(nm)$ 双重循环会超时；改为先对 $a$ 排序（若保证输入 $a$ 已严格递增亦可省略排序）再对每个 $b_j$ 试除枚举约数并在有序数组 $a$ 中二分查找，整体复杂度为 $O(n \\log n + m \\sqrt{\\max B} \\log n)$，避免 $n$ 与 $m$ 相乘。",
+          "core_insight_walkthrough": "先确保前轮数组 `a` 有序，随后对每个后轮齿数 `bj` 在 $1 \\sim \\sqrt{b_j}$ 内试除找出成对约数 $d$ 与 $b_j / d$。利用 `std::equal_range` 在 $O(\\log n)$ 内查出该约数在 `a` 中的出现次数，并把对应传动比（若前轮为 $d$ 则传动比为 $b_j / d$，反之亦然）的贡献累加进有序映射 `map<int, long long> ratio_freq`。全部处理完毕后，有序表末尾元素 `ratio_freq.rbegin()->second` 即为最大整数传动比的总对数。",
+          "pitfalls": "- 当 bj 是完全平方数且 d * d == bj 时，两个约数相等，必须用 if (other != d) 避免将同一对齿轮重复统计两次。\n- 约数 d 作为前轮齿数时对应的传动比是 bj / d，而 other = bj / d 作为前轮齿数时对应的传动比才是 d，切勿写反。\n- 循环条件写 static_cast<long long>(d) * d <= bj 可防大数乘法溢出。",
+          "annotated_code_notes": "对 `a` 排序后定义 `count_matches` 封装 `equal_range`；枚举每个 `bj` 的约数对并累加各传动比出现次数到 `ratio_freq`，最后输出反向迭代器首元素的值。",
+          "pattern_mantra": "整除配对转约数，试除根号二分查；平方重根须去重，有序表尾即最佳。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "5ef10104-f991-45db-b7c9-f9ad55e502c5",
+    "pid": "CF26A",
+    "code": "CF26A",
+    "slug": "qy-cf26a-4117",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "埃氏筛法统计每个数的不同质因子个数",
+        "time_complexity": "O(n log log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> prime_div_cnt(n + 1, 0);\n    for (int p = 2; p <= n; ++p) {\n        if (prime_div_cnt[p] == 0) {\n            for (int multiple = p; multiple <= n; multiple += p) {\n                ++prime_div_cnt[multiple];\n            }\n        }\n    }\n\n    int ans = 0;\n    for (int x = 1; x <= n; ++x) {\n        if (prime_div_cnt[x] == 2) {\n            ++ans;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定整数 $n$（$1 \\le n \\le 3000$），统计 $[1, n]$ 内恰好拥有 $2$ 个**互不相同**质因子的整数个数（质因子的幂次不限，如 $18 = 2 \\times 3^2$ 算作几乎质数，而 $4 = 2^2$、$42 = 2 \\times 3 \\times 7$ 不算）。",
+          "brute_force_bottleneck": "若对每个数 $x$ 暴力枚举所有 $2 \\sim x$ 的因子再逐个判定是否为质数，复杂度高达 $O(n^2 \\sqrt{n})$；改用筛法按质数主动向倍数贡献计数，可一举降到接近线性。",
+          "core_insight_walkthrough": "开辟数组 `prime_div_cnt[1..n]` 初始化全 $0$，表示每个数目前已筛出的不同质因子个数。按 $p = 2 \\to n$ 递增扫描：若扫描到 `p` 时 `prime_div_cnt[p] == 0`，说明 $[2, p-1]$ 内没有任何质数整除 $p$，因此 $p$ 必然是质数！随即枚举 $p$ 的全部倍数 `p, 2p, 3p, ... <= n`，将它们的 `prime_div_cnt` 各加 $1$。因为每个质数 $p$ 只对其每个倍数恰好加一次 $1$（无论该倍数含 $p$ 的几次幂），筛完后 `prime_div_cnt[x]` 精确等于 $x$ 的不同质因子数。最后统计 `prime_div_cnt[x] == 2` 的个数即可。",
+          "pitfalls": "- 倍数循环必须从 multiple = p 开始（或若从 2*p 开始，则在统计时注意质数本身 prime_div_cnt[p] == 0 不会误算为 2），从 p 开始可保证每个数（包括质数本身）的计数语义完全统一。\n- 注意是「恰好两个不同质因子」，如 12 = 2^2 * 3 计入，而 8 = 2^3 只有 1 个不同质因子不计入。\n- 当 n < 6 时答案为 0，数组大小为 n + 1 不会越界。",
+          "annotated_code_notes": "用 `prime_div_cnt` 同步承担「判质数」与「统计不同质因子数」两项职责；内层步长为 `p` 累加所有倍数，最后线性统计等于 `2` 的元素数。",
+          "pattern_mantra": "筛到零值必为质，倍数统统加一记；无论幂次高或低，终值恰二即题意。"
+        }
+      },
+      {
+        "approach_name": "逐数试除法质因数分解统计",
+        "time_complexity": "O(n sqrt(n))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nstatic int distinct_prime_factors(int x) {\n    int count = 0;\n    for (int d = 2; d * d <= x; ++d) {\n        if (x % d == 0) {\n            ++count;\n            while (x % d == 0) {\n                x /= d;\n            }\n        }\n    }\n    if (x > 1) {\n        ++count;\n    }\n    return count;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    int ans = 0;\n    for (int x = 2; x <= n; ++x) {\n        if (distinct_prime_factors(x) == 2) {\n            ++ans;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "对区间 $[1, n]$ 中的每一个正整数 $x$ 独立进行质因数分解，统计不同质因子种类数恰好为 $2$ 的数字个数。",
+          "brute_force_bottleneck": "若试除到 $x$ 为止复杂度为 $O(n^2)$；利用「任何合数必有不超过 $\\sqrt{x}$ 的质因子」的性质，将试除上界压缩至 $\\sqrt{x}$，在 $n \\le 3000$ 时总运算量不足 $2 \\times 10^5$ 且仅需 $O(1)$ 空间。",
+          "core_insight_walkthrough": "编写函数 `distinct_prime_factors(x)`：从小到大枚举试除因子 `d = 2` 到 `d * d <= x`。每当 `x % d == 0` 时，由于所有小于 `d` 的质因子都已被彻底除尽，当前的 `d` 必为质数！将不同质因子计数 `++count`，随后用 `while (x % d == 0) x /= d;` 将该质因子的所有幂次一次性剥离干净。循环结束后，若剩余的 `x > 1`，它必然是原数唯一大于 $\\sqrt{x_0}$ 的大质因子，再令 `++count`。遍历 $2 \\sim n$ 统计返回值为 $2$ 的个数即可。",
+          "pitfalls": "- 发现因子 d 后必须用 while 循环把 d 除干净，不能只除一次，否则后续会误把合数或重复幂次算入不同质因子数。\n- 试除循环结束后绝不可遗漏 if (x > 1) ++count，否则像 6 = 2 * 3、10 = 2 * 5 这类含大质因子的数会被少算 1 个质因子。\n- x = 1 没有质因子，从 2 开始遍历更清晰。",
+          "annotated_code_notes": "`distinct_prime_factors` 通过 `d * d <= x` 试除剥离质因子幂次，末尾补计 `x > 1` 的剩余大质因子；主函数遍历 `2..n` 统计结果为 `2` 的数量。",
+          "pattern_mantra": "试除根号遇整除，循环除尽去重幂；余数大一补大质，常数空间零辅助。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7ca888b9-5fe7-4ef9-a9ff-2e84cb767b31",
+    "pid": "CF52A",
+    "code": "CF52A",
+    "slug": "qy-cf52a-4147",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "值域计数桶在线统计 + 保留众数",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    array<int, 4> bucket = {0, 0, 0, 0};\n    for (int i = 0; i < n; ++i) {\n        int x;\n        cin >> x;\n        ++bucket[x];\n    }\n\n    int keep = max({bucket[1], bucket[2], bucket[3]});\n    cout << n - keep << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 $n$（$1 \\le n \\le 10^6$）且元素仅取 $\\{1, 2, 3\\}$ 的序列，求最少修改多少个元素才能使整个序列所有元素全部相等。",
+          "brute_force_bottleneck": "本题 $n$ 高达 $10^6$，任何 $O(n^2)$ 比较或未关闭同步的慢速 I/O 都极易超时；且无需把百万规模数组存入内存，在线计数即可。",
+          "core_insight_walkthrough": "将序列全部统一成同一个数 $v$，需要替换的个数等于「值不等于 $v$ 的元素个数」，即 $n - \\text{cnt}[v]$。要使替换次数最小，等价于最大化保留不变的元素个数 $\\text{cnt}[v]$，因此必然保留原序列中出现次数最多的数字（$1, 2, 3$ 中的众数）。用一个大小为 $4$ 的计数桶 `bucket` 流式统计 $1, 2, 3$ 各自的出现频次，答案直接为 `n - max({bucket[1], bucket[2], bucket[3]})`。",
+          "pitfalls": "- n 高达 10^6，必须开启 ios::sync_with_stdio(false); cin.tie(nullptr); 加速读入，避免输入耗时超标。\n- 序列全相等时 keep == n，输出 0；n = 1 时 keep = 1，输出 0。\n- 计数桶下标范围为 1..3，数组长度至少开 4 且初始化为 0。",
+          "annotated_code_notes": "声明 `array<int, 4> bucket{}`，单遍流式读入 `x` 并自增 `bucket[x]`，利用 `max({bucket[1], bucket[2], bucket[3]})` 求出最大保留数并输出 `n - keep`。",
+          "pattern_mantra": "三值序列统归同，留多改少理自通；四格小桶流式计，百万输入快如风。"
+        }
+      },
+      {
+        "approach_name": "枚举统一目标值统计最小修改代价",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic int compute_replace_cost(const vector<int>& seq, int target) {\n    int cost = 0;\n    for (int v : seq) {\n        if (v != target) ++cost;\n    }\n    return cost;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> seq(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> seq[i];\n    }\n\n    int ans = n;\n    for (int target = 1; target <= 3; ++target) {\n        ans = min(ans, compute_replace_cost(seq, target));\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "由于最终统一后的序列取值只能是 $1$、$2$ 或 $3$（改成其他任意整数需要替换全部 $n$ 个元素，绝不会更优），问题可分解为枚举 $3$ 种候选最终值分别计算替换代价并取最小值。",
+          "brute_force_bottleneck": "若不利用值域仅有 $3$ 种取值的约束而枚举所有 $n$ 个位置的元素作为目标，则需 $O(n^2)$ 超时；只枚举目标集合 $\\{1, 2, 3\\}$ 仅扫描数组 $3$ 次，总时间为严格 $O(n)$。",
+          "core_insight_walkthrough": "先将全部 $n$ 个整数读入连续内存 `vector<int> seq`，然后封装代价函数 `compute_replace_cost(seq, target)` 统计与目标值 `target` 不同的位置个数。依次枚举 `target = 1, 2, 3` 计算三种方案的精确替换次数，取三者最小值即为全局最优解。连续内存三次顺序遍历对 CPU 缓存极为友好，$n = 10^6$ 仅需数毫秒。",
+          "pitfalls": "- 答案初始值应设为 n（而非 0 或过小的常数），确保 min 能够正确更新。\n- 必须关闭 C/C++ 流同步以保障 10^6 级别读入效率。\n- 枚举范围恰好覆盖 {1, 2, 3} 三个值即可，无需考虑改为 4 等额外值（其代价恒为 n，不会优于任意已有值）。",
+          "annotated_code_notes": "读入序列存入 `seq`，循环枚举 `target = 1..3` 调用 `compute_replace_cost` 计算错配元素个数并维护最小值 `ans` 后输出。",
+          "pattern_mantra": "终态仅有三种选，逐一枚举算改费；三次顺序扫内存，取小即得最优解。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "8dcc421c-2e10-4d67-97b7-8adcbdfe33f2",
+    "pid": "CF611A",
+    "code": "CF611A",
+    "slug": "qy-cf611a-4159",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "2016 闰年全年 366 天逐日历模拟",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int x;\n    string prep, unit;\n    if (!(cin >> x >> prep >> unit)) return 0;\n\n    static const int kDaysInMonth[13] = {\n        0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31\n    };\n\n    // 2015-12-30 is Wednesday (3), 2015-12-31 is Thursday (4) -> 2016-01-01 is Friday (5)\n    int weekday = 5;\n    int candies = 0;\n\n    for (int month = 1; month <= 12; ++month) {\n        for (int day = 1; day <= kDaysInMonth[month]; ++day) {\n            if (unit == \"week\") {\n                if (weekday == x) ++candies;\n            } else {\n                if (day == x) ++candies;\n            }\n            weekday = (weekday == 7) ? 1 : (weekday + 1);\n        }\n    }\n\n    cout << candies << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "已知今天是星期三且明天是 2015 年最后一天（即 2015 年 12 月 31 日为星期四），求 2016 年全年中满足「每周第 $x$ 天」或「每月第 $x$ 天」的日期总天数。",
+          "brute_force_bottleneck": "直接心算某一年星期几多出哪几天、或大小月各有多少个，在紧张比赛环境下容易错把 2016 当平年或算错元旦星期；而一年最多仅 366 天，直接逐天模拟日历既瞬时完成又零推导失误风险。",
+          "core_insight_walkthrough": "先确定 2016 年的两项公历事实：（1）2016 能被 4 整除且不被 100 整除，是闰年，故 2 月有 29 天，全年共 366 天；（2）2015 年 12 月 31 日为星期四（第 4 天），因此 2016 年 1 月 1 日是星期五（第 5 天）。写好 12 个月的天数表，令 `weekday = 5` 从 1 月 1 日起逐日推进到 12 月 31 日：若计划是 `week` 则统计 `weekday == x` 的天数，若计划是 `month` 则统计 `day == x` 的天数，每天结束后将 `weekday` 在 `1..7` 内循环递增。",
+          "pitfalls": "- 2016 年是闰年，2 月必须是 29 天而非 28 天，写错会导致 29 of month 输出 11 以及星期余数少一天。\n- 题面说「今天星期三，明天是 2015 年最后一天」，即 2015-12-31 是周四、2016-01-01 是周五（weekday = 5），切勿错把元旦当周四。\n- 输入中间有固定单词 \"of\"，必须用三个变量读入 x、prep、unit。",
+          "annotated_code_notes": "读入 `x`、`prep`、`unit`；配置闰年各月天数数组 `kDaysInMonth`，设初值 `weekday = 5`，双层循环遍历全年 366 天按 `unit` 匹配计数后输出。",
+          "pattern_mantra": "闰年二月二十九，元旦周五莫弄错；三百六六逐日走，日历模拟最稳妥。"
+        }
+      },
+      {
+        "approach_name": "周期余数与大小月天数直接分类查表",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int x;\n    string word_of, kind;\n    if (!(cin >> x >> word_of >> kind)) return 0;\n\n    int ans = 0;\n    if (kind == \"week\") {\n        ans = (x == 5 || x == 6) ? 53 : 52;\n    } else {\n        if (x <= 29) {\n            ans = 12;\n        } else if (x == 30) {\n            ans = 11;\n        } else {\n            ans = 7;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用 2016 年公历的周期性与各月天数分布，对「按星期」和「按月日」两类查询直接给出 $O(1)$ 闭式结果。",
+          "brute_force_bottleneck": "虽然逐天模拟仅 366 步已极快，但在理解周期规律后可直接用几行分类判断精准作答，代码更简练。",
+          "core_insight_walkthrough": "按查询类型分两类讨论：（1）`week`：2016 年为闰年，全年 $366 = 52 \\times 7 + 2$ 天，每个星期至少出现 52 次，额外多出的 2 天就是 1 月 1 日和 1 月 2 日对应的星期——由于 2015 年末为周四，这两天恰好是周五（5）与周六（6），故 $x \\in \\{5, 6\\}$ 时为 53，其余为 52；（2）`month`：闰年每月至少 29 天，故 $x \\le 29$ 时全年 12 个月均有；$x = 30$ 时仅 2 月没有，共 11 个月；$x = 31$ 时仅 1、3、5、7、8、10、12 共 7 个大月有。",
+          "pitfalls": "- 多出的两天是周五(5)和周六(6)，而不是周四(4)和周五(5)，务必结合「今天周三、明天年末」严格推算。\n- 闰年 2 月有 29 日，因此 x = 29 对应 12 个月而非 11 个月。\n- 注意 x = 31 时恰好 7 个大月，切勿数错。",
+          "annotated_code_notes": "读入 `x`、`word_of`、`kind` 后，按 `kind == \"week\"` 与 `month` 两个分支直接查表计算 `ans` 并输出。",
+          "pattern_mantra": "闰年多出五与六，周计五三余五二；廿九十二全年有，三十缺二大月七。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "7d0482b2-6994-4b4b-8454-2c5e4b318b06",
+    "pid": "CF961A",
+    "code": "CF961A",
+    "slug": "qy-cf961a-4204",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "木桶效应列频次统计取最小值",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> col_count(n, 0);\n    for (int i = 0; i < m; ++i) {\n        int col;\n        cin >> col;\n        ++col_count[col - 1];\n    }\n\n    int score = *min_element(col_count.begin(), col_count.end());\n    cout << score << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "共有 $n$ 列平台，依次落下 $m$ 个 $1 \\times 1$ 方块（$1 \\le n, m \\le 1000$）；每当全部 $n$ 列高度均 $\\ge 1$ 时最底层消除、得分加 $1$ 且所有列高度减 $1$，求最终总得分。",
+          "brute_force_bottleneck": "若维护真实二维棋盘模拟下落与整行搬移，需要 $O(n m^2)$ 的冗余操作；实际上只关注每列高度变化即可发现守恒不变量。",
+          "core_insight_walkthrough": "每次整行消除都会让全部 $n$ 列的高度同时减 $1$，且只要所有列均非空就会立刻触发消除。设总消除次数为 $K$，第 $j$ 列累计落下的方块总数为 $cnt_j$，则结束时第 $j$ 列剩余高度必为 $cnt_j - K \\ge 0$，且结束时至少有一列高度为 $0$（否则还能继续消除）。由此推出 $\\min_j (cnt_j - K) = 0 \\iff K = \\min_{1 \\le j \\le n} cnt_j$。这就是典型的「木桶效应」：总得分严格等于落块最少那一列的总方块数。",
+          "pitfalls": "- 必须把全部 n 列（包括从未落入方块的空列）都计入最小值比较；若某列从未出现过，其计数为 0，答案应为 0。\n- 输入列号为 1..n，映射为 0-based 数组下标时需减 1。\n- 当 m < n 时必然至少有一列计数为 0，算法自动输出 0。",
+          "annotated_code_notes": "创建初值为 `0` 的长度 `n` 数组 `col_count`，读入 `m` 个列号累加频次，最后用 `min_element` 输出最小值。",
+          "pattern_mantra": "全列减一差不变，终局必有零高柱；木桶短板定总分，频次最小即所求。"
+        }
+      },
+      {
+        "approach_name": "逐块落盘动态模拟与整行消除",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> height(n + 1, 0);\n    int non_empty_cols = 0;\n    int points = 0;\n\n    for (int i = 0; i < m; ++i) {\n        int col;\n        cin >> col;\n        if (height[col] == 0) {\n            ++non_empty_cols;\n        }\n        ++height[col];\n\n        if (non_empty_cols == n) {\n            ++points;\n            for (int j = 1; j <= n; ++j) {\n                --height[j];\n                if (height[j] == 0) {\n                    --non_empty_cols;\n                }\n            }\n        }\n    }\n\n    cout << points << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "忠实模拟题面描述的俄罗斯方块落盘与消除过程：每落入一块就更新对应列高，一旦所有 $n$ 列均有方块便得分加 $1$ 并将各列高度减 $1$。",
+          "brute_force_bottleneck": "如果在每落入一块后都遍历全 $n$ 列检查是否满行，时间复杂度会是 $O(nm)$；通过额外维护非空列计数器 `non_empty_cols`，可将满行判定降为 $O(1)$，并借助均摊分析达到严格 $O(n + m)$。",
+          "core_insight_walkthrough": "用 `height[1..n]` 记录每列当前实时高度，同时维护 `non_empty_cols` 表示当前高度严格大于 $0$ 的列数。当方块落入 `col` 列时，若原本 `height[col] == 0` 则 `++non_empty_cols`，然后 `++height[col]`。当且仅当 `non_empty_cols == n` 时触发整行消除：`++points`，并对每一列执行 `--height[j]`，若减到 $0$ 则 `--non_empty_cols`。因为每次整行消除会消耗掉 $n$ 个方块，最多只会发生 $\\lfloor m / n \\rfloor$ 次消除，所有消除循环的总迭代次数不超过 $\\lfloor m / n \\rfloor \\cdot n \\le m$，均摊总时间严格为 $O(n + m)$！",
+          "pitfalls": "- 必须在 ++height[col] 之前检查 height[col] == 0 来递增 non_empty_cols，顺序反了会导致非空列数永远少计。\n- 消除行时每列减 1 后，若减至 0 必须同步递减 non_empty_cols。\n- 一次落块最多只可能触发一次满行消除（因落块前至少有一列高度为 0），用 if 而非 while 即可。",
+          "annotated_code_notes": "维护实时高度数组 `height` 与非空列数 `non_empty_cols`；落块更新后一旦 `non_empty_cols == n` 就累加得分并统一扣减各列高度，循环完毕输出 `points`。",
+          "pattern_mantra": "实时记高数非空，满列触发整行消；每次消行耗全宽，均摊线性不动摇。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "3698b7e9-a601-4986-8901-a594cbc2e170",
+    "pid": "P1902",
+    "code": "P1902",
+    "slug": "qy-p1902-2122",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "答案二分 + 时间戳数组 BFS 连通性判定",
+        "time_complexity": "O(n * m * log(max P))",
+        "space_complexity": "O(n * m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    int total = n * m;\n    vector<int> dmg(total);\n    int max_dmg = 0;\n    for (int i = 0; i < total; ++i) {\n        cin >> dmg[i];\n        if (dmg[i] > max_dmg) max_dmg = dmg[i];\n    }\n\n    vector<int> vis(total, 0);\n    vector<int> q(total);\n    int stamp = 0;\n    static const int kDr[4] = {-1, 1, 0, 0};\n    static const int kDc[4] = {0, 0, -1, 1};\n\n    auto can_reach_all = [&](int limit) -> bool {\n        ++stamp;\n        int head = 0, tail = 0;\n        for (int c = 0; c < m; ++c) {\n            if (dmg[c] <= limit) {\n                vis[c] = stamp;\n                q[tail++] = c;\n            }\n        }\n        while (head < tail) {\n            int cur = q[head++];\n            int r = cur / m;\n            int c = cur % m;\n            for (int d = 0; d < 4; ++d) {\n                int nr = r + kDr[d];\n                int nc = c + kDc[d];\n                if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;\n                int nid = nr * m + nc;\n                if (vis[nid] != stamp && dmg[nid] <= limit) {\n                    vis[nid] = stamp;\n                    q[tail++] = nid;\n                }\n            }\n        }\n        int last_row = (n - 1) * m;\n        for (int c = 0; c < m; ++c) {\n            if (vis[last_row + c] != stamp) return false;\n        }\n        return true;\n    };\n\n    int lo = 0, hi = max_dmg, ans = max_dmg;\n    while (lo <= hi) {\n        int mid = lo + (hi - lo) / 2;\n        if (can_reach_all(mid)) {\n            ans = mid;\n            hi = mid - 1;\n        } else {\n            lo = mid + 1;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n \\times m$（$n, m \\le 1000$）网格，第 $1$ 行为入口、第 $n$ 行为 $m$ 个必须全部到达的机关（首尾行伤害为 $0$）。派出任意多士兵，整个部队代价为所有经过房间伤害的最大值，求最小可能代价（最大化最小 / 最小化最大值模型）。",
+          "brute_force_bottleneck": "直接在网格上枚举路径或做递归 DFS 会导致指数级搜索或 $10^6$ 深度爆栈；若每次二分判定都重新分配二维 `vis` 和 `std::queue`，常数开销也很大。",
+          "core_insight_walkthrough": "最小化路径最大伤害具有典型单调性：若伤害上限 $X$ 可行，则任意更大的上限 $X' > X$ 必可行。因此动态取二分上界 `max_dmg`（兼容任何伤害值域），二分答案 `mid`。在判定函数 `can_reach_all(limit)` 中，仅允许通行伤害 $\\le \\text{limit}$ 的格子，从第 $1$ 行所有可通行入口多源出发做手写数组队列 BFS，最后检查第 $n$ 行的全部 $m$ 个机关是否均被访问。使用递增时间戳 `stamp` 复用同一份一维 `vis` 与队列 `q`，避免反复清零与堆内存分配，总时间 $O(nm \\log(\\max P))$。",
+          "pitfalls": "- 二分右边界应动态取输入矩阵最大值 max_dmg 而非写死 1000，以防测试数据中出现超出 1000 的伤害值。\n- 在 1000×1000 网格上切勿使用递归 DFS 判定，极易触发栈溢出（RE），应使用迭代 BFS。\n- 检查最后一行全部 m 个房间均被访问既符合题面「打开全部机关」，又在首尾行伤害为 0 时与到达最后一行完全等价。",
+          "annotated_code_notes": "将网格展平为一维数组 `dmg[n*m]`，复用时间戳数组 `vis` 与定长数组队列 `q` 实现零分配 `can_reach_all(limit)`；外层在 `[0, max_dmg]` 二分最小可行上限并输出。",
+          "pattern_mantra": "最大最小想二分，多源广搜判连通；一维展平时间戳，百万网格防爆栈。"
+        }
+      },
+      {
+        "approach_name": "按伤害升序激活格子 + 并查集连通判定",
+        "time_complexity": "O(n * m * alpha(n * m) + max P)",
+        "space_complexity": "O(n * m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cstdint>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nstruct DSU {\n    vector<int> parent;\n    vector<int> sz;\n\n    explicit DSU(int n) : parent(n), sz(n, 1) {\n        iota(parent.begin(), parent.end(), 0);\n    }\n\n    int find(int x) {\n        while (parent[x] != x) {\n            parent[x] = parent[parent[x]];\n            x = parent[x];\n        }\n        return x;\n    }\n\n    void unite(int a, int b) {\n        a = find(a);\n        b = find(b);\n        if (a == b) return;\n        if (sz[a] < sz[b]) swap(a, b);\n        parent[b] = a;\n        sz[a] += sz[b];\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    int total = n * m;\n    vector<int> dmg(total);\n    int max_dmg = 0;\n    for (int i = 0; i < total; ++i) {\n        cin >> dmg[i];\n        if (dmg[i] > max_dmg) max_dmg = dmg[i];\n    }\n\n    vector<int> order(total);\n    if (max_dmg <= 200000) {\n        vector<int> cnt(max_dmg + 2, 0);\n        for (int i = 0; i < total; ++i) ++cnt[dmg[i] + 1];\n        for (int v = 1; v <= max_dmg + 1; ++v) cnt[v] += cnt[v - 1];\n        for (int i = 0; i < total; ++i) order[cnt[dmg[i]]++] = i;\n    } else {\n        iota(order.begin(), order.end(), 0);\n        sort(order.begin(), order.end(), [&](int a, int b) {\n            return dmg[a] < dmg[b];\n        });\n    }\n\n    int super_src = total;\n    DSU dsu(total + 1);\n    vector<unsigned char> active(total, 0);\n    int last_row = (n - 1) * m;\n    int checked_col = 0;\n\n    static const int kDr[4] = {-1, 1, 0, 0};\n    static const int kDc[4] = {0, 0, -1, 1};\n\n    for (int u : order) {\n        active[u] = 1;\n        int r = u / m;\n        int c = u % m;\n        if (r == 0) {\n            dsu.unite(u, super_src);\n        }\n        for (int d = 0; d < 4; ++d) {\n            int nr = r + kDr[d];\n            int nc = c + kDc[d];\n            if (nr < 0 || nr >= n || nc < 0 || nc >= m) continue;\n            int v = nr * m + nc;\n            if (active[v]) {\n                dsu.unite(u, v);\n            }\n        }\n        int src_root = dsu.find(super_src);\n        while (checked_col < m) {\n            int target = last_row + checked_col;\n            if (active[target] && dsu.find(target) == src_root) {\n                ++checked_col;\n            } else {\n                break;\n            }\n        }\n        if (checked_col == m) {\n            cout << dmg[u] << '\\n';\n            return 0;\n        }\n    }\n\n    cout << max_dmg << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从图论最小瓶颈连通视角出发：相当于逐步放宽房间伤害门槛，问最小门槛值达到多少时，第 $1$ 行所有入口与第 $n$ 行所有机关全部处于同一连通分量内。",
+          "brute_force_bottleneck": "二分答案需要对同一个图重复跑 $\\approx 10$ 遍完整 BFS；如果利用 Kruskal 最小瓶颈生成树思想，按点权升序一次性增量加点合并，全程只需遍历每个格子一次。",
+          "core_insight_walkthrough": "引入虚拟超级源点 `super_src` 代表第 $1$ 行入口集合。将所有 $n \\times m$ 个格子按伤害值 `dmg[u]` 从小到大排序（值域 $\\le 2 \\times 10^5$ 时用线性计数排序，否则自动回退 `std::sort` 保证任意值域通用）。依次激活格子 `u`：若在第 $1$ 行则与 `super_src` 合并，并与四周已激活的邻居执行并查集合并。同时维护单调推进指针 `checked_col`，不断检查第 $n$ 行第 `checked_col` 列是否已激活且与 `super_src` 连通。首次使 `checked_col == m` 的当前激活格伤害值 `dmg[u]` 必然就是最小可行瓶颈答案！",
+          "pitfalls": "- 仅能与「已经激活」的邻居合并，未激活的格子伤害更大，绝不能提前并入连通块。\n- 单调指针 checked_col 只增不减，总查询次数不超过 m + nm，避免每次激活都重新扫描整行导致 O(nm^2) 超时。\n- 并查集使用迭代路径减半与按秩合并，避免 10^6 节点下递归爆栈。",
+          "annotated_code_notes": "实现非递归 `DSU`；对网格按 `dmg` 排序（小值域线性计数排、大值域快排），按序激活格子并合并相邻激活格与超级源点，借单调指针 `checked_col` 在全部底行机关连通瞬间输出 `dmg[u]`。",
+          "pattern_mantra": "瓶颈连通想克氏，按权升序逐格开；超级源点并查集，底行全通答立来。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "9a47640a-6f97-48ad-bb79-176cf70cff3f",
+    "pid": "WAC129",
+    "code": "WAC129",
+    "slug": "qy-wac129-2401",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "DFS 优先出栈回溯按字典序生成前 20 种方案",
+        "time_complexity": "O(20 * n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> stk;\n    vector<int> seq;\n    stk.reserve(n);\n    seq.reserve(n);\n    int emitted = 0;\n\n    auto dfs = [&](auto&& self, int next_train) -> void {\n        if (emitted >= 20) return;\n        if (static_cast<int>(seq.size()) == n) {\n            for (int x : seq) cout << x;\n            cout << '\\n';\n            ++emitted;\n            return;\n        }\n        if (!stk.empty()) {\n            int top_train = stk.back();\n            stk.pop_back();\n            seq.push_back(top_train);\n            self(self, next_train);\n            seq.pop_back();\n            stk.push_back(top_train);\n        }\n        if (next_train <= n) {\n            stk.push_back(next_train);\n            self(self, next_train + 1);\n            stk.pop_back();\n        }\n    };\n\n    dfs(dfs, 1);\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "$n$ 列火车（$1 \\le n \\le 20$）按 $1, 2, \\dots, n$ 依次进入单股死胡同车站（栈），要求按出栈序列的字典序从小到大输出前 $20$ 种合法出栈方案（不足 $20$ 种则全部输出），每行数字之间不加空格。",
+          "brute_force_bottleneck": "当 $n = 20$ 时合法出栈序列总数高达卡特兰数 $C_{20} = 6,564,120,420$，若先枚举全部合法方案再排序取前 $20$ 个必然 TLE + MLE，必须按字典序直接生成并在输出满 $20$ 个后立刻截断。",
+          "core_insight_walkthrough": "核心贪心/搜索序证明：由于火车按 $1 \\to n$ 严格递增进栈，任意时刻栈顶元素 $s_{\\text{top}}$ 严格小于下一辆待进站火车 `next_train` 以及后续所有未进站火车。若此时选择「出栈」，下一位输出的数字就是 $s_{\\text{top}}$；若此时选择「进栈」，则新压入的 `next_train` 会压在 $s_{\\text{top}}$ 上方，后续第一位出栈的数字必定 $\\ge \\text{next\\_train} > s_{\\text{top}}$！因此，「先尝试出栈、再尝试进栈」的 DFS 分支顺序天然严格按照整数序列字典序递增展开。每生成满 $n$ 个即输出，达到 $20$ 个立刻剪枝返回，总访问状态仅 $O(20n)$。",
+          "pitfalls": "- 必须「先出栈、后进栈」，顺序写反会按倒序（最大字典序）输出导致全错。\n- 回溯离开分支时必须精确恢复栈 stk 与输出序列 seq 的现场。\n- 输出格式要求同行数字间不要空格，但需注意本题所谓字典序是整数序列字典序（如 9 < 10），先出栈后进栈恰好保证该顺序。",
+          "annotated_code_notes": "用 `stk` 与 `seq` 分别模拟栈和已出站序列；递归函数在 `emitted >= 20` 时即刻返回，优先尝试弹出栈顶递归，再尝试压入 `next_train` 递归，并成对恢复现场。",
+          "pattern_mantra": "栈顶恒小待入车，先弹后压序自明；凑足二十立刻停，卡特兰大也秒行。"
+        }
+      },
+      {
+        "approach_name": "广义卡特兰计数 DP + 第 k 小出栈序列逐位还原",
+        "time_complexity": "O(n^2 + 20 * n)",
+        "space_complexity": "O(n^2)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    // ways[in_stk][rem]: number of valid completions given in_stk items in stack and rem unpushed items\n    vector<vector<unsigned long long>> ways(n + 2, vector<unsigned long long>(n + 2, 0));\n    ways[0][0] = 1;\n    for (int rem = 0; rem <= n; ++rem) {\n        for (int in_stk = 0; in_stk <= n - rem; ++in_stk) {\n            if (rem == 0 && in_stk == 0) continue;\n            unsigned long long total = 0;\n            if (in_stk > 0) total += ways[in_stk - 1][rem];\n            if (rem > 0) total += ways[in_stk + 1][rem - 1];\n            ways[in_stk][rem] = total;\n        }\n    }\n\n    unsigned long long limit = min<unsigned long long>(20ULL, ways[0][n]);\n    for (unsigned long long rank = 1; rank <= limit; ++rank) {\n        unsigned long long k = rank;\n        vector<int> stk;\n        vector<int> out;\n        stk.reserve(n);\n        out.reserve(n);\n        int next_in = 1;\n        int rem = n;\n\n        while (static_cast<int>(out.size()) < n) {\n            unsigned long long pop_ways = stk.empty() ? 0ULL : ways[stk.size() - 1][rem];\n            if (k <= pop_ways) {\n                out.push_back(stk.back());\n                stk.pop_back();\n            } else {\n                k -= pop_ways;\n                stk.push_back(next_in++);\n                --rem;\n            }\n        }\n\n        for (int x : out) cout << x;\n        cout << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将「生成前 20 种最小字典序出栈序列」视为组合计数与排名解码（Unranking）问题：先统计任意栈状态出发的合法补全方案数，再直接逐位构造第 $1, 2, \\dots, \\min(20, C_n)$ 小的出栈序列。",
+          "brute_force_bottleneck": "相比只能从第 $1$ 个顺序搜起的回溯法，一旦需要直接查询第 $k$ 小（如 $k = 10^9$）的出栈序列，DFS 会立刻超时；利用组合 DP 预处理方案数后，任意排名都能在 $O(n)$ 时间内直达。",
+          "core_insight_walkthrough": "定义 `ways[in_stk][rem]` 表示当前栈内有 `in_stk` 辆车、尚未进栈还有 `rem` 辆车时的合法补全方案总数。边界 `ways[0][0] = 1`；转移由两类操作相加：若 `in_stk > 0` 可出栈贡献 `ways[in_stk - 1][rem]`，若 `rem > 0` 可进栈贡献 `ways[in_stk + 1][rem - 1]`（外层递增 `rem`、内层递增 `in_stk` 即可无后效性递推）。还原第 `k` 小序列时，因出栈分支的所有结果均严格小于进栈分支：若 `k <= pop_ways` 则当前步必选出栈，否则令 `k -= pop_ways` 并执行进栈。",
+          "pitfalls": "- C_20 = 6,564,120,420 超过 32 位 int 上限，DP 数组与排名变量必须使用 64 位整数（unsigned long long / long long）。\n- DP 填表顺序必须外层循环 rem 从 0 到 n、内层循环 in_stk 从 0 到 n - rem，保证 ways[in_stk - 1][rem] 与 ways[in_stk + 1][rem - 1] 均已提前计算。\n- 当总方案数 ways[0][n] < 20（如 n <= 4）时，输出上限必须取 min(20, ways[0][n])。",
+          "annotated_code_notes": "先在 $O(n^2)$ 内填好二维表 `ways`；随后对 `rank = 1..min(20, ways[0][n])` 迭代试填：比较剩余排名 `k` 与出栈分支方案数 `pop_ways` 决定每步出栈或进栈，凑满 $n$ 辆输出。",
+          "pattern_mantra": "残余入栈定二维，卡氏递推算分支；按名比对出栈数，任意第 k 线性知。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "24145925-debb-4ffb-ba47-2802f6b8cbc4",
+    "pid": "WAC195",
+    "code": "WAC195",
+    "slug": "qy-wac195-2570",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "IDA* 迭代加深搜索 + 错位骑士数可采纳估价",
+        "time_complexity": "O(pruned search)",
+        "space_complexity": "O(15)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nstatic const char kGoal[5][5] = {\n    {'1', '1', '1', '1', '1'},\n    {'0', '1', '1', '1', '1'},\n    {'0', '0', '*', '1', '1'},\n    {'0', '0', '0', '0', '1'},\n    {'0', '0', '0', '0', '0'}\n};\n\nstatic const int kDr[8] = {-2, -1, 1, 2, 2, 1, -1, -2};\nstatic const int kDc[8] = {1, 2, 2, 1, -1, -2, -2, -1};\n\nstatic char grid[5][5];\n\nstatic bool ida_dfs(int depth, int max_depth, int r, int c, int pr, int pc, int misplaced) {\n    if (misplaced == 0) return true;\n    int lb = misplaced + ((r == 2 && c == 2) ? 1 : 0);\n    if (depth + lb > max_depth) return false;\n\n    for (int d = 0; d < 8; ++d) {\n        int nr = r + kDr[d];\n        int nc = c + kDc[d];\n        if (nr < 0 || nr >= 5 || nc < 0 || nc >= 5) continue;\n        if (nr == pr && nc == pc) continue;\n\n        char knight = grid[nr][nc];\n        int delta = 0;\n        if (knight != kGoal[nr][nc]) --delta;\n        if (knight != kGoal[r][c]) ++delta;\n\n        grid[r][c] = knight;\n        grid[nr][nc] = '*';\n\n        if (ida_dfs(depth + 1, max_depth, nr, nc, r, c, misplaced + delta)) {\n            return true;\n        }\n\n        grid[nr][nc] = knight;\n        grid[r][c] = '*';\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int T;\n    if (!(cin >> T)) return 0;\n\n    while (T--) {\n        int sr = 0, sc = 0;\n        int misplaced = 0;\n        for (int i = 0; i < 5; ++i) {\n            string line;\n            cin >> line;\n            for (int j = 0; j < 5; ++j) {\n                grid[i][j] = line[j];\n                if (line[j] == '*') {\n                    sr = i;\n                    sc = j;\n                } else if (line[j] != kGoal[i][j]) {\n                    ++misplaced;\n                }\n            }\n        }\n\n        int answer = -1;\n        for (int limit = 0; limit <= 15; ++limit) {\n            if (ida_dfs(0, limit, sr, sc, -1, -1, misplaced)) {\n                answer = limit;\n                break;\n            }\n        }\n        cout << answer << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "$5 \\times 5$ 棋盘上有 $12$ 个白骑士（`0`）、$12$ 个黑骑士（`1`）和 $1$ 个空位（`*`），每次可将与空位成马步（日字）的骑士移入空位，求将初始棋盘变为目标棋盘的最少步数；超过 $15$ 步则输出 `-1`。",
+          "brute_force_bottleneck": "直接无剪枝 DFS 在 15 层深度的分支数可达数千万甚至数亿；而单纯单向 BFS 展开到深度 15 也会因为状态数爆炸导致超时超内存。",
+          "core_insight_walkthrough": "采用 **IDA*（迭代加深 A*）**：枚举步数上限 `limit = 0..15`，设计严格可采纳（绝不高估）的估价函数 `misplaced`——统计当前所有**不在目标颜色格子上的骑士个数**（不计空位 `*`）。每走一步仅移动一名骑士，故 `misplaced` 每步至多减少 $1$；特别地，若 `misplaced > 0` 且当前空位恰好已位于中心 `(2, 2)`，下一步必有一名骑士跳入中心（目标为 `*`，必然错位），导致该步 `misplaced` 无法减少，故至少还需 `misplaced + 1` 步！我们在 $O(1)$ 内增量维护 `misplaced` 并禁止立刻走回头路，剪枝效率极高。",
+          "pitfalls": "- 估价函数千万不要把空位 '*' 也直接算入 diff 而不减 1：当距离目标仅剩 1 步时，棋盘上不同格子数是 2（含空位），但只需 1 步，用 diff 做下界会高估剪掉正解！只统计错位骑士数 misplaced 才严格可采纳。\n- 别忘特判初始棋盘已经等于目标状态的情况（limit 从 0 开始枚举即可自动返回 0）。\n- 注意禁止上一步原路返回 (nr == pr && nc == pc)，可大幅削减无效分支。",
+          "annotated_code_notes": "定义目标棋盘 `kGoal` 与马步偏移 `kDr/kDc`；`ida_dfs` 用 `lb = misplaced + (r == 2 && c == 2)` 强剪枝，交换骑士与空位时 $O(1)$ 增量更新 `misplaced`；外层递增 `limit = 0..15` 首次搜到即得最短步数。",
+          "pattern_mantra": "限深十五迭代搜，错位骑士估下界；空位居中再加一，不走回头剪枝绝。"
+        }
+      },
+      {
+        "approach_name": "位压缩状态编码 + 双向广度优先搜索（Meet-in-the-Middle BFS）",
+        "time_complexity": "O(B^(D/2))",
+        "space_complexity": "O(B^(D/2))",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <string>\n#include <unordered_map>\n#include <vector>\nusing namespace std;\n\nstatic const int kDr[8] = {-2, -1, 1, 2, 2, 1, -1, -2};\nstatic const int kDc[8] = {1, 2, 2, 1, -1, -2, -2, -1};\n\nstatic vector<int> adj[25];\n\nstatic inline uint32_t transition_state(uint32_t state, int nxt) {\n    uint32_t cur = state >> 25;\n    uint32_t mask = state & ((1u << 25) - 1u);\n    uint32_t bit = (mask >> nxt) & 1u;\n    mask = (mask & ~(1u << nxt)) | (bit << cur);\n    return (static_cast<uint32_t>(nxt) << 25) | mask;\n}\n\nstatic uint32_t encode_board(const string rows[5]) {\n    uint32_t mask = 0;\n    uint32_t empty_pos = 0;\n    for (int r = 0; r < 5; ++r) {\n        for (int c = 0; c < 5; ++c) {\n            int id = r * 5 + c;\n            if (rows[r][c] == '1') {\n                mask |= (1u << id);\n            } else if (rows[r][c] == '*') {\n                empty_pos = static_cast<uint32_t>(id);\n            }\n        }\n    }\n    return (empty_pos << 25) | mask;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    for (int r = 0; r < 5; ++r) {\n        for (int c = 0; c < 5; ++c) {\n            int u = r * 5 + c;\n            for (int d = 0; d < 8; ++d) {\n                int nr = r + kDr[d];\n                int nc = c + kDc[d];\n                if (nr >= 0 && nr < 5 && nc >= 0 && nc < 5) {\n                    adj[u].push_back(nr * 5 + nc);\n                }\n            }\n        }\n    }\n\n    const string kGoalRows[5] = {\n        \"11111\",\n        \"01111\",\n        \"00*11\",\n        \"00001\",\n        \"00000\"\n    };\n    uint32_t goal_state = encode_board(kGoalRows);\n\n    // Precompute backward BFS from goal up to depth 8 once for all test cases\n    unordered_map<uint32_t, uint8_t> back_dist;\n    back_dist.reserve(300000);\n    vector<uint32_t> frontier = {goal_state};\n    back_dist[goal_state] = 0;\n\n    for (uint8_t step = 1; step <= 8; ++step) {\n        vector<uint32_t> next_frontier;\n        next_frontier.reserve(frontier.size() * 3);\n        for (uint32_t st : frontier) {\n            int pos = static_cast<int>(st >> 25);\n            for (int nxt : adj[pos]) {\n                uint32_t nst = transition_state(st, nxt);\n                if (back_dist.find(nst) == back_dist.end()) {\n                    back_dist.emplace(nst, step);\n                    next_frontier.push_back(nst);\n                }\n            }\n        }\n        frontier.swap(next_frontier);\n    }\n\n    int T;\n    if (!(cin >> T)) return 0;\n\n    while (T--) {\n        string rows[5];\n        for (int i = 0; i < 5; ++i) cin >> rows[i];\n        uint32_t start_state = encode_board(rows);\n\n        auto it0 = back_dist.find(start_state);\n        if (it0 != back_dist.end()) {\n            cout << static_cast<int>(it0->second) << '\\n';\n            continue;\n        }\n\n        unordered_map<uint32_t, uint8_t> fwd_dist;\n        fwd_dist.reserve(65536);\n        vector<uint32_t> cur_layer = {start_state};\n        fwd_dist[start_state] = 0;\n\n        int ans = -1;\n        for (uint8_t step = 1; step <= 7 && ans == -1; ++step) {\n            vector<uint32_t> nxt_layer;\n            nxt_layer.reserve(cur_layer.size() * 3);\n            for (uint32_t st : cur_layer) {\n                int pos = static_cast<int>(st >> 25);\n                for (int nxt : adj[pos]) {\n                    uint32_t nst = transition_state(st, nxt);\n                    if (fwd_dist.find(nst) != fwd_dist.end()) continue;\n                    auto hit = back_dist.find(nst);\n                    if (hit != back_dist.end()) {\n                        int cand = static_cast<int>(step) + static_cast<int>(hit->second);\n                        if (ans == -1 || cand < ans) ans = cand;\n                    }\n                    fwd_dist.emplace(nst, step);\n                    nxt_layer.push_back(nst);\n                }\n            }\n            cur_layer.swap(nxt_layer);\n        }\n\n        cout << ans << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将每个 $5 \\times 5$ 棋盘压缩为无符号 32 位整数状态，在无权无向状态图上用双向 BFS 精确求起点到目标的最短路径长度（上限 $15$ 步）。",
+          "brute_force_bottleneck": "单向 BFS 搜到深度 15 需要遍历数百万状态，耗时与内存都会失控；而若将目标与起点对向展开、各走一半深度，状态量可呈平方根级坍缩。",
+          "core_insight_walkthrough": "利用棋盘仅含三类字符且恰有一个 `*` 的特点，把 25 个格子的黑骑士分布压入低 25 位（空位对应位恒清 0），把空位下标 $0 \\sim 24$ 压入高 5 位（共 30 位），使每个棋盘仅占一个 `uint32_t`，一次马步转移仅需几条位运算！因为所有 $T \\le 10$ 组询问共享同一个目标棋盘，程序只需在读入数据前做**一次**从目标出发深度为 $8$ 的反向 BFS 建立 `back_dist` 哈希表；随后对每组询问，若起点已在表中直接输出，否则从起点做至多 $7$ 层的正向 BFS，首次在 `back_dist` 中碰面即得到 $8 + \\text{step} \\le 15$ 的精确最短步数，完全不依赖任何估价函数假设。",
+          "pitfalls": "- 编码时必须保证空位位置在低 25 位掩码中恒为 0，交换时用 (mask & ~(1u << nxt)) | (bit << cur) 才能确保同一棋盘状态编码唯一。\n- 反向展开 8 层 + 正向展开 7 层恰好覆盖全部 0..15 步，且最耗时的 8 层反向表只预处理一次，被 T 组数据共享。\n- 需预留哈希表容量（reserve）以减少动态扩容与 rehash 常数开销。",
+          "annotated_code_notes": "预建 25 个格子的马步邻接表 `adj`；用 `encode_board` / `transition_state` 实现 30 位状态压缩；全局预处理深度 $8$ 反向 BFS 表 `back_dist`，每组测试先查表，未命中则跑至多 $7$ 层正向 BFS 求首次交汇步数。",
+          "pattern_mantra": "三十比特压棋盘，反搜八层全局享；正搜七层迎头撞，折半宽搜不重样。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "ef9e8ff6-389e-44c0-8cb0-00a5b6aceb7d",
+    "pid": "WAC282",
+    "code": "WAC282",
+    "slug": "qy-wac282-2445",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "经典区间 DP（按区间长度自底向上）",
+        "time_complexity": "O(N^3)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<long long> pref(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        long long w;\n        cin >> w;\n        pref[i] = pref[i - 1] + w;\n    }\n\n    const long long kInf = (1LL << 60);\n    vector<vector<long long>> dp(n + 1, vector<long long>(n + 1, 0));\n\n    for (int len = 2; len <= n; ++len) {\n        for (int l = 1; l + len - 1 <= n; ++l) {\n            int r = l + len - 1;\n            long long best = kInf;\n            for (int k = l; k < r; ++k) {\n                best = min(best, dp[l][k] + dp[k + 1][r]);\n            }\n            dp[l][r] = best + (pref[r] - pref[l - 1]);\n        }\n    }\n\n    cout << dp[1][n] << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "有 $N$（$1 \\le N \\le 300$）堆石子排成一排，每次只能合并相邻两堆，代价为两堆质量之和，求将全部 $N$ 堆合并为 $1$ 堆的最小总代价。",
+          "brute_force_bottleneck": "贪心每次合并当前最小相邻两堆并不成立（如反例 `5 4 4 5`：贪心先并中间 `4+4=8`，总代价 `8+13+18=39`，而先并两侧 `5+4=9` 仅需 `9+9+18=36`），而暴力枚举合并二叉树结构也有卡特兰数 $C_{N-1}$ 种，指数爆炸。",
+          "core_insight_walkthrough": "任何合法合并过程对应一棵以原序列为叶子的二叉树，最后一次合并必然将整段 $[l, r]$ 拆成左右两个已各自合并好的连续子段 $[l, k]$ 与 $[k+1, r]$，且本次合并代价固定为整段总质量 $S(l, r) = \\text{pref}[r] - \\text{pref}[l-1]$。设 `dp[l][r]` 为合并 $[l, r]$ 为一堆的最小代价，边界 `dp[i][i] = 0`，转移方程：`dp[l][r] = min_{l <= k < r} (dp[l][k] + dp[k+1][r]) + (pref[r] - pref[l-1])`。按区间长度 `len = 2..n` 从小到大填表即可保证所有子区间均已求出。",
+          "pitfalls": "- 外层循环必须按区间长度 len 从小到大枚举（或左端点倒序、右端点正序），直接按 l, r 正序枚举会导致读取未计算的 dp[k+1][r]。\n- 单堆石子无需合并，dp[i][i] 必须为 0（包含 N = 1 的边界情况）。\n- 使用 long long 存储前缀和与 DP 值，彻底规避石子质量放大时的溢出隐患。",
+          "annotated_code_notes": "读入石子并构造前缀和 `pref`；三维循环按 `len = 2..n`、`l`、`k` 递推 `dp[l][r]` 并加上区间和 `pref[r] - pref[l - 1]`，最后输出 `dp[1][n]`。",
+          "pattern_mantra": "相邻合并区间展，枚举断点分两半；长度从小往大推，前缀和加代价全。"
+        }
+      },
+      {
+        "approach_name": "四边形不等式决策单调性优化（Knuth Optimization）",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_11_interval_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<long long> pref(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        long long w;\n        cin >> w;\n        pref[i] = pref[i - 1] + w;\n    }\n\n    const long long kInf = (1LL << 60);\n    vector<vector<long long>> dp(n + 1, vector<long long>(n + 1, 0));\n    vector<vector<int>> opt(n + 1, vector<int>(n + 1, 0));\n\n    for (int i = 1; i <= n; ++i) {\n        opt[i][i] = i;\n    }\n\n    for (int len = 2; len <= n; ++len) {\n        for (int l = 1; l + len - 1 <= n; ++l) {\n            int r = l + len - 1;\n            int lo = (len == 2) ? l : opt[l][r - 1];\n            int hi = (len == 2) ? l : min(r - 1, opt[l + 1][r]);\n\n            long long best_val = kInf;\n            int best_k = lo;\n            long long seg_sum = pref[r] - pref[l - 1];\n\n            for (int k = lo; k <= hi; ++k) {\n                long long cand = dp[l][k] + dp[k + 1][r] + seg_sum;\n                if (cand < best_val) {\n                    best_val = cand;\n                    best_k = k;\n                }\n            }\n            dp[l][r] = best_val;\n            opt[l][r] = best_k;\n        }\n    }\n\n    cout << dp[1][n] << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在区间 DP 状态转移 $dp[l][r] = \\min_{l \\le k < r} (dp[l][k] + dp[k+1][r]) + w(l, r)$ 中，利用区间和代价函数 $w(l, r)$ 的四边形不等式性质，将每对区间 $(l, r)$ 的最优断点搜索范围收窄至常数均摊长度。",
+          "brute_force_bottleneck": "经典区间 DP 的三层循环时间复杂度为 $O(N^3)$，当 $N$ 扩大到 $2000 \\sim 3000$ 时达到 $10^{10}$ 级别无法在限时内通过。",
+          "core_insight_walkthrough": "区间和函数 $w(l, r) = \\text{pref}[r] - \\text{pref}[l-1]$ 显然满足区间包含单调性（非负权重下子区间和不超过父区间和）以及四边形恒等式 $w(a, c) + w(b, d) = w(a, d) + w(b, c)$（$a \\le b \\le c \\le d$）。由 Knuth 经典定理，`dp[l][r]` 也满足四边形不等式，且最优分割点 `opt[l][r]` 满足单调夹逼关系：`opt[l][r - 1] <= opt[l][r] <= opt[l + 1][r]`。因此对同一长度 `len` 的所有区间求和，内层 `k` 的总枚举次数发生裂项相消，不超过 $2N$，整体时间复杂度直接从 $O(N^3)$ 降至 $O(N^2)$！",
+          "pitfalls": "- 决策点上界务必与 r - 1 取 min，防止 len = 2 初始化边界或极端相等权值下 k 越界到 r 导致 dp[r+1][r] 越界。\n- len == 2 时仅有一个合法分割点 k = l，直接设定 lo = hi = l 最安全清晰。\n- 仅在严格更小 cand < best_val 时更新 best_k，确保最优决策点取最左极值从而稳定满足单调性。",
+          "annotated_code_notes": "在经典区间 DP 基础上增加二维决策表 `opt[l][r]`；外层按 `len = 2..n` 递推，将内层断点循环收窄到 `[opt[l][r - 1], min(r - 1, opt[l + 1][r])]`，同步记录 `opt[l][r] = best_k`。",
+          "pattern_mantra": "区间前缀满四边，最优断点夹中间；裂项相消降一维，立方瞬变为平方。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "877d3d2d-cafb-4d13-8f7b-c91f1a8a5e93",
+    "pid": "WAC327",
+    "code": "WAC327",
+    "slug": "qy-wac327-2450",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "按行状态压缩 DP（合法行状态预筛 + 邻接兼容表）",
+        "time_complexity": "O(M * K^2)",
+        "space_complexity": "O(K^2)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic constexpr int kMod = 100000000;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    vector<int> fertile_mask(m, 0);\n    for (int i = 0; i < m; ++i) {\n        for (int j = 0; j < n; ++j) {\n            int cell;\n            cin >> cell;\n            if (cell == 1) fertile_mask[i] |= (1 << j);\n        }\n    }\n\n    vector<int> states;\n    for (int s = 0; s < (1 << n); ++s) {\n        if ((s & (s << 1)) == 0) {\n            states.push_back(s);\n        }\n    }\n\n    int k = static_cast<int>(states.size());\n    vector<vector<int>> compat(k);\n    for (int i = 0; i < k; ++i) {\n        for (int j = 0; j < k; ++j) {\n            if ((states[i] & states[j]) == 0) {\n                compat[i].push_back(j);\n            }\n        }\n    }\n\n    vector<int> dp(k, 0), ndp(k, 0);\n    dp[0] = 1; // states[0] == 0 (empty row before row 0)\n\n    for (int row = 0; row < m; ++row) {\n        fill(ndp.begin(), ndp.end(), 0);\n        for (int cur = 0; cur < k; ++cur) {\n            if ((states[cur] & fertile_mask[row]) != states[cur]) continue;\n            long long sum = 0;\n            for (int pre : compat[cur]) {\n                sum += dp[pre];\n            }\n            ndp[cur] = static_cast<int>(sum % kMod);\n        }\n        dp.swap(ndp);\n    }\n\n    long long ans = 0;\n    for (int x : dp) ans += x;\n    cout << ans % kMod << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在 $M \\times N$（$1 \\le M, N \\le 12$）网格中挑选若干肥沃格子（`1`）种植玉米，要求任意两株玉米不共享公共边（上下左右不相邻），全不种也算 $1$ 种方案，求方案总数对 $10^8$ 取模。",
+          "brute_force_bottleneck": "整张网格最多有 $144$ 个格子，逐格爆搜复杂度高达 $O(2^{MN})$；由于每行仅受上一行垂直相邻状态影响，可把整行压缩成二进制位掩码做状压 DP。",
+          "core_insight_walkthrough": "先筛出所有行内不含相邻 $1$ 的合法掩码（即 `(s & (s << 1)) == 0`），其个数为斐波那契数 $K = F_{N+2}$（$N = 12$ 时仅 $377$ 个，远小于 $2^{12} = 4096$！）。进一步预建行间兼容表 `compat[cur]`，收集所有满足 `(states[cur] & states[pre]) == 0` 的合法前驱索引。对第 `row` 行，若状态 `states[cur]` 是该行肥沃掩码 `fertile_mask[row]` 的子集（`(states[cur] & fertile_mask[row]) == states[cur]`），则累加所有兼容前驱的 `dp[pre]` 并在累加后统一对 $10^8$ 取模。",
+          "pitfalls": "- 模数为 10^8（100000000），切勿惯性写成 10^9 + 7！\n- 土地限制是只能种在 1 上不能种在 0 上，即要求 (states[cur] & fertile_mask[row]) == states[cur]（等价于 (states[cur] & ~fertile_mask[row]) == 0），切勿把 0/1 肥沃含义写反。\n- 初始空行状态 dp[0] = 1（states[0] 必为全 0 掩码），自然覆盖了全盘不种的方案。",
+          "annotated_code_notes": "读入每行构造 `fertile_mask`；筛出所有无相邻 1 的 `states` 并预建兼容表 `compat`；滚动 `dp/ndp` 逐行转移，最终求和模 `100000000` 输出。",
+          "pattern_mantra": "行内无邻先滤态，肥沃掩码判子集；行间与零即兼容，模数一亿莫写偏。"
+        }
+      },
+      {
+        "approach_name": "逐格轮廓线 DP（Broken Profile DP）",
+        "time_complexity": "O(M * N * 2^N)",
+        "space_complexity": "O(2^N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic constexpr int kMod = 100000000;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int m, n;\n    if (!(cin >> m >> n)) return 0;\n\n    vector<vector<int>> fertile(m, vector<int>(n));\n    for (int i = 0; i < m; ++i) {\n        for (int j = 0; j < n; ++j) {\n            cin >> fertile[i][j];\n        }\n    }\n\n    int total_masks = 1 << n;\n    vector<int> dp(total_masks, 0), ndp(total_masks, 0);\n    dp[0] = 1;\n\n    for (int i = 0; i < m; ++i) {\n        for (int j = 0; j < n; ++j) {\n            fill(ndp.begin(), ndp.end(), 0);\n            int cur_bit = 1 << j;\n            int left_bit = (j > 0) ? (1 << (j - 1)) : 0;\n\n            for (int mask = 0; mask < total_masks; ++mask) {\n                int ways = dp[mask];\n                if (ways == 0) continue;\n\n                // Option 0: do not plant at (i, j)\n                int next_zero = mask & ~cur_bit;\n                ndp[next_zero] += ways;\n                if (ndp[next_zero] >= kMod) ndp[next_zero] -= kMod;\n\n                // Option 1: plant at (i, j) if fertile and neither top nor left is planted\n                if (fertile[i][j] == 1 && (mask & cur_bit) == 0 && (mask & left_bit) == 0) {\n                    int next_one = mask | cur_bit;\n                    ndp[next_one] += ways;\n                    if (ndp[next_one] >= kMod) ndp[next_one] -= kMod;\n                }\n            }\n            dp.swap(ndp);\n        }\n    }\n\n    long long ans = 0;\n    for (int ways : dp) ans += ways;\n    cout << ans % kMod << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "改按行为决策粒度为按单个格子 `(i, j)` 从左到右、从上到下逐格决策，每格只需同时参考「正上方格」与「正左方格」是否已种玉米，实现更低渐近转移复杂度的轮廓线 DP。",
+          "brute_force_bottleneck": "按行状压 DP 需要两重枚举上一行和当前行的状态对，渐近复杂度为 $O(M \\cdot \\phi^{2N}) \\approx O(M \\cdot 2.618^N)$；当列数 $N$ 稍大（如 $N = 16 \\sim 18$）时会超时，而轮廓线 DP 仅需 $O(MN \\cdot 2^N)$。",
+          "core_insight_walkthrough": "用 $N$ 位掩码 `mask` 表示当前轮廓线（最近决策完的 $N$ 个格子）：在准备决策格子 `(i, j)` 时，`mask` 的第 $0 \\sim j-1$ 位存储当前行已决策的 `(i, 0..j-1)`，第 $j \\sim N-1$ 位仍保留上一行尚未被覆盖的 `(i-1, j..N-1)`！因此正上方格子状态恰好是 `mask` 的第 `j` 位，正左方格子状态（当 $j > 0$）恰好是第 `j - 1` 位。决策完 `(i, j)` 后只需原地把第 `j` 位清 $0$（不种）或置 $1$（肥沃且上左均未种时可种），每状态仅 $O(1)$ 转移，彻底消除行间枚举平方因子。",
+          "pitfalls": "- 每行最左列 j = 0 没有左邻居，因此 left_bit 在 j == 0 时必须置为 0，切勿误拿上一行最右列当左邻居。\n- 每次加模用 if (x >= kMod) x -= kMod 比取模指令 % 更快且避免负数。\n- 初始 dp[0] = 1，所有格子处理完毕后将全部 2^N 个轮廓线状态的方案数累加取模即可。",
+          "annotated_code_notes": "按行优先逐格遍历 `(i, j)`，对每个非零 `dp[mask]` 分别转移「不种（清除第 `j` 位）」与「合法种植（`fertile[i][j] == 1` 且上、左位均为 `0` 时置第 `j` 位）」至 `ndp`，滚动更新直至全盘结束。",
+          "pattern_mantra": "逐格推进轮廓线，一码兼存上与左；原位清零或置一，转移常数降阶多。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "1fc9def9-025c-43ee-956b-efd18eb45a79",
+    "pid": "WAC336",
+    "code": "WAC336",
+    "slug": "qy-wac336-2452",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "排序 + 前缀和中位数代价 + 决策单调性分治 DP",
+        "time_complexity": "O(P * N * log N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, p;\n    if (!(cin >> n >> p)) return 0;\n\n    vector<long long> pos(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        cin >> pos[i];\n    }\n    sort(pos.begin() + 1, pos.end());\n\n    if (p >= n) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<long long> pref(n + 1, 0);\n    for (int i = 1; i <= n; ++i) {\n        pref[i] = pref[i - 1] + pos[i];\n    }\n\n    auto seg_cost = [&](int l, int r) -> long long {\n        int mid = (l + r) >> 1;\n        long long left_sum = pref[mid] - pref[l - 1];\n        long long right_sum = pref[r] - pref[mid];\n        long long left_cnt = mid - l + 1;\n        long long right_cnt = r - mid;\n        return (left_cnt * pos[mid] - left_sum) + (right_sum - right_cnt * pos[mid]);\n    };\n\n    const long long kInf = (1LL << 60);\n    vector<long long> prev_dp(n + 1, kInf), cur_dp(n + 1, kInf);\n    for (int i = 1; i <= n; ++i) {\n        prev_dp[i] = seg_cost(1, i);\n    }\n\n    auto dnc = [&](auto&& self, int l, int r, int opt_l, int opt_r) -> void {\n        if (l > r) return;\n        int mid = (l + r) >> 1;\n        int upper = min(opt_r, mid - 1);\n        long long best_val = kInf;\n        int best_k = opt_l;\n        for (int k = opt_l; k <= upper; ++k) {\n            long long cand = prev_dp[k] + seg_cost(k + 1, mid);\n            if (cand < best_val) {\n                best_val = cand;\n                best_k = k;\n            }\n        }\n        cur_dp[mid] = best_val;\n        self(self, l, mid - 1, opt_l, best_k);\n        self(self, mid + 1, r, best_k, opt_r);\n    };\n\n    for (int j = 2; j <= p; ++j) {\n        fill(cur_dp.begin(), cur_dp.end(), kInf);\n        dnc(dnc, j, n, j - 1, n - 1);\n        prev_dp.swap(cur_dp);\n    }\n\n    cout << prev_dp[n] << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "数轴上有 $N$ 个村庄，需在其中建立 $P$ 座邮局，使所有村庄到各自最近邮局的距离总和最小。排序后每个邮局覆盖一段连续村庄，问题转化为将有序序列划分为 $P$ 段的最小代价问题。",
+          "brute_force_bottleneck": "朴素划分 DP 需要 $O(N^2)$ 空间预处理代价表与 $O(P N^2)$ 转移时间；不仅在加强版 $N = 3000, P = 300$ 下会超时，而且固定静态数组大小也存在越界隐患。",
+          "core_insight_walkthrough": "首先将坐标升序排序；对任意连续区间 $[l, r]$，设唯一邮局于中位数村庄 `mid = (l + r) / 2` 处必达距离和最小，利用前缀和 `pref` 可在 $O(1)$ 内算出精确区间代价，空间直降为 $O(N)$！更重要的是，一维中位数代价函数 $w(l, r)$ 严格满足四边形不等式，故同一层邮局数 $j$ 下的最优转移决策点 $k^*(j, i)$ 随 $i$ 单调不减。利用**分治优化 DP（Divide & Conquer DP）**：先算中点 `mid` 在合法决策区间 `[opt_l, min(opt_r, mid - 1)]` 内的最优切点 `best_k`，再递归处理左半段 `[l, mid - 1]`（决策限在 `[opt_l, best_k]`）与右半段 `[mid + 1, r]`（决策限在 `[best_k, opt_r]`），每层仅 $O(N \\log N)$，总时间 $O(PN \\log N)$，无论 $N = 300$ 还是 $3000$ 均毫秒级通过。",
+          "pitfalls": "- 输入坐标未保证有序，必须先 sort(pos.begin() + 1, pos.end()) 再构造前缀和。\n- 若 P >= N，每个村庄都能建一座邮局，最小距离和直接为 0，特判可避免循环越界。\n- 分治寻找 best_k 时，上界必须取 min(opt_r, mid - 1)，确保右半段区间 [k + 1, mid] 非空。",
+          "annotated_code_notes": "排序并预处理前缀和 `pref`，封装 $O(1)$ 中位数距离和函数 `seg_cost`；滚动一维数组 `prev_dp/cur_dp`，对每层邮局数 $j = 2..p$ 调用分治函数 `dnc` 求解并输出 `prev_dp[n]`。",
+          "pattern_mantra": "村庄排序分连续，中位建局前缀算；决策单调分治推，空间线性稳加速。"
+        }
+      },
+      {
+        "approach_name": "排序 + 四边形不等式倒序决策点剪枝 DP",
+        "time_complexity": "O(N^2 + P * N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, p;\n    if (!(cin >> n >> p)) return 0;\n\n    vector<long long> a(n + 1, 0);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n    sort(a.begin() + 1, a.end());\n\n    if (p >= n) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<long long> sum(n + 1, 0);\n    for (int i = 1; i <= n; ++i) sum[i] = sum[i - 1] + a[i];\n\n    auto calc_cost = [&](int l, int r) -> long long {\n        int m = (l + r) >> 1;\n        return (static_cast<long long>(m - l + 1) * a[m] - (sum[m] - sum[l - 1]))\n             + ((sum[r] - sum[m]) - static_cast<long long>(r - m) * a[m]);\n    };\n\n    const long long kInf = (1LL << 60);\n    vector<long long> dp(n + 1, kInf), ndp(n + 1, kInf);\n    vector<int> opt_prev(n + 2, 0), opt_cur(n + 2, 0);\n\n    for (int i = 1; i <= n; ++i) {\n        dp[i] = calc_cost(1, i);\n        opt_prev[i] = 0;\n    }\n\n    for (int j = 2; j <= p; ++j) {\n        fill(ndp.begin(), ndp.end(), kInf);\n        opt_cur[n + 1] = n - 1;\n        for (int i = n; i >= j; --i) {\n            int lo = max(j - 1, opt_prev[i]);\n            int hi = min(i - 1, opt_cur[i + 1]);\n            long long best_val = kInf;\n            int best_k = lo;\n            for (int k = lo; k <= hi; ++k) {\n                long long cand = dp[k] + calc_cost(k + 1, i);\n                if (cand < best_val) {\n                    best_val = cand;\n                    best_k = k;\n                }\n            }\n            ndp[i] = best_val;\n            opt_cur[i] = best_k;\n        }\n        dp.swap(ndp);\n        opt_prev.swap(opt_cur);\n    }\n\n    cout << dp[n] << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用二维划分 DP 的完整四边形不等式决策单调性 $s[j-1][i] \\le s[j][i] \\le s[j][i+1]$，在无需递归栈的情况下以纯迭代倒序扫描完成所有邮局层数的最优状态转移。",
+          "brute_force_bottleneck": "常规 $O(P N^2)$ 划分 DP 对每个 $(j, i)$ 都盲目枚举 $k \\in [j-1, i-1]$，大量候选断点明显违反二维单调性；且经典二维表写法会占用 $O(N^2)$ 内存。",
+          "core_insight_walkthrough": "由 IOI 2000 邮局经典四边形不等式定理，令 $s[j][i]$ 表示前 $i$ 个村庄建 $j$ 座邮局时的最优最后一段切点，则必然同时满足两维单调性：$s[j - 1][i] \\le s[j][i] \\le s[j][i + 1]$。于是按层 $j = 2 \\to P$ 正序推进，而在每层内部令村庄数 $i$ 从 $N$ **倒序**枚举至 $j$：此时下界 `opt_prev[i]` 来自上一层，上界 `opt_cur[i + 1]` 刚刚在同一层计算得出（哨兵 `opt_cur[n + 1] = n - 1`）。沿对角线裂项求和可知全部 $k$ 的总枚举次数严格为 $O(N^2 + PN)$，配合前缀和 $O(1)$ 算代价与滚动一维数组，空间也保持严格 $O(N)$！",
+          "pitfalls": "- 同层内部 i 必须从 n 倒序枚举到 j，这样才能读取到已经算出的 opt_cur[i + 1]。\n- 哨兵 opt_cur[n + 1] 须置为 n - 1，且每步把 lo 与 j - 1 取 max、hi 与 i - 1 取 min，防止出现不合法空段。\n- 同样需要特判 p >= n 直接输出 0，并先将村庄坐标排序。",
+          "annotated_code_notes": "排序并构建前缀和 `sum`；初始化第 1 层 `dp` 与 `opt_prev`；外层递增 `j = 2..p`、内层倒序 `i = n..j` 在夹逼区间 `[opt_prev[i], opt_cur[i+1]]` 内找最优 `best_k` 滚动更新，最终输出 `dp[n]`。",
+          "pattern_mantra": "二维切点双单调，正层倒列夹中间；哨兵置末防越界，滚动一维省空间。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "254fb1e2-c566-45ae-bbe1-c22f78749da7",
+    "pid": "WAC417",
+    "code": "WAC417",
+    "slug": "qy-wac417-2471",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "顺序扫描动态维护最大不高兴时长",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int worst_day = 0;\n    int max_hours = 8;\n\n    for (int day = 1; day <= 7; ++day) {\n        int school_h, extra_h;\n        if (!(cin >> school_h >> extra_h)) return 0;\n        int total = school_h + extra_h;\n        if (total > max_hours) {\n            max_hours = total;\n            worst_day = day;\n        }\n    }\n\n    cout << worst_day << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "输入周一至周日（编号 $1 \\sim 7$）每天的校内与校外上课时长，若某天总时长**严格超过** $8$ 小时则会不高兴且越久越不高兴；若全周都不超过 $8$ 小时输出 $0$，否则输出最不高兴且日期最靠前的一天。",
+          "brute_force_bottleneck": "部分初学者会用 7 组独立变量与层层嵌套 `if-else` 硬写比较逻辑，既冗长又容易在并列相等时弄错「靠前优先」规则；用循环打擂台只需数行。",
+          "core_insight_walkthrough": "精妙之处在于将擂主阈值 `max_hours` 直接初始化为 `8`、答案 `worst_day` 初始化为 `0`。按 `day = 1..7` 顺序遍历每天总时长 `total = school_h + extra_h`：仅当 `total > max_hours`（严格大于！）时更新 `max_hours = total` 与 `worst_day = day`。这一条件同时天然实现了三条题意要求：（1）不超过 $8$ 小时的日子永远无法胜出，全周均 $\\le 8$ 时 `worst_day` 保持为 `0`；（2）总时长越长越优先；（3）后续遇到与当前最大值相等的日子不触发严格大于，自动保留时间最靠前的那一天。",
+          "pitfalls": "- 必须使用严格大于 total > max_hours 而非 >=：用 >= 会同时破坏「恰好 8 小时不生气」和「并列最不高兴取最靠前一天」两条规则！\n- max_hours 初始值必须设为 8（不是 0），否则全周均 <= 8 小时也会错误输出某一天。\n- 题目输出星期 1..7，不是 0..6。",
+          "annotated_code_notes": "初始化 `worst_day = 0`、`max_hours = 8`；循环读入 7 天时长，仅在 `total > max_hours` 时更新擂主与日期，循环结束输出 `worst_day`。",
+          "pattern_mantra": "阈值设八答设零，顺序扫描严大于；恰八不怒同取早，三项规则一线齐。"
+        }
+      },
+      {
+        "approach_name": "结构体数组记录日程 + 自定义比较器定位最不高兴日",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\nusing namespace std;\n\nstruct DaySchedule {\n    int day;\n    int total_hours;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    array<DaySchedule, 7> week{};\n    for (int i = 0; i < 7; ++i) {\n        int a, b;\n        if (!(cin >> a >> b)) return 0;\n        week[i] = {i + 1, a + b};\n    }\n\n    sort(week.begin(), week.end(), [](const DaySchedule& lhs, const DaySchedule& rhs) {\n        if (lhs.total_hours != rhs.total_hours) {\n            return lhs.total_hours > rhs.total_hours;\n        }\n        return lhs.day < rhs.day;\n    });\n\n    if (week[0].total_hours > 8) {\n        cout << week[0].day << '\\n';\n    } else {\n        cout << 0 << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将一周 7 天的日程封装为包含「星期编号」与「总上课时长」的结构体数组，按照多关键字优先级排序后直接检查榜首是否超过 8 小时。",
+          "brute_force_bottleneck": "若需求扩展到输出「按不高兴程度排序的整周榜单」或同时找出第二不高兴的日子，单纯单变量打擂台就难以复用；结构化建模 + 自定义排序更具通用扩展性。",
+          "core_insight_walkthrough": "定义 `DaySchedule{day, total_hours}` 并将 7 天数据存入定长 `array<DaySchedule, 7>`。使用自定义比较器排序：第一关键字按 `total_hours` 降序（上课越久越靠前），第二关键字按 `day` 升序（时长相同时日期靠前的排在前面）。排序后 `week[0]` 必为全局最长且同长最早的一天：检查 `week[0].total_hours > 8`，成立则输出 `week[0].day`，否则说明全周均未超过 8 小时，输出 `0`。",
+          "pitfalls": "- 自定义排序比较器必须满足严格弱序（对相等元素返回 false），切勿写成 >= 或 <=。\n- 排在首位的 week[0] 仍需判断是否严格大于 8，恰好等于 8 时应输出 0。\n- 结构体内 day 字段存储的是 1..7（即 i + 1）。",
+          "annotated_code_notes": "读入 7 天构造 `DaySchedule` 数组，以「总时长降序、星期升序」为准则调用 `std::sort`，最终据 `week[0].total_hours > 8` 输出 `week[0].day` 或 `0`。",
+          "pattern_mantra": "日程打包结构体，双键排序定首位；首项超八输其日，未超则零最明晰。"
+        }
+      }
+    ]
+  }
+]

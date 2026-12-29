@@ -1,0 +1,1863 @@
+[
+  {
+    "queue_id": "PUB-0081",
+    "batch_id": "pub_005",
+    "code": "V7PUB_P3_099",
+    "pid": "V7PUB_P3_099",
+    "slug": "v7pub-p3-099",
+    "orig_title": "[CSP-S联考] 光缆骨干网重构·ST 表与倍增 RMQ 区间查询（方案计数取模版 V7PUB-99）",
+    "source_uid": "elite_mock:public:V7PUB_P3_099",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_public_p3",
+    "source_series": "oi_elite_mock",
+    "url": "",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_03_sparse_table",
+    "primary_kp": "p3_03_sparse_table",
+    "secondary_kps": [
+      "p3_02_monotonic_ds",
+      "p3_05_segment_tree_core",
+      "p2_12_linear_dp"
+    ],
+    "node_links": [
+      {
+        "code": "p3_03_sparse_table",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p3_02_monotonic_ds",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p3_05_segment_tree_core",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p2_12_linear_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "curated_spec",
+    "difficulty": 4,
+    "difficulty_rating": 1777,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "difficulty_tier": "A",
+    "dimension_weights": {
+      "impl": 0.25,
+      "model": 0.25,
+      "thinking": 0.25,
+      "opt": 0.2,
+      "theory": 0.05
+    },
+    "tags": [
+      "CSP-S联考",
+      "ST表",
+      "倍增RMQ",
+      "区间GCD",
+      "对顶栈",
+      "线段树上二分",
+      "前缀和优化DP"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "光缆骨干网谐振划分",
+    "content_md": "## 题目描述\n\n某通信运营商正在对一条由 $N$ 个光缆中继站依次串联而成的骨干网进行分段重构。第 $i$ 个中继站（$1 \\le i \\le N$）具有一个正整数固有谐振频率 $a_i$。\n\n工程师需要将序列 $1 \\sim N$ 划分为若干个**连续的骨干段** $[l_1, r_1], [l_2, r_2], \\dots, [l_k, r_k]$（满足 $l_1 = 1$，$r_k = N$，且对任意 $1 \\le t < k$ 都有 $l_{t+1} = r_t + 1$）。为确保信号在每段骨干光缆内稳定共振传输，**每一段 $[l, r]$** 必须同时满足以下三条条件：\n\n1. 段内中继站数量满足 $L \\le r - l + 1 \\le R$；\n2. 段内所有中继站频率的最大公约数不小于给定阈值 $G$，即 $\\gcd(a_l, a_{l+1}, \\dots, a_r) \\ge G$；\n3. 段内所有中继站频率的极差（最大值与最小值之差）不超过给定阈值 $D$，即 $\\max_{l \\le x \\le r} a_x - \\min_{l \\le x \\le r} a_x \\le D$。\n\n请你计算共有多少种合法的划分方案。由于答案可能非常大，请输出方案数对 $998244353$ 取模后的结果；若不存在任何合法划分方案，则输出 $0$。\n\n## 输入格式\n\n第一行包含五个整数 $N, L, R, G, D$，分别表示中继站总数、单段长度下界、单段长度上界、最小公因数下界与极差上界。\n\n第二行包含 $N$ 个正整数 $a_1, a_2, \\dots, a_N$，依次表示每个中继站的固有谐振频率。\n\n## 输出格式\n\n输出一行一个整数，表示合法划分方案总数对 $998244353$ 取模的结果。\n\n## 样例解释\n\n- **样例 1**：$N = 4, L = 1, R = 3, G = 2, D = 4$，序列为 $[4, 6, 8, 2]$。由于 $|8 - 2| = 6 > 4$，第 $4$ 个元素 $2$ 只能单独成段 $[2]$；前三个元素 $[4, 6, 8]$ 任意连续子段的 $\\gcd \\ge 2$ 且极差 $\\le 4$，共有 $[4][6][8]$、$[4, 6][8]$、$[4][6, 8]$、$[4, 6, 8]$ 四种划分方式，总方案数为 $4$。\n- **样例 2**：$N = 5, L = 2, R = 3, G = 3, D = 6$，序列为 $[6, 9, 12, 15, 3]$。任何包含末尾元素 $3$ 且长度 $\\ge 2$ 的后缀段都必须包含 $15$，其极差至少为 $15 - 3 = 12 > 6$，因此不存在合法划分方案，输出 $0$。\n- **样例 3**：$N = 5, L = 2, R = 4, G = 3, D = 6$，序列为 $[6, 9, 12, 6, 9]$。合法划分共有 $2$ 种，分别为 $[6, 9, 12][6, 9]$ 与 $[6, 9][12, 6, 9]$。\n\n## 数据范围\n\n- **Subtask 1（20 分）**：$1 \\le L \\le R \\le N \\le 1500$；\n- **Subtask 2（30 分）**：$1 \\le L \\le R \\le N \\le 4.5 \\times 10^4$；\n- **Subtask 3（50 分）**：$1 \\le L \\le R \\le N \\le 10^5$。\n\n对于全部测试数据，保证 $1 \\le L \\le R \\le N \\le 10^5$，$1 \\le G \\le 10^9$，$0 \\le D \\le 10^9$，$1 \\le a_i \\le 10^9$。",
+    "samples": [
+      {
+        "input": "4 1 3 2 4\n4 6 8 2\n",
+        "output": "4\n"
+      },
+      {
+        "input": "5 2 3 3 6\n6 9 12 15 3\n",
+        "output": "0\n"
+      },
+      {
+        "input": "5 2 4 3 6\n6 9 12 6 9\n",
+        "output": "2\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nst = int(sys.argv[1])\ncid = int(sys.argv[2])\nrng = random.Random(99000 + st * 100 + cid)\n\nif st == 1:\n    if cid == 1:\n        print(\"1 1 1 5 0\")\n        print(\"5\")\n    elif cid == 2:\n        print(\"8 1 4 10 20\")\n        print(\"20 30 10 5 20 30 40 20\")\n    elif cid == 3:\n        # Multi-element GCD decay Hack + 1 < L < R < N (non-zero answer)\n        pat = [6, 10, 15, 15, 10, 6, 6, 14, 21, 21, 14, 6]\n        n, L, R, G, D = 48, 2, 5, 2, 100\n        arr = [pat[i % len(pat)] for i in range(n)]\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    elif cid == 4:\n        # Gradual range drift Hack + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 200, 2, 10, 3, 9\n        arr = []\n        h = 20\n        for i in range(n):\n            if (i // 12) % 2 == 0:\n                h += 1 if i % 2 == 0 else 0\n            else:\n                h -= 1 if i % 2 == 0 else 0\n            arr.append(3 * h)\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    else:\n        # Combined GCD decay + range drift + Subtask 1 stress (N = 1500)\n        n, L, R, G, D = 1500, 3, 120, 12, 540\n        bases = [36, 36, 36, 60, 60, 60, 90, 90, 90, 60, 60, 60]\n        arr = []\n        drift = 10\n        for i in range(n):\n            if i % 9 == 0:\n                drift += 1 if ((i // 45) % 2 == 0) else -1\n                drift = max(5, min(25, drift))\n            arr.append(bases[i % len(bases)] + 180 * drift)\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\nelif st == 2:\n    if cid == 1:\n        # Anti-O(N^2) full-window Hack + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 45000, 2, 42000, 6, 300\n        vals = [6 * 13, 6 * 17, 6 * 19, 6 * 23, 6 * 29, 6 * 31, 6 * 37, 6 * 41, 6 * 43, 6 * 47]\n        arr = [vals[i % len(vals)] for i in range(n)]\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    elif cid == 2:\n        # Large multi-element GCD decay Hack + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 25000, 2, 6, 2, 50\n        pat = [6, 6, 10, 10, 15, 15, 21, 21, 14, 14, 6, 12, 18, 10, 20, 15, 15, 21, 14, 6]\n        arr = [pat[i % len(pat)] for i in range(n)]\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    elif cid == 3:\n        # Large gradual range drift Hack + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 30000, 3, 25, 100000, 800000\n        arr = []\n        h = 5000\n        for i in range(n):\n            seg = (i // 20) % 4\n            if seg == 0:\n                h += 2 if i % 3 == 0 else 0\n            elif seg == 1:\n                h += 0\n            elif seg == 2:\n                h -= 2 if i % 3 == 0 else 0\n            else:\n                h += 1 if i % 4 == 0 else (-1 if i % 4 == 2 else 0)\n            arr.append(100000 * h)\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    else:\n        # Exact D = 0 run-length partition + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 20000, 2, 10, 100000000, 0\n        arr = []\n        rem = n\n        toggle = 0\n        while rem > 0:\n            run = min(rem, 4 + (toggle * 7) % 19)\n            if rem - run == 1:\n                run -= 1\n            val = 1000000000 if (toggle % 2 == 0) else 500000000\n            arr.extend([val] * run)\n            rem -= run\n            toggle += 1\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\nelse:\n    if cid == 1:\n        # Max N = 100000 Anti-O(N^2) + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 100000, 3, 70000, 12, 1000\n        vals = [12 * 101, 12 * 103, 12 * 107, 12 * 109, 12 * 113, 12 * 127, 12 * 131, 12 * 137]\n        arr = [vals[i % len(vals)] for i in range(n)]\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    elif cid == 2:\n        # Max N = 100000 simultaneous 3-element GCD decay + gradual range drift + 1 < L < R < N\n        n, L, R, G, D = 100000, 2, 20, 12, 540\n        bases = [36, 36, 60, 60, 90, 90, 60, 60, 36, 36, 90, 90]\n        arr = []\n        drift = 20\n        for i in range(n):\n            if i % 8 == 0:\n                drift += 1 if ((i // 40) % 2 == 0) else -1\n                drift = max(10, min(40, drift))\n            arr.append(bases[i % len(bases)] + 180 * drift)\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    elif cid == 3:\n        # Max N = 100000 large values near 1e9 gradual drift + 1 < L < R < N (non-zero answer)\n        n, L, R, G, D = 100000, 4, 30, 1000000, 10000000\n        arr = []\n        h = 900\n        for i in range(n):\n            phase = (i // 25) % 3\n            if phase == 0:\n                h = min(995, h + (2 if i % 4 == 0 else 0))\n            elif phase == 1:\n                h = max(850, h - (2 if i % 4 == 0 else 0))\n            arr.append(1000000 * h)\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    elif cid == 4:\n        # Max N = 100000 G = 1, D = 1e9, 1 < L < R < N active clamping (non-zero answer)\n        n, L, R, G, D = 100000, 5, 500, 1, 1000000000\n        vals = [999999991, 999999997, 1000000000, 500000000, 123456789, 777777773]\n        arr = [vals[i % len(vals)] for i in range(n)]\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n    else:\n        # Late-stage impossible trap (valid prefix, impossible tail -> answer 0)\n        n, L, R, G, D = 80000, 3, 5000, 6, 120\n        arr = [6 * (20 + (i % 15)) for i in range(n)]\n        arr[-2] = 6 * 100\n        arr[-1] = 6 * 100\n        print(f\"{n} {L} {R} {G} {D}\")\n        print(\" \".join(map(str, arr)))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "5"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：暴力倒序枚举段起点与动态规划",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(N * R * log V)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N * R * log V)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_03_elem_number_theory"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MOD = 998244353;\n    int n, L, R, G, D;\n    if (!(cin >> n >> L >> R >> G >> D)) return 0;\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    vector<int> dp(n + 1, 0);\n    dp[0] = 1;\n    for (int i = 1; i <= n; ++i) {\n        int cur_g = 0;\n        int cur_mx = a[i];\n        int cur_mn = a[i];\n        int stop_l = max(1, i - R + 1);\n        long long sum = 0;\n        for (int l = i; l >= stop_l; --l) {\n            cur_g = std::gcd(cur_g, a[l]);\n            if (a[l] > cur_mx) cur_mx = a[l];\n            if (a[l] < cur_mn) cur_mn = a[l];\n            if (cur_g < G || cur_mx - cur_mn > D) break;\n            if (i - l + 1 >= L) {\n                sum += dp[l - 1];\n                if (sum >= MOD) sum -= MOD;\n            }\n        }\n        dp[i] = static_cast<int>(sum);\n    }\n\n    cout << dp[n] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "要求将长度为 N 的序列划分为若干连续段，使每段长度在 [L, R] 内、区间最大公约数 >= G 且区间极差 max - min <= D，求方案数对 998244353 取模。",
+          "brute_force_bottleneck": "设 dp[i] 表示前 i 个中继站的合法划分方案数。最直观的转移是固定右端点 i，倒序枚举最后一段的左端点 l，边扩展边维护区间 GCD、最大值和最小值。一旦段宽超过 R 或区间条件被破坏立即剪枝退出。然而当所有元素都满足条件且 R 接近 N 时，内层循环退化为 O(N)，总复杂度高达 O(N^2 log V)，在 N >= 2e4 时必然超时。",
+          "core_insight_walkthrough": "固定右端点 i，让左端点 l 从 i 向左逐步延伸时：区间的最大值只增不减、最小值只减不增（极差单调不减），而区间 GCD 只减不增（整除链单调不增）。因此满足条件的可行左端点必然构成一段紧邻 i 的连续后缀区间 [p(i), i]。本暴力解法利用这一单调性在违约时立即 break，在 Subtask 1（N <= 1500）上稳拿 20 分，同时为我们揭示优化的两个关键方向：快速定位最左可行边界 p(i) 以及用前缀和 O(1) 合并转移区间。",
+          "pitfalls": [
+            "初始状态 dp[0] = 1 表示空前缀有 1 种划分方案，不要误设为 0。",
+            "当 a[i] 本身小于 G 时，即使长度为 1 也不合法，内层循环首次即触发 cur_g < G 并 break，此时 dp[i] 正确为 0。",
+            "虽然 l < i - L + 1 之后才允许累加 dp[l - 1]，但在 i - l + 1 < L 时仍须更新 cur_g、cur_mx、cur_mn 并检查是否已违约。"
+          ],
+          "annotated_code_notes": "外层按右端点 i 从 1 到 n 递推；内层 l 从 i 倒序至 max(1, i - R + 1)，实时用 std::gcd 与最值更新后缀状态；不合法立刻 break，合法且长度 >= L 时累加 dp[l - 1]。",
+          "pattern_mantra": "先定状态看转移，单调后缀可早停；暴力对拍保底分，再寻边界与前缀。"
+        },
+        "analysis": {
+          "题意拆解": "要求将长度为 N 的序列划分为若干连续段，使每段长度在 [L, R] 内、区间最大公约数 >= G 且区间极差 max - min <= D，求方案数对 998244353 取模。",
+          "直观想法": "设 dp[i] 表示前 i 个中继站的合法划分方案数。最直观的转移是固定右端点 i，倒序枚举最后一段的左端点 l，边扩展边维护区间 GCD、最大值和最小值。一旦段宽超过 R 或区间条件被破坏立即剪枝退出。然而当所有元素都满足条件且 R 接近 N 时，内层循环退化为 O(N)，总复杂度高达 O(N^2 log V)，在 N >= 2e4 时必然超时。",
+          "解题思路": "固定右端点 i，让左端点 l 从 i 向左逐步延伸时：区间的最大值只增不减、最小值只减不增（极差单调不减），而区间 GCD 只减不增（整除链单调不增）。因此满足条件的可行左端点必然构成一段紧邻 i 的连续后缀区间 [p(i), i]。本暴力解法利用这一单调性在违约时立即 break，在 Subtask 1（N <= 1500）上稳拿 20 分，同时为我们揭示优化的两个关键方向：快速定位最左可行边界 p(i) 以及用前缀和 O(1) 合并转移区间。",
+          "避坑提醒": [
+            "初始状态 dp[0] = 1 表示空前缀有 1 种划分方案，不要误设为 0。",
+            "当 a[i] 本身小于 G 时，即使长度为 1 也不合法，内层循环首次即触发 cur_g < G 并 break，此时 dp[i] 正确为 0。",
+            "虽然 l < i - L + 1 之后才允许累加 dp[l - 1]，但在 i - l + 1 < L 时仍须更新 cur_g、cur_mx、cur_mn 并检查是否已违约。"
+          ],
+          "代码注释": "外层按右端点 i 从 1 到 n 递推；内层 l 从 i 倒序至 max(1, i - R + 1)，实时用 std::gcd 与最值更新后缀状态；不合法立刻 break，合法且长度 >= L 时累加 dp[l - 1]。",
+          "做题口诀": "先定状态看转移，单调后缀可早停；暴力对拍保底分，再寻边界与前缀。"
+        }
+      },
+      {
+        "approach_name": "正解一：倒向 ST 表维护 RMQ 与区间 GCD + 倍增左跳 + 前缀和优化 DP",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log N log V)",
+        "space_complexity": "O(N log N)",
+        "complexity_time": "O(N log N log V)",
+        "complexity_space": "O(N log N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_03_sparse_table",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MOD = 998244353;\n    int n, L, R, G, D;\n    if (!(cin >> n >> L >> R >> G >> D)) return 0;\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    int lg = 1;\n    while ((1 << lg) <= n) ++lg;\n\n    vector<vector<int>> st_g(lg, vector<int>(n + 1, 0));\n    vector<vector<int>> st_mx(lg, vector<int>(n + 1, 0));\n    vector<vector<int>> st_mn(lg, vector<int>(n + 1, 0));\n\n    for (int i = 1; i <= n; ++i) {\n        st_g[0][i] = a[i];\n        st_mx[0][i] = a[i];\n        st_mn[0][i] = a[i];\n    }\n    for (int k = 1; k < lg; ++k) {\n        int half = 1 << (k - 1);\n        int span = 1 << k;\n        for (int i = span; i <= n; ++i) {\n            st_g[k][i] = std::gcd(st_g[k - 1][i], st_g[k - 1][i - half]);\n            st_mx[k][i] = max(st_mx[k - 1][i], st_mx[k - 1][i - half]);\n            st_mn[k][i] = min(st_mn[k - 1][i], st_mn[k - 1][i - half]);\n        }\n    }\n\n    // pref[t + 1] = sum_{j = 0..t} dp[j] mod MOD\n    vector<int> pref(n + 2, 0);\n    pref[1] = 1;  // dp[0] = 1\n    int last_dp = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        int pos = i;\n        int cg = 0;\n        int cmx = 0;\n        int cmn = 2000000000;\n        for (int k = lg - 1; k >= 0; --k) {\n            int step = 1 << k;\n            if (pos >= step) {\n                int ng = (cg == 0) ? st_g[k][pos] : std::gcd(cg, st_g[k][pos]);\n                int nmx = max(cmx, st_mx[k][pos]);\n                int nmn = min(cmn, st_mn[k][pos]);\n                if (ng >= G && nmx - nmn <= D) {\n                    cg = ng;\n                    cmx = nmx;\n                    cmn = nmn;\n                    pos -= step;\n                }\n            }\n        }\n        int leftmost = pos + 1;\n        int lo = max(leftmost - 1, i - R);\n        int hi = i - L;\n        int cur_dp = 0;\n        if (lo <= hi) {\n            cur_dp = pref[hi + 1] - pref[lo];\n            if (cur_dp < 0) cur_dp += MOD;\n        }\n        last_dp = cur_dp;\n        pref[i + 1] = pref[i] + cur_dp;\n        if (pref[i + 1] >= MOD) pref[i + 1] -= MOD;\n    }\n\n    cout << last_dp << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定静态序列与分段约束（长度 [L, R]、区间 GCD >= G、区间极差 <= D），要求对每个右端点 i 快速求出最左可行起点 p(i)，并在 O(1) 内汇总对应转移区间的 DP 和。",
+          "brute_force_bottleneck": "暴力法瓶颈在于两部分：一是逐格向左寻找 p(i) 需要 O(N)；二是累加 dp[lo..hi] 需要 O(N)。由于序列静态不变，且 max、min、gcd 均为满足结合律与幂等律的运算，最契合的静态区间数据结构正是 ST 表配合倍增查询。",
+          "core_insight_walkthrough": "构建三张**倒向 ST 表**：st_g[k][i]、st_mx[k][i]、st_mn[k][i] 分别记录以 i 结尾、长度为 2^k 的区间 [i - 2^k + 1, i] 的最大公约数、最大值与最小值。对每个右端点 i，从 pos = i 出发，按步长 k 从大到小尝试倍增左跳：试探合并 [pos - 2^k + 1, pos] 后的新三元组 (ng, nmx, nmn)，若仍满足 ng >= G 且 nmx - nmn <= D，就接受本次跳跃并令 pos -= 2^k。循环结束后 leftmost = pos + 1 即为严格最左可行起点（若连 a[i] 都不合法则 pos 不动，leftmost = i + 1）。于是合法前驱下标 j = l - 1 落入连续区间 [max(leftmost - 1, i - R), i - L]，用前缀和数组 pref O(1) 差分求出 dp[i] 即可。",
+          "pitfalls": [
+            "倒向 ST 表中 st[k][i] 覆盖区间 [i - 2^k + 1, i]，要求 i >= 2^k；若误写成正向表再直接 pos -= step 会越界或查错区间。",
+            "倍增试探初始时 cg = 0，首次合并须写成 (cg == 0) ? st_g[k][pos] : gcd(cg, st_g[k][pos])，且 cmn 须设为超过 10^9 的哨兵值（如 2e9）。",
+            "前缀和差分 pref[hi + 1] - pref[lo] 可能出现负数，务必在小于 0 时补加 MOD。"
+          ],
+          "annotated_code_notes": "第 1 段在 O(N log N) 内预处理倒向三联 ST 表（st_g, st_mx, st_mn）；第 2 段对每个 i 用倍增从高位到低位合并长度为 2^k 的后缀块定位 leftmost；第 3 段通过 1-indexed 偏移的前缀和 pref[hi + 1] - pref[lo] 在 O(1) 内完成 DP 转移。",
+          "pattern_mantra": "极值公约皆幂等，倒向倍增跳左界；转移区间成一段，前缀差分一步解。"
+        },
+        "analysis": {
+          "题意拆解": "给定静态序列与分段约束（长度 [L, R]、区间 GCD >= G、区间极差 <= D），要求对每个右端点 i 快速求出最左可行起点 p(i)，并在 O(1) 内汇总对应转移区间的 DP 和。",
+          "直观想法": "暴力法瓶颈在于两部分：一是逐格向左寻找 p(i) 需要 O(N)；二是累加 dp[lo..hi] 需要 O(N)。由于序列静态不变，且 max、min、gcd 均为满足结合律与幂等律的运算，最契合的静态区间数据结构正是 ST 表配合倍增查询。",
+          "解题思路": "构建三张**倒向 ST 表**：st_g[k][i]、st_mx[k][i]、st_mn[k][i] 分别记录以 i 结尾、长度为 2^k 的区间 [i - 2^k + 1, i] 的最大公约数、最大值与最小值。对每个右端点 i，从 pos = i 出发，按步长 k 从大到小尝试倍增左跳：试探合并 [pos - 2^k + 1, pos] 后的新三元组 (ng, nmx, nmn)，若仍满足 ng >= G 且 nmx - nmn <= D，就接受本次跳跃并令 pos -= 2^k。循环结束后 leftmost = pos + 1 即为严格最左可行起点（若连 a[i] 都不合法则 pos 不动，leftmost = i + 1）。于是合法前驱下标 j = l - 1 落入连续区间 [max(leftmost - 1, i - R), i - L]，用前缀和数组 pref O(1) 差分求出 dp[i] 即可。",
+          "避坑提醒": [
+            "倒向 ST 表中 st[k][i] 覆盖区间 [i - 2^k + 1, i]，要求 i >= 2^k；若误写成正向表再直接 pos -= step 会越界或查错区间。",
+            "倍增试探初始时 cg = 0，首次合并须写成 (cg == 0) ? st_g[k][pos] : gcd(cg, st_g[k][pos])，且 cmn 须设为超过 10^9 的哨兵值（如 2e9）。",
+            "前缀和差分 pref[hi + 1] - pref[lo] 可能出现负数，务必在小于 0 时补加 MOD。"
+          ],
+          "代码注释": "第 1 段在 O(N log N) 内预处理倒向三联 ST 表（st_g, st_mx, st_mn）；第 2 段对每个 i 用倍增从高位到低位合并长度为 2^k 的后缀块定位 leftmost；第 3 段通过 1-indexed 偏移的前缀和 pref[hi + 1] - pref[lo] 在 O(1) 内完成 DP 转移。",
+          "做题口诀": "极值公约皆幂等，倒向倍增跳左界；转移区间成一段，前缀差分一步解。"
+        }
+      },
+      {
+        "approach_name": "正解二：对顶栈滑动窗口（SWAG）+ 双指针 + 前缀和优化 DP",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log V)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N log V)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_02_monotonic_ds",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nnamespace {\nstruct Agg {\n    int g;\n    int mx;\n    int mn;\n};\n\nAgg combine(const Agg& a, const Agg& b) {\n    if (a.g == 0) return b;\n    if (b.g == 0) return a;\n    return {std::gcd(a.g, b.g), max(a.mx, b.mx), min(a.mn, b.mn)};\n}\n\nstruct TwoStackWindow {\n    vector<pair<int, Agg>> left_st;\n    vector<pair<int, Agg>> right_st;\n\n    void push_back(int val) {\n        Agg cur{val, val, val};\n        if (!right_st.empty()) cur = combine(right_st.back().second, cur);\n        right_st.emplace_back(val, cur);\n    }\n\n    void pop_front() {\n        if (left_st.empty()) {\n            while (!right_st.empty()) {\n                int v = right_st.back().first;\n                right_st.pop_back();\n                Agg cur{v, v, v};\n                if (!left_st.empty()) cur = combine(cur, left_st.back().second);\n                left_st.emplace_back(v, cur);\n            }\n        }\n        if (!left_st.empty()) left_st.pop_back();\n    }\n\n    Agg query() const {\n        Agg l_agg = left_st.empty() ? Agg{0, 0, 2000000000} : left_st.back().second;\n        Agg r_agg = right_st.empty() ? Agg{0, 0, 2000000000} : right_st.back().second;\n        return combine(l_agg, r_agg);\n    }\n\n    bool empty() const {\n        return left_st.empty() && right_st.empty();\n    }\n};\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MOD = 998244353;\n    int n, L, R, G, D;\n    if (!(cin >> n >> L >> R >> G >> D)) return 0;\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    TwoStackWindow win;\n    win.left_st.reserve(n);\n    win.right_st.reserve(n);\n\n    vector<int> pref(n + 2, 0);\n    pref[1] = 1;\n    int l_ptr = 1;\n    int ans = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        win.push_back(a[i]);\n        while (!win.empty()) {\n            Agg cur = win.query();\n            if (cur.g >= G && cur.mx - cur.mn <= D) break;\n            win.pop_front();\n            ++l_ptr;\n        }\n        int lo = max(l_ptr - 1, i - R);\n        int hi = i - L;\n        int cur_dp = 0;\n        if (lo <= hi) {\n            cur_dp = pref[hi + 1] - pref[lo];\n            if (cur_dp < 0) cur_dp += MOD;\n        }\n        ans = cur_dp;\n        pref[i + 1] = pref[i] + cur_dp;\n        if (pref[i + 1] >= MOD) pref[i + 1] -= MOD;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "既然对每个右端点 i 只需找到最左可行起点 p(i)，若进一步发现 p(i) 关于 i 单调不降，就能把问题化归为双指针滑动窗口维护区间 (gcd, max, min)。",
+          "brute_force_bottleneck": "ST 表倍增需要 O(N log N) 的时间与空间；而若尝试用普通滑动窗口左端弹元素，最大值与最小值虽可用单调队列维护，但 GCD 运算不具备可逆性（无法从窗口左端“除掉”一个数的 GCD）。因此需要一种支持任意结合律半群运算的滑动窗口队列。",
+          "core_insight_walkthrough": "若区间 [l, i+1] 合法，其子区间 [l, i] 必然也合法，故 p(i) <= p(i + 1) 严格单调不降！我们采用经典的**对顶栈队列（Two-Stack Queue / SWAG）**维护窗口 [l_ptr, i]：右栈 right_st 负责在右端入队并维护栈底到栈顶的前缀聚合 (gcd, max, min)；左栈 left_st 负责在左端出队并维护栈顶到栈底的后缀聚合。查询整个窗口聚合值只需将两栈顶聚合 O(1) 合并一次；当左栈为空且需要弹队头时，将右栈全部元素依次倒进左栈并重建后缀聚合。每个元素至多入右栈一次、倾倒至左栈一次、弹出左栈一次，均摊仅 O(1) 次聚合合并，整体达到严格线性 O(N log V) 时间与 O(N) 空间！",
+          "pitfalls": [
+            "当某单个元素 a[i] < G 时，while 循环会把整个窗口弹空，此时 l_ptr 恰好推进到 i + 1，使 lo = max(i, i - R) = i > i - L = hi，dp[i] 正确为 0，且下一轮入队 a[i + 1] 时窗口下标与 l_ptr 仍保持严格同步。",
+            "从右栈向左栈倾倒元素时，栈顶对应窗口最左端，因此必须按最新压入元素在前、原左栈顶在后的顺序合并聚合信息。",
+            "务必提前对 left_st 和 right_st 调用 reserve(n) 以避免动态扩容带来的额外常数。"
+          ],
+          "annotated_code_notes": "TwoStackWindow 用双栈封装半群 (gcd, max, min) 的队尾插入、队头弹出与 O(1) 窗口查询；主循环右端点 i 每次入队 a[i]，不断弹出队头并递增 l_ptr 直至窗口合法或为空，再用前缀和完成 O(1) 状态转移。",
+          "pattern_mantra": "不可逆运算滑窗难，对顶双栈巧化解；入右倒左摊线性，指针单调省倍增。"
+        },
+        "analysis": {
+          "题意拆解": "既然对每个右端点 i 只需找到最左可行起点 p(i)，若进一步发现 p(i) 关于 i 单调不降，就能把问题化归为双指针滑动窗口维护区间 (gcd, max, min)。",
+          "直观想法": "ST 表倍增需要 O(N log N) 的时间与空间；而若尝试用普通滑动窗口左端弹元素，最大值与最小值虽可用单调队列维护，但 GCD 运算不具备可逆性（无法从窗口左端“除掉”一个数的 GCD）。因此需要一种支持任意结合律半群运算的滑动窗口队列。",
+          "解题思路": "若区间 [l, i+1] 合法，其子区间 [l, i] 必然也合法，故 p(i) <= p(i + 1) 严格单调不降！我们采用经典的**对顶栈队列（Two-Stack Queue / SWAG）**维护窗口 [l_ptr, i]：右栈 right_st 负责在右端入队并维护栈底到栈顶的前缀聚合 (gcd, max, min)；左栈 left_st 负责在左端出队并维护栈顶到栈底的后缀聚合。查询整个窗口聚合值只需将两栈顶聚合 O(1) 合并一次；当左栈为空且需要弹队头时，将右栈全部元素依次倒进左栈并重建后缀聚合。每个元素至多入右栈一次、倾倒至左栈一次、弹出左栈一次，均摊仅 O(1) 次聚合合并，整体达到严格线性 O(N log V) 时间与 O(N) 空间！",
+          "避坑提醒": [
+            "当某单个元素 a[i] < G 时，while 循环会把整个窗口弹空，此时 l_ptr 恰好推进到 i + 1，使 lo = max(i, i - R) = i > i - L = hi，dp[i] 正确为 0，且下一轮入队 a[i + 1] 时窗口下标与 l_ptr 仍保持严格同步。",
+            "从右栈向左栈倾倒元素时，栈顶对应窗口最左端，因此必须按最新压入元素在前、原左栈顶在后的顺序合并聚合信息。",
+            "务必提前对 left_st 和 right_st 调用 reserve(n) 以避免动态扩容带来的额外常数。"
+          ],
+          "代码注释": "TwoStackWindow 用双栈封装半群 (gcd, max, min) 的队尾插入、队头弹出与 O(1) 窗口查询；主循环右端点 i 每次入队 a[i]，不断弹出队头并递增 l_ptr 直至窗口合法或为空，再用前缀和完成 O(1) 状态转移。",
+          "做题口诀": "不可逆运算滑窗难，对顶双栈巧化解；入右倒左摊线性，指针单调省倍增。"
+        }
+      },
+      {
+        "approach_name": "正解三：线段树维护区间三元组 + 线段树上二分定位边界 + 前缀和优化 DP",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log N log V)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N log N log V)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nnamespace {\nstruct Info {\n    int g = 0;\n    int mx = 0;\n    int mn = 2000000000;\n};\n\nInfo merge_info(const Info& x, const Info& y) {\n    if (x.g == 0) return y;\n    if (y.g == 0) return x;\n    return {std::gcd(x.g, y.g), max(x.mx, y.mx), min(x.mn, y.mn)};\n}\n\nstruct SegTree {\n    int n;\n    int lim_g;\n    int lim_d;\n    vector<Info> tr;\n\n    SegTree(const vector<int>& a, int g_val, int d_val)\n        : n(static_cast<int>(a.size()) - 1), lim_g(g_val), lim_d(d_val), tr(4 * n + 4) {\n        build(1, 1, n, a);\n    }\n\n    void build(int u, int l, int r, const vector<int>& a) {\n        if (l == r) {\n            tr[u] = {a[l], a[l], a[l]};\n            return;\n        }\n        int mid = (l + r) >> 1;\n        build(u << 1, l, mid, a);\n        build(u << 1 | 1, mid + 1, r, a);\n        tr[u] = merge_info(tr[u << 1], tr[u << 1 | 1]);\n    }\n\n    bool ok(const Info& x) const {\n        return x.g >= lim_g && (x.mx - x.mn) <= lim_d;\n    }\n\n    // Returns smallest idx in [l, min(r, q_r) + 1] such that [idx .. q_r] is valid.\n    int find_leftmost(int u, int l, int r, int q_r, Info& acc) const {\n        if (r <= q_r) {\n            Info cand = merge_info(tr[u], acc);\n            if (ok(cand)) {\n                acc = cand;\n                return l;\n            }\n            if (l == r) return l + 1;\n        }\n        int mid = (l + r) >> 1;\n        if (q_r > mid) {\n            int res = find_leftmost(u << 1 | 1, mid + 1, r, q_r, acc);\n            if (res > mid + 1) return res;\n        }\n        return find_leftmost(u << 1, l, mid, q_r, acc);\n    }\n};\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MOD = 998244353;\n    int n, L, R, G, D;\n    if (!(cin >> n >> L >> R >> G >> D)) return 0;\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    SegTree seg(a, G, D);\n    vector<int> pref(n + 2, 0);\n    pref[1] = 1;\n    int ans = 0;\n\n    for (int i = 1; i <= n; ++i) {\n        Info acc{};\n        int leftmost = seg.find_leftmost(1, 1, n, i, acc);\n        int lo = max(leftmost - 1, i - R);\n        int hi = i - L;\n        int cur_dp = 0;\n        if (lo <= hi) {\n            cur_dp = pref[hi + 1] - pref[lo];\n            if (cur_dp < 0) cur_dp += MOD;\n        }\n        ans = cur_dp;\n        pref[i + 1] = pref[i] + cur_dp;\n        if (pref[i + 1] >= MOD) pref[i + 1] -= MOD;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "借助线段树统一维护每个区间的 (gcd, max, min) 三元组，并在树结构上直接向左二分，定位以 i 结尾的最长合法后缀起点。",
+          "brute_force_bottleneck": "若在外层二分左端点 l，每次再调用一次 O(log N) 线段树区间查询，总复杂度会多乘一个 log N 达到 O(N log^2 N log V)。把二分过程融合进线段树的右优先递归遍历中，可将两层 log 压成单层 O(log N)。",
+          "core_insight_walkthrough": "构建常规线段树，节点存储对应区间的 (gcd, max, min)。对每个右端点 i，维护一个引用累加器 acc 记录当前已成功吸收的后缀 (p, i] 的聚合值，在线段树上执行**右子树优先的线段树上二分** find_leftmost(u, l, r, i, acc)：若当前节点完全位于 i 左侧且与 acc 合并后仍合法，直接整段吸收并更新 acc，返回 l；若合并后非法且已是叶子，返回 l + 1 终止扩展；否则先递归右子树，仅当右子树完全被吸收（返回值等于 mid + 1）时才继续递归左子树。每个右端点最多访问 O(log N) 个树节点，且该方法天然支持后续扩展到带单点修改的动态版本。",
+          "pitfalls": [
+            "递归顺序必须严格先右子树、后左子树，保证 acc 始终代表紧贴 i 的连续后缀。",
+            "仅当右子树返回值 <= mid + 1（即右子树区间全部被合法吸收）时才能继续向左子树探索；若返回值 > mid + 1，说明断点已落在右子树内，必须立即向上返回。",
+            "如果连叶子 a[i] 都不合法，find_leftmost 会准确返回 i + 1，此时 lo > hi 自动令 dp[i] = 0。"
+          ],
+          "annotated_code_notes": "SegTree 在 O(N) 空间建树并维护三元组 Info；find_leftmost 利用引用参数 acc 从右向左吸收合法整块并在首个非法子树处下钻定位断点；主函数借助前缀和在 O(1) 内计算 dp[i]。",
+          "pattern_mantra": "二分套查多一 log，树上右优合一趟；整块合法直接吞，遇障下钻寻断点。"
+        },
+        "analysis": {
+          "题意拆解": "借助线段树统一维护每个区间的 (gcd, max, min) 三元组，并在树结构上直接向左二分，定位以 i 结尾的最长合法后缀起点。",
+          "直观想法": "若在外层二分左端点 l，每次再调用一次 O(log N) 线段树区间查询，总复杂度会多乘一个 log N 达到 O(N log^2 N log V)。把二分过程融合进线段树的右优先递归遍历中，可将两层 log 压成单层 O(log N)。",
+          "解题思路": "构建常规线段树，节点存储对应区间的 (gcd, max, min)。对每个右端点 i，维护一个引用累加器 acc 记录当前已成功吸收的后缀 (p, i] 的聚合值，在线段树上执行**右子树优先的线段树上二分** find_leftmost(u, l, r, i, acc)：若当前节点完全位于 i 左侧且与 acc 合并后仍合法，直接整段吸收并更新 acc，返回 l；若合并后非法且已是叶子，返回 l + 1 终止扩展；否则先递归右子树，仅当右子树完全被吸收（返回值等于 mid + 1）时才继续递归左子树。每个右端点最多访问 O(log N) 个树节点，且该方法天然支持后续扩展到带单点修改的动态版本。",
+          "避坑提醒": [
+            "递归顺序必须严格先右子树、后左子树，保证 acc 始终代表紧贴 i 的连续后缀。",
+            "仅当右子树返回值 <= mid + 1（即右子树区间全部被合法吸收）时才能继续向左子树探索；若返回值 > mid + 1，说明断点已落在右子树内，必须立即向上返回。",
+            "如果连叶子 a[i] 都不合法，find_leftmost 会准确返回 i + 1，此时 lo > hi 自动令 dp[i] = 0。"
+          ],
+          "代码注释": "SegTree 在 O(N) 空间建树并维护三元组 Info；find_leftmost 利用引用参数 acc 从右向左吸收合法整块并在首个非法子树处下钻定位断点；主函数借助前缀和在 O(1) 内计算 dp[i]。",
+          "做题口诀": "二分套查多一 log，树上右优合一趟；整块合法直接吞，遇障下钻寻断点。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0082",
+    "batch_id": "pub_005",
+    "code": "AT_ARC136_B",
+    "pid": "AT_ARC136_B",
+    "slug": "at-arc136-b",
+    "orig_title": "[ARC136 B] B. Triple Shift",
+    "source_uid": "atcoder:arc136_b",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "source_series": "atcoder",
+    "url": "https://atcoder.jp/contests/arc136/tasks/arc136_b",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_15_combinatorics_mod",
+    "primary_kp": "p3_15_combinatorics_mod",
+    "secondary_kps": [
+      "p3_04_fenwick_bit",
+      "p2_06_divide_merge",
+      "p2_07_greedy_models"
+    ],
+    "node_links": [
+      {
+        "code": "p3_15_combinatorics_mod",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p3_04_fenwick_bit",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      },
+      {
+        "code": "p2_06_divide_merge",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p2_07_greedy_models",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 4,
+    "difficulty_rating": 1842,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "difficulty_tier": "A",
+    "dimension_weights": {
+      "impl": 0.2,
+      "model": 0.25,
+      "thinking": 0.35,
+      "opt": 0.1,
+      "theory": 0.1
+    },
+    "tags": [
+      "AtCoder ARC",
+      "交错群",
+      "置换环",
+      "逆序对奇偶性",
+      "树状数组",
+      "贪心构造"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "三元循环移位",
+    "content_md": "## 题目描述\n\n给定两个长度为 $N$ 的整数序列 $A = (A_1, A_2, \\dots, A_N)$ 和 $B = (B_1, B_2, \\dots, B_N)$。\n\n你可以任意多次（包括 $0$ 次）执行以下操作：\n\n- 选择一个整数 $i$（$1 \\le i \\le N - 2$），记当前 $A_i, A_{i+1}, A_{i+2}$ 的值分别为 $x, y, z$，将这三个位置的值依次替换为 $z, x, y$（即对连续三个元素做一次循环右移）。\n\n请你判断是否有可能通过若干次上述操作，使序列 $A$ 变得与序列 $B$ 完全相同。\n\n## 输入格式\n\n第一行包含一个整数 $N$，表示序列的长度。\n\n第二行包含 $N$ 个整数 $A_1, A_2, \\dots, A_N$。\n\n第三行包含 $N$ 个整数 $B_1, B_2, \\dots, B_N$。\n\n## 输出格式\n\n如果可以使 $A$ 变成 $B$，输出 `Yes`；否则输出 `No`。\n\n## 样例解释\n\n- **样例 1**：初始 $A = (3, 1, 4, 5)$。\n  1. 选 $i = 1$ 操作，变为 $(4, 3, 1, 5)$；\n  2. 选 $i = 2$ 操作，变为 $(4, 5, 3, 1)$；\n  3. 选 $i = 2$ 操作，变为 $(4, 1, 5, 3) = B$。故输出 `Yes`。\n- **样例 2**：初始 $A = (1, 2, 2)$，选 $i = 1$ 操作一次即可变为 $(2, 1, 2) = B$，输出 `Yes`。\n- **样例 3**：序列 $A$ 与 $B$ 包含的元素多重集不同，无法转化，输出 `No`。\n\n## 数据范围\n\n- **Subtask 1（20 分）**：$3 \\le N \\le 7$；\n- **Subtask 2（30 分）**：$3 \\le N \\le 500$；\n- **Subtask 3（50 分）**：$3 \\le N \\le 5000$。\n\n对于全部测试数据，保证 $3 \\le N \\le 5000$，$1 \\le A_i, B_i \\le 5000$。",
+    "samples": [
+      {
+        "input": "4\n3 1 4 5\n4 1 5 3\n",
+        "output": "Yes\n"
+      },
+      {
+        "input": "3\n1 2 2\n2 1 2\n",
+        "output": "Yes\n"
+      },
+      {
+        "input": "3\n1 2 3\n2 3 4\n",
+        "output": "No\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nst = int(sys.argv[1])\ncid = int(sys.argv[2])\nrng = random.Random(136000 + st * 100 + cid)\n\ndef triple_shift(arr, i):\n    x, y, z = arr[i], arr[i + 1], arr[i + 2]\n    arr[i], arr[i + 1], arr[i + 2] = z, x, y\n\nif st == 1:\n    if cid == 1:\n        # Boundary: A == B (0 operations needed)\n        a = [1, 2, 3]\n        b = [1, 2, 3]\n    elif cid == 2:\n        # Hack: both A and B contain duplicates & same unique set, but different frequencies -> No\n        a = [1, 1, 2, 3]\n        b = [1, 2, 2, 3]\n    elif cid == 3:\n        a = [5, 1, 4, 2, 3]\n        b = [1, 2, 3, 4, 5]\n    elif cid == 4:\n        a = [2, 1, 3, 4, 5, 5]\n        b = [1, 2, 3, 4, 5, 5]\n    else:\n        a = [7, 6, 5, 4, 3, 2, 1]\n        b = [1, 2, 3, 4, 5, 6, 7]\nelif st == 2:\n    if cid == 1:\n        n = 200\n        a = list(range(1, n + 1))\n        rng.shuffle(a)\n        b = a[:]\n        for _ in range(400):\n            triple_shift(b, rng.randint(0, n - 3))\n    elif cid == 2:\n        n = 200\n        a = list(range(1, n + 1))\n        rng.shuffle(a)\n        b = a[:]\n        for _ in range(400):\n            triple_shift(b, rng.randint(0, n - 3))\n        b[-1], b[-2] = b[-2], b[-1]\n    elif cid == 3:\n        # Hack: both A and B have duplicates & same unique value set, different counts -> No\n        n = 500\n        a = [1, 1] + list(range(2, n))\n        b = [1, 2, 2] + list(range(3, n))\n        rng.shuffle(a)\n        rng.shuffle(b)\n    elif cid == 4:\n        # Boundary: large A == B\n        n = 500\n        a = list(range(1, n + 1))\n        rng.shuffle(a)\n        b = a[:]\n    else:\n        n = 500\n        a = [5000] * (n - 1) + [1]\n        b = [1] + [5000] * (n - 1)\nelse:\n    if cid == 1:\n        n = 5000\n        a = list(range(1, n + 1))\n        rng.shuffle(a)\n        b = a[:]\n        for _ in range(6000):\n            triple_shift(b, rng.randint(0, n - 3))\n    elif cid == 2:\n        n = 5000\n        a = list(range(1, n + 1))\n        rng.shuffle(a)\n        b = a[:]\n        for _ in range(6000):\n            triple_shift(b, rng.randint(0, n - 3))\n        b[0], b[1] = b[1], b[0]\n    elif cid == 3:\n        n = 5000\n        a = list(range(1, n)) + [2500]\n        rng.shuffle(a)\n        b = a[:]\n        for _ in range(6000):\n            triple_shift(b, rng.randint(0, n - 3))\n        b[0], b[1] = b[1], b[0]\n    elif cid == 4:\n        # Hack: N=5000 both A and B contain duplicates & identical unique set, different counts -> No\n        n = 5000\n        a = [1, 1] + list(range(2, n))\n        b = [1, 2, 2] + list(range(3, n))\n        rng.shuffle(a)\n        rng.shuffle(b)\n    else:\n        # Worst-case N=5000 full reverse permutation (12497500 inversions = even -> Yes)\n        n = 5000\n        a = list(range(n, 0, -1))\n        b = list(range(1, n + 1))\n\nprint(len(a))\nprint(\" \".join(map(str, a)))\nprint(\" \".join(map(str, b)))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "5"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：状态空间 BFS 广度优先搜索",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(N! * N^2 log(N!))",
+        "space_complexity": "O(N! * N)",
+        "complexity_time": "O(N! * N^2 log(N!))",
+        "complexity_space": "O(N! * N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_02_stl_containers"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <queue>\n#include <set>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n), b(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    for (int i = 0; i < n; ++i) cin >> b[i];\n\n    if (a == b) {\n        cout << \"Yes\\n\";\n        return 0;\n    }\n\n    set<vector<int>> visited;\n    queue<vector<int>> q;\n    visited.insert(a);\n    q.push(a);\n\n    while (!q.empty()) {\n        vector<int> cur = q.front();\n        q.pop();\n        for (int i = 0; i + 2 < n; ++i) {\n            vector<int> nxt = cur;\n            int x = nxt[i], y = nxt[i + 1], z = nxt[i + 2];\n            nxt[i] = z;\n            nxt[i + 1] = x;\n            nxt[i + 2] = y;\n            if (nxt == b) {\n                cout << \"Yes\\n\";\n                return 0;\n            }\n            if (visited.insert(nxt).second) {\n                q.push(std::move(nxt));\n            }\n        }\n    }\n\n    cout << \"No\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "把整个长度为 N 的序列视为状态图中的一个节点，每次三元循环右移是一条有向边，判断起点 A 能否到达终点 B。",
+          "brute_force_bottleneck": "直接在状态图上做 BFS 无需任何数学推导即可精确判定可达性。但 N 个元素的排列状态总数高达 N!，即便在 N = 7 时可达态数已有 7!/2 = 2520，一旦 N >= 10 状态空间即发生阶乘级爆炸，彻底无法应对 N <= 5000。",
+          "core_insight_walkthrough": "虽然 BFS 只能通过 Subtask 1（N <= 7），但它是最有力的打表猜结论工具：用该程序对 N = 3, 4, 5 枚举所有排列对，可以立刻观察到两点关键规律——第一，不含重复元素时恰好有一半的排列可达（正是与 A 逆序对奇偶性相同的偶置换）；第二，一旦序列中存在重复元素，所有同多重集排列居然 100% 全部可达！从而自然引出交错群不变量的正解。",
+          "pitfalls": [
+            "若一开始 A 与 B 已经相等（需要 0 次操作），应直接输出 Yes，避免漏判。",
+            "三元右移是 (x, y, z) -> (z, x, y)，不要写反成左移 (y, z, x)（虽然在该题可达性等价，但模拟时应严格遵循题意）。",
+            "在 set<vector<int>> 中判重时，尽量用 std::move 减少数组拷贝开销。"
+          ],
+          "annotated_code_notes": "以初始序列 a 入队并用 std::set 去重；每次出队尝试对所有合法起点 i ∈ [0, n - 3] 执行三元右移，首次命中 b 即输出 Yes，队列耗尽仍未命中则输出 No。",
+          "pattern_mantra": "小规模先写状态搜，打表寻得不变量；阶乘爆炸不可行，数学性质破僵局。"
+        },
+        "analysis": {
+          "题意拆解": "把整个长度为 N 的序列视为状态图中的一个节点，每次三元循环右移是一条有向边，判断起点 A 能否到达终点 B。",
+          "直观想法": "直接在状态图上做 BFS 无需任何数学推导即可精确判定可达性。但 N 个元素的排列状态总数高达 N!，即便在 N = 7 时可达态数已有 7!/2 = 2520，一旦 N >= 10 状态空间即发生阶乘级爆炸，彻底无法应对 N <= 5000。",
+          "解题思路": "虽然 BFS 只能通过 Subtask 1（N <= 7），但它是最有力的打表猜结论工具：用该程序对 N = 3, 4, 5 枚举所有排列对，可以立刻观察到两点关键规律——第一，不含重复元素时恰好有一半的排列可达（正是与 A 逆序对奇偶性相同的偶置换）；第二，一旦序列中存在重复元素，所有同多重集排列居然 100% 全部可达！从而自然引出交错群不变量的正解。",
+          "避坑提醒": [
+            "若一开始 A 与 B 已经相等（需要 0 次操作），应直接输出 Yes，避免漏判。",
+            "三元右移是 (x, y, z) -> (z, x, y)，不要写反成左移 (y, z, x)（虽然在该题可达性等价，但模拟时应严格遵循题意）。",
+            "在 set<vector<int>> 中判重时，尽量用 std::move 减少数组拷贝开销。"
+          ],
+          "代码注释": "以初始序列 a 入队并用 std::set 去重；每次出队尝试对所有合法起点 i ∈ [0, n - 3] 执行三元右移，首次命中 b 即输出 Yes，队列耗尽仍未命中则输出 No。",
+          "做题口诀": "小规模先写状态搜，打表寻得不变量；阶乘爆炸不可行，数学性质破僵局。"
+        }
+      },
+      {
+        "approach_name": "正解一：树状数组（BIT）计算逆序对奇偶性 + 重复元素特判",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N log V + V)",
+        "space_complexity": "O(N + V)",
+        "complexity_time": "O(N log V + V)",
+        "complexity_space": "O(N + V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_04_fenwick_bit",
+          "p2_06_divide_merge"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nnamespace {\nconstexpr int MAXV = 5000;\n\nstruct Fenwick {\n    int n;\n    vector<int> bit;\n\n    explicit Fenwick(int sz) : n(sz), bit(sz + 1, 0) {}\n\n    void add(int idx, int delta) {\n        for (; idx <= n; idx += idx & -idx) bit[idx] += delta;\n    }\n\n    int sum(int idx) const {\n        int res = 0;\n        for (; idx > 0; idx -= idx & -idx) res += bit[idx];\n        return res;\n    }\n};\n\nlong long inversion_parity(const vector<int>& seq) {\n    Fenwick fw(MAXV);\n    long long inv = 0;\n    int seen = 0;\n    for (int x : seq) {\n        inv += seen - fw.sum(x);\n        fw.add(x, 1);\n        ++seen;\n    }\n    return inv & 1LL;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n), b(n);\n    vector<int> cnt_a(MAXV + 1, 0), cnt_b(MAXV + 1, 0);\n\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n        ++cnt_a[a[i]];\n    }\n    for (int i = 0; i < n; ++i) {\n        cin >> b[i];\n        ++cnt_b[b[i]];\n    }\n\n    bool has_dup = false;\n    for (int v = 1; v <= MAXV; ++v) {\n        if (cnt_a[v] != cnt_b[v]) {\n            cout << \"No\\n\";\n            return 0;\n        }\n        if (cnt_a[v] >= 2) has_dup = true;\n    }\n\n    if (has_dup) {\n        cout << \"Yes\\n\";\n        return 0;\n    }\n\n    cout << (inversion_parity(a) == inversion_parity(b) ? \"Yes\\n\" : \"No\\n\");\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "操作只重排元素而不改变数值，首先 A 与 B 必须是相同多重集；其次分析三元循环右移对逆序对奇偶性的影响，寻找充要判定条件。",
+          "brute_force_bottleneck": "暴力搜索需要指数级时间。实际上每次三元右移 (x, y, z) -> (z, x, y) 等价于连续做两次相邻交换（先换 y, z 再换 x, z），因此每次操作对逆序对数的改变量必为偶数（0 或 ±2），逆序对奇偶性是严格不变量。",
+          "core_insight_walkthrough": "首先用值域计数数组 cnt_a、cnt_b 检查两序列是否具有完全相同的多重集，若不同直接输出 No。接着分两种情况讨论：\n1. **序列存在重复元素（存在某个值出现 >= 2 次）**：此时答案恒为 Yes！因为把相同的两个元素暂时标号区分后，若当前目标排列与 A 的逆序对奇偶性相反，只需交换那两个相同元素的标号即可把奇偶性翻转 1，且三元循环移位能够生成全部偶置换（交错群 A_N），因此总存在合法操作序列。\n2. **序列元素两两互异**：此时目标排列唯一，A 能变为 B 当且仅当 A 与 B 的逆序对数奇偶性相同。利用权值树状数组（BIT）在 O(N log V) 内分别统计 A 和 B 的逆序对数奇偶性并比较即可，该做法即使拓展到 N <= 2e5 也完全高效。",
+          "pitfalls": [
+            "千万不能漏掉“存在重复元素时恒为 Yes”的分支，否则像样例 2（A=[1,2,2], B=[2,1,2]）这种逆序对奇偶性看似不同的合法用例会被误判为 No。",
+            "务必先检查多重集完全一致再判断 has_dup，不能一看到 A 中有重复元素就直接输出 Yes。",
+            "树状数组求严格大于 x 的已插入元素个数时，表达式是 seen - fw.sum(x)，不要错写成 fw.sum(x - 1)。"
+          ],
+          "annotated_code_notes": "先用桶数组 cnt_a、cnt_b 核对多重集并记录是否存在重复元素 has_dup；无重复时调用 inversion_parity 通过树状数组 Fenwick 在 O(N log V) 内求出 A、B 逆序对数的奇偶性并比对。",
+          "pattern_mantra": "三元轮换两次换，逆序奇偶不变量；若含重元可翻奇，桶判集合树状算。"
+        },
+        "analysis": {
+          "题意拆解": "操作只重排元素而不改变数值，首先 A 与 B 必须是相同多重集；其次分析三元循环右移对逆序对奇偶性的影响，寻找充要判定条件。",
+          "直观想法": "暴力搜索需要指数级时间。实际上每次三元右移 (x, y, z) -> (z, x, y) 等价于连续做两次相邻交换（先换 y, z 再换 x, z），因此每次操作对逆序对数的改变量必为偶数（0 或 ±2），逆序对奇偶性是严格不变量。",
+          "解题思路": "首先用值域计数数组 cnt_a、cnt_b 检查两序列是否具有完全相同的多重集，若不同直接输出 No。接着分两种情况讨论：\n1. **序列存在重复元素（存在某个值出现 >= 2 次）**：此时答案恒为 Yes！因为把相同的两个元素暂时标号区分后，若当前目标排列与 A 的逆序对奇偶性相反，只需交换那两个相同元素的标号即可把奇偶性翻转 1，且三元循环移位能够生成全部偶置换（交错群 A_N），因此总存在合法操作序列。\n2. **序列元素两两互异**：此时目标排列唯一，A 能变为 B 当且仅当 A 与 B 的逆序对数奇偶性相同。利用权值树状数组（BIT）在 O(N log V) 内分别统计 A 和 B 的逆序对数奇偶性并比较即可，该做法即使拓展到 N <= 2e5 也完全高效。",
+          "避坑提醒": [
+            "千万不能漏掉“存在重复元素时恒为 Yes”的分支，否则像样例 2（A=[1,2,2], B=[2,1,2]）这种逆序对奇偶性看似不同的合法用例会被误判为 No。",
+            "务必先检查多重集完全一致再判断 has_dup，不能一看到 A 中有重复元素就直接输出 Yes。",
+            "树状数组求严格大于 x 的已插入元素个数时，表达式是 seen - fw.sum(x)，不要错写成 fw.sum(x - 1)。"
+          ],
+          "代码注释": "先用桶数组 cnt_a、cnt_b 核对多重集并记录是否存在重复元素 has_dup；无重复时调用 inversion_parity 通过树状数组 Fenwick 在 O(N log V) 内求出 A、B 逆序对数的奇偶性并比对。",
+          "做题口诀": "三元轮换两次换，逆序奇偶不变量；若含重元可翻奇，桶判集合树状算。"
+        }
+      },
+      {
+        "approach_name": "正解二：置换环分解与奇偶置换定理（严格线性时间）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N + V)",
+        "space_complexity": "O(N + V)",
+        "complexity_time": "O(N + V)",
+        "complexity_space": "O(N + V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_11_graph_storage_traversal"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MAXV = 5000;\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n), b(n);\n    vector<int> freq_a(MAXV + 1, 0), freq_b(MAXV + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n        ++freq_a[a[i]];\n    }\n    for (int i = 0; i < n; ++i) {\n        cin >> b[i];\n        ++freq_b[b[i]];\n    }\n\n    bool dup = false;\n    for (int v = 1; v <= MAXV; ++v) {\n        if (freq_a[v] != freq_b[v]) {\n            cout << \"No\\n\";\n            return 0;\n        }\n        if (freq_a[v] >= 2) dup = true;\n    }\n    if (dup) {\n        cout << \"Yes\\n\";\n        return 0;\n    }\n\n    vector<int> pos_in_b(MAXV + 1, -1);\n    for (int i = 0; i < n; ++i) pos_in_b[b[i]] = i;\n\n    vector<int> perm(n);\n    for (int i = 0; i < n; ++i) perm[i] = pos_in_b[a[i]];\n\n    vector<char> vis(n, 0);\n    int cycles = 0;\n    for (int i = 0; i < n; ++i) {\n        if (!vis[i]) {\n            ++cycles;\n            int u = i;\n            while (!vis[u]) {\n                vis[u] = 1;\n                u = perm[u];\n            }\n        }\n    }\n\n    cout << (((n - cycles) % 2 == 0) ? \"Yes\\n\" : \"No\\n\");\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "当 A、B 元素均互异且集合相同时，从 A 到 B 的重排唯一确定一个长度为 N 的置换 p，判断该置换是否属于交错群 A_N（即是否为偶置换）。",
+          "brute_force_bottleneck": "用树状数组或归并排序分别求两个序列的逆序对需要 O(N log V) 或 O(N log N)。如果直接从置换群结构入手，无需任何排序或数据结构，就能在线性时间 O(N + V) 内直接判断置换的奇偶性。",
+          "core_insight_walkthrough": "将 A 到 B 的位置映射定义为置换 perm[i] = pos_in_b[a[i]]，表示当前位于下标 i 的元素最终应去往位置 perm[i]。任意置换都可唯一分解为若干个不相交的轮换（置换环）。一个长度为 L 的轮换可以拆解为 L - 1 次对换，因此整个置换的对换总次数奇偶性与 sum(L - 1) = N - cycles 完全一致（cycles 为置换环总数）。因为三元循环移位是长度为 3 的轮换（对应 2 次对换，即偶置换），所以无重复元素时 A 可达 B 当且仅当 N - cycles 为偶数；若存在重复元素则恒为 Yes。",
+          "pitfalls": [
+            "只有确认所有元素两两互异后，pos_in_b[v] 才唯一；因此必须先处理多重集不等和存在重复元素两种情况，再构建 perm 数组。",
+            "置换奇偶性判定的是 (N - cycles) % 2 == 0，而不是 cycles % 2 == 0！例如恒等置换有 N 个自环，N - N = 0 为偶置换。",
+            "值域上界为 5000，pos_in_b 与 freq 数组大小必须开到 MAXV + 1。"
+          ],
+          "annotated_code_notes": "先以桶计数校验多重集与重复元素；无重复时记录每个值在 B 中的下标 pos_in_b 并映射出置换 perm；用布尔数组 vis 扫描统计置换环个数 cycles，依据 (n - cycles) % 2 == 0 输出结果。",
+          "pattern_mantra": "互异映射成置换，拆环计数最线性；环长减一总和偶，N 减环数判奇偶。"
+        },
+        "analysis": {
+          "题意拆解": "当 A、B 元素均互异且集合相同时，从 A 到 B 的重排唯一确定一个长度为 N 的置换 p，判断该置换是否属于交错群 A_N（即是否为偶置换）。",
+          "直观想法": "用树状数组或归并排序分别求两个序列的逆序对需要 O(N log V) 或 O(N log N)。如果直接从置换群结构入手，无需任何排序或数据结构，就能在线性时间 O(N + V) 内直接判断置换的奇偶性。",
+          "解题思路": "将 A 到 B 的位置映射定义为置换 perm[i] = pos_in_b[a[i]]，表示当前位于下标 i 的元素最终应去往位置 perm[i]。任意置换都可唯一分解为若干个不相交的轮换（置换环）。一个长度为 L 的轮换可以拆解为 L - 1 次对换，因此整个置换的对换总次数奇偶性与 sum(L - 1) = N - cycles 完全一致（cycles 为置换环总数）。因为三元循环移位是长度为 3 的轮换（对应 2 次对换，即偶置换），所以无重复元素时 A 可达 B 当且仅当 N - cycles 为偶数；若存在重复元素则恒为 Yes。",
+          "避坑提醒": [
+            "只有确认所有元素两两互异后，pos_in_b[v] 才唯一；因此必须先处理多重集不等和存在重复元素两种情况，再构建 perm 数组。",
+            "置换奇偶性判定的是 (N - cycles) % 2 == 0，而不是 cycles % 2 == 0！例如恒等置换有 N 个自环，N - N = 0 为偶置换。",
+            "值域上界为 5000，pos_in_b 与 freq 数组大小必须开到 MAXV + 1。"
+          ],
+          "代码注释": "先以桶计数校验多重集与重复元素；无重复时记录每个值在 B 中的下标 pos_in_b 并映射出置换 perm；用布尔数组 vis 扫描统计置换环个数 cycles，依据 (n - cycles) % 2 == 0 输出结果。",
+          "做题口诀": "互异映射成置换，拆环计数最线性；环长减一总和偶，N 减环数判奇偶。"
+        }
+      },
+      {
+        "approach_name": "正解三：贪心构造模拟法（三元右移逐位归位）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N + V)",
+        "complexity_time": "O(N^2)",
+        "complexity_space": "O(N + V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_05_simulation"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MAXV = 5000;\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n), b(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    for (int i = 0; i < n; ++i) cin >> b[i];\n\n    auto do_shift = [&](int idx) {\n        int x = a[idx], y = a[idx + 1], z = a[idx + 2];\n        a[idx] = z;\n        a[idx + 1] = x;\n        a[idx + 2] = y;\n    };\n\n    for (int i = 0; i < n - 2; ++i) {\n        int j = i;\n        while (j < n && a[j] != b[i]) ++j;\n        if (j == n) {\n            cout << \"No\\n\";\n            return 0;\n        }\n        while (j - i >= 2) {\n            do_shift(j - 2);\n            j -= 2;\n        }\n        if (j == i + 1) {\n            do_shift(i);\n            do_shift(i);\n        }\n    }\n\n    if (a[n - 2] == b[n - 2] && a[n - 1] == b[n - 1]) {\n        cout << \"Yes\\n\";\n        return 0;\n    }\n    if (a[n - 2] == b[n - 1] && a[n - 1] == b[n - 2]) {\n        vector<int> seen(MAXV + 1, 0);\n        for (int v : b) {\n            if (++seen[v] >= 2) {\n                cout << \"Yes\\n\";\n                return 0;\n            }\n        }\n    }\n    cout << \"No\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从构造性证明的角度出发：直接尝试用题目允许的三元循环右移操作，把序列 A 的前 N - 2 个位置逐一变成 B 的对应元素，再观察最后剩下的两个位置。",
+          "brute_force_bottleneck": "前两种正解依赖“交错群 A_N 可由相邻 3-轮换生成”的结论；若在考场一时难以确信充分性，直接按冒泡思路构造模拟既能验证充分性，又在 N <= 5000 时拥有 O(N^2) 约 10^7 次简单操作的充裕时间。",
+          "core_insight_walkthrough": "按 i = 0, 1, ..., N - 3 依次固定位置 i：在后缀 [i, N - 1] 中寻找第一个满足 a[j] == b[i] 的位置 j（若找不到，说明两序列多重集不同，立即输出 No）。由于已排好的前缀 [0, i - 1] 不能被扰动，只要 j >= i + 2，就对 [j - 2, j - 1, j] 做一次右移，使目标元素左移 2 格且不动 i 之前的元素；若最终停在 j == i + 1，则对 [i, i + 1, i + 2] 连续做两次右移，把 (x, y, z) 变为 (y, z, x)，从而精准将目标元素送到 i！前 N - 2 位全部对齐后，只剩最后两位：若恰好相等则直接成功；若恰好反序，则说明当前构造路径差一次对换，当且仅当序列中存在重复元素（交换那对重复元素的归位次序可翻转奇偶性）时仍可达。",
+          "pitfalls": [
+            "在 j == i + 1 时执行 do_shift(i) 必须保证 i + 2 < n，而外层循环条件恰好是 i < n - 2，保证了下标绝对不越界。",
+            "最后两位既不相等也不互为反序时（例如剩余元素集合都不同），说明多重集不等，必须输出 No。",
+            "切忌把 j == i + 1 的两步右移写成只做一次右移（一次右移会把 a[i+2] 换到 i 而不是 a[i+1]）。"
+          ],
+          "annotated_code_notes": "do_shift(idx) 原地执行三元循环右移；外层循环逐位寻找 b[i] 并用“步长 -2 的左跃 + 尾步双右移”将其归位；循环结束后根据末两位是否一致及是否存在重复元素给出结论。",
+          "pattern_mantra": "前位锁死逐个搬，步进两格巧左移；差一步时连转两，末留双位看重元。"
+        },
+        "analysis": {
+          "题意拆解": "从构造性证明的角度出发：直接尝试用题目允许的三元循环右移操作，把序列 A 的前 N - 2 个位置逐一变成 B 的对应元素，再观察最后剩下的两个位置。",
+          "直观想法": "前两种正解依赖“交错群 A_N 可由相邻 3-轮换生成”的结论；若在考场一时难以确信充分性，直接按冒泡思路构造模拟既能验证充分性，又在 N <= 5000 时拥有 O(N^2) 约 10^7 次简单操作的充裕时间。",
+          "解题思路": "按 i = 0, 1, ..., N - 3 依次固定位置 i：在后缀 [i, N - 1] 中寻找第一个满足 a[j] == b[i] 的位置 j（若找不到，说明两序列多重集不同，立即输出 No）。由于已排好的前缀 [0, i - 1] 不能被扰动，只要 j >= i + 2，就对 [j - 2, j - 1, j] 做一次右移，使目标元素左移 2 格且不动 i 之前的元素；若最终停在 j == i + 1，则对 [i, i + 1, i + 2] 连续做两次右移，把 (x, y, z) 变为 (y, z, x)，从而精准将目标元素送到 i！前 N - 2 位全部对齐后，只剩最后两位：若恰好相等则直接成功；若恰好反序，则说明当前构造路径差一次对换，当且仅当序列中存在重复元素（交换那对重复元素的归位次序可翻转奇偶性）时仍可达。",
+          "避坑提醒": [
+            "在 j == i + 1 时执行 do_shift(i) 必须保证 i + 2 < n，而外层循环条件恰好是 i < n - 2，保证了下标绝对不越界。",
+            "最后两位既不相等也不互为反序时（例如剩余元素集合都不同），说明多重集不等，必须输出 No。",
+            "切忌把 j == i + 1 的两步右移写成只做一次右移（一次右移会把 a[i+2] 换到 i 而不是 a[i+1]）。"
+          ],
+          "代码注释": "do_shift(idx) 原地执行三元循环右移；外层循环逐位寻找 b[i] 并用“步长 -2 的左跃 + 尾步双右移”将其归位；循环结束后根据末两位是否一致及是否存在重复元素给出结论。",
+          "做题口诀": "前位锁死逐个搬，步进两格巧左移；差一步时连转两，末留双位看重元。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0083",
+    "batch_id": "pub_005",
+    "code": "AT_ARC111_A",
+    "pid": "AT_ARC111_A",
+    "slug": "at-arc111-a",
+    "orig_title": "[ARC111 A] A. Simple Math 2",
+    "source_uid": "atcoder:arc111_a",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "source_series": "atcoder",
+    "url": "https://atcoder.jp/contests/arc111/tasks/arc111_a",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_15_combinatorics_mod",
+    "primary_kp": "p3_15_combinatorics_mod",
+    "secondary_kps": [
+      "p2_03_elem_number_theory",
+      "p2_06_divide_merge"
+    ],
+    "node_links": [
+      {
+        "code": "p3_15_combinatorics_mod",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_03_elem_number_theory",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.5
+      },
+      {
+        "code": "p2_06_divide_merge",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 3,
+    "difficulty_rating": 1699,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "difficulty_tier": "A",
+    "dimension_weights": {
+      "impl": 0.15,
+      "model": 0.25,
+      "thinking": 0.35,
+      "opt": 0.15,
+      "theory": 0.1
+    },
+    "tags": [
+      "AtCoder ARC",
+      "同余升模",
+      "快速幂",
+      "基环图找循环节",
+      "矩阵快速幂",
+      "分治倍增"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "幂商取余计算",
+    "content_md": "## 题目描述\n\n给定两个正整数 $N$ 和 $M$，请你计算 $\\left\\lfloor \\dfrac{10^N}{M} \\right\\rfloor$ 除以 $M$ 的余数，即求：\n\n$$\\left\\lfloor \\frac{10^N}{M} \\right\\rfloor \\bmod M$$\n\n其中 $\\lfloor x \\rfloor$ 表示不超过实数 $x$ 的最大整数（向下取整）。例如 $\\lfloor 2.5 \\rfloor = 2$，$\\lfloor 3 \\rfloor = 3$，$\\left\\lfloor \\dfrac{100}{3} \\right\\rfloor = 33$。\n\n## 输入格式\n\n输入仅一行，包含两个以空格分隔的正整数 $N$ 和 $M$。\n\n## 输出格式\n\n输出一行一个整数，表示 $\\left\\lfloor \\dfrac{10^N}{M} \\right\\rfloor \\bmod M$ 的值。\n\n## 样例解释\n\n- **样例 1（$N = 1, M = 2$）**：$\\left\\lfloor \\dfrac{10^1}{2} \\right\\rfloor = 5$，$5 \\bmod 2 = 1$。\n- **样例 2（$N = 2, M = 7$）**：$\\left\\lfloor \\dfrac{10^2}{7} \\right\\rfloor = 14$，$14 \\bmod 7 = 0$。\n- **样例 3（$N = 10^{18}, M = 9997$）**：结果为 $9015$。\n\n## 数据范围\n\n- **Subtask 1（20 分）**：$1 \\le N \\le 10^6$，$1 \\le M \\le 1000$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 10^{12}$，$1 \\le M \\le 10000$；\n- **Subtask 3（50 分）**：$1 \\le N \\le 10^{18}$，$1 \\le M \\le 10000$。\n\n对于全部测试数据，保证 $1 \\le N \\le 10^{18}$，$1 \\le M \\le 10000$。",
+    "samples": [
+      {
+        "input": "1 2\n",
+        "output": "1\n"
+      },
+      {
+        "input": "2 7\n",
+        "output": "0\n"
+      },
+      {
+        "input": "1000000000000000000 9997\n",
+        "output": "9015\n"
+      }
+    ],
+    "testdata_generator": "import sys\n\nst = int(sys.argv[1])\ncid = int(sys.argv[2])\n\ntable = {\n    (1, 1): (1, 1),\n    (1, 2): (2, 997),\n    (1, 3): (4, 996),\n    (1, 4): (326688, 996),\n    (1, 5): (952323, 992),\n    (1, 6): (1000000, 997),\n    (2, 1): (2, 9997),\n    (2, 2): (4, 9997),\n    (2, 3): (1000000000, 9996),\n    (2, 4): (258940800001, 9990),\n    (2, 5): (999999999999, 8192),\n    (3, 1): (1000000000000000000, 9998),\n    (3, 2): (806077440000000002, 9996),\n    (3, 3): (806077440000000000, 9996),\n    (3, 4): (999999999999999999, 9990),\n    (3, 5): (1000000000000000000, 9973),\n}\nn, m = table[(st, cid)]\nprint(f\"{n} {m}\")\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "5"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：逐位模拟十进制长除法",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(N)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    long long rem = 1 % m;\n    long long quot_mod = 0;\n    for (long long step = 0; step < n; ++step) {\n        long long cur = rem * 10;\n        long long digit = cur / m;\n        rem = cur % m;\n        quot_mod = (quot_mod * 10 + digit) % m;\n    }\n\n    cout << quot_mod << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "需要求 10^N 整除 M 后的商再对 M 取余。由于 10^N 是一个 1 后面跟 N 个 0 的十进制数，直接模拟小学竖式长除法即可逐位产生商的每一位数字。",
+          "brute_force_bottleneck": "长除法每推进一位只需 O(1) 时间，同时实时把商对 M 取模即可避免大整数存储；但循环次数高达 N，在 Subtask 1（N <= 10^6）内可以轻松通过，面对 N <= 10^18 时线性模拟必然超时。",
+          "core_insight_walkthrough": "维护竖式除法当前余数 rem = 10^k mod M 与当前商对 M 的余数 quot_mod = floor(10^k / M) mod M。初始 k = 0 时 rem = 1 % M，quot_mod = 0（注意 M = 1 时商永远模 1 得 0）。每在被除数末尾补一个 0，相当于 cur = rem * 10，本位商数字 digit = cur / M，新余数 rem = cur % M，并更新 quot_mod = (quot_mod * 10 + digit) % M。这一朴素模拟不仅稳拿 Subtask 1 的 20 分，而且直接暴露出“余数 rem 仅在 [0, M-1] 内循环”的基环图优化线索。",
+          "pitfalls": [
+            "初始余数必须是 1 % m 而不是直接写 1，否则当 m = 1 时会错误进入循环导致首步 digit 算成 10（虽然 quot_mod 最终模 1 仍为 0，但破坏了余数范围不变量）。",
+            "N 可达 10^18，循环变量与输入变量必须使用 64 位整数 long long。",
+            "由于初始 rem = 1 % m 且每步更新为 cur % m，恒有 0 <= rem <= m - 1，从而 cur = rem * 10 <= 10m - 10，因此每步商位 digit = cur / m 恒满足 0 <= digit <= 9；不过当 m <= 9 时 digit 仍可能大于等于 m（例如 m = 2, rem = 1 时 digit = 5 >= 2），因此每次更新 quot_mod = (quot_mod * 10 + digit) % m 后务必及时对 m 取模。"
+          ],
+          "annotated_code_notes": "变量 rem 保存竖式当前余数，quot_mod 保存商模 m 的值；循环 n 次模拟在被除数末尾连续补 n 个 0 的竖式长除过程并实时取模。",
+          "pattern_mantra": "十进制幂像补零，竖式长除实时模；线性稳拿基础分，寻环升模再提速。"
+        },
+        "analysis": {
+          "题意拆解": "需要求 10^N 整除 M 后的商再对 M 取余。由于 10^N 是一个 1 后面跟 N 个 0 的十进制数，直接模拟小学竖式长除法即可逐位产生商的每一位数字。",
+          "直观想法": "长除法每推进一位只需 O(1) 时间，同时实时把商对 M 取模即可避免大整数存储；但循环次数高达 N，在 Subtask 1（N <= 10^6）内可以轻松通过，面对 N <= 10^18 时线性模拟必然超时。",
+          "解题思路": "维护竖式除法当前余数 rem = 10^k mod M 与当前商对 M 的余数 quot_mod = floor(10^k / M) mod M。初始 k = 0 时 rem = 1 % M，quot_mod = 0（注意 M = 1 时商永远模 1 得 0）。每在被除数末尾补一个 0，相当于 cur = rem * 10，本位商数字 digit = cur / M，新余数 rem = cur % M，并更新 quot_mod = (quot_mod * 10 + digit) % M。这一朴素模拟不仅稳拿 Subtask 1 的 20 分，而且直接暴露出“余数 rem 仅在 [0, M-1] 内循环”的基环图优化线索。",
+          "避坑提醒": [
+            "初始余数必须是 1 % m 而不是直接写 1，否则当 m = 1 时会错误进入循环导致首步 digit 算成 10（虽然 quot_mod 最终模 1 仍为 0，但破坏了余数范围不变量）。",
+            "N 可达 10^18，循环变量与输入变量必须使用 64 位整数 long long。",
+            "由于初始 rem = 1 % m 且每步更新为 cur % m，恒有 0 <= rem <= m - 1，从而 cur = rem * 10 <= 10m - 10，因此每步商位 digit = cur / m 恒满足 0 <= digit <= 9；不过当 m <= 9 时 digit 仍可能大于等于 m（例如 m = 2, rem = 1 时 digit = 5 >= 2），因此每次更新 quot_mod = (quot_mod * 10 + digit) % m 后务必及时对 m 取模。"
+          ],
+          "代码注释": "变量 rem 保存竖式当前余数，quot_mod 保存商模 m 的值；循环 n 次模拟在被除数末尾连续补 n 个 0 的竖式长除过程并实时取模。",
+          "做题口诀": "十进制幂像补零，竖式长除实时模；线性稳拿基础分，寻环升模再提速。"
+        }
+      },
+      {
+        "approach_name": "正解一：升模 M^2 恒等变换与快速幂",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(log N)",
+        "space_complexity": "O(1)",
+        "complexity_time": "O(log N)",
+        "complexity_space": "O(1)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_03_elem_number_theory"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nnamespace {\nlong long mod_pow(long long base, long long exp, long long mod) {\n    long long res = 1 % mod;\n    base %= mod;\n    while (exp > 0) {\n        if (exp & 1LL) res = res * base % mod;\n        base = base * base % mod;\n        exp >>= 1;\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    long long mod2 = m * m;\n    long long r = mod_pow(10, n, mod2);\n    cout << (r / m) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "要求 floor(10^N / M) mod M，难点在于外层取模内嵌了一层向下取整除法，无法直接对 10^N 模 M（因为丢掉了商对 M 的余数信息）。",
+          "brute_force_bottleneck": "对 10^N 直接模 M 会破坏整除后的商；如果把模数从 M 提升为 M^2，就能把商中 M 的整数倍恰好抹去，同时完整保留决定商模 M 的那部分信息。",
+          "core_insight_walkthrough": "设 10^N = q * M^2 + r，其中 r = 10^N mod M^2，满足 0 <= r < M^2。两边同除以 M 并向下取整：\nfloor(10^N / M) = floor(q * M + r / M) = q * M + floor(r / M)。\n再对 M 取模，q * M 恰好消去！于是得到极其简洁的恒等式：\nfloor(10^N / M) mod M = floor((10^N mod M^2) / M)。\n由于 M <= 10000，故 M^2 <= 10^8，在快速幂中两个小于 M^2 的整数相乘不超过 10^16，完全不会溢出 64 位有符号整型 long long，直接 O(log N) 快速幂即可出解。",
+          "pitfalls": [
+            "快速幂结果初值必须写 res = 1 % mod 而不是 1，否则当 M = 1（mod2 = 1）且 N 极端情况时可能导致边界异常。",
+            "务必确认 (M^2 - 1)^2 <= 10^16 < 9.22e18（64 位 long long 上限），因此中间乘法须用 long long 而绝不能用 32 位 int。",
+            "最后输出 r / m 即可，因为 0 <= r < m^2 天然保证了 0 <= r / m < m。"
+          ],
+          "annotated_code_notes": "mod_pow 在模 m * m 下计算 10^n mod m^2；主函数仅三行完成升模快速幂与整除 m，时间 O(log N)，空间 O(1)。",
+          "pattern_mantra": "整除取模先升模，商余同藏模平方；快速幂算 r 除 M，三行恒等秒全场。"
+        },
+        "analysis": {
+          "题意拆解": "要求 floor(10^N / M) mod M，难点在于外层取模内嵌了一层向下取整除法，无法直接对 10^N 模 M（因为丢掉了商对 M 的余数信息）。",
+          "直观想法": "对 10^N 直接模 M 会破坏整除后的商；如果把模数从 M 提升为 M^2，就能把商中 M 的整数倍恰好抹去，同时完整保留决定商模 M 的那部分信息。",
+          "解题思路": "设 10^N = q * M^2 + r，其中 r = 10^N mod M^2，满足 0 <= r < M^2。两边同除以 M 并向下取整：\nfloor(10^N / M) = floor(q * M + r / M) = q * M + floor(r / M)。\n再对 M 取模，q * M 恰好消去！于是得到极其简洁的恒等式：\nfloor(10^N / M) mod M = floor((10^N mod M^2) / M)。\n由于 M <= 10000，故 M^2 <= 10^8，在快速幂中两个小于 M^2 的整数相乘不超过 10^16，完全不会溢出 64 位有符号整型 long long，直接 O(log N) 快速幂即可出解。",
+          "避坑提醒": [
+            "快速幂结果初值必须写 res = 1 % mod 而不是 1，否则当 M = 1（mod2 = 1）且 N 极端情况时可能导致边界异常。",
+            "务必确认 (M^2 - 1)^2 <= 10^16 < 9.22e18（64 位 long long 上限），因此中间乘法须用 long long 而绝不能用 32 位 int。",
+            "最后输出 r / m 即可，因为 0 <= r < m^2 天然保证了 0 <= r / m < m。"
+          ],
+          "代码注释": "mod_pow 在模 m * m 下计算 10^n mod m^2；主函数仅三行完成升模快速幂与整除 m，时间 O(log N)，空间 O(1)。",
+          "做题口诀": "整除取模先升模，商余同藏模平方；快速幂算 r 除 M，三行恒等秒全场。"
+        }
+      },
+      {
+        "approach_name": "正解二：长除法余数基环图寻环 + 仿射变换矩阵快速幂",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(M + log N)",
+        "space_complexity": "O(M)",
+        "complexity_time": "O(M + log N)",
+        "complexity_space": "O(M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_11_graph_storage_traversal"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <array>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nnamespace {\nusing Mat = array<array<long long, 2>, 2>;\n\nMat mat_mul(const Mat& a, const Mat& b, long long mod) {\n    Mat c{{{0, 0}, {0, 0}}};\n    for (int i = 0; i < 2; ++i) {\n        for (int k = 0; k < 2; ++k) {\n            if (a[i][k] == 0) continue;\n            for (int j = 0; j < 2; ++j) {\n                c[i][j] = (c[i][j] + a[i][k] * b[k][j]) % mod;\n            }\n        }\n    }\n    return c;\n}\n\nMat mat_pow(Mat base, long long exp, long long mod) {\n    Mat res{{{1 % mod, 0}, {0, 1 % mod}}};\n    while (exp > 0) {\n        if (exp & 1LL) res = mat_mul(res, base, mod);\n        base = mat_mul(base, base, mod);\n        exp >>= 1;\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, m;\n    if (!(cin >> n >> m)) return 0;\n    if (m == 1) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<int> first_seen(static_cast<size_t>(m), -1);\n    vector<long long> digits;\n    digits.reserve(static_cast<size_t>(m) + 1);\n\n    long long rem = 1;\n    long long q = 0;\n    long long step = 0;\n    while (step < n && first_seen[static_cast<size_t>(rem)] == -1) {\n        first_seen[static_cast<size_t>(rem)] = static_cast<int>(step);\n        long long cur = rem * 10;\n        long long d = cur / m;\n        digits.push_back(d % m);\n        q = (q * 10 + d) % m;\n        rem = cur % m;\n        ++step;\n    }\n\n    if (step == n) {\n        cout << q << '\\n';\n        return 0;\n    }\n\n    int mu = first_seen[static_cast<size_t>(rem)];\n    long long cyc_len = step - mu;\n    long long rem_steps = n - step;\n    long long full_cycles = rem_steps / cyc_len;\n    long long tail = rem_steps % cyc_len;\n\n    long long mul_a = 1;\n    long long add_b = 0;\n    for (int i = mu; i < step; ++i) {\n        mul_a = mul_a * 10 % m;\n        add_b = (add_b * 10 + digits[static_cast<size_t>(i)]) % m;\n    }\n\n    Mat trans{{{mul_a, add_b}, {0, 1}}};\n    Mat powered = mat_pow(trans, full_cycles, m);\n    q = (powered[0][0] * q + powered[0][1]) % m;\n\n    for (long long i = 0; i < tail; ++i) {\n        q = (q * 10 + digits[static_cast<size_t>(mu + i)]) % m;\n    }\n\n    cout << q << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "沿着部分分长除法思路深挖：不借助任何升模技巧，直接利用 M <= 10000 较小的条件，把长除法余数转移建模成有限状态自动机（内向基环树）来加速 O(N) 迭代。",
+          "brute_force_bottleneck": "长除法每步的状态转移完全由当前余数 rem ∈ [0, M-1] 决定。虽然总步数高达 10^18，但由抽屉原理，最多走 M 步余数必然重复进入循环节，根本不需要逐一模拟。",
+          "core_insight_walkthrough": "模拟长除法直到首次遇到曾经访问过的余数 rem（耗时至多 M <= 10000 步），此时记录下环入口步数 mu 与环长 cyc_len = step - mu（且我们已经推进完了前缀与第 1 整圈）。观察环上连续走完一整圈对商 q 的影响：每一步都是线性仿射变换 q -> (10 * q + d_i) mod M，复合一整圈仍是一个仿射变换 q -> (A * q + B) mod M！将这一仿射变换写成 2x2 齐次矩阵 [[A, B], [0, 1]]，用矩阵快速幂在 O(log N) 内一次性跃过剩余的全部完整循环节 full_cycles，最后再补跑不足一圈的 tail (< M) 步即可。总时间 O(M + log N)，完美展示“自动机寻环 + 矩阵加速”的普适通法。",
+          "pitfalls": [
+            "特判 m == 1 直接输出 0，避免后续 1 % m = 0 造成无谓边界处理。",
+            "跳出寻环 while 循环时，已经执行了 step 步（包含环前柄与第 1 个完整周期），因此剩余步数是 n - step 而不是 n - mu。",
+            "当 M 含有因子 2 或 5 时（如 M = 10），余数会落入吸收态 0（形成长度为 1 的自环 0 -> 0），本算法同样无需特判即可正确处理。"
+          ],
+          "annotated_code_notes": "first_seen 数组记录每个余数首次出现的步数以在 <= M 步内锁定环入口 mu；累加环上各位商 digits[mu..step-1] 得到单圈仿射参数 (mul_a, add_b)；用 2x2 矩阵快速幂跳过 full_cycles 圈后补算尾段 tail 步。",
+          "pattern_mantra": "余数有限必成环，抽屉原理锁周期；一圈仿射化矩阵，快幂跃过十亿亿。"
+        },
+        "analysis": {
+          "题意拆解": "沿着部分分长除法思路深挖：不借助任何升模技巧，直接利用 M <= 10000 较小的条件，把长除法余数转移建模成有限状态自动机（内向基环树）来加速 O(N) 迭代。",
+          "直观想法": "长除法每步的状态转移完全由当前余数 rem ∈ [0, M-1] 决定。虽然总步数高达 10^18，但由抽屉原理，最多走 M 步余数必然重复进入循环节，根本不需要逐一模拟。",
+          "解题思路": "模拟长除法直到首次遇到曾经访问过的余数 rem（耗时至多 M <= 10000 步），此时记录下环入口步数 mu 与环长 cyc_len = step - mu（且我们已经推进完了前缀与第 1 整圈）。观察环上连续走完一整圈对商 q 的影响：每一步都是线性仿射变换 q -> (10 * q + d_i) mod M，复合一整圈仍是一个仿射变换 q -> (A * q + B) mod M！将这一仿射变换写成 2x2 齐次矩阵 [[A, B], [0, 1]]，用矩阵快速幂在 O(log N) 内一次性跃过剩余的全部完整循环节 full_cycles，最后再补跑不足一圈的 tail (< M) 步即可。总时间 O(M + log N)，完美展示“自动机寻环 + 矩阵加速”的普适通法。",
+          "避坑提醒": [
+            "特判 m == 1 直接输出 0，避免后续 1 % m = 0 造成无谓边界处理。",
+            "跳出寻环 while 循环时，已经执行了 step 步（包含环前柄与第 1 个完整周期），因此剩余步数是 n - step 而不是 n - mu。",
+            "当 M 含有因子 2 或 5 时（如 M = 10），余数会落入吸收态 0（形成长度为 1 的自环 0 -> 0），本算法同样无需特判即可正确处理。"
+          ],
+          "代码注释": "first_seen 数组记录每个余数首次出现的步数以在 <= M 步内锁定环入口 mu；累加环上各位商 digits[mu..step-1] 得到单圈仿射参数 (mul_a, add_b)；用 2x2 矩阵快速幂跳过 full_cycles 圈后补算尾段 tail 步。",
+          "做题口诀": "余数有限必成环，抽屉原理锁周期；一圈仿射化矩阵，快幂跃过十亿亿。"
+        }
+      },
+      {
+        "approach_name": "正解三：M 进制带进位二元组分治倍增（递推快速幂）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(log N)",
+        "space_complexity": "O(log N)",
+        "complexity_time": "O(log N)",
+        "complexity_space": "O(log N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_06_divide_merge"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nnamespace {\nstruct BaseMPair {\n    long long high;  // floor(X / M) mod M\n    long long low;   // X mod M\n};\n\nBaseMPair multiply_pair(const BaseMPair& a, const BaseMPair& b, long long m) {\n    long long prod = a.low * b.low;\n    long long new_low = prod % m;\n    long long carry = prod / m;\n    long long new_high = (a.high * b.low + a.low * b.high + carry) % m;\n    return {new_high, new_low};\n}\n\nBaseMPair pow10_pair(long long exp, long long m) {\n    if (exp == 0) return {0, 1 % m};\n    if (exp == 1) return {(10 / m) % m, 10 % m};\n    BaseMPair half = pow10_pair(exp >> 1, m);\n    BaseMPair res = multiply_pair(half, half, m);\n    if (exp & 1LL) {\n        BaseMPair ten{(10 / m) % m, 10 % m};\n        res = multiply_pair(res, ten, m);\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    BaseMPair ans = pow10_pair(n, m);\n    cout << ans.high << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "直接把任意正整数按 M 进制拆成最低两位：高位 high = floor(X / M) mod M 与低位 low = X mod M，寻找两数相乘时这组二元状态的封闭递推规律。",
+          "brute_force_bottleneck": "若模数 M 更大（例如 M 高达 10^9），直接取模 M^2 会导致 64 位乘法溢出；而把 (high, low) 显式拆成 M 进制二元组进行带进位乘法，所有中间乘积都不超过 M^2，既无需大模数也不依赖 __int128。",
+          "core_insight_walkthrough": "将 X 表示为 k * M^2 + high * M + low（其中 0 <= high, low < M），所求答案正是 10^N 对应的 high 分量。考察两个数 X = (h1, l1) 与 Y = (h2, l2) 相乘：\nX * Y ≡ (h1 * l2 + l1 * h2) * M + l1 * l2 (mod M^2)。\n把低位乘积 l1 * l2 向高位进位：carry = floor(l1 * l2 / M)，新低位为 (l1 * l2) mod M，新高位为 (h1 * l2 + l1 * h2 + carry) mod M！这种乘法严格满足结合律，因此可以通过递归分治把 10^N 折半为 (10^(N/2))^2（奇数再乘一次 10 的二元组），在 O(log N) 内直接得出 10^N 的 M 进制次低位 high。",
+          "pitfalls": [
+            "递归基 exp == 1 时，十进制数 10 的高位 (10 / m) 可能大于等于 m（如 m = 2 时 10 / 2 = 5），必须写成 (10 / m) % m 保证规范化在 [0, m - 1] 内。",
+            "exp == 0 时低位为 1 % m，确保 m = 1 时返回 {0, 0}。",
+            "切勿漏掉低位相乘产生的进位 carry = (a.low * b.low) / m，否则答案会少算来自低位的贡献。"
+          ],
+          "annotated_code_notes": "BaseMPair 显式维护 M 进制的次低位 high 与最低位 low；multiply_pair 实现带进位的二元组乘法；pow10_pair 递归分治倍增求 10^n 对应的二元组并输出 high。",
+          "pattern_mantra": "大数拆分 M 进制，高低双位记商余；低位进位入高位，分治倍增免溢愁。"
+        },
+        "analysis": {
+          "题意拆解": "直接把任意正整数按 M 进制拆成最低两位：高位 high = floor(X / M) mod M 与低位 low = X mod M，寻找两数相乘时这组二元状态的封闭递推规律。",
+          "直观想法": "若模数 M 更大（例如 M 高达 10^9），直接取模 M^2 会导致 64 位乘法溢出；而把 (high, low) 显式拆成 M 进制二元组进行带进位乘法，所有中间乘积都不超过 M^2，既无需大模数也不依赖 __int128。",
+          "解题思路": "将 X 表示为 k * M^2 + high * M + low（其中 0 <= high, low < M），所求答案正是 10^N 对应的 high 分量。考察两个数 X = (h1, l1) 与 Y = (h2, l2) 相乘：\nX * Y ≡ (h1 * l2 + l1 * h2) * M + l1 * l2 (mod M^2)。\n把低位乘积 l1 * l2 向高位进位：carry = floor(l1 * l2 / M)，新低位为 (l1 * l2) mod M，新高位为 (h1 * l2 + l1 * h2 + carry) mod M！这种乘法严格满足结合律，因此可以通过递归分治把 10^N 折半为 (10^(N/2))^2（奇数再乘一次 10 的二元组），在 O(log N) 内直接得出 10^N 的 M 进制次低位 high。",
+          "避坑提醒": [
+            "递归基 exp == 1 时，十进制数 10 的高位 (10 / m) 可能大于等于 m（如 m = 2 时 10 / 2 = 5），必须写成 (10 / m) % m 保证规范化在 [0, m - 1] 内。",
+            "exp == 0 时低位为 1 % m，确保 m = 1 时返回 {0, 0}。",
+            "切勿漏掉低位相乘产生的进位 carry = (a.low * b.low) / m，否则答案会少算来自低位的贡献。"
+          ],
+          "代码注释": "BaseMPair 显式维护 M 进制的次低位 high 与最低位 low；multiply_pair 实现带进位的二元组乘法；pow10_pair 递归分治倍增求 10^n 对应的二元组并输出 high。",
+          "做题口诀": "大数拆分 M 进制，高低双位记商余；低位进位入高位，分治倍增免溢愁。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0084",
+    "batch_id": "pub_005",
+    "code": "CF1312D",
+    "pid": "CF1312D",
+    "slug": "cf1312d",
+    "orig_title": "Count the Arrays",
+    "source_uid": "cf:CF1312D",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "source_series": "codeforces",
+    "url": "https://codeforces.com/problemset/problem/1312/D",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_15_combinatorics_mod",
+    "primary_kp": "p3_15_combinatorics_mod",
+    "secondary_kps": [
+      "p2_03_elem_number_theory",
+      "p2_12_linear_dp"
+    ],
+    "node_links": [
+      {
+        "code": "p3_15_combinatorics_mod",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_03_elem_number_theory",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.4
+      },
+      {
+        "code": "p2_12_linear_dp",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.3
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "verified_tag_match",
+    "difficulty": 3,
+    "difficulty_rating": 1700,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "difficulty_tier": "A",
+    "dimension_weights": {
+      "impl": 0.15,
+      "model": 0.3,
+      "thinking": 0.3,
+      "opt": 0.15,
+      "theory": 0.1
+    },
+    "tags": [
+      "Codeforces",
+      "组合数学",
+      "乘法逆元",
+      "欧拉筛",
+      "Legendre公式",
+      "轮廓DP"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "单峰重复数组计数",
+    "content_md": "## 题目描述\n\n给定两个正整数 $n$ 和 $m$，请你计算满足以下全部条件的整数数组 $a = (a_1, a_2, \\dots, a_n)$ 的个数：\n\n1. 数组长度恰好为 $n$，且每个元素满足 $1 \\le a_k \\le m$；\n2. 数组中**恰好存在一对**相等的元素（即数组中共有 $n - 1$ 种不同的数值，其中恰好一种出现 $2$ 次，其余 $n - 2$ 种各出现 $1$ 次）；\n3. 存在一个峰值下标 $i$（$1 \\le i \\le n$），使得数组在 $i$ 之前严格递增、在 $i$ 之后严格递减。形式化地说，对任意 $1 \\le j < i$ 有 $a_j < a_{j+1}$，且对任意 $i \\le j < n$ 有 $a_j > a_{j+1}$。\n\n由于答案可能很大，请输出满足条件的数组个数对 $998244353$ 取模后的结果。\n\n## 输入格式\n\n输入仅一行，包含两个正整数 $n$ 和 $m$。\n\n## 输出格式\n\n输出一行一个整数，表示合法数组总数对 $998244353$ 取模的结果。\n\n## 样例解释\n\n- **样例 1（$n = 3, m = 4$）**：满足全部条件的数组共有 $6$ 个，分别是 $[1, 2, 1]$、$[1, 3, 1]$、$[1, 4, 1]$、$[2, 3, 2]$、$[2, 4, 2]$、$[3, 4, 3]$。\n- **样例 2（$n = 3, m = 5$）**：从 $1 \\sim 5$ 中选出 $2$ 个不同的数，较大者作为峰值、较小者放于两侧，共有 $\\binom{5}{2} = 10$ 种合法数组。\n\n## 数据范围\n\n- **Subtask 1（20 分）**：$2 \\le n \\le m \\le 1500$；\n- **Subtask 2（30 分）**：$2 \\le n \\le m \\le 5 \\times 10^4$；\n- **Subtask 3（50 分）**：$2 \\le n \\le m \\le 2 \\times 10^5$。\n\n对于全部测试数据，保证 $2 \\le n \\le m \\le 2 \\times 10^5$。",
+    "samples": [
+      {
+        "input": "3 4\n",
+        "output": "6\n"
+      },
+      {
+        "input": "3 5\n",
+        "output": "10\n"
+      },
+      {
+        "input": "42 1337\n",
+        "output": "806066790\n"
+      },
+      {
+        "input": "100000 200000\n",
+        "output": "707899035\n"
+      }
+    ],
+    "testdata_generator": "import sys\n\nst = int(sys.argv[1])\ncid = int(sys.argv[2])\n\ntable = {\n    (1, 1): (2, 2),\n    (1, 2): (2, 100),\n    (1, 3): (3, 3),\n    (1, 4): (500, 1000),\n    (1, 5): (1500, 1500),\n    (2, 1): (2, 50000),\n    (2, 2): (25000, 50000),\n    (2, 3): (49999, 50000),\n    (2, 4): (50000, 50000),\n    (3, 1): (3, 200000),\n    (3, 2): (100000, 200000),\n    (3, 3): (199999, 200000),\n    (3, 4): (200000, 200000),\n    (3, 5): (123456, 198765),\n}\nn, m = table[(st, cid)]\nprint(f\"{n} {m}\")\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "5"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：由峰值向外插入的轮廓动态规划",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(n * m)",
+        "space_complexity": "O(n)",
+        "complexity_time": "O(n * m)",
+        "complexity_space": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr int MOD = 998244353;\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<int> dp0(n + 1, 0), dp1(n + 1, 0);\n    vector<int> ndp0(n + 1, 0), ndp1(n + 1, 0);\n    dp0[0] = 1;\n\n    for (int v = m; v >= 1; --v) {\n        int lim = min(n, (m - v) * 2 + 1);\n        fill(ndp0.begin(), ndp0.begin() + lim + 1, 0);\n        fill(ndp1.begin(), ndp1.begin() + lim + 1, 0);\n\n        for (int k = 0; k <= lim; ++k) {\n            int c0 = dp0[k];\n            int c1 = dp1[k];\n            if (c0) {\n                ndp0[k] += c0;\n                if (ndp0[k] >= MOD) ndp0[k] -= MOD;\n                if (k == 0) {\n                    if (1 <= n) {\n                        ndp0[1] += c0;\n                        if (ndp0[1] >= MOD) ndp0[1] -= MOD;\n                    }\n                } else {\n                    if (k + 1 <= n) {\n                        ndp0[k + 1] = static_cast<int>((ndp0[k + 1] + 2LL * c0) % MOD);\n                    }\n                    if (k + 2 <= n) {\n                        ndp1[k + 2] += c0;\n                        if (ndp1[k + 2] >= MOD) ndp1[k + 2] -= MOD;\n                    }\n                }\n            }\n            if (c1) {\n                ndp1[k] += c1;\n                if (ndp1[k] >= MOD) ndp1[k] -= MOD;\n                if (k >= 1 && k + 1 <= n) {\n                    ndp1[k + 1] = static_cast<int>((ndp1[k + 1] + 2LL * c1) % MOD);\n                }\n            }\n        }\n        dp0.swap(ndp0);\n        dp1.swap(ndp1);\n    }\n\n    cout << dp1[n] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "要求构造长度为 n、值域 [1, m]、严格单峰且恰好含一对相等元素的数组个数。直接按数值从大到小考虑每个数如何放入单峰的两翼。",
+          "brute_force_bottleneck": "按数值 v 从 m 降序到 1 逐个决策（不选、选 1 次放左/右翼、选 2 次左右各放一个），状态仅需记录当前已放置的元素个数 k 和是否已放过重复对 d ∈ {0, 1}。该 DP 模型完全不依赖组合闭式，但时间复杂度为 O(nm)，仅能通过 Subtask 1（n, m <= 1500），在 m = 2e5 时必然超时。",
+          "core_insight_walkthrough": "因为严格单峰序列的最大值必须唯一处于峰顶，且此后每个更小的数值若只放 1 个，只能贴在当前已构造轮廓的最左端或最右端（恰好 2 种位置）；若放 2 个，则必须左右两翼各放 1 个（唯一 1 种方式，且必须发生在峰顶已经确立之后，即 k >= 1）。设 dp0[k]、dp1[k] 分别表示已放 k 个元素、尚未/已经放置重复对的方案数。倒序枚举 v = m..1 滚动转移，最终 dp1[n] 即为答案。并且当 n = 2 时，放重复对要求 k >= 1 导致 k + 2 >= 3 > 2，自然得到 dp1[2] = 0，为后续闭式推导提供可靠对拍基准。",
+          "pitfalls": [
+            "只有 k >= 1（峰顶已放置）后，才允许放置 1 个数在左/右（2 种）或放 2 个相同数在两侧（1 种）；当 k == 0 时放当前值 v 是确立唯一峰顶，方案系数是 1 而非 2，且绝对不能在 k == 0 时放 2 个相同数。",
+            "滚动数组更新时要正确清空本轮会写入的范围（注意 lim 应覆盖到 k + 2 与 n 的较小值）。",
+            "2LL * c0 可能超过 int 上限或单次 MOD，须使用 64 位乘法取模。"
+          ],
+          "annotated_code_notes": "dp0/dp1 用滚动数组维护无重复/已有重复两类单峰轮廓方案数；外层倒序枚举数值 v = m..1，内层按跳过、立峰、单翼扩展（系数 2）、双翼成对（系数 1）四类转移，最终输出 dp1[n]。",
+          "pattern_mantra": "单峰计数从大放，立峰唯一翼分双；成对必在峰顶后，滚动稳拿基础档。"
+        },
+        "analysis": {
+          "题意拆解": "要求构造长度为 n、值域 [1, m]、严格单峰且恰好含一对相等元素的数组个数。直接按数值从大到小考虑每个数如何放入单峰的两翼。",
+          "直观想法": "按数值 v 从 m 降序到 1 逐个决策（不选、选 1 次放左/右翼、选 2 次左右各放一个），状态仅需记录当前已放置的元素个数 k 和是否已放过重复对 d ∈ {0, 1}。该 DP 模型完全不依赖组合闭式，但时间复杂度为 O(nm)，仅能通过 Subtask 1（n, m <= 1500），在 m = 2e5 时必然超时。",
+          "解题思路": "因为严格单峰序列的最大值必须唯一处于峰顶，且此后每个更小的数值若只放 1 个，只能贴在当前已构造轮廓的最左端或最右端（恰好 2 种位置）；若放 2 个，则必须左右两翼各放 1 个（唯一 1 种方式，且必须发生在峰顶已经确立之后，即 k >= 1）。设 dp0[k]、dp1[k] 分别表示已放 k 个元素、尚未/已经放置重复对的方案数。倒序枚举 v = m..1 滚动转移，最终 dp1[n] 即为答案。并且当 n = 2 时，放重复对要求 k >= 1 导致 k + 2 >= 3 > 2，自然得到 dp1[2] = 0，为后续闭式推导提供可靠对拍基准。",
+          "避坑提醒": [
+            "只有 k >= 1（峰顶已放置）后，才允许放置 1 个数在左/右（2 种）或放 2 个相同数在两侧（1 种）；当 k == 0 时放当前值 v 是确立唯一峰顶，方案系数是 1 而非 2，且绝对不能在 k == 0 时放 2 个相同数。",
+            "滚动数组更新时要正确清空本轮会写入的范围（注意 lim 应覆盖到 k + 2 与 n 的较小值）。",
+            "2LL * c0 可能超过 int 上限或单次 MOD，须使用 64 位乘法取模。"
+          ],
+          "代码注释": "dp0/dp1 用滚动数组维护无重复/已有重复两类单峰轮廓方案数；外层倒序枚举数值 v = m..1，内层按跳过、立峰、单翼扩展（系数 2）、双翼成对（系数 1）四类转移，最终输出 dp1[n]。",
+          "做题口诀": "单峰计数从大放，立峰唯一翼分双；成对必在峰顶后，滚动稳拿基础档。"
+        }
+      },
+      {
+        "approach_name": "正解一：组合闭式推导 + 阶乘预处理与费马小定理逆元",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(m + log MOD)",
+        "space_complexity": "O(m)",
+        "complexity_time": "O(m + log MOD)",
+        "complexity_space": "O(m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nnamespace {\nconstexpr long long MOD = 998244353LL;\n\nlong long mod_pow(long long base, long long exp) {\n    long long res = 1;\n    base %= MOD;\n    while (exp > 0) {\n        if (exp & 1LL) res = res * base % MOD;\n        base = base * base % MOD;\n        exp >>= 1;\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    if (n == 2) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<long long> fact(m + 1, 1), inv_fact(m + 1, 1);\n    for (int i = 1; i <= m; ++i) fact[i] = fact[i - 1] * i % MOD;\n    inv_fact[m] = mod_pow(fact[m], MOD - 2);\n    for (int i = m; i >= 1; --i) inv_fact[i - 1] = inv_fact[i] * i % MOD;\n\n    long long comb = fact[m] * inv_fact[n - 1] % MOD * inv_fact[m - n + 1] % MOD;\n    long long ans = comb * (n - 2) % MOD * mod_pow(2, n - 3) % MOD;\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "借助乘法原理把合法单峰数组的构造拆解为三个完全独立的组合选择步骤：选值域集合、选重复值、分派其余元素到左右两翼。",
+          "brute_force_bottleneck": "O(nm) 的轮廓 DP 重复计算了大量对称状态。观察发现一旦确定了所选的 n - 1 个不同数值以及每个数值归属左翼还是右翼，两翼内部按严格单调排序的顺序是唯一确定的，直接导出闭式公式即可 O(m) 求解。",
+          "core_insight_walkthrough": "当 n = 2 时，数组中唯一的一对元素必然相等（a_1 = a_2），无法满足严格递增或严格递减，答案恒为 0。\n当 n >= 3 时，按以下三步无重无漏构造任意合法数组：\n1. 从 1..m 中选出 n - 1 个互异数值：共有 C(m, n - 1) 种选法；\n2. 这 n - 1 个数值中的最大值必须独占峰顶，绝不能重复；从其余 n - 2 个较小数值中任选 1 个作为重复元素，它的两份拷贝必须分居峰顶左右两侧：共有 (n - 2) 种选法；\n3. 剩余的 n - 3 个非最大、非重复数值，每个都可以独立选择放入峰顶左侧或右侧，放好后左侧严格升序、右侧严格降序的排列唯一确定：共有 2^(n - 3) 种选法。\n综上得到闭式答案：C(m, n - 1) * (n - 2) * 2^(n - 3) mod 998244353。预处理阶乘及一次费马快速幂反推阶乘逆元即可 O(m) 计算。",
+          "pitfalls": [
+            "必须特判 n == 2 输出 0！若直接套公式，2^(n - 3) 会出现负指数 -1，快速幂若未处理负数或返回错误值会埋下隐患。",
+            "组合数是从 m 个数里选 n - 1 个而不是选 n 个，因为有一对元素数值相同，实际不同数值只有 n - 1 种。",
+            "阶乘逆元只需对 fact[m] 调用一次费马快速幂再 O(m) 倒推，不要对每个位置分别快速幂。"
+          ],
+          "annotated_code_notes": "特判 n == 2 后，O(m) 递推 fact[0..m] 与 inv_fact[0..m]，直接计算 C(m, n - 1) * (n - 2) * 2^(n - 3) mod 998244353。",
+          "pattern_mantra": "先选集合再定重，最大占峰不可双；余元独立分左右，特判二元阶乘算。"
+        },
+        "analysis": {
+          "题意拆解": "借助乘法原理把合法单峰数组的构造拆解为三个完全独立的组合选择步骤：选值域集合、选重复值、分派其余元素到左右两翼。",
+          "直观想法": "O(nm) 的轮廓 DP 重复计算了大量对称状态。观察发现一旦确定了所选的 n - 1 个不同数值以及每个数值归属左翼还是右翼，两翼内部按严格单调排序的顺序是唯一确定的，直接导出闭式公式即可 O(m) 求解。",
+          "解题思路": "当 n = 2 时，数组中唯一的一对元素必然相等（a_1 = a_2），无法满足严格递增或严格递减，答案恒为 0。\n当 n >= 3 时，按以下三步无重无漏构造任意合法数组：\n1. 从 1..m 中选出 n - 1 个互异数值：共有 C(m, n - 1) 种选法；\n2. 这 n - 1 个数值中的最大值必须独占峰顶，绝不能重复；从其余 n - 2 个较小数值中任选 1 个作为重复元素，它的两份拷贝必须分居峰顶左右两侧：共有 (n - 2) 种选法；\n3. 剩余的 n - 3 个非最大、非重复数值，每个都可以独立选择放入峰顶左侧或右侧，放好后左侧严格升序、右侧严格降序的排列唯一确定：共有 2^(n - 3) 种选法。\n综上得到闭式答案：C(m, n - 1) * (n - 2) * 2^(n - 3) mod 998244353。预处理阶乘及一次费马快速幂反推阶乘逆元即可 O(m) 计算。",
+          "避坑提醒": [
+            "必须特判 n == 2 输出 0！若直接套公式，2^(n - 3) 会出现负指数 -1，快速幂若未处理负数或返回错误值会埋下隐患。",
+            "组合数是从 m 个数里选 n - 1 个而不是选 n 个，因为有一对元素数值相同，实际不同数值只有 n - 1 种。",
+            "阶乘逆元只需对 fact[m] 调用一次费马快速幂再 O(m) 倒推，不要对每个位置分别快速幂。"
+          ],
+          "代码注释": "特判 n == 2 后，O(m) 递推 fact[0..m] 与 inv_fact[0..m]，直接计算 C(m, n - 1) * (n - 2) * 2^(n - 3) mod 998244353。",
+          "做题口诀": "先选集合再定重，最大占峰不可双；余元独立分左右，特判二元阶乘算。"
+        }
+      },
+      {
+        "approach_name": "正解二：枚举峰值位置展开 + 线性递推乘法逆元（无快速幂）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(m)",
+        "space_complexity": "O(m)",
+        "complexity_time": "O(m)",
+        "complexity_space": "O(m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_03_elem_number_theory"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr long long MOD = 998244353LL;\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    if (n == 2) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    int limit = max(n, m);\n    vector<long long> inv(limit + 1, 1);\n    for (int i = 2; i <= limit; ++i) {\n        inv[i] = (MOD - MOD / i) * inv[MOD % i] % MOD;\n    }\n\n    // Compute C(m, n - 1) incrementally without factorial arrays\n    int k = min(n - 1, m - (n - 1));\n    long long comb_m = 1;\n    for (int i = 1; i <= k; ++i) {\n        comb_m = comb_m * (m - i + 1) % MOD * inv[i] % MOD;\n    }\n\n    // Enumerate peak position p in [2, n - 1]; left side gets (p - 2) of the (n - 3) remaining elements\n    long long pos_sum = 0;\n    long long cur_c = 1;\n    int rem = n - 3;\n    for (int left_extra = 0; left_extra <= rem; ++left_extra) {\n        pos_sum += cur_c;\n        if (pos_sum >= MOD) pos_sum -= MOD;\n        if (left_extra < rem) {\n            cur_c = cur_c * (rem - left_extra) % MOD * inv[left_extra + 1] % MOD;\n        }\n    }\n\n    long long ans = comb_m * (n - 2) % MOD * pos_sum % MOD;\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "换一个计数切入点：按峰值下标 p ∈ [2, n - 1] 分类求和，并采用 O(m) 线性逆元递推公式替代阶乘预处理与费马快速幂。",
+          "brute_force_bottleneck": "当需要按峰值下标逐一统计时，朴素求每个组合数需要 O(n) 预处理阶乘或 O(log MOD) 求逆元。借助线性逆元表 inv[i] = (MOD - MOD / i) * inv[MOD % i] mod MOD，连组合数递推本身都可以在完全不使用快速幂的情况下严格 O(m) 完成。",
+          "core_insight_walkthrough": "固定峰顶下标 p（由于重复对必须分居左右两侧，左右均至少有 1 个元素，故 2 <= p <= n - 1）。在选出 n - 1 个不同数值（C(m, n - 1) 种）并确定重复值（n - 2 种）后，左侧除了重复值外还需从剩下的 n - 3 个数里选出 p - 2 个，共有 C(n - 3, p - 2) 种分配方案。利用递推关系 C(R, t + 1) = C(R, t) * (R - t) / (t + 1) 与线性逆元数组 inv，可在单趟 O(n) 循环内直接累加 sum_{t=0}^{n-3} C(n - 3, t)（其和自然等于 2^(n-3)），同时用对称性 k = min(n - 1, m - n + 1) 增量算出 C(m, n - 1)，全程零快速幂。",
+          "pitfalls": [
+            "线性逆元递推公式 inv[i] = (MOD - MOD / i) * inv[MOD % i] % MOD 必须从 i = 2 顺序推导，且要求 MOD 为大于 limit 的质数。",
+            "累加二项式系数循环中，当 left_extra == rem 时不可再访问 inv[rem + 1] 更新 cur_c（尽管结果不再使用，越界判断能杜绝隐患）。",
+            "n == 2 时 rem = -1，必须提前特判返回 0。"
+          ],
+          "annotated_code_notes": "线性预处理 1..max(n,m) 的模逆元表 inv；先增量累乘求 C(m, n - 1)，再按峰值下标 p 递推累加 C(n - 3, p - 2) 得到 pos_sum，最后三项相乘取模输出。",
+          "pattern_mantra": "线性逆元免快幂，峰值分类递推和；增量累乘算组合，对称截半更轻巧。"
+        },
+        "analysis": {
+          "题意拆解": "换一个计数切入点：按峰值下标 p ∈ [2, n - 1] 分类求和，并采用 O(m) 线性逆元递推公式替代阶乘预处理与费马快速幂。",
+          "直观想法": "当需要按峰值下标逐一统计时，朴素求每个组合数需要 O(n) 预处理阶乘或 O(log MOD) 求逆元。借助线性逆元表 inv[i] = (MOD - MOD / i) * inv[MOD % i] mod MOD，连组合数递推本身都可以在完全不使用快速幂的情况下严格 O(m) 完成。",
+          "解题思路": "固定峰顶下标 p（由于重复对必须分居左右两侧，左右均至少有 1 个元素，故 2 <= p <= n - 1）。在选出 n - 1 个不同数值（C(m, n - 1) 种）并确定重复值（n - 2 种）后，左侧除了重复值外还需从剩下的 n - 3 个数里选出 p - 2 个，共有 C(n - 3, p - 2) 种分配方案。利用递推关系 C(R, t + 1) = C(R, t) * (R - t) / (t + 1) 与线性逆元数组 inv，可在单趟 O(n) 循环内直接累加 sum_{t=0}^{n-3} C(n - 3, t)（其和自然等于 2^(n-3)），同时用对称性 k = min(n - 1, m - n + 1) 增量算出 C(m, n - 1)，全程零快速幂。",
+          "避坑提醒": [
+            "线性逆元递推公式 inv[i] = (MOD - MOD / i) * inv[MOD % i] % MOD 必须从 i = 2 顺序推导，且要求 MOD 为大于 limit 的质数。",
+            "累加二项式系数循环中，当 left_extra == rem 时不可再访问 inv[rem + 1] 更新 cur_c（尽管结果不再使用，越界判断能杜绝隐患）。",
+            "n == 2 时 rem = -1，必须提前特判返回 0。"
+          ],
+          "代码注释": "线性预处理 1..max(n,m) 的模逆元表 inv；先增量累乘求 C(m, n - 1)，再按峰值下标 p 递推累加 C(n - 3, p - 2) 得到 pos_sum，最后三项相乘取模输出。",
+          "做题口诀": "线性逆元免快幂，峰值分类递推和；增量累乘算组合，对称截半更轻巧。"
+        }
+      },
+      {
+        "approach_name": "正解三：欧拉线性筛 + Legendre 质因数分解（无逆元通解）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(m)",
+        "space_complexity": "O(m)",
+        "complexity_time": "O(m)",
+        "complexity_space": "O(m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p3_15_combinatorics_mod"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nnamespace {\nconstexpr long long MOD = 998244353LL;\n\nlong long count_prime_in_fact(int x, int p) {\n    long long cnt = 0;\n    while (x > 0) {\n        x /= p;\n        cnt += x;\n    }\n    return cnt;\n}\n\nlong long mod_pow(long long base, long long exp) {\n    long long res = 1;\n    base %= MOD;\n    while (exp > 0) {\n        if (exp & 1LL) res = res * base % MOD;\n        base = base * base % MOD;\n        exp >>= 1;\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    if (n == 2) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    vector<char> is_comp(m + 1, 0);\n    vector<int> primes;\n    primes.reserve(m / 10 + 16);\n    for (int i = 2; i <= m; ++i) {\n        if (!is_comp[i]) primes.push_back(i);\n        for (int p : primes) {\n            if (1LL * i * p > m) break;\n            is_comp[i * p] = 1;\n            if (i % p == 0) break;\n        }\n    }\n\n    int k = n - 1;\n    int r = m - k;\n    long long ans = (n - 2) % MOD;\n    for (int p : primes) {\n        long long exp = count_prime_in_fact(m, p)\n                      - count_prime_in_fact(k, p)\n                      - count_prime_in_fact(r, p);\n        if (p == 2) exp += (n - 3);\n        if (exp > 0) {\n            ans = ans * mod_pow(p, exp) % MOD;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "计算 C(m, n - 1) * (n - 2) * 2^(n - 3) mod MOD 时，不依赖模数必须是质数（即彻底不使用乘法逆元），而是直接将组合数分解为质因数幂的乘积。",
+          "brute_force_bottleneck": "前两种正解都依赖模数 998244353 为质数以求解乘法逆元；但在部分省选/联赛题中模数可能是合数（如 10^9 或题目动态输入），此时直接求阶乘逆元会完全失效。",
+          "core_insight_walkthrough": "利用**欧拉线性筛**在 O(m) 内找出不超过 m 的所有质数 p。根据数论中的 **Legendre 公式**，质数 p 在 x! 中的最高幂次为 v_p(x!) = floor(x/p) + floor(x/p^2) + ...（每次除以 p 累加，只需 O(log_p x) 步）。于是组合数 C(m, n - 1) 中质因子 p 的确切指数为：\ne_p = v_p(m!) - v_p((n - 1)!) - v_p((m - n + 1)!) >= 0。\n特别地，对于质数 p = 2，顺手把因子 2^(n - 3) 的指数 (n - 3) 一并累加入 e_2！最后将所有 p^(e_p) 与 (n - 2) 在模下相乘即可。由于所有指数均非负，全程彻底消除除法与逆元，即使模数为任意合数也完全适用；且因为素数密度为 O(m / ln m)，乘上快速幂开销总复杂度仍严格线性 O(m)。",
+          "pitfalls": [
+            "欧拉筛内层乘法判断必须写成 1LL * i * p > m，避免 i * p 溢出 32 位 int。",
+            "千万不要把 (n - 3) 错加到其他质数上，仅当 p == 2 时才追加 exp += (n - 3)。",
+            "同样必须特判 n == 2 输出 0，否则 n - 3 = -1 会导致 2 的指数计算出错。"
+          ],
+          "annotated_code_notes": "欧拉线性筛收集 [2, m] 内全体质数；count_prime_in_fact 实现 Legendre 公式计算 v_p(x!)；遍历每个质数合并组合数与 2^(n-3) 的质因子幂次，最后乘上 (n - 2) 输出。",
+          "pattern_mantra": "合数取模无逆元，线筛拆解质因子；勒让德算阶乘幂，全正指数直接乘。"
+        },
+        "analysis": {
+          "题意拆解": "计算 C(m, n - 1) * (n - 2) * 2^(n - 3) mod MOD 时，不依赖模数必须是质数（即彻底不使用乘法逆元），而是直接将组合数分解为质因数幂的乘积。",
+          "直观想法": "前两种正解都依赖模数 998244353 为质数以求解乘法逆元；但在部分省选/联赛题中模数可能是合数（如 10^9 或题目动态输入），此时直接求阶乘逆元会完全失效。",
+          "解题思路": "利用**欧拉线性筛**在 O(m) 内找出不超过 m 的所有质数 p。根据数论中的 **Legendre 公式**，质数 p 在 x! 中的最高幂次为 v_p(x!) = floor(x/p) + floor(x/p^2) + ...（每次除以 p 累加，只需 O(log_p x) 步）。于是组合数 C(m, n - 1) 中质因子 p 的确切指数为：\ne_p = v_p(m!) - v_p((n - 1)!) - v_p((m - n + 1)!) >= 0。\n特别地，对于质数 p = 2，顺手把因子 2^(n - 3) 的指数 (n - 3) 一并累加入 e_2！最后将所有 p^(e_p) 与 (n - 2) 在模下相乘即可。由于所有指数均非负，全程彻底消除除法与逆元，即使模数为任意合数也完全适用；且因为素数密度为 O(m / ln m)，乘上快速幂开销总复杂度仍严格线性 O(m)。",
+          "避坑提醒": [
+            "欧拉筛内层乘法判断必须写成 1LL * i * p > m，避免 i * p 溢出 32 位 int。",
+            "千万不要把 (n - 3) 错加到其他质数上，仅当 p == 2 时才追加 exp += (n - 3)。",
+            "同样必须特判 n == 2 输出 0，否则 n - 3 = -1 会导致 2 的指数计算出错。"
+          ],
+          "代码注释": "欧拉线性筛收集 [2, m] 内全体质数；count_prime_in_fact 实现 Legendre 公式计算 v_p(x!)；遍历每个质数合并组合数与 2^(n-3) 的质因子幂次，最后乘上 (n - 2) 输出。",
+          "做题口诀": "合数取模无逆元，线筛拆解质因子；勒让德算阶乘幂，全正指数直接乘。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0085",
+    "batch_id": "pub_005",
+    "code": "AT_ABC152_E",
+    "pid": "AT_ABC152_E",
+    "slug": "at-abc152-e",
+    "orig_title": "[ABC152 E] E. Flatten",
+    "source_uid": "atcoder:abc152_e",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_series": "atcoder",
+    "url": "https://atcoder.jp/contests/abc152/tasks/abc152_e",
+    "pool": "public",
+    "exam_reserved": false,
+    "usage_pools": [
+      "practice_pool"
+    ],
+    "target_phase": 3,
+    "node_code": "p3_15_combinatorics_mod",
+    "primary_kp": "p3_15_combinatorics_mod",
+    "secondary_kps": [
+      "p2_03_elem_number_theory"
+    ],
+    "node_links": [
+      {
+        "code": "p3_15_combinatorics_mod",
+        "is_primary": true,
+        "role": "practice",
+        "weight": 1.0
+      },
+      {
+        "code": "p2_03_elem_number_theory",
+        "is_primary": false,
+        "role": "practice",
+        "weight": 0.6
+      }
+    ],
+    "kp_needs_author_verify": false,
+    "kp_assignment_source": "author_verified",
+    "difficulty": 4,
+    "difficulty_rating": 1836,
+    "cognitive_level": "T3",
+    "quality_tier": "A",
+    "difficulty_tier": "A",
+    "dimension_weights": {
+      "impl": 0.2,
+      "model": 0.25,
+      "thinking": 0.25,
+      "opt": 0.2,
+      "theory": 0.1
+    },
+    "tags": [
+      "AtCoder ABC",
+      "最小公倍数",
+      "质因数分解",
+      "乘法逆元",
+      "欧拉筛",
+      "离线前缀积求逆",
+      "调和级数"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "等积缩放最小和",
+    "content_md": "## 题目描述\n\n给定 $N$ 个正整数 $A_1, A_2, \\dots, A_N$。\n\n请你寻找 $N$ 个正整数 $B_1, B_2, \\dots, B_N$，满足以下条件：\n\n- 对于任意满足 $1 \\le i < j \\le N$ 的下标对 $(i, j)$，均有 $A_i B_i = A_j B_j$。\n\n请计算所有满足条件的序列 $B$ 中，总和 $B_1 + B_2 + \\dots + B_N$ 的**最小值**。由于该最小值可能极其庞大，请将其对 $10^9 + 7$ 取模后输出。\n\n## 输入格式\n\n第一行包含一个正整数 $N$。\n\n第二行包含 $N$ 个正整数 $A_1, A_2, \\dots, A_N$。\n\n## 输出格式\n\n输出一行一个整数，表示 $B_1 + B_2 + \\dots + B_N$ 的最小值对 $10^9 + 7$ 取模的结果。\n\n## 样例解释\n\n- **样例 1（$A = [2, 3, 4]$）**：令 $B = [6, 4, 3]$，此时 $2 \\times 6 = 3 \\times 4 = 4 \\times 3 = 12$，总和 $6 + 4 + 3 = 13$ 为最小值。\n- **样例 2（$A = [12, 12, 12, 12, 12]$）**：令所有 $B_i = 1$，满足条件且总和最小为 $5$。\n- **样例 3（$A = [1000000, 999999, 999998]$）**：最小公倍数极其庞大，最终总和对 $10^9 + 7$ 取模的结果为 $996989508$。\n\n## 数据范围\n\n- **Subtask 1（20 分）**：$1 \\le N \\le 15$，$1 \\le A_i \\le 40$；\n- **Subtask 2（30 分）**：$1 \\le N \\le 1000$，$1 \\le A_i \\le 10^5$；\n- **Subtask 3（50 分）**：$1 \\le N \\le 10^4$，$1 \\le A_i \\le 10^6$。\n\n对于全部测试数据，保证 $1 \\le N \\le 10^4$，$1 \\le A_i \\le 10^6$。",
+    "samples": [
+      {
+        "input": "3\n2 3 4\n",
+        "output": "13\n"
+      },
+      {
+        "input": "5\n12 12 12 12 12\n",
+        "output": "5\n"
+      },
+      {
+        "input": "3\n1000000 999999 999998\n",
+        "output": "996989508\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nst = int(sys.argv[1])\ncid = int(sys.argv[2])\nrng = random.Random(152000 + st * 100 + cid)\n\ndef get_primes(limit):\n    sieve = bytearray(b\"\\x01\") * (limit + 1)\n    sieve[0:2] = b\"\\x00\\x00\"\n    i = 2\n    while i * i <= limit:\n        if sieve[i]:\n            sieve[i * i : limit + 1 : i] = b\"\\x00\" * (((limit - i * i) // i) + 1)\n        i += 1\n    return [x for x in range(2, limit + 1) if sieve[x]]\n\nif st == 1:\n    if cid == 1:\n        arr = [37]\n    elif cid == 2:\n        arr = [1, 1, 1, 1, 1, 1]\n    elif cid == 3:\n        arr = list(range(1, 16))\n    else:\n        arr = [23, 29, 31, 32, 27, 25, 37, 38, 39, 40, 17, 19]\nelif st == 2:\n    if cid == 1:\n        ps = [p for p in get_primes(5000) if p >= 1000][:50]\n        arr = ps\n    elif cid == 2:\n        arr = [2**16, 3**10, 5**7, 7**5, 11**4, 13**4]\n        while len(arr) < 500:\n            arr.append(rng.randint(1, 100000))\n    elif cid == 3:\n        arr = [rng.randint(1, 100000) for _ in range(1000)]\n    else:\n        arr = list(range(99001, 100001))\nelse:\n    if cid == 1:\n        ps = get_primes(1000000)\n        arr = ps[-10000:]\n    elif cid == 2:\n        base_vals = [\n            524288, 531441, 390625, 823543, 161051, 371293, 83521, 130321,\n            720720, 831600, 997920, 969969, 510510, 1000000, 999983, 1,\n        ]\n        arr = [base_vals[i % len(base_vals)] for i in range(10000)]\n    elif cid == 3:\n        arr = list(range(990001, 1000001))\n    else:\n        pool = [rng.randint(1, 1000000) for _ in range(2500)]\n        pool[0] = 1\n        pool[1] = 1000000\n        arr = [pool[rng.randint(0, len(pool) - 1)] for _ in range(10000)]\n\nprint(len(arr))\nprint(\" \".join(map(str, arr)))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "1",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "2",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "2",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "3",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "3",
+              "4"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "部分分：64 位整型直接递推最小公倍数",
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "time_complexity": "O(N log V)",
+        "space_complexity": "O(N)",
+        "complexity_time": "O(N log V)",
+        "complexity_space": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_03_elem_number_theory"
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <numeric>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr unsigned long long MOD = 1000000007ULL;\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<unsigned long long> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    unsigned long long lcm_val = 1;\n    for (unsigned long long x : a) {\n        unsigned long long g = std::gcd(lcm_val, x);\n        lcm_val = (lcm_val / g) * x;\n    }\n\n    unsigned long long ans = 0;\n    for (unsigned long long x : a) {\n        ans = (ans + (lcm_val / x) % MOD) % MOD;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "设共同乘积为 L = A_i * B_i，则每个 B_i = L / A_i 必须是正整数，故 L 是全体 A_i 的公倍数；要使 sum(B_i) = L * sum(1 / A_i) 最小，L 必须恰好取全体 A_i 的最小公倍数 lcm(A_1, ..., A_N)。",
+          "brute_force_bottleneck": "最直接的写法是用 64 位整数逐个递推 lcm_val = lcm_val / gcd(lcm_val, A_i) * A_i，最后累加 (lcm_val / A_i) % MOD。但在 Subtask 2、3 中，哪怕仅取 20 个大于 1000 的质数，它们的最小公倍数就远超 2^64 发生严重溢出，而且取模会彻底破坏 gcd 的整除性质（不能边取模边算 lcm）。",
+          "core_insight_walkthrough": "当全部 A_i <= 40 时，1..40 的最小公倍数约为 5.34 * 10^15，远小于 64 位无符号整型上限 1.84 * 10^19，且先除后乘 (lcm_val / g) * x 全程无溢出，因此本解法在 Subtask 1 上可以 100% 精准拿满 20 分。这也清晰暴露出本题的核心难点：如何在绝不存储真实大数 L 的前提下，准确求出 L mod (10^9 + 7) 以及每一项 L / A_i mod (10^9 + 7)——答案正是唯一分解定理与乘法逆元！",
+          "pitfalls": [
+            "计算两数最小公倍数必须先除后乘 (lcm_val / g) * x，绝不能写成 (lcm_val * x) / g 提前溢出。",
+            "切忌在递推 lcm_val 的过程中对 10^9 + 7 取模，因为 gcd(L mod P, x) 与 gcd(L, x) 毫无关系。",
+            "使用 unsigned long long 避免溢出测试点触发有符号整型未定义行为。"
+          ],
+          "annotated_code_notes": "依次调用 std::gcd 递推全体元素的真实最小公倍数 lcm_val，再累加每项 (lcm_val / a[i]) % MOD；仅适用于真实 lcm 不超过 2^64 的小值域 Subtask 1。",
+          "pattern_mantra": "等积即取公倍数，最小必选 LCM；直乘爆表莫硬模，质因分解配逆元。"
+        },
+        "analysis": {
+          "题意拆解": "设共同乘积为 L = A_i * B_i，则每个 B_i = L / A_i 必须是正整数，故 L 是全体 A_i 的公倍数；要使 sum(B_i) = L * sum(1 / A_i) 最小，L 必须恰好取全体 A_i 的最小公倍数 lcm(A_1, ..., A_N)。",
+          "直观想法": "最直接的写法是用 64 位整数逐个递推 lcm_val = lcm_val / gcd(lcm_val, A_i) * A_i，最后累加 (lcm_val / A_i) % MOD。但在 Subtask 2、3 中，哪怕仅取 20 个大于 1000 的质数，它们的最小公倍数就远超 2^64 发生严重溢出，而且取模会彻底破坏 gcd 的整除性质（不能边取模边算 lcm）。",
+          "解题思路": "当全部 A_i <= 40 时，1..40 的最小公倍数约为 5.34 * 10^15，远小于 64 位无符号整型上限 1.84 * 10^19，且先除后乘 (lcm_val / g) * x 全程无溢出，因此本解法在 Subtask 1 上可以 100% 精准拿满 20 分。这也清晰暴露出本题的核心难点：如何在绝不存储真实大数 L 的前提下，准确求出 L mod (10^9 + 7) 以及每一项 L / A_i mod (10^9 + 7)——答案正是唯一分解定理与乘法逆元！",
+          "避坑提醒": [
+            "计算两数最小公倍数必须先除后乘 (lcm_val / g) * x，绝不能写成 (lcm_val * x) / g 提前溢出。",
+            "切忌在递推 lcm_val 的过程中对 10^9 + 7 取模，因为 gcd(L mod P, x) 与 gcd(L, x) 毫无关系。",
+            "使用 unsigned long long 避免溢出测试点触发有符号整型未定义行为。"
+          ],
+          "代码注释": "依次调用 std::gcd 递推全体元素的真实最小公倍数 lcm_val，再累加每项 (lcm_val / a[i]) % MOD；仅适用于真实 lcm 不超过 2^64 的小值域 Subtask 1。",
+          "做题口诀": "等积即取公倍数，最小必选 LCM；直乘爆表莫硬模，质因分解配逆元。"
+        }
+      },
+      {
+        "approach_name": "正解一：欧拉线性筛最小质因子（SPF）分解 + 费马逆元",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(V + N(log V + log MOD))",
+        "space_complexity": "O(V + N)",
+        "complexity_time": "O(V + N(log V + log MOD))",
+        "complexity_space": "O(V + N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_15_combinatorics_mod",
+          "p2_03_elem_number_theory"
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nnamespace {\nconstexpr long long MOD = 1000000007LL;\n\nlong long mod_pow(long long base, long long exp) {\n    long long res = 1;\n    base %= MOD;\n    while (exp > 0) {\n        if (exp & 1LL) res = res * base % MOD;\n        base = base * base % MOD;\n        exp >>= 1;\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n);\n    int max_a = 1;\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n        if (a[i] > max_a) max_a = a[i];\n    }\n\n    vector<int> spf(max_a + 1, 0);\n    vector<int> primes;\n    primes.reserve(max_a / 10 + 16);\n    for (int i = 2; i <= max_a; ++i) {\n        if (spf[i] == 0) {\n            spf[i] = i;\n            primes.push_back(i);\n        }\n        for (int p : primes) {\n            if (p > spf[i] || 1LL * i * p > max_a) break;\n            spf[i * p] = p;\n        }\n    }\n\n    vector<int> max_exp(max_a + 1, 0);\n    for (int x : a) {\n        while (x > 1) {\n            int p = spf[x];\n            int cnt = 0;\n            while (x % p == 0) {\n                x /= p;\n                ++cnt;\n            }\n            if (cnt > max_exp[p]) max_exp[p] = cnt;\n        }\n    }\n\n    long long lcm_mod = 1;\n    for (int p : primes) {\n        if (max_exp[p] > 0) {\n            lcm_mod = lcm_mod * mod_pow(p, max_exp[p]) % MOD;\n        }\n    }\n\n    long long inv_sum = 0;\n    for (int x : a) {\n        inv_sum += mod_pow(x, MOD - 2);\n        if (inv_sum >= MOD) inv_sum -= MOD;\n    }\n\n    cout << (lcm_mod * inv_sum % MOD) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "依据算术基本定理，lcm(A_1, ..., A_N) 中每个质数 p 的幂次恰好等于它在各 A_i 分解式中的最大幂次；求出 L mod (10^9 + 7) 后，利用模质数逆元将除法 L / A_i 转化为乘法。",
+          "brute_force_bottleneck": "直接递推最小公倍数会溢出，而若对每个 A_i 朴素试除虽能通过，使用欧拉线性筛预处理每个数的最小质因子 spf[x] 可将单次分解压缩至 O(log A_i)。",
+          "core_insight_walkthrough": "设 V = max(A_i) <= 10^6。先用欧拉线性筛在 O(V) 内求出 [2, V] 中每个数的最小质因子 spf[x]。接着遍历每个 A_i，不断除以 spf[x] 完成 O(log A_i) 质因数分解，用数组 max_exp[p] 维护质数 p 在全体 A_i 中出现过的最高次数。随后在模 P = 10^9 + 7 下累乘所有 p^(max_exp[p]) 得到 L_mod。因为 A_i <= 10^6 < P 且 P 为质数，每个 A_i 均与 P 互质，存在唯一费马逆元 A_i^(P - 2) mod P，且 L 必为 A_i 的整数倍，故 (L / A_i) mod P = L_mod * inv(A_i) mod P。提出公因子 L_mod，答案即为 L_mod * sum(inv(A_i)) mod P。",
+          "pitfalls": [
+            "只有当 L 确实是 A_i 的整数倍且 gcd(A_i, MOD) = 1 时，才有 (L / A_i) mod MOD == (L mod MOD) * inv(A_i) mod MOD；本题 L 是最小公倍数且 A_i <= 10^6 < 10^9 + 7，两个条件均严格成立。",
+            "若所有 A_i 都为 1，max_a = 1，循环 i = 2..max_a 不执行，lcm_mod = 1，inv_sum = N，结果正确为 N，不要忘记处理 max_a = 1 的情况。",
+            "欧拉筛中需同时判断 p > spf[i] || 1LL * i * p > max_a 保证线性复杂度且不越界。"
+          ],
+          "annotated_code_notes": "欧拉线性筛预处理最小质因子表 spf；遍历序列借助 spf 分解并刷新 max_exp[p]；快速幂汇总 lcm_mod，再累加每个 A_i 的费马逆元后与 lcm_mod 相乘取模输出。",
+          "pattern_mantra": "公倍即取质幂大，线筛最小质因拆；模下除法变逆元，提出公因一起算。"
+        },
+        "analysis": {
+          "题意拆解": "依据算术基本定理，lcm(A_1, ..., A_N) 中每个质数 p 的幂次恰好等于它在各 A_i 分解式中的最大幂次；求出 L mod (10^9 + 7) 后，利用模质数逆元将除法 L / A_i 转化为乘法。",
+          "直观想法": "直接递推最小公倍数会溢出，而若对每个 A_i 朴素试除虽能通过，使用欧拉线性筛预处理每个数的最小质因子 spf[x] 可将单次分解压缩至 O(log A_i)。",
+          "解题思路": "设 V = max(A_i) <= 10^6。先用欧拉线性筛在 O(V) 内求出 [2, V] 中每个数的最小质因子 spf[x]。接着遍历每个 A_i，不断除以 spf[x] 完成 O(log A_i) 质因数分解，用数组 max_exp[p] 维护质数 p 在全体 A_i 中出现过的最高次数。随后在模 P = 10^9 + 7 下累乘所有 p^(max_exp[p]) 得到 L_mod。因为 A_i <= 10^6 < P 且 P 为质数，每个 A_i 均与 P 互质，存在唯一费马逆元 A_i^(P - 2) mod P，且 L 必为 A_i 的整数倍，故 (L / A_i) mod P = L_mod * inv(A_i) mod P。提出公因子 L_mod，答案即为 L_mod * sum(inv(A_i)) mod P。",
+          "避坑提醒": [
+            "只有当 L 确实是 A_i 的整数倍且 gcd(A_i, MOD) = 1 时，才有 (L / A_i) mod MOD == (L mod MOD) * inv(A_i) mod MOD；本题 L 是最小公倍数且 A_i <= 10^6 < 10^9 + 7，两个条件均严格成立。",
+            "若所有 A_i 都为 1，max_a = 1，循环 i = 2..max_a 不执行，lcm_mod = 1，inv_sum = N，结果正确为 N，不要忘记处理 max_a = 1 的情况。",
+            "欧拉筛中需同时判断 p > spf[i] || 1LL * i * p > max_a 保证线性复杂度且不越界。"
+          ],
+          "代码注释": "欧拉线性筛预处理最小质因子表 spf；遍历序列借助 spf 分解并刷新 max_exp[p]；快速幂汇总 lcm_mod，再累加每个 A_i 的费马逆元后与 lcm_mod 相乘取模输出。",
+          "做题口诀": "公倍即取质幂大，线筛最小质因拆；模下除法变逆元，提出公因一起算。"
+        }
+      },
+      {
+        "approach_name": "正解二：根号试除质因数分解 + 排序合幂 + 离线前缀积批量求逆",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(N sqrt(V) + N log V log N)",
+        "space_complexity": "O(N log V)",
+        "complexity_time": "O(N sqrt(V) + N log V log N)",
+        "complexity_space": "O(N log V)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p3_15_combinatorics_mod",
+          "p2_01_struct_custom_sort"
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nnamespace {\nconstexpr long long MOD = 1000000007LL;\n\nlong long power_mod(long long base, long long exp) {\n    long long res = 1;\n    base %= MOD;\n    while (exp > 0) {\n        if (exp & 1LL) res = res * base % MOD;\n        base = base * base % MOD;\n        exp >>= 1;\n    }\n    return res;\n}\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    vector<pair<int, int>> factors;\n    factors.reserve(static_cast<size_t>(n) * 8);\n    for (int x : a) {\n        int cur = x;\n        for (int d = 2; 1LL * d * d <= cur; ++d) {\n            if (cur % d == 0) {\n                int cnt = 0;\n                while (cur % d == 0) {\n                    cur /= d;\n                    ++cnt;\n                }\n                factors.emplace_back(d, cnt);\n            }\n        }\n        if (cur > 1) factors.emplace_back(cur, 1);\n    }\n\n    sort(factors.begin(), factors.end());\n    long long lcm_mod = 1;\n    for (size_t i = 0; i < factors.size(); ++i) {\n        if (i + 1 == factors.size() || factors[i + 1].first != factors[i].first) {\n            lcm_mod = lcm_mod * power_mod(factors[i].first, factors[i].second) % MOD;\n        }\n    }\n\n    // Offline batch modular inverse via prefix products (only 1 mod_pow call!)\n    vector<long long> pref(n + 1, 1);\n    for (int i = 0; i < n; ++i) {\n        pref[i + 1] = pref[i] * a[i] % MOD;\n    }\n    long long inv_pref = power_mod(pref[n], MOD - 2);\n    long long inv_sum = 0;\n    for (int i = n - 1; i >= 0; --i) {\n        long long inv_ai = inv_pref * pref[i] % MOD;\n        inv_sum += inv_ai;\n        if (inv_sum >= MOD) inv_sum -= MOD;\n        inv_pref = inv_pref * a[i] % MOD;\n    }\n\n    cout << (lcm_mod * inv_sum % MOD) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖与值域 V 成正比的筛法大数组，仅用 O(N log V) 极低空间完成全部分解与最大幂次归并，并用前缀积技巧一次性求出全部 N 个元素的逆元。",
+          "brute_force_bottleneck": "若值域扩大到 10^9，O(V) 的筛法数组会直接爆内存；同时对 N 个数分别调用快速幂求逆元需要 N 次 log MOD 运算。改用根号试除收集质因子对再排序合并，并配合离线前缀积批量求逆，既省空间又仅需 1 次逆元快速幂。",
+          "core_insight_walkthrough": "对每个 A_i 在 O(sqrt(A_i)) 内试除分解，把所有出现的 (质因子 p, 幂次 cnt) 压入扁平数组 factors（每个数至多 7 个不同质因子，总对数不超过 7N）。对 factors 按默认字典序排序后，相同质因子 p 的全部记录相邻排列，且每段最末尾那一项必然拥有该质因子的最大幂次！直接扫一遍将每段末尾的 p^cnt 乘入 lcm_mod 即可。求 sum(A_i^(-1)) 时采用**离线前缀积批量求逆**：先计算 pref[i] = A_1 * ... * A_i mod MOD，仅对总乘积 pref[N] 做一次快速幂求逆得到 inv_pref，再从后向前递推 inv(A_i) = inv_pref * pref[i - 1] mod MOD 并同步令 inv_pref *= A_i mod MOD。",
+          "pitfalls": [
+            "根号试除结束后，若剩余的 cur > 1，说明它本身是一个大于 sqrt(A_i) 的大质因子，务必补入 (cur, 1)。",
+            "排序后相同质因子按 cnt 升序排列，因此必须取每段最后一个元素（即 i + 1 == size 或下一项质因子不同），而非第一个元素。",
+            "批量求逆前缀积中 pref[0] = 1，倒推更新 inv_pref 时必须先算出 inv_ai 再把 inv_pref 乘上 a[i]。"
+          ],
+          "annotated_code_notes": "试除分解将所有 (p, cnt) 存入扁平 vector 并排序，取每个质数分组末尾最大幂次合成 lcm_mod；随后用前缀积数组 pref 搭配单次快速幂倒推全部逆元求和。",
+          "pattern_mantra": "试除收集排序合，组尾即得最大幂；前缀连乘一次逆，倒推全员省快幂。"
+        },
+        "analysis": {
+          "题意拆解": "不依赖与值域 V 成正比的筛法大数组，仅用 O(N log V) 极低空间完成全部分解与最大幂次归并，并用前缀积技巧一次性求出全部 N 个元素的逆元。",
+          "直观想法": "若值域扩大到 10^9，O(V) 的筛法数组会直接爆内存；同时对 N 个数分别调用快速幂求逆元需要 N 次 log MOD 运算。改用根号试除收集质因子对再排序合并，并配合离线前缀积批量求逆，既省空间又仅需 1 次逆元快速幂。",
+          "解题思路": "对每个 A_i 在 O(sqrt(A_i)) 内试除分解，把所有出现的 (质因子 p, 幂次 cnt) 压入扁平数组 factors（每个数至多 7 个不同质因子，总对数不超过 7N）。对 factors 按默认字典序排序后，相同质因子 p 的全部记录相邻排列，且每段最末尾那一项必然拥有该质因子的最大幂次！直接扫一遍将每段末尾的 p^cnt 乘入 lcm_mod 即可。求 sum(A_i^(-1)) 时采用**离线前缀积批量求逆**：先计算 pref[i] = A_1 * ... * A_i mod MOD，仅对总乘积 pref[N] 做一次快速幂求逆得到 inv_pref，再从后向前递推 inv(A_i) = inv_pref * pref[i - 1] mod MOD 并同步令 inv_pref *= A_i mod MOD。",
+          "避坑提醒": [
+            "根号试除结束后，若剩余的 cur > 1，说明它本身是一个大于 sqrt(A_i) 的大质因子，务必补入 (cur, 1)。",
+            "排序后相同质因子按 cnt 升序排列，因此必须取每段最后一个元素（即 i + 1 == size 或下一项质因子不同），而非第一个元素。",
+            "批量求逆前缀积中 pref[0] = 1，倒推更新 inv_pref 时必须先算出 inv_ai 再把 inv_pref 乘上 a[i]。"
+          ],
+          "代码注释": "试除分解将所有 (p, cnt) 存入扁平 vector 并排序，取每个质数分组末尾最大幂次合成 lcm_mod；随后用前缀积数组 pref 搭配单次快速幂倒推全部逆元求和。",
+          "做题口诀": "试除收集排序合，组尾即得最大幂；前缀连乘一次逆，倒推全员省快幂。"
+        }
+      },
+      {
+        "approach_name": "正解三：埃氏筛质数幂倍数扫描（免单数分解）+ 线性逆元表（免快速幂）",
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "time_complexity": "O(V log log V + N)",
+        "space_complexity": "O(V + N)",
+        "complexity_time": "O(V log log V + N)",
+        "complexity_space": "O(V + N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_03_elem_number_theory",
+          "p3_15_combinatorics_mod"
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    constexpr long long MOD = 1000000007LL;\n    int n;\n    if (!(cin >> n)) return 0;\n    vector<int> a(n);\n    int max_a = 1;\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n        if (a[i] > max_a) max_a = a[i];\n    }\n\n    vector<char> present(max_a + 1, 0);\n    for (int x : a) present[x] = 1;\n\n    vector<char> is_comp(max_a + 1, 0);\n    long long lcm_mod = 1;\n    for (int p = 2; p <= max_a; ++p) {\n        if (is_comp[p]) continue;\n        for (long long j = 1LL * p * p; j <= max_a; j += p) {\n            is_comp[static_cast<size_t>(j)] = 1;\n        }\n        for (long long q = p; q <= max_a; q *= p) {\n            bool hit = false;\n            for (long long m = q; m <= max_a; m += q) {\n                if (present[static_cast<size_t>(m)]) {\n                    hit = true;\n                    break;\n                }\n            }\n            if (!hit) break;\n            lcm_mod = lcm_mod * p % MOD;\n        }\n    }\n\n    vector<long long> inv(max_a + 1, 1);\n    for (int i = 2; i <= max_a; ++i) {\n        inv[i] = (MOD - MOD / i) * inv[MOD % i] % MOD;\n    }\n\n    long long inv_sum = 0;\n    for (int x : a) {\n        inv_sum += inv[x];\n        if (inv_sum >= MOD) inv_sum -= MOD;\n    }\n\n    cout << (lcm_mod * inv_sum % MOD) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "逆向转换视角：与其把每个 A_i 拆成质因子，不如直接枚举每个质数幂 q = p^k，反查序列 A 中是否存在 q 的倍数！",
+          "brute_force_bottleneck": "前两种正解都是以“元素 A_i”为中心做质因数分解；当元素有大量重复或值域上限仅 10^6 时，直接以“质数幂”为中心用调和级数倍数扫描，完全无需分解任何一个数，且连快速幂都能用线性逆元表一并省去。",
+          "core_insight_walkthrough": "先用桶数组 present[x] 标记哪些数值在序列 A 中出现过。执行埃氏筛枚举所有质数 p <= V：对当前质数 p，依次尝试其幂次 q = p, p^2, p^3, ... <= V，并按步长 q 扫描所有倍数 m = q, 2q, 3q, ... <= V。只要发现至少一个 m 满足 present[m] == 1，就说明 LCM 中质因子 p 的次数至少达到当前幂次，立刻令 lcm_mod = lcm_mod * p % MOD 并继续检查下一级幂次 q * p；一旦某次扫描没有任何倍数出现即可 break！由素数倒数和发散速度可知，扫描总操作量不超过 sum_{p<=V} V * (1/p + 1/p^2 + ...) = O(V log log V)，实际仅约 2.5e6 次极快顺序访存。最后用 O(V) 线性递推求逆元表 inv[1..max_a]，直接查表累加 inv[A_i] 并乘以 lcm_mod 即可，全程零分解、零快速幂。",
+          "pitfalls": [
+            "质数幂递推变量 q *= p 必须声明为 64 位 long long，否则当 p 接近 10^6 时 p * p 会溢出 32 位 int 导致死循环。",
+            "埃氏筛标记合数的起点 j = 1LL * p * p 同样需要使用 long long 防溢出。",
+            "每次发现 q 的倍数存在时，lcm_mod 应乘上 p 而不是乘上 q（因为前几层 p, p^2, ..., q/p 已经各乘过一次 p 了）。"
+          ],
+          "annotated_code_notes": "present 桶标记去重后的输入值；埃氏筛遍历质数 p，对各级质数幂 q 按步长 q 扫描倍数并增量累乘 p 到 lcm_mod；随后线性预处理 inv[1..max_a] 查表求和并输出乘积。",
+          "pattern_mantra": "正拆太繁反扫倍，桶标值域筛素幂；每中一阶乘个 p，线性逆元零快幂。"
+        },
+        "analysis": {
+          "题意拆解": "逆向转换视角：与其把每个 A_i 拆成质因子，不如直接枚举每个质数幂 q = p^k，反查序列 A 中是否存在 q 的倍数！",
+          "直观想法": "前两种正解都是以“元素 A_i”为中心做质因数分解；当元素有大量重复或值域上限仅 10^6 时，直接以“质数幂”为中心用调和级数倍数扫描，完全无需分解任何一个数，且连快速幂都能用线性逆元表一并省去。",
+          "解题思路": "先用桶数组 present[x] 标记哪些数值在序列 A 中出现过。执行埃氏筛枚举所有质数 p <= V：对当前质数 p，依次尝试其幂次 q = p, p^2, p^3, ... <= V，并按步长 q 扫描所有倍数 m = q, 2q, 3q, ... <= V。只要发现至少一个 m 满足 present[m] == 1，就说明 LCM 中质因子 p 的次数至少达到当前幂次，立刻令 lcm_mod = lcm_mod * p % MOD 并继续检查下一级幂次 q * p；一旦某次扫描没有任何倍数出现即可 break！由素数倒数和发散速度可知，扫描总操作量不超过 sum_{p<=V} V * (1/p + 1/p^2 + ...) = O(V log log V)，实际仅约 2.5e6 次极快顺序访存。最后用 O(V) 线性递推求逆元表 inv[1..max_a]，直接查表累加 inv[A_i] 并乘以 lcm_mod 即可，全程零分解、零快速幂。",
+          "避坑提醒": [
+            "质数幂递推变量 q *= p 必须声明为 64 位 long long，否则当 p 接近 10^6 时 p * p 会溢出 32 位 int 导致死循环。",
+            "埃氏筛标记合数的起点 j = 1LL * p * p 同样需要使用 long long 防溢出。",
+            "每次发现 q 的倍数存在时，lcm_mod 应乘上 p 而不是乘上 q（因为前几层 p, p^2, ..., q/p 已经各乘过一次 p 了）。"
+          ],
+          "代码注释": "present 桶标记去重后的输入值；埃氏筛遍历质数 p，对各级质数幂 q 按步长 q 扫描倍数并增量累乘 p 到 lcm_mod；随后线性预处理 inv[1..max_a] 查表求和并输出乘积。",
+          "做题口诀": "正拆太繁反扫倍，桶标值域筛素幂；每中一阶乘个 p，线性逆元零快幂。"
+        }
+      }
+    ]
+  }
+]

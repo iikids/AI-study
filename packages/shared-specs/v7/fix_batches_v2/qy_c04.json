@@ -1,0 +1,963 @@
+[
+  {
+    "id": "ad520f6c-8151-4fa1-9644-5fffa3ece97c",
+    "pid": "WAC419",
+    "code": "WAC419",
+    "slug": "qy-wac419-2473",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "分治递归后序遍历与子树类型直接合并",
+        "time_complexity": "O(2^N)",
+        "space_complexity": "O(2^N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nstatic char build_postorder(int l, int r, const string& s, string& out) {\n    if (l == r) {\n        char leaf = (s[static_cast<size_t>(l)] == '0') ? 'B' : 'I';\n        out.push_back(leaf);\n        return leaf;\n    }\n    int mid = l + (r - l) / 2;\n    char left_type = build_postorder(l, mid, s, out);\n    char right_type = build_postorder(mid + 1, r, s, out);\n    char cur_type = (left_type == right_type) ? left_type : 'F';\n    out.push_back(cur_type);\n    return cur_type;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    int len = 1 << n;\n    string result;\n    result.reserve(static_cast<size_t>(2 * len - 1));\n    build_postorder(0, len - 1, s, result);\n    cout << result << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定非负整数 $N$（$0 \\le N \\le 10$）及长度为 $2^N$ 的 `01` 串 $S$。全 `0` 串类型为 `B`，全 `1` 串为 `I`，兼具 `0` 与 `1` 为 `F`。反复将串等分为左右两半构造满二叉树（FBI 树），要求输出该树的后序遍历序列。",
+          "brute_force_bottleneck": "如果在每个递归节点都重新扫描区间 $[l, r]$ 统计 `0` 与 `1` 来判定节点类型，每层遍历 $2^N$ 个字符，总时间为 $O(N \\cdot 2^N)$；其实父节点类型完全由左右子树的返回值决定，无需重复扫描原串。",
+          "core_insight_walkthrough": "递归函数 `build_postorder(l, r)` 在输出区间 $[l, r]$ 的后序序列的同时，返回该子树根节点类型：当 $l = r$ 时叶子类型为 `'B'`（字符 `'0'`）或 `'I'`（字符 `'1'`）；否则先递归左半 $[l, \\text{mid}]$ 得 `left_type`，再递归右半 $[\\text{mid}+1, r]$ 得 `right_type`。由定义知：仅当左右子树同为 `B` 时父节点为 `B`，同为 `I` 时父节点为 `I`，其余情形（包括同为 `F` 或异类）均为 `F`，恰好统一为 `left_type == right_type ? left_type : 'F'`。每个节点仅访问一次，总复杂度降至 $O(2^N)$。",
+          "pitfalls": "- 当 N = 0 时串长为 2^0 = 1，必须能直接走叶子分支输出单个 'B' 或 'I'，不能假设串长至少为 2。\n- 题目要求后序遍历（左 -> 右 -> 根），切记在左右两次递归返回后再将当前节点类型追加到输出字符串。\n- 合并公式 left_type == right_type ? left_type : 'F' 对 ('F', 'F') 同样返回 'F'，切勿误写成仅当 ('B', 'I') 才返回 'F'。",
+          "annotated_code_notes": "`build_postorder` 用 `mid = l + (r - l) / 2` 对半划分区间，先递归左右子树并将结果依次追加到预留容量 `2 * len - 1` 的 `result` 字符串，最后统一输出一行。",
+          "pattern_mantra": "后序先左再右根，叶判零一定碧艾；左右同型继其类，异类汇合皆归 F。"
+        }
+      },
+      {
+        "approach_name": "完全二叉树堆式数组自底向上建树 + 显式栈迭代后序遍历",
+        "time_complexity": "O(2^N)",
+        "space_complexity": "O(2^N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p2_10_tree_binary_tree"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    string s;\n    if (!(cin >> n >> s)) return 0;\n\n    int leaves = 1 << n;\n    vector<char> tree(static_cast<size_t>(2 * leaves), 'F');\n    for (int i = 0; i < leaves; ++i) {\n        tree[static_cast<size_t>(leaves + i)] = (s[static_cast<size_t>(i)] == '0') ? 'B' : 'I';\n    }\n    for (int u = leaves - 1; u >= 1; --u) {\n        char lc = tree[static_cast<size_t>(u << 1)];\n        char rc = tree[static_cast<size_t>((u << 1) | 1)];\n        tree[static_cast<size_t>(u)] = (lc == rc) ? lc : 'F';\n    }\n\n    string postorder;\n    postorder.reserve(static_cast<size_t>(2 * leaves - 1));\n    vector<pair<int, bool>> stk;\n    stk.reserve(static_cast<size_t>(3 * (n + 1)));\n    stk.emplace_back(1, false);\n\n    while (!stk.empty()) {\n        auto [u, expanded] = stk.back();\n        stk.pop_back();\n        if (expanded || u >= leaves) {\n            postorder.push_back(tree[static_cast<size_t>(u)]);\n        } else {\n            stk.emplace_back(u, true);\n            stk.emplace_back((u << 1) | 1, false);\n            stk.emplace_back(u << 1, false);\n        }\n    }\n\n    cout << postorder << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "FBI 树是一棵恰好包含 $2^N$ 个叶子的完美二叉树（共 $2^{N+1}-1$ 个节点），可在无递归的前提下用顺序数组完整存储并模拟后序遍历。",
+          "brute_force_bottleneck": "使用指针动态 `new` 节点建树既带来堆内存碎片，又需额外释放开销；而直接按数组下标顺序输出得到的是层序遍历而非题目要求的后序遍历。",
+          "core_insight_walkthrough": "利用完美二叉树的堆式 1-based 编号性质：记 $M = 2^N$，所有叶子依次落在下标 $[M, 2M - 1]$，内部节点 $u \\in [1, M - 1]$ 的左右儿子恰好为 $2u$ 与 $2u + 1$。从 $u = M - 1$ 倒序推至 $1$ 即可自底向上 $O(2^N)$ 填完所有节点类型。随后借助显式栈 `stk` 存放 `(节点下标, 是否已展开子节点)`：首次弹出非叶子 `u` 时，按「根（标记已展开）、右儿子、左儿子」的逆序入栈，弹栈顺序便严格对应「左 -> 右 -> 根」的后序遍历。",
+          "pitfalls": "- 1-based 堆式数组必须开到 2 * leaves 大小（有效下标 1 到 2 * leaves - 1），下标 0 留空不用，否则位运算 u << 1 会死循环。\n- 显式栈后进先出，必须先压入 (u, true)，再压右儿子 2u+1，最后压左儿子 2u，顺序颠倒会导致左右子树输出反序。\n- 当 N = 0 时 leaves = 1，根节点 u = 1 满足 u >= leaves，直接输出 tree[1]，无需进入展开分支。",
+          "annotated_code_notes": "先将 `s[0..leaves-1]` 填入 `tree[leaves..2*leaves-1]`，倒序循环合并出全部内部节点；再用 `vector<pair<int, bool>>` 栈模拟后序遍历并输出 `postorder`。",
+          "pattern_mantra": "满树堆编倒序推，子定父型无递归；显栈逆压根右左，出栈自然左根随。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "6e2d40d8-97f9-4751-9aa4-1c9ba1fd7363",
+    "pid": "WAC473",
+    "code": "WAC473",
+    "slug": "qy-wac473-2507",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "空白分词流式读入累加长度",
+        "time_complexity": "O(|s|)",
+        "space_complexity": "O(|s|)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_11_char_string_intro"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string word;\n    long long total = 0;\n    while (cin >> word) {\n        total += static_cast<long long>(word.size());\n    }\n    cout << total << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "输入一行作文标题字符串 $s$（$1 \\le |s| \\le 5$），其中可能包含大小写英文字母、数字、空格与行末换行符。要求统计标题中不含空格和换行符的字符总数。",
+          "brute_force_bottleneck": "若只调用一次 `cin >> s`，遇到标题中的第一个空格就会提前截断，漏统计空格后的字符（如 `Ca 45` 只读到 `Ca`）；若仅调用单次 `getline` 且数据开头意外存在空行或 `\\r\\n` 回车符，则可能漏读或误把 `\\r` 计入长度。",
+          "core_insight_walkthrough": "C++ 标准流提取运算符 `cin >> word` 会自动跳过所有空白字符（包括空格 `' '`、回车 `'\\r'`、换行 `'\\n'`、制表符 `'\\t'` 等），并把每段连续非空白子串完整读入 `word`。因此只需循环执行 `while (cin >> word)` 直到文件尾（EOF），将每段 `word.size()` 累加到 `total` 中，即可在天然过滤全部空格与换行符的同时兼顾跨平台 `\\r\\n` 换行格式。",
+          "pitfalls": "- 绝对不能只写一次 cin >> word，必须放在 while (cin >> word) 循环中读至 EOF，才能统计空格分隔的多段字符。\n- 不要在输出时漏掉换行符 '\\n'，确保与评测系统的行尾规范保持一致。\n- 若将来题目改为需要保留或统计空格本身，则不能再用 cin >>，而应改用 getline 或 cin.get 逐字符处理。",
+          "annotated_code_notes": "利用 `while (cin >> word)` 按空白字符切分输入流，将每个非空词段的长度累加至 `total`，读至 EOF 后输出最终字符数。",
+          "pattern_mantra": "去空去换计词长，流式循环读至终；天然滤尽空格键，回车换行不留踪。"
+        }
+      },
+      {
+        "approach_name": "逐行读入与无符号字符空白判定计数",
+        "time_complexity": "O(|s|)",
+        "space_complexity": "O(|s|)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <cctype>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string line;\n    long long valid_cnt = 0;\n    while (getline(cin, line)) {\n        valid_cnt += count_if(line.begin(), line.end(), [](char ch) {\n            return !isspace(static_cast<unsigned char>(ch));\n        });\n    }\n    cout << valid_cnt << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "按整行文本完整保留输入中的每个字符，再显式筛除空格、回车与换行等空白字符，求出标题有效字符数。",
+          "brute_force_bottleneck": "单次 `getline` 后仅判断 `ch != ' '` 容易在 Windows 风格测试数据（`\\r\\n`）中把行尾残留的 `'\\r'` 误算为有效字符导致答案偏大 1；同时直接把有符号 `char` 传入 `<cctype>` 函数在遇到非 ASCII 字节时存在未定义行为（UB）。",
+          "core_insight_walkthrough": "用 `while (getline(cin, line))` 读取输入流中的每一行（`getline` 自动剥离 `'\\n'`），再借助 `<algorithm>` 中的 `count_if` 配合 `std::isspace(static_cast<unsigned char>(ch))` 精准剔除空格、`'\\r'`、`'\\t'` 等全部空白字符。该方法与流式分词对任意输入字节流具有完全一致的语义，且显式展示了按字符过滤的通用文本处理范式。",
+          "pitfalls": "- 调用 std::isspace 前必须先将 char 强转为 unsigned char，避免 char 为负值时触发 C++ 标准未定义行为。\n- 仅过滤 ch != ' ' 会漏掉 Windows 文本中的 '\\r' 回车符，使用 !isspace(...) 可一次性安全过滤所有空白符。\n- 将 getline 放入 while 循环中，既能处理标准单行输入，也能容错意外的前导空行或多行输入。",
+          "annotated_code_notes": "`while (getline(cin, line))` 逐行读取整段输入，通过 `count_if` 与 lambda 表达式统计每行中 `!isspace(static_cast<unsigned char>(ch))` 的字符个数并累加输出。",
+          "pattern_mantra": "逐行读入保原貌，无符强转判空符；回车空格皆滤净，规范计数零失误。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "757506b8-af76-4888-a5f2-0de4184c7fde",
+    "pid": "WAC494",
+    "code": "WAC494",
+    "slug": "qy-wac494-2513",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "递推预处理火柴数表 + 对称性剪枝枚举",
+        "time_complexity": "O(V^2)",
+        "space_complexity": "O(V)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <array>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    if (n < 10) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    static constexpr array<int, 10> kDigitCost = {6, 2, 5, 5, 4, 5, 6, 3, 7, 6};\n    static constexpr int kMaxVal = 1111;\n    vector<int> cost(static_cast<size_t>(2 * kMaxVal + 1), 0);\n    for (int d = 0; d < 10; ++d) {\n        cost[static_cast<size_t>(d)] = kDigitCost[static_cast<size_t>(d)];\n    }\n    for (int x = 10; x <= 2 * kMaxVal; ++x) {\n        cost[static_cast<size_t>(x)] =\n            cost[static_cast<size_t>(x / 10)] + kDigitCost[static_cast<size_t>(x % 10)];\n    }\n\n    int target = n - 4;\n    long long ans = 0;\n    for (int a = 0; a <= kMaxVal; ++a) {\n        int ca = cost[static_cast<size_t>(a)];\n        if (ca + 4 > target) continue;\n        for (int b = a; b <= kMaxVal; ++b) {\n            int cb = cost[static_cast<size_t>(b)];\n            if (ca + cb + 2 > target) continue;\n            if (ca + cb + cost[static_cast<size_t>(a + b)] == target) {\n                ans += (a == b) ? 1 : 2;\n            }\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $n$（$1 \\le n \\le 24$）根火柴棍，加号和等号各消耗 2 根，数字 $0 \\sim 9$ 的消耗依次为 `{6, 2, 5, 5, 4, 5, 6, 3, 7, 6}`。要求恰好用完所有 $n$ 根火柴，统计满足 $A + B = C$（$A, B, C \\ge 0$ 且非零数无前导零；$A \\ne B$ 时交换顺序视为不同等式）的方案数。",
+          "brute_force_bottleneck": "三重枚举 $(A, B, C)$ 显然冗余，而在双重枚举内反复对每个数做十进制取模求火柴数会增加数倍常数开销；若盲目把 $A, B$ 上界设小（如仅枚举到 100）会漏解（如 $n = 24$ 时存在 $711 + 0 = 711$，消耗 $7 + 6 + 7 + 4 = 24$ 根，以及 $710 + 1 = 711$，消耗 $11 + 2 + 7 + 4 = 24$ 根等三位数解）。",
+          "core_insight_walkthrough": "先确定紧致且绝对安全的枚举上界：减去 `+` 和 `=` 后剩余至多 `target = n - 4 <= 20` 根火柴。`1111` 是唯一仅需 8 根火柴的四位数；若 $A \\ge 1112$，则 $A$ 与 $C = A + B \\ge 1112$ 各至少需要 9 根，留给 $B$ 的火柴至多 $20 - 18 = 2$ 根（仅能取 $B = 1$），而全部 9 根四位数 $\\{1117, 1171, 1711, 7111\\}$ 加 1 后所得和的火柴数均 $\\ge 12$（三数总耗 $\\ge 9 + 2 + 12 = 23 > 20$），故任一加数必满足 $A, B \\le 1111$（穷举可知 $n \\le 24$ 时最大合法加数实际为 711）。利用线性递推 `cost[x] = cost[x / 10] + kDigitCost[x % 10]` 一次性预处理 `[0, 2222]` 的火柴消耗，再只枚举有序对 $0 \\le a \\le b \\le 1111$：若 `cost[a] + cost[b] + cost[a + b] == n - 4`，当 $a = b$ 贡献 1，否则利用加法交换律直接贡献 2，计算量减半。",
+          "pitfalls": "- 数字 0 到 9 的火柴根数表 {6, 2, 5, 5, 4, 5, 6, 3, 7, 6} 必须核对准确，常见笔误是把 4 记成 5 或把 7 记成 4。\n- cost 数组必须开到至少 2 * kMaxVal + 1，因为查询的是 cost[a + b]，若只开到 kMaxVal + 1 会越界。\n- 当 n < 10 时（加号等号 4 根加上三个数最少 2+2+2=6 根）必然无解，提前特判输出 0 可避免 target 为负带来的逻辑异常。",
+          "annotated_code_notes": "线性递推预处理 `cost[0..2222]` 后，外层枚举 `a`，内层从 `b = a` 开始配合下界剪枝检查 `ca + cb + cost[a + b] == n - 4`，按 `a == b ? 1 : 2` 累加答案。",
+          "pattern_mantra": "递推打表算柴耗，千百上界不漏招；对称半枚省一倍，同加一异加二高。"
+        }
+      },
+      {
+        "approach_name": "从低位到高位记忆化数位动态规划（DP）",
+        "time_complexity": "O(n * 10^2)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <array>\n#include <cstring>\n#include <iostream>\nusing namespace std;\n\nstatic constexpr array<int, 10> kCost = {6, 2, 5, 5, 4, 5, 6, 3, 7, 6};\nstatic long long memo[32][2][2][2][2];\n\nstatic long long dfs(int rem, int carry, int fin_a, int fin_b, int is_first) {\n    if (!is_first && fin_a == 1 && fin_b == 1 && carry == 0) {\n        return (rem == 0) ? 1 : 0;\n    }\n    if (rem <= 0) return 0;\n\n    long long& res = memo[rem][carry][fin_a][fin_b][is_first];\n    if (res != -1) return res;\n    res = 0;\n\n    auto enum_operand = [&](int fin, auto&& callback) {\n        if (fin == 1) {\n            callback(0, 0, 1);\n            return;\n        }\n        for (int d = 0; d <= 9; ++d) {\n            callback(d, kCost[static_cast<size_t>(d)], 0);\n            if (d > 0 || is_first == 1) {\n                callback(d, kCost[static_cast<size_t>(d)], 1);\n            }\n        }\n    };\n\n    enum_operand(fin_a, [&](int da, int ca, int nfin_a) {\n        if (ca > rem) return;\n        enum_operand(fin_b, [&](int db, int cb, int nfin_b) {\n            int sum = da + db + carry;\n            int dc = sum % 10;\n            int ncarry = sum / 10;\n            int tot = ca + cb + kCost[static_cast<size_t>(dc)];\n            if (tot <= rem) {\n                res += dfs(rem - tot, ncarry, nfin_a, nfin_b, 0);\n            }\n        });\n    });\n\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n    if (n < 10) {\n        cout << 0 << '\\n';\n        return 0;\n    }\n\n    memset(memo, -1, sizeof(memo));\n    cout << dfs(n - 4, 0, 0, 0, 1) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将等式 $A + B = C$ 视为从个位到高位的竖式加法，把原问题转化为带进位约束与剩余火柴数约束的计数问题。",
+          "brute_force_bottleneck": "当火柴数上限 $n$ 扩大到 30、50 甚至更大时，合法加数可达 $10^7$ 以上，值域枚举的 $O(V^2)$ 做法会彻底超时失效。",
+          "core_insight_walkthrough": "设计从低位到高位的记忆化数位 DP：状态 `dfs(rem, carry, fin_a, fin_b, is_first)` 表示还剩 `rem` 根火柴、来自低位的进位为 `carry`、`A`/`B` 是否已写完最高位（`fin_a`/`fin_b`）、当前是否为个位（`is_first`）时的合法方案数。对于尚未结束的加数，在当前位选数字 $d \\in [0, 9]$ 时有两个去向：继续向高位延伸（`nfin = 0`，允许任何 $d$），或在当前位收尾（`nfin = 1`，要求 $d > 0$ 或处于个位 `is_first == 1`，从而严格禁止前导零且允许单数字 `0`）。由 `sum = da + db + carry` 唯一确定 `C` 的当前位 `dc = sum % 10` 及新进位 `sum / 10`。当两加数均已结束且进位归零时，若 `rem == 0` 则贡献 1 方案。每步至少消耗 `kCost[dc] >= 2`，状态无环且复杂度仅与 $n$ 线性相关！",
+          "pitfalls": "- 必须允许在个位（is_first == 1）用数字 0 直接结束（对应数字 0 本身），但在更高位（is_first == 0）绝不允许以 0 作为最高位结束，否则会产生 01 等非法前导零。\n- 即使 fin_a == 1 且 fin_b == 1，只要 carry == 1 就必须再向高位走一步写入 C 的最高位 1（消耗 2 根火柴），不能提前终止。\n- 每次调用前必须将 memo 数组初始化为 -1，不可初始化为 0（因为合法方案数本身可以为 0，初始化为 0 会导致重复搜索退化）。",
+          "annotated_code_notes": "用局部泛型 lambda `enum_operand` 封装单个加数在当前位的枚举与结束分支，内层由 `da + db + carry` 推出 `dc` 与 `ncarry`，消耗总火柴数 `tot` 后递归记忆化累加。",
+          "pattern_mantra": "竖式加法低往高，余柴进位记终标；高位零禁个位许，线性数位百柴消。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "fd54de05-2fb1-49c1-94b5-8f2734741e36",
+    "pid": "WAC606",
+    "code": "WAC606",
+    "slug": "qy-wac606-2529",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "双精度浮点加权平均与标准流定点输出",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p0_03_seq_io"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iomanip>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    double a, b;\n    if (!(cin >> a >> b)) return 0;\n\n    static constexpr double kWeightA = 3.5;\n    static constexpr double kWeightB = 7.5;\n    double media = (a * kWeightA + b * kWeightB) / (kWeightA + kWeightB);\n\n    cout << \"MEDIA = \" << fixed << setprecision(5) << media << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "读取两个范围在 $[0, 10.0]$ 且保留一位小数的成绩 $A$ 与 $B$，分别按权重 $3.5$ 与 $7.5$ 计算加权平均分，并按 `MEDIA = X`（$X$ 保留五位小数）格式输出。",
+          "brute_force_bottleneck": "容易误用简单算术平均 `(a + b) / 2.0`，或忽略总权重是 `3.5 + 7.5 = 11.0` 而误除以 `10.0`；此外使用单精度 `float` 仅约 6~7 位有效数字，在保留 5 位小数时存在末位精度风险。",
+          "core_insight_walkthrough": "根据加权平均公式 $\\text{MEDIA} = \\frac{3.5 A + 7.5 B}{3.5 + 7.5} = \\frac{3.5 A + 7.5 B}{11.0}$，使用 IEEE-754 `double`（约 15~17 位有效十进制数字）计算后，借助 `<iomanip>` 的 `fixed << setprecision(5)` 精确格式化输出。由于输入为一位小数，真实值的 $10^5$ 倍分母仅为质数 $11$，距离任意半整数舍入边界至少 $\\frac{1}{22}$，`double` 舍入零误差。",
+          "pitfalls": "- 总权重是 3.5 + 7.5 = 11.0 而非 10.0，切忌想当然除以 10。\n- 输出格式严格区分大小写与空格，MEDIA、等号与数值之间各有且仅有一个空格（MEDIA = X）。\n- 必须同时使用 fixed 与 setprecision(5)，单独使用 setprecision(5) 只会控制有效数字位数而非小数点后位数。",
+          "annotated_code_notes": "读入双精度浮点数 `a`、`b`，以常量权重 `3.5` 与 `7.5` 求加权平均 `media`，通过 `fixed << setprecision(5)` 按严格格式输出。",
+          "pattern_mantra": "三点五加七点五，总权十一莫算十；双精定点五位小，等号两侧空一格。"
+        }
+      },
+      {
+        "approach_name": "十进制定点字符串解析 + 精确有理数整数舍入",
+        "time_complexity": "O(|A| + |B|)",
+        "space_complexity": "O(|A| + |B|)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p0_11_char_string_intro"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iomanip>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nstatic bool parse_decimal_safe(const string& raw, long long& val, int& frac_digits) {\n    string s = raw;\n    size_t dot_pos = s.find('.');\n    if (dot_pos != string::npos) {\n        while (!s.empty() && s.back() == '0') s.pop_back();\n        if (!s.empty() && s.back() == '.') s.pop_back();\n    }\n\n    val = 0;\n    frac_digits = 0;\n    int total_digits = 0;\n    bool seen_dot = false;\n    bool started_nonzero = false;\n\n    for (char ch : s) {\n        if (ch == '.') {\n            if (seen_dot) return false;\n            seen_dot = true;\n        } else if (ch >= '0' && ch <= '9') {\n            if (ch != '0') started_nonzero = true;\n            if (started_nonzero) {\n                ++total_digits;\n                if (total_digits > 10) return false;\n            }\n            val = val * 10 + (ch - '0');\n            if (seen_dot) {\n                ++frac_digits;\n                if (frac_digits > 7) return false;\n            }\n        } else {\n            return false;\n        }\n    }\n    return true;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string sa, sb;\n    if (!(cin >> sa >> sb)) return 0;\n\n    long long va = 0, vb = 0;\n    int da = 0, db = 0;\n    if (parse_decimal_safe(sa, va, da) && parse_decimal_safe(sb, vb, db)) {\n        int d = max(da, db);\n        long long scale_a = 1, scale_b = 1, scale_all = 1;\n        for (int i = da; i < d; ++i) scale_a *= 10;\n        for (int i = db; i < d; ++i) scale_b *= 10;\n        for (int i = 0; i < d; ++i) scale_all *= 10;\n\n        long long num = (7 * va * scale_a + 15 * vb * scale_b) * 100000LL;\n        long long den = 22LL * scale_all;\n        long long q = num / den;\n        long long rem = num % den;\n        if (2 * rem > den || (2 * rem == den && (q & 1LL) != 0)) {\n            ++q;\n        }\n\n        long long int_part = q / 100000LL;\n        long long frac_part = q % 100000LL;\n        cout << \"MEDIA = \" << int_part << '.' << setw(5) << setfill('0') << frac_part << '\\n';\n    } else {\n        long double a = stold(sa);\n        long double b = stold(sb);\n        long double media = (a * 3.5L + b * 7.5L) / 11.0L;\n        cout << \"MEDIA = \" << fixed << setprecision(5) << media << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将十进制输入字符串精确表示为有理数，绕开二进制浮点表示误差，纯用 64 位整数完成加权平均及小数点后五位的精确舍入与格式化。",
+          "brute_force_bottleneck": "若把字符串直接转为定长小数却未剥离尾部多余的零（如 `5.00000000`），放大幂次时容易引发 64 位整型乘法溢出；而盲目舍去小数位又会丧失精度。",
+          "core_insight_walkthrough": "先编写 `parse_decimal_safe` 在字符串层面剥离小数末尾无效零，并在逐位解析时设置位数守卫（有效位 `<= 10`、小数位 `<= 7`），安全域外自动回退 `long double` 杜绝溢出。在安全域内将 $A, B$ 对齐至公共分母 $10^d$（记 $A = v_a / 10^d, B = v_b / 10^d$），则加权平均的精确有理数为 $\\frac{3.5 v_a + 7.5 v_b}{11 \\cdot 10^d} = \\frac{7 v_a + 15 v_b}{22 \\cdot 10^d}$。将分子乘以 $10^5$ 后整除得商 `q` 与余数 `rem`，按银行家舍入规则（`2 * rem > den` 或恰一半且 `q` 为奇数时进 1），最后拆出整数部分 `q / 100000` 与补零五位小数 `q % 100000` 输出。",
+          "pitfalls": "- 格式化小数部分 q % 100000 时必须使用 setw(5) << setfill('0') 补齐前导零，否则像 6.00012 会被错印成 6.12。\n- 约简 3.5 : 7.5 : 11 为整数比 7 : 15 : 22 时，分子分母同乘 2 后要确保分母准确为 22 * 10^d。\n- 64 位整数放大需检查小数位数上限（d <= 7 时中间值不超过 2.2e14 << 9.2e18），超长小数可回退 long double 保底防溢出。",
+          "annotated_code_notes": "`parse_decimal_safe` 先去小数尾零再带位数守卫解析十进制数；安全域内用整数公式计算放大 $10^5$ 倍的分子分母并精确舍入输出，超长小数自动回退 `long double` 结算。",
+          "pattern_mantra": "小数化整去尾零，七十五廿二精算清；分子乘十万求商余，五位补零零误差。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "2f215939-c726-4556-8cab-ebed755a0e68",
+    "pid": "WAC609",
+    "code": "WAC609",
+    "slug": "qy-wac609-2532",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "标准流双精度浮点计算与定点格式化输出",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_03_seq_io"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iomanip>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int emp_id, hours;\n    double hourly_rate;\n    if (!(cin >> emp_id >> hours >> hourly_rate)) return 0;\n\n    double salary = static_cast<double>(hours) * hourly_rate;\n    cout << \"NUMBER = \" << emp_id << '\\n';\n    cout << \"SALARY = U$ \" << fixed << setprecision(2) << salary << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "依次读取员工编号（整数）、工作总时长（整数）与时薪（浮点数），计算月收入 `工作时长 × 时薪`，并分两行按 `NUMBER = X` 与 `SALARY = U$ Y`（保留两位小数）输出。",
+          "brute_force_bottleneck": "若将时薪误读为 `int` 会直接截断小数部分；使用单精度 `float` 运算在较大工时与特定小数相乘时可能出现末尾舍入偏差。",
+          "core_insight_walkthrough": "采用 `int` 读入编号和工时、`double` 读入时薪，显式转换为 `double` 相乘求月薪。由于工时 $\\le 200$ 且时薪 $\\le 50$（至多两位小数），乘积最大仅 `10000.00`，在 53 位有效尾数的 `double` 下误差小于 $10^{-11}$，配合 `fixed << setprecision(2)` 即可精确还原两位小数输出。",
+          "pitfalls": "- 第二行货币前缀为 `SALARY = U$ `（`U$` 后有一个空格），漏掉空格或错拼成 `US$` 都会导致 WA。\n- 输出分为两行，第一行末尾必须换行，不能与第二行拼在同一行。\n- 必须同时设置 `fixed` 和 `setprecision(2)`，否则整数金额（如 `550.00`）会被省略小数位输出成 `550`。",
+          "annotated_code_notes": "通过 `cin` 顺序读入 `emp_id`、`hours`、`hourly_rate`，计算双精度乘积 `salary` 后严格按两行模板格式输出。",
+          "pattern_mantra": "编号工时配时薪，双精相乘定两分；美元符号空一格，分行输出格式真。"
+        }
+      },
+      {
+        "approach_name": "货币字符串定点数解析与整数“分”精确结算",
+        "time_complexity": "O(|rate|)",
+        "space_complexity": "O(|rate|)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iomanip>\n#include <iostream>\n#include <limits>\n#include <string>\nusing namespace std;\n\nstatic bool parse_fixed_decimal(const string& raw, long long& scaled_val, int& frac_digits) {\n    string s = raw;\n    size_t dot_pos = s.find('.');\n    if (dot_pos != string::npos) {\n        while (!s.empty() && s.back() == '0') s.pop_back();\n        if (!s.empty() && s.back() == '.') s.pop_back();\n    }\n\n    scaled_val = 0;\n    frac_digits = 0;\n    int total_digits = 0;\n    bool seen_dot = false;\n    bool started_nonzero = false;\n\n    for (char ch : s) {\n        if (ch == '.') {\n            if (seen_dot) return false;\n            seen_dot = true;\n        } else if (ch >= '0' && ch <= '9') {\n            if (ch != '0') started_nonzero = true;\n            if (started_nonzero) {\n                ++total_digits;\n                if (total_digits > 12) return false;\n            }\n            scaled_val = scaled_val * 10 + (ch - '0');\n            if (seen_dot) {\n                ++frac_digits;\n                if (frac_digits > 10) return false;\n            }\n        } else {\n            return false;\n        }\n    }\n    return true;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long emp_id, hours;\n    string rate_str;\n    if (!(cin >> emp_id >> hours >> rate_str)) return 0;\n\n    cout << \"NUMBER = \" << emp_id << '\\n';\n\n    long long scaled_rate = 0;\n    int frac_digits = 0;\n    bool can_use_exact = (hours >= 0 && hours <= 1000000LL) &&\n                         parse_fixed_decimal(rate_str, scaled_rate, frac_digits);\n\n    if (can_use_exact) {\n        long long total_cents = 0;\n        if (frac_digits <= 2) {\n            for (int i = frac_digits; i < 2; ++i) scaled_rate *= 10;\n            if (hours > 0 && scaled_rate > numeric_limits<long long>::max() / hours) {\n                can_use_exact = false;\n            } else {\n                total_cents = hours * scaled_rate;\n            }\n        } else {\n            long long den = 1;\n            for (int i = 2; i < frac_digits; ++i) den *= 10;\n            if (hours > 0 && scaled_rate > numeric_limits<long long>::max() / hours) {\n                can_use_exact = false;\n            } else {\n                long long num = hours * scaled_rate;\n                total_cents = num / den;\n                long long rem = num % den;\n                if (2 * rem > den || (2 * rem == den && (total_cents & 1LL) != 0)) {\n                    ++total_cents;\n                }\n            }\n        }\n\n        if (can_use_exact) {\n            long long dollars = total_cents / 100;\n            long long cents = total_cents % 100;\n            cout << \"SALARY = U$ \" << dollars << '.'\n                 << static_cast<char>('0' + cents / 10)\n                 << static_cast<char>('0' + cents % 10) << '\\n';\n            return 0;\n        }\n    }\n\n    long double rate = stold(rate_str);\n    long double salary = static_cast<long double>(hours) * rate;\n    cout << \"SALARY = U$ \" << fixed << setprecision(2) << salary << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "金融与工资结算场景下常用最小货币单位「美分（cent）」做纯整数运算，在常规小数位数内彻底规避二进制浮点数对 `0.01` 无法精确表示的隐患，同时兼容超长小数输入。",
+          "brute_force_bottleneck": "若直接对字符串固定按 `substr` 截取小数点后两位，遇到整数 `5` 或一位小数 `5.5` 会越界崩溃；若不加位数守卫直接将超长小数连乘进 `long long`，在有效位数超过 18 位时会触发有符号 64 位整数溢出（UB）。",
+          "core_insight_walkthrough": "编写 `parse_fixed_decimal` 先剥离小数点后的无效尾零，再在逐位解析过程中严格检验字符合法性、有效数字位数（`total_digits <= 12`）与小数位数（`frac_digits <= 10`）。在安全范围内：若 `frac_digits <= 2` 则补乘 $10^{2 - \\text{frac\\_digits}}$ 化为精确整数美分再乘工时；若 `3 <= frac_digits <= 10` 则以分母 $10^{\\text{frac\\_digits} - 2}$ 做整除与银行家舍入求 `total_cents`，并手动拆出美元与两位美分字符输出。一旦遇到超长小数或科学计数法等越出整数安全域的输入，则无缝回退至 `long double` 结算输出，杜绝任何有符号整型溢出。",
+          "pitfalls": "- 美分部分 `cents = total_cents % 100` 小于 10（如 `08` 分）时必须补前导 `0`，直接 `cout << cents` 会误输出 `.8` 而非 `.08`。\n- 解析长小数前必须先去除小数末尾多余零，并在累加前设置位数守卫（如有效位 `<= 12`、小数位 `<= 10`），超限时回退 `long double` 以杜绝 `long long` 溢出 UB。\n- 字符拼接输出 `'0' + cents / 10` 时需显式转换为 `char`，且货币前缀必须保持 `SALARY = U$ `（`U$` 后带空格）。",
+          "annotated_code_notes": "`parse_fixed_decimal` 去尾零并带位数上限守卫解析定点数；安全域内走整数美分精确计算并拆位输出，超域（如 15 位以上长小数）自动回退 `stold` + `long double` 定点输出。",
+          "pattern_mantra": "常规货币化作分，位数守卫防溢真；超长小数退双扩，元分补零稳如神。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "df9ea4c0-6e09-4408-bcb8-7426ff22c30b",
+    "pid": "CF1090M",
+    "code": "CF1090M",
+    "slug": "qy-cf1090m-1721",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "在线线性扫描与滚动状态维护",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p0_06_single_loop"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    int prev_color = -1;\n    int cur_len = 0;\n    int best_len = 0;\n    for (int i = 0; i < n; ++i) {\n        int color;\n        cin >> color;\n        if (color != prev_color) {\n            ++cur_len;\n        } else {\n            cur_len = 1;\n        }\n        if (cur_len > best_len) best_len = cur_len;\n        prev_color = color;\n    }\n\n    cout << best_len << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 $n$（$1 \\le n \\le 10^5$）的房屋颜色序列 $a_1, \\dots, a_n$（$1 \\le a_i \\le k$），求最长的连续子段长度，使得子段内任意相邻两座房屋颜色不同。",
+          "brute_force_bottleneck": "枚举所有子段 $[l, r]$ 并逐一检查相邻元素是否不同需要 $O(n^2)$ 甚至 $O(n^3)$ 时间，在 $n = 10^5$ 下必然超时。",
+          "core_insight_walkthrough": "设 `cur_len` 表示以当前第 $i$ 座房屋结尾的最长合法连续子段长度。当 $a_i \\ne a_{i-1}$ 时，当前房屋可以接在上一合法段末尾，故 `cur_len` 加 1；当 $a_i = a_{i-1}$ 时，合法性在相邻处断裂，任何跨越该处的子段均非法，只能以当前房屋重新起段，故 `cur_len = 1`。边读入边更新 `best_len = max(best_len, cur_len)`，无需存储整个数组即可 $O(n)$ 时间、$O(1)$ 空间完成求解。",
+          "pitfalls": "- 遇到相邻同色重置长度时应设为 cur_len = 1（当前房屋自身构成长度为 1 的合法段），误置为 0 会使下一段整体少算 1。\n- 若只在出现同色断点时更新 best_len，容易遗漏「最长合法段正好延续到数组末尾」的情况；每一步都更新 best_len 最稳妥。\n- 初始化 prev_color = -1（不在有效颜色范围 [1, k] 内）可自然处理第 1 座房屋及 n = 1 的边界。",
+          "annotated_code_notes": "循环流式读取每座房屋颜色 `color`，与 `prev_color` 对比维护以当前位置结尾的最长交替段长 `cur_len`，并实时刷新全局最大值 `best_len`。",
+          "pattern_mantra": "相邻异色长度增，同色立断重归一；步步刷新全局最，常空流扫一遍齐。"
+        }
+      },
+      {
+        "approach_name": "同色断点切分与区间间距取极值法",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<int> a(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        cin >> a[static_cast<size_t>(i)];\n    }\n\n    vector<int> cuts;\n    cuts.reserve(static_cast<size_t>(n + 1));\n    cuts.push_back(0);\n    for (int i = 1; i < n; ++i) {\n        if (a[static_cast<size_t>(i)] == a[static_cast<size_t>(i - 1)]) {\n            cuts.push_back(i);\n        }\n    }\n    cuts.push_back(n);\n\n    int max_seg = 0;\n    for (size_t j = 1; j < cuts.size(); ++j) {\n        max_seg = max(max_seg, cuts[j] - cuts[j - 1]);\n    }\n    cout << max_seg << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将「不含相邻同色元素的最长连续子段」等价转化为：在所有相邻同色位置切开数组，求被切分出的所有极长合法块的最大长度。",
+          "brute_force_bottleneck": "使用普通双指针若在内层回退扫描，容易写出边界错乱的逻辑；而缺乏首尾哨兵时，首段与末段常常需要额外特判。",
+          "core_insight_walkthrough": "任何两个相邻位置若满足 $a[i] = a[i - 1]$，则它们之间必须划下一道「不可跨越的切割线」；反过来，任意两道相邻切割线之间的整个左闭右开区间 `[cuts[j - 1], cuts[j])` 内部均无相邻同色，必然是极长合法段。在 `cuts` 数组开头放哨兵 `0`、中间按序收录所有满足 `a[i] == a[i - 1]` 的下标 `i`、末尾放哨兵 `n`，答案即是相邻切割点之差 `cuts[j] - cuts[j - 1]` 的最大值。",
+          "pitfalls": "- 必须同时放入左哨兵 0 与右哨兵 n，这样即便整个数组完全没有相邻同色，cuts = {0, n} 也能直接算出最大长度为 n。\n- 切割点记录的是发生冲突的右侧下标 i（使两段为 [prev, i) 与 [i, next)），不要误加 1 或减 1。\n- 虽然题目给出了颜色种数 k，但算法只需比较相邻元素是否相等，无需按 k 开数组。",
+          "annotated_code_notes": "读入整段颜色序列 `a` 后收集所有冲突切割位置到 `cuts`（首尾分别补哨兵 `0` 和 `n`），再遍历相邻切割点差值取最大值输出。",
+          "pattern_mantra": "同色之处下剪刀，首零尾恩哨兵牢；极长合法自然分，相邻切差最大挑。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "e92b4700-9620-4ede-a0c5-8ba53a110f65",
+    "pid": "CF1141A",
+    "code": "CF1141A",
+    "slug": "qy-cf1141a-1729",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "商值质因子 2 与 3 剥离法",
+        "time_complexity": "O(log(m / n))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    if (m % n != 0) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    long long ratio = m / n;\n    int steps = 0;\n    while (ratio % 2 == 0) {\n        ratio /= 2;\n        ++steps;\n    }\n    while (ratio % 3 == 0) {\n        ratio /= 3;\n        ++steps;\n    }\n\n    cout << (ratio == 1 ? steps : -1) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定正整数 $n, m$（$1 \\le n \\le m \\le 5 \\cdot 10^8$），每次操作可将当前数乘以 2 或乘以 3。求从 $n$ 变为 $m$ 所需操作次数，无法到达则输出 `-1`。",
+          "brute_force_bottleneck": "若不分析数论本质而试图对 `[1, m]` 开数组做 DP 或标号 BFS，面对 $m = 5 \\cdot 10^8$ 的值域会立刻 MLE/TLE。",
+          "core_insight_walkthrough": "经过 $a$ 次乘 2 与 $b$ 次乘 3 后得到 $n \\cdot 2^a \\cdot 3^b = m$。由算术基本定理（唯一质因数分解），等式有非负整数解 $(a, b)$ 当且仅当 $n \\mid m$ 且商 $d = m / n$ 的全部质因子只包含 2 和 3，此时步数 $a + b$ 唯一确定。因此先检查 `m % n == 0`，再不断将 `ratio = m / n` 除以 2 和 3 并累加次数，最终检查 `ratio == 1` 即可判定是否有解并输出步数。",
+          "pitfalls": "- 必须先判断 m % n == 0，否则整数除法 m / n 会向下取整丢弃余数，导致像 48 -> 72 被误算成 ratio = 1 输出 0。\n- 剥离完所有因子 2 和 3 后，必须判断剩余的 ratio == 1；若 ratio > 1（含质因子 5、7 等）必须输出 -1。\n- 当 n == m 时 ratio = 1，两个 while 循环均不执行，正确输出 0 步。",
+          "annotated_code_notes": "先检验整除性 `m % n != 0`，再对商 `ratio = m / n` 分别循环剥离质因子 2 和 3 并累加 `steps`，最终按 `ratio == 1` 决定输出 `steps` 或 `-1`。",
+          "pattern_mantra": "能达必先整除商，二三因子尽剥光；余商归一步数真，尚留杂因负一当。"
+        }
+      },
+      {
+        "approach_name": "前向幂次 (2^a * 3^b) 防溢出双重枚举法",
+        "time_complexity": "O(log^2(m / n))",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    int ans = -1;\n    long long base2 = n;\n    for (int a = 0; ; ++a) {\n        long long cur = base2;\n        for (int b = 0; ; ++b) {\n            if (cur == m) {\n                ans = a + b;\n                break;\n            }\n            if (cur > m / 3) break;\n            cur *= 3;\n        }\n        if (ans != -1 || base2 > m / 2) break;\n        base2 *= 2;\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从起点 $n$ 出发，直接前向构造所有不超过 $m$ 的可达状态 $n \\cdot 2^a \\cdot 3^b$，检查目标值 $m$ 是否出现并记录步数 $a + b$。",
+          "brute_force_bottleneck": "使用 DFS 递归尝试每一步乘 2 或乘 3 会因不同排列顺序（如先乘 2 再乘 3 与先乘 3 再乘 2）产生指数级重复搜索 $O(2^{a+b})$；而使用有符号 32 位 `int` 连乘则会在接近 $5 \\cdot 10^8$ 时溢出。",
+          "core_insight_walkthrough": "乘法满足交换律，操作序列的结果只与乘 2 的总次数 $a$ 和乘 3 的总次数 $b$ 有关。由于 $2^{29} > 5 \\cdot 10^8$ 且 $3^{19} > 5 \\cdot 10^8$，满足 $n \\cdot 2^a \\cdot 3^b \\le m$ 的指数对 $(a, b)$ 至多 287 组（不足 300 组）！外层维护 `base2 = n * 2^a`，内层从 `cur = base2` 出发反复乘 3，并在每次乘法前用除法守卫 `cur > m / 3` 与 `base2 > m / 2` 防止任何溢出，全程零除法取模判断即可秒出答案。",
+          "pitfalls": "- 乘法守卫必须写成 cur > m / 3 再执行 cur *= 3，避免先乘再比导致大数下发生整数溢出。\n- 内层循环必须先判断 cur == m 再检查 cur > m / 3，否则当 n == m（a = 0, b = 0）或恰在最后一次乘 3 后命中 m 时会漏判。\n- 即使在 64 位 long long 下，仍建议保持除法守卫，使代码即使扩展到 m <= 10^18 也绝对安全。",
+          "annotated_code_notes": "外层按 `a = 0, 1, ...` 倍增 `base2`，内层按 `b = 0, 1, ...` 三倍递增 `cur`，命中 `cur == m` 立即记录 `a + b` 并跳出两层循环，未命中则输出 `-1`。",
+          "pattern_mantra": "乘法交换消重搜，二三幂次双层游；先判命中再防溢，三百步内定去留。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "b03c90c3-eefa-4dc0-89c8-2dc4b0eb2c81",
+    "pid": "CF1181A",
+    "code": "CF1181A",
+    "slug": "qy-cf1181a-1732",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "余数互补贪心分析法（防溢出拆商）",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p0_04_operators"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long x, y, z;\n    if (!(cin >> x >> y >> z)) return 0;\n\n    long long base_coconuts = x / z + y / z;\n    long long rem_x = x % z;\n    long long rem_y = y % z;\n\n    if (rem_x + rem_y < z) {\n        cout << base_coconuts << ' ' << 0 << '\\n';\n    } else {\n        long long min_transfer = min(z - rem_x, z - rem_y);\n        cout << (base_coconuts + 1) << ' ' << min_transfer << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "两人分别有 $x, y$（$0 \\le x, y \\le 10^{18}$）元，每个椰子 $z$（$1 \\le z \\le 10^{18}$）元。允许一人给另一人任意整数元，求两人最多共买多少椰子，以及达到最大椰子数时的最少转账金额。",
+          "brute_force_bottleneck": "数据范围高达 $10^{18}$，任何枚举转账金额的做法都无法承受；若直接写 `(x + y) / z` 在极值扩展到接近 `LLONG_MAX` 时还存在加法溢出风险。",
+          "core_insight_walkthrough": "将两人的钱分解为整买部分与零钱余数：$x = q_x z + r_x$、$y = q_y z + r_y$（$0 \\le r_x, r_y < z$）。由于 $r_x + r_y < 2z$，合并零钱最多只能多凑出 1 个椰子：若 $r_x + r_y < z$，无论如何转账都买不到更多椰子，最多买 $q_x + q_y$ 个、最少转账 0 元；若 $r_x + r_y \\ge z$，则可通过单向转账把一方零钱凑满 $z$，需转账金额为 $z - r_x$（由 Masha 补给 Sasha）或 $z - r_y$（由 Sasha 补给 Masha），取两者较小值即为最优，总椰子数为 $q_x + q_y + 1$。",
+          "pitfalls": "- x、y、z 上限高达 10^18，必须全程使用 64 位整数 long long，使用 int 会立刻溢出。\n- 拆成 x / z + y / z 与余数之和判断，连 x + y 的加法溢出隐患也彻底消除。\n- 当 rem_x == 0 或 rem_y == 0 时必然满足 rem_x + rem_y < z，进入无需转账分支输出 0，切勿直接对 z - rem_x 取 min（否则会误算成 z）。",
+          "annotated_code_notes": "分别求整商之和 `base_coconuts` 与两余数 `rem_x`、`rem_y`，依据 `rem_x + rem_y < z` 分支输出最大椰子数和最小补齐差额 `min(z - rem_x, z - rem_y)`。",
+          "pattern_mantra": "整买拆商留余钱，双余满价多一果；谁差更少补谁整，不及则零免奔波。"
+        }
+      },
+      {
+        "approach_name": "最小转账额单调性二分答案法",
+        "time_complexity": "O(log z)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_05_binary_answer"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    unsigned long long x, y, z;\n    if (!(cin >> x >> y >> z)) return 0;\n\n    unsigned long long qx = x / z, rx = x % z;\n    unsigned long long qy = y / z, ry = y % z;\n    unsigned long long target = qx + qy + (rx + ry) / z;\n\n    auto can_reach = [&](unsigned long long limit) -> bool {\n        unsigned long long give_x_to_y = min(limit, rx);\n        if (qx + (y + give_x_to_y) / z >= target) return true;\n        unsigned long long give_y_to_x = min(limit, ry);\n        if (qy + (x + give_y_to_x) / z >= target) return true;\n        return false;\n    };\n\n    unsigned long long lo = 0, hi = z;\n    while (lo < hi) {\n        unsigned long long mid = lo + (hi - lo) / 2;\n        if (can_reach(mid)) {\n            hi = mid;\n        } else {\n            lo = mid + 1;\n        }\n    }\n\n    cout << target << ' ' << lo << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "已知两人总资金能买到的最大椰子数 `target`，将「求达到 `target` 所需的最少转账额」建模为可判定性问题：转账上限为 `limit` 时能否买到 `target` 个椰子。",
+          "brute_force_bottleneck": "如果对转账额 `limit` 直接判定「恰好转账 `limit` 元」，总椰子数并不具备单调性（转太多可能令转出方损失一个椰子）；必须合理构造「至多转账 `limit` 元」的判定函数。",
+          "core_insight_walkthrough": "若最优转账使转出方失去了整买椰子，将该转账额减少 $z$ 可在总椰子数不变的前提下严格减少转账额，因此最优转账额绝不超过转出方的零钱余数（`rx` 或 `ry`）。于是限定「至多转账 `limit` 元」时，Sasha 向 Masha 最多转 `min(limit, rx)` 元（Sasha 仍稳买 `qx` 个，Masha 买 `(y + min(limit, rx)) / z` 个），对称地 Masha 向 Sasha 最多转 `min(limit, ry)` 元。两个方向的买果总数均随 `limit` 单调不减！在 `[0, z]` 上做红蓝二分，至多 $\\lceil \\log_2 z \\rceil \\le 60$ 次判定即可精准收敛到最小转账额。",
+          "pitfalls": "- 必须使用 unsigned long long（或防溢出拆商），因为 y + min(limit, rx) 在极端数据下可达 2e18。\n- 二分中点应写为 lo + (hi - lo) / 2，防止 (lo + hi) / 2 在 hi 接近 10^18 扩展场景下溢出。\n- 判定函数中转账额必须与转出方余数 rx（或 ry）取 min，以保证转出方已有的整买椰子数 qx（或 qy）不被破坏，从而确保单调性成立。",
+          "annotated_code_notes": "先由拆商求和算出最大椰子数 `target`，再在 `[0, z]` 区间对 `can_reach(mid)` 执行左闭右闭最小可行值二分，输出 `target` 与收敛点 `lo`。",
+          "pattern_mantra": "最多能转余钱止，转出不损单调生；上限二分六十步，稳锁最少转账程。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "4b8ef77a-4be6-4dbd-a901-d2f62d79377c",
+    "pid": "CF1195A",
+    "code": "CF1195A",
+    "slug": "qy-cf1195a-1736",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "频次统计与奇数落单配对公式法",
+        "time_complexity": "O(n + k)",
+        "space_complexity": "O(k)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<int> freq(static_cast<size_t>(k + 1), 0);\n    for (int i = 0; i < n; ++i) {\n        int drink;\n        cin >> drink;\n        ++freq[static_cast<size_t>(drink)];\n    }\n\n    int odd_types = 0;\n    for (int j = 1; j <= k; ++j) {\n        if ((freq[static_cast<size_t>(j)] & 1) != 0) {\n            ++odd_types;\n        }\n    }\n\n    cout << (n - odd_types / 2) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "有 $n$ 名学生和 $k$ 种饮料（$1 \\le n, k \\le 1000$），每名学生最喜欢饮料 $a_i$。学生们共购买 $\\lceil n / 2 \\rceil$ 份套餐（每份含 2 瓶同种饮料），求最多能让多少名学生喝到最喜欢的饮料。",
+          "brute_force_bottleneck": "试图用背包 DP 或搜索去决定每种饮料买多少份套餐不仅状态多余（至少 $O(n k)$），而且忽略了「双瓶同型套餐优先配对」的贪心结构。",
+          "core_insight_walkthrough": "统计每种饮料的喜爱人数 $c_j$。只要某种饮料剩余人数 $\\ge 2$，买一份该套餐就能以「零浪费」的方式直接满足 2 名学生，共消耗 $P = \\sum \\lfloor c_j / 2 \\rfloor$ 份套餐并满足 $2P$ 人。此后剩余的皆为每种至多 1 人的「落单」学生，总数恰好等于奇数频次饮料种类数 `odd_types`（满足 $2P + \\text{odd\\_types} = n$）。剩余套餐数为 $\\lceil n / 2 \\rceil - P = \\lceil \\text{odd\\_types} / 2 \\rceil$，每份剩余套餐最多满足 1 名落单学生，因此无法满足的人数恰好为 $\\lfloor \\text{odd\\_types} / 2 \\rfloor$，最终答案化简为 `n - odd_types / 2`！",
+          "pitfalls": "- 不可用 n / 2 替代向上取整 ceil(n / 2)，奇数个学生时会多出一瓶给老师喝，化简成 n - odd_types / 2 对奇偶 n 均天然精确。\n- 频次数组 freq 下标为饮料编号 1..k，数组长度必须开到 k + 1。\n- 注意所有饮料种类都要在 1..k 范围内统计奇数个数，切勿只统计前 n 种。",
+          "annotated_code_notes": "用长度 `k + 1` 的数组 `freq` 统计各饮料需求人数，再数出奇数需求种类 `odd_types`，直接输出 `n - odd_types / 2`。",
+          "pattern_mantra": "同好成双零浪费，单身各占半套亏；奇数种类除以二，全员减去即最优。"
+        }
+      },
+      {
+        "approach_name": "排序分组 + 大根堆贪心模拟购套法",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<int> a(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        cin >> a[static_cast<size_t>(i)];\n    }\n    sort(a.begin(), a.end());\n\n    priority_queue<int> pq;\n    for (int i = 0; i < n; ) {\n        int j = i;\n        while (j < n && a[static_cast<size_t>(j)] == a[static_cast<size_t>(i)]) {\n            ++j;\n        }\n        pq.push(j - i);\n        i = j;\n    }\n\n    int sets_left = (n + 1) / 2;\n    int happy = 0;\n    while (sets_left > 0 && !pq.empty()) {\n        int top_cnt = pq.top();\n        pq.pop();\n        int served = min(2, top_cnt);\n        happy += served;\n        if (top_cnt - served > 0) {\n            pq.push(top_cnt - served);\n        }\n        --sets_left;\n    }\n\n    cout << happy << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖值域 $k$ 的大小，直接模拟「每次选一份能立即带来最大收益的饮料套餐」这一贪心决策过程，求出 $\\lceil n / 2 \\rceil$ 份套餐的累计最大收益。",
+          "brute_force_bottleneck": "如果每买一份套餐都线性扫描所有 $k$ 种饮料找当前需求最大者，总时间为 $O(n k)$；且当饮料编号值域 $k$ 扩至 $10^9$ 时，按 $k$ 开桶会直接爆内存。",
+          "core_insight_walkthrough": "先将偏好数组 `a` 排序并在 $O(n)$ 时间内聚合同类需求人数，压入大根堆 `priority_queue<int>`。随后循环执行 `sets_left = (n + 1) / 2` 次购套模拟：每次弹出当前剩余未满足人数最多的饮料 `top_cnt`，买一份该套餐即可满足 `min(2, top_cnt)` 名学生（只要堆顶 $\\ge 2$ 就必优先拿满 2 分，耗尽全部成对需求后自动退化为拿 1 分），若仍有剩余人数则重新压回堆中。整个过程完全贴合题意且与 $k$ 无关。",
+          "pitfalls": "- 套餐总数必须是向上取整 (n + 1) / 2，不可写成 n / 2，否则奇数学生时会少买 1 份套餐。\n- 每次从大根堆取出 top_cnt 后，只有当 top_cnt - served > 0 时才重新压回，避免堆中塞满 0。\n- 循环条件同时检查 sets_left > 0 && !pq.empty()，防止当所有学生已被提前满足（虽然严格不会早于最后一份）时访问空堆。",
+          "annotated_code_notes": "排序 `a` 后双指针分段统计各类人数入大根堆 `pq`，循环 `(n + 1) / 2` 次每次取堆顶满足 `min(2, top_cnt)` 人并将剩余量回炉，最终输出 `happy`。",
+          "pattern_mantra": "排序聚合免看值，大顶堆中取最高；满二拿二余回炉，直演购套不差毫。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "e0414056-4390-41d8-b2e1-6428f30e3bfa",
+    "pid": "CF120A",
+    "code": "CF120A",
+    "slug": "qy-cf120a-1741",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "布尔异或奇偶翻转判定法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string door;\n    int rail;\n    if (!(cin >> door >> rail)) return 0;\n\n    bool entered_back = (door == \"back\");\n    bool grasped_second = (rail == 2);\n    bool is_right_handed = (entered_back != grasped_second);\n\n    cout << (is_right_handed ? 'R' : 'L') << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "电梯有前门（`front`）与后门（`back`），扶手 1 在前门左侧、后门右侧，扶手 2 在前门右侧、后门左侧。已知 VIP 进入的门与握住的扶手编号 $a \\in \\{1, 2\\}$，且人们总用惯用手握扶手，判断其为左撇子（`L`）还是右撇子（`R`）。",
+          "brute_force_bottleneck": "多层嵌套 `if-else` 虽可穷举 4 种情形，但容易把后门视角的左右反转写错，且逻辑冗余不够直观。",
+          "core_insight_walkthrough": "将两个二元状态布尔化：`entered_back = (door == \"back\")` 表示视角是否翻转 180 度，`grasped_second = (rail == 2)` 表示相对于前门视角是否握住了右侧扶手。初始（前门进、握 1 号）为左手 `L`；仅翻转视角或仅换扶手会使左右反转变成 `R`，同时翻转两次则负负得正回到 `L`。这恰好是布尔异或运算：`is_right_handed = (entered_back != grasped_second)`！",
+          "pitfalls": "- 从后门进入相当于转身 180 度，此时 1 号扶手在人的右侧（R）、2 号扶手在人的左侧（L），切勿与前门混淆。\n- 输出为单个大写字母 'L' 或 'R'，不要输出小写字母或附加引号。\n- 本题在本 OJ 评测环境下使用标准输入输出（cin/cout），严禁残留原 CF 题面的 freopen(\"input.txt\", ...) 文件重定向。",
+          "annotated_code_notes": "将 `door == \"back\"` 与 `rail == 2` 转为两个布尔量，利用 `!=`（逻辑异或）一步判定是否为右撇子并输出 `'R'` 或 `'L'`。",
+          "pattern_mantra": "前门一左二为右，后门转身左右翻；单反为右双反左，一记异或定乾坤。"
+        }
+      },
+      {
+        "approach_name": "二维静态真值查找表（Lookup Table）映射法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <array>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string door;\n    int rail;\n    if (!(cin >> door >> rail)) return 0;\n\n    static constexpr array<array<char, 2>, 2> kHandTable = {{\n        {'L', 'R'}, // front: rail 1 -> L, rail 2 -> R\n        {'R', 'L'}, // back:  rail 1 -> R, rail 2 -> L\n    }};\n\n    size_t door_idx = (door == \"front\") ? 0u : 1u;\n    size_t rail_idx = static_cast<size_t>(rail - 1);\n    cout << kHandTable[door_idx][rail_idx] << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "输入仅有 2 种进门方式 × 2 根扶手 = 4 种有限组合，可直接建立 $2 \\times 2$ 静态映射表，通过下标索引一次性查出答案。",
+          "brute_force_bottleneck": "手写四个并列条件判断语句时容易漏掉某支或写错比较字符串，表驱动写法能将全部业务规则集中在一张直观的二维矩阵中。",
+          "core_insight_walkthrough": "构造编译期常量表 `kHandTable[2][2]`：第 0 行代表 `front`（列 0 对应扶手 1 为 `'L'`，列 1 对应扶手 2 为 `'R'`），第 1 行代表 `back`（列 0 对应扶手 1 为 `'R'`，列 1 对应扶手 2 为 `'L'`）。将输入映射为行号 `door_idx` 与列号 `rail - 1` 后直接查表输出，零分支预测开销且语义一目了然。",
+          "pitfalls": "- 扶手编号输入为 1-based（1 或 2），查表前必须减 1 转换为 0-based 列下标 0 或 1，否则会数组越界。\n- 注意 C++ 中嵌套 std::array 初始化需要双层花括号 {{ ... }}。\n- 严格比对字符串 \"front\"（全小写），避免拼写错误导致行号永远落入 back。",
+          "annotated_code_notes": "定义编译期二维 `std::array` 查找表 `kHandTable`，将进门方向映射为 `0/1`、扶手编号减一映射为 `0/1`，直接索引输出对应字符。",
+          "pattern_mantra": "四态有限表驱动，前零后一列减一；真值矩阵一眼清，零支直查无分歧。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "0327a8bd-e5da-4d20-b16a-6ab08dcaaacc",
+    "pid": "CF1225B1",
+    "code": "CF1225B1",
+    "slug": "qy-cf1225b1-1746",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "定长滑动窗口 + 频次数组动态去重法",
+        "time_complexity": "O(n + k)",
+        "space_complexity": "O(n + k)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n\n    while (t--) {\n        int n, k, d;\n        cin >> n >> k >> d;\n        vector<int> a(static_cast<size_t>(n));\n        int max_val = k;\n        for (int i = 0; i < n; ++i) {\n            cin >> a[static_cast<size_t>(i)];\n            if (a[static_cast<size_t>(i)] > max_val) {\n                max_val = a[static_cast<size_t>(i)];\n            }\n        }\n\n        vector<int> freq(static_cast<size_t>(max_val + 1), 0);\n        int distinct = 0;\n        for (int i = 0; i < d; ++i) {\n            if (freq[static_cast<size_t>(a[static_cast<size_t>(i)])]++ == 0) {\n                ++distinct;\n            }\n        }\n\n        int best = distinct;\n        for (int r = d; r < n; ++r) {\n            int out_val = a[static_cast<size_t>(r - d)];\n            if (--freq[static_cast<size_t>(out_val)] == 0) {\n                --distinct;\n            }\n            int in_val = a[static_cast<size_t>(r)];\n            if (freq[static_cast<size_t>(in_val)]++ == 0) {\n                ++distinct;\n            }\n            if (distinct < best) best = distinct;\n        }\n        cout << best << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "多组测试数据（$t \\le 100$）。每组给定长度为 $n$ 的节目序列 $a$（$1 \\le a_i \\le k$）与连续天数 $d$（$1 \\le d \\le n$），要求选出一段长度恰好为 $d$ 的连续子数组，使其包含的不同元素种数最小。",
+          "brute_force_bottleneck": "对每个起点都单独把长度为 $d$ 的子段丢进 `set` 统计种数需要 $O(n d \\log d)$；虽然简版 $n \\le 100$ 可勉强通过，但相邻窗口有 $d - 1$ 个元素完全重合，重复统计浪费严重。",
+          "core_insight_walkthrough": "维护一个长度恒为 $d$ 的滑动窗口及频次数组 `freq`、种类计数器 `distinct`：先将前 $d$ 个元素加入窗口得到初始 `distinct`；随后右端点 `r` 从 `d` 滑至 `n - 1`，每步移出左端元素 `a[r - d]`（仅当频次从 1 降为 0 时 `distinct--`），再移入右端元素 `a[r]`（仅当频次从 0 升为 1 时 `distinct++`），随时维护 `distinct` 的最小值。每组数据只需 $O(n + k)$ 线性时间。",
+          "pitfalls": "- 多组测试数据必须为每组重新初始化 freq 数组（或回收清零），切勿将上一组残留频次带入下一组。\n- 更新窗口时必须先减后判 == 0（移出）、先判 == 0 再加（移入），顺序写反会导致 distinct 计数错乱。\n- 当 d == n 时第二段滑动循环不执行，初始窗口的 distinct 本身即是答案，因此 best 必须初始化为首个窗口的 distinct。",
+          "annotated_code_notes": "读入数组并按 `max(k, max(a)) + 1` 开辟 `freq` 桶数组；先统计首个窗口 `[0, d - 1]`，再逐格右移同步增删首尾元素并维护最小种类数 `best`。",
+          "pattern_mantra": "定长滑窗桶计数，零升一增一降减；首窗奠基逐格移，多测清桶线性完。"
+        }
+      },
+      {
+        "approach_name": "元素首现贡献区间 + 差分数组离线统计法",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <map>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int t;\n    if (!(cin >> t)) return 0;\n\n    while (t--) {\n        int n, k, d;\n        cin >> n >> k >> d;\n        int num_windows = n - d + 1;\n        vector<int> diff(static_cast<size_t>(num_windows + 1), 0);\n        map<int, int> last_pos;\n\n        for (int i = 0; i < n; ++i) {\n            int val;\n            cin >> val;\n            int prev_idx = -1;\n            auto it = last_pos.find(val);\n            if (it != last_pos.end()) {\n                prev_idx = it->second;\n                it->second = i;\n            } else {\n                last_pos.emplace(val, i);\n            }\n\n            int left_start = max({0, prev_idx + 1, i - d + 1});\n            int right_start = min(num_windows - 1, i);\n            if (left_start <= right_start) {\n                ++diff[static_cast<size_t>(left_start)];\n                --diff[static_cast<size_t>(right_start + 1)];\n            }\n        }\n\n        int cur = 0;\n        int best = d;\n        for (int l = 0; l < num_windows; ++l) {\n            cur += diff[static_cast<size_t>(l)];\n            if (cur < best) best = cur;\n        }\n        cout << best << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "转换统计视角：不再「固定窗口数不同元素」，而是「固定每个位置的元素，反算它能作为区间内首次出现而贡献 `+1` 的所有窗口起点范围」。",
+          "brute_force_bottleneck": "若按元素值域 $k$ 开桶，当进阶版（如 CF1225B2 或 $k \\le 10^9$）值域很大且有多组数据时，每组初始化 $O(k)$ 桶数组会超时或爆内存。",
+          "core_insight_walkthrough": "记窗口 $W_l = [l, l + d - 1]$（$0 \\le l \\le n - d$）。位置 $i$ 的元素 $a_i$ 是该值在 $W_l$ 中的**最左出现**，当且仅当：$i$ 落在 $W_l$ 内（即 $i - d + 1 \\le l \\le i$），且该值上一次出现位置 `prev_idx` 严格位于 $l$ 左侧（即 $l \\ge \\text{prev\\_idx} + 1$）。联立窗口合法范围 $0 \\le l \\le n - d$，可知位置 $i$ 恰好对连续的窗口起点区间 $[L_i, R_i]$ 各贡献 `+1`，其中 $L_i = \\max(0, \\text{prev\\_idx} + 1, i - d + 1)$、$R_i = \\min(n - d, i)$。用 `map<int, int>` 记录各值上一次出现位置，并用差分数组 $O(1)$ 完成区间加 1，最后做一次前缀和即得全部 $n - d + 1$ 个窗口的精确不同元素数，取最小值即可！",
+          "pitfalls": "- 必须判断 left_start <= right_start 后再修改差分数组，当同一元素密集重复出现（prev_idx + 1 > n - d）时贡献区间可能为空。\n- 差分数组长度必须开到 num_windows + 1，防止 right_start == num_windows - 1 时访问 diff[right_start + 1] 越界。\n- 使用有序 map 替代未加盐的 unordered_map，可避免 Codeforces 刻意构造的哈希冲突数据导致退化。",
+          "annotated_code_notes": "流式读入每个 `val` 并由 `last_pos` 查得 `prev_idx`，计算其首现有效窗口起点段 `[left_start, right_start]` 后在 `diff` 上执行区间加 1，最后前缀和扫描求最小值。",
+          "pattern_mantra": "正难则反算贡献，首现区间唯一定；差分加一前缀扫，无关值域皆从容。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "22e3358e-5399-4a95-98d0-0f46b0b928b2",
+    "pid": "CF124A",
+    "code": "CF124A",
+    "slug": "qy-cf124a-1755",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "不等式区间交集 O(1) 闭式公式法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_10_math_funcs",
+          "p0_04_operators"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, a, b;\n    if (!(cin >> n >> a >> b)) return 0;\n\n    int min_pos = max(a + 1, n - b);\n    int valid_positions = max(0, n - min_pos + 1);\n    cout << valid_positions << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "队列共 $n$ 人（从前到后编号 $1 \\sim n$）。某人前面至少有 $a$ 人、后面至多有 $b$ 人，求他可能站立的位置总数。",
+          "brute_force_bottleneck": "虽可从 1 到 $n$ 逐个检查，但若将 $n$ 放大至 $10^{18}$，线性枚举立刻超时；通过简单的不等式化简可直接一步求出精确闭式解。",
+          "core_insight_walkthrough": "设站立位置为 $p \\in [1, n]$，则其前面恰好有 $p - 1$ 人，后面恰好有 $n - p$ 人。两个约束分别等价于：$p - 1 \\ge a \\iff p \\ge a + 1$，以及 $n - p \\le b \\iff p \\ge n - b$。同时满足两者即 $p \\in [\\max(a + 1, n - b), n]$，该整数闭区间的长度为 $\\max(0, n - \\max(a + 1, n - b) + 1)$（亦等价于 $\\max(0, \\min(n - a, b + 1))$）。",
+          "pitfalls": "- 「前面不少于 a 人」对应位置下界 p >= a + 1，而不是 p >= a；「后面不多于 b 人」同样给出了下界 p >= n - b，而不是上界。\n- 计算闭区间 [L, R] 整点数必须加 1（R - L + 1），漏掉 +1 会导致整体答案少 1。\n- 外层套上 max(0, ...) 可兼容 a >= n 或 n == 0 等极端边界，防止出现负数输出。",
+          "annotated_code_notes": "由两约束直接求位置下界 `min_pos = max(a + 1, n - b)`，再输出闭区间 `[min_pos, n]` 的非负整数个数 `max(0, n - min_pos + 1)`。",
+          "pattern_mantra": "前满艾人下加一，后限比人恩减比；两下取大至队尾，区间计数莫忘一。"
+        }
+      },
+      {
+        "approach_name": "队列位置逐一枚举与前后人数直验法",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 0",
+        "required_node_codes": [
+          "p0_10_math_funcs",
+          "p0_06_single_loop"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, a, b;\n    if (!(cin >> n >> a >> b)) return 0;\n\n    int count_valid = 0;\n    for (int pos = 1; pos <= n; ++pos) {\n        int in_front = pos - 1;\n        int behind = n - pos;\n        if (in_front >= a && behind <= b) {\n            ++count_valid;\n        }\n    }\n    cout << count_valid << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "由于队列总人数 $n \\le 100$，可以直接按定义枚举队中每一个可能站位 $1, 2, \\dots, n$，逐一检查前后人数是否同时符合条件。",
+          "brute_force_bottleneck": "在数学推导不熟练时硬套公式容易把 `a + 1`、`n - b` 记反；当数据规模极小（$n \\le 100$）时，直接按题意模拟验证既不易出错，也是检验闭式公式正确性的最佳对拍工具。",
+          "core_insight_walkthrough": "用 1-based 下标 `pos` 从 `1` 遍历到 `n`：第 `pos` 号位置前方有 `in_front = pos - 1` 人，后方有 `behind = n - pos` 人。直接按照题面中文语义判定 `in_front >= a && behind <= b`，每满足一次计数器 `count_valid` 加 1。总循环不超过 100 次，空间 $O(1)$，天然对所有边界条件（如 $a = 0$、$b = 0$、$a \\ge n$）零特判成立。",
+          "pitfalls": "- 队列编号从 1 开始到 n 结束（pos <= n），如果写成 0 到 n - 1 则前方人数为 pos、后方人数为 n - 1 - pos，两者必须保持一致。\n- 「不少于」是 >=、「不多于」是 <=，切忌漏掉等号写成严格不等式 > 或 <。\n- 计数器 count_valid 必须初始化为 0，不能遗漏初始化导致输出随机垃圾值。",
+          "annotated_code_notes": "单层循环枚举 `pos = 1..n`，直接计算 `in_front = pos - 1` 与 `behind = n - pos` 并按题意双条件计数输出。",
+          "pattern_mantra": "百人小队直枚举，前减一兮后恩减；不少大于等于验，不多小于等于全。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "52a09991-6954-44e3-9984-e05c14cd2c2b",
+    "pid": "CF259A",
+    "code": "CF259A",
+    "slug": "qy-cf259a-1980",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "循环不变量与交替模式直接判定法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    bool ok = true;\n    for (int r = 0; r < 8; ++r) {\n        string row;\n        if (!(cin >> row)) return 0;\n        if (row != \"WBWBWBWB\" && row != \"BWBWBWBW\") {\n            ok = false;\n        }\n    }\n\n    cout << (ok ? \"YES\\n\" : \"NO\\n\");\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $8 \\times 8$ 的黑白（`W`/`B`）棋盘，允许对任意行做任意次循环右移。判断是否能将其变为左上角为 `W` 且相邻格子异色的标准国际象棋棋盘。",
+          "brute_force_bottleneck": "试图用 BFS 搜索全部 $8^8 = 16\\,777\\,216$ 种各行位移组合既完全没有必要，又会浪费大量时间与空间。",
+          "core_insight_walkthrough": "每行的操作彼此独立，且循环右移保持该行 8 个字符在「环」上的相邻关系不变。标准棋盘的奇数行必须是 `WBWBWBWB`，偶数行必须是 `BWBWBWBW`，而这两种串恰能通过 1 次循环右移相互转化！反过来，如果某行在环上存在相邻同色（`WW` 或 `BB`），则无论怎么循环移位都无法消除。因此整张棋盘有解的充要条件是：全部 8 行各自均等于 `WBWBWBWB` 或 `BWBWBWBW`。",
+          "pitfalls": "- 必须读完全部 8 行后再输出（或确认每行状态），不要因为某行已合法就提前结束漏判后面行。\n- 题目对首尾相邻颜色同样有要求：例如 \"BWBWBWBB\" 虽然前 7 格交替，但最后两格同色，直接与两种完整模式串比对可一次性杜绝漏检。\n- 本题采用 default 精确文本比对，请严格按样例输出全大写 YES 或 NO。",
+          "annotated_code_notes": "循环读入 8 行长度为 8 的字符串，若任意一行既非 `\"WBWBWBWB\"` 也非 `\"BWBWBWBW\"` 则标记 `ok = false`，最后输出 `YES` 或 `NO`。",
+          "pattern_mantra": "循环移位环不变，黑白交替唯两型；八行逐一全匹配，无需搜索立分明。"
+        }
+      },
+      {
+        "approach_name": "逐行循环右移模拟对齐标准棋盘法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\nusing namespace std;\n\nstatic bool can_match_by_right_shift(string row, const string& target) {\n    for (int shift = 0; shift < 8; ++shift) {\n        if (row == target) return true;\n        rotate(row.rbegin(), row.rbegin() + 1, row.rend());\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    bool possible = true;\n    for (int r = 0; r < 8; ++r) {\n        string row;\n        if (!(cin >> row)) return 0;\n\n        string target(8, 'W');\n        for (int c = 0; c < 8; ++c) {\n            target[static_cast<size_t>(c)] = (((r + c) & 1) == 0) ? 'W' : 'B';\n        }\n        if (!can_match_by_right_shift(row, target)) {\n            possible = false;\n        }\n    }\n\n    cout << (possible ? \"YES\\n\" : \"NO\\n\");\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "利用各行操作相互独立的性质，显式构造出标准棋盘第 $r$ 行的目标串，再对每行直接模拟 $0 \\sim 7$ 次循环右移检验是否可达。",
+          "brute_force_bottleneck": "手写循环右移若下标搬运方向写错（写成左移或覆盖未保存的末尾字符）易引入实现 Bug；同时若跨行联合枚举则会指数膨胀至 $8^8$。",
+          "core_insight_walkthrough": "先按标准棋盘坐标公式 `(r + c) % 2 == 0 ? 'W' : 'B'` 生成第 $r$ 行的唯一目标状态 `target`。由于行内变换不影响其他行，只需检验当前行 `row` 经过 $0, 1, \\dots, 7$ 次循环右移后能否等于 `target`。使用 `<algorithm>` 中的 `rotate(row.rbegin(), row.rbegin() + 1, row.rend())` 可一步完成原地循环右移 1 位。全部 8 行均可对齐则输出 `YES`，否则输出 `NO`。",
+          "pitfalls": "- 循环右移 0 次（保持原样）也是合法方案，必须先判断 row == target 再执行 rotate。\n- 使用 std::rotate 做右移时应对反向迭代器 rbegin/rend 操作（或等价正向 rotate(begin, end - 1, end)），切勿错写为左移。\n- 本题采用 default 精确文本比对，请严格输出全大写 YES 或 NO，避免大小写不符。",
+          "annotated_code_notes": "对每一行 `r = 0..7` 按奇偶坐标生成标准目标行 `target`，调用 `can_match_by_right_shift` 尝试全部 8 次循环右移判定该行是否可达。",
+          "pattern_mantra": "各行独立造靶串，原位右旋试八番；八行尽合方称可，直演操作最心安。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "c43b7b0b-d3c4-47cc-a6a3-beb35e019c88",
+    "pid": "CF816A",
+    "code": "CF816A",
+    "slug": "qy-cf816a-2074",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "时钟逐分钟步进模拟推进法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\nusing namespace std;\n\nstatic bool is_palindrome_time(int hh, int mm) {\n    return (hh / 10 == mm % 10) && (hh % 10 == mm / 10);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int hh, mm;\n    char colon;\n    if (!(cin >> hh >> colon >> mm)) return 0;\n\n    int waited = 0;\n    while (!is_palindrome_time(hh, mm)) {\n        ++waited;\n        ++mm;\n        if (mm == 60) {\n            mm = 0;\n            hh = (hh + 1) % 24;\n        }\n    }\n\n    cout << waited << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 24 小时制时刻 `hh:mm`（$00 \\le hh \\le 23, 00 \\le mm \\le 59$），求最少需要经过多少分钟（可为 0），使时钟字符串成为回文串（即小时的十位等于分钟的个位、小时的个位等于分钟的十位）。",
+          "brute_force_bottleneck": "手工按小时分情况讨论跨午夜 `23:33 -> 00:00` 及跳过非法分钟段 `06:60..09:90`、`16:61..19:91` 极易遗漏分支条件（如误把 `05:51` 的下一个回文算成 `06:60`）。",
+          "core_insight_walkthrough": "一天总共只有 $24 \\times 60 = 1440$ 分钟，且 `00:00` 必定是回文时刻，故答案至多不超过 `250` 分钟（出现于 `05:51 -> 10:01` 与 `15:52 -> 20:02`）。用 `cin >> hh >> colon >> mm` 直接提取小时与分钟，每次检查 `hh / 10 == mm % 10 && hh % 10 == mm / 10`；若非回文则按真实时钟规则推进 1 分钟（满 60 分进 1 小时，满 24 小时归 0），首次命中时累计步数 `waited` 即为最优解。",
+          "pitfalls": "- 必须先检查初始时刻是否已是回文再推进分钟，确保如 13:31、00:00 正确输出 0 而非等到下一个回文时刻。\n- 小时满 24 必须对 24 取模归零（23:59 -> 00:00），不能让 hh 变成 24。\n- 回文判断针对两位补零格式，如 5:50 对应 05:50（十位为 0、个位为 5），用整除 10 与模 10 拆位天然包含前导零。",
+          "annotated_code_notes": "用格式化流提取读入 `hh`、冒号 `colon`、`mm`，在 `while (!is_palindrome_time(hh, mm))` 中按 60 进制分钟和 24 进制小时步进累加 `waited` 并输出。",
+          "pattern_mantra": "一日千四步有限，先判后进免分支；十位配个防漏零，逢六十进满廿四。"
+        }
+      },
+      {
+        "approach_name": "预处理全天合法回文时刻表 + 二分查找（lower_bound）",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n\n    int cur_hh = (s[0] - '0') * 10 + (s[1] - '0');\n    int cur_mm = (s[3] - '0') * 10 + (s[4] - '0');\n    int cur_total = cur_hh * 60 + cur_mm;\n\n    vector<int> palindromes;\n    palindromes.reserve(17);\n    for (int h = 0; h < 24; ++h) {\n        int rev_m = (h % 10) * 10 + (h / 10);\n        if (rev_m < 60) {\n            palindromes.push_back(h * 60 + rev_m);\n        }\n    }\n    palindromes.push_back(24 * 60); // next day's 00:00 sentinel\n\n    auto it = lower_bound(palindromes.begin(), palindromes.end(), cur_total);\n    cout << (*it - cur_total) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将一天 24 小时内全部合法的回文时刻映射为距 `00:00` 的有序分钟数集合，求大于等于当前时刻的最小元素差值。",
+          "brute_force_bottleneck": "当需要处理大量查询（如 $Q = 10^5$ 组时间询问）或时间进制变大时，每次询问逐分钟模拟会出现重复扫描，预先生成有序目标表再二分查找能将单次询问降至对数级。",
+          "core_insight_walkthrough": "对于每个小时 $h \\in [0, 23]$，唯一能与它组成回文的分钟数是反转两位后的 `rev_m = (h % 10) * 10 + (h / 10)`；当且仅当 `rev_m < 60` 时 `h * 60 + rev_m` 是合法回文时刻（全天共 16 个，且按 $h$ 递增自然有序）。在表尾追加次日 `00:00` 对应的哨兵 `24 * 60 = 1440` 处理跨午夜情形后，用 `std::lower_bound` 定位首个 $\\ge \\text{cur\\_total}$ 的元素，`*it - cur_total` 即为精确答案。",
+          "pitfalls": "- 必须检验反转后的分钟 rev_m < 60，及时剔除 06:60、07:70、19:91 等非法时刻。\n- 别忘了在有序表末尾追加哨兵 1440（次日 00:00），否则当输入大于 23:32（如 23:59）时 lower_bound 会返回 end() 导致解引用越界。\n- 必须使用 lower_bound（>=）而非 upper_bound（>），这样当前时刻本身为回文时能正确得出差值 0。",
+          "annotated_code_notes": "由字符串 `s` 解析当前总分钟数 `cur_total`，枚举 `h = 0..23` 生成升序合法回文分钟表并追加 `1440` 哨兵，再用 `lower_bound` 直接得出等待时长。",
+          "pattern_mantra": "反转小时筛合法，十六回文自然序；表尾哨兵跨零点，二分定位一减毕。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "8e2582bf-92b8-40ef-9478-0e1612d66902",
+    "pid": "CF886B",
+    "code": "CF886B",
+    "slug": "qy-cf886b-2092",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "从右向左倒序扫描首次出现去重法",
+        "time_complexity": "O(n + max(a))",
+        "space_complexity": "O(n + max(a))",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<int> visits(static_cast<size_t>(n));\n    int max_id = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> visits[static_cast<size_t>(i)];\n        if (visits[static_cast<size_t>(i)] > max_id) {\n            max_id = visits[static_cast<size_t>(i)];\n        }\n    }\n\n    vector<char> seen(static_cast<size_t>(max_id + 1), 0);\n    int oldest_cafe = visits[0];\n    for (int i = n - 1; i >= 0; --i) {\n        int id = visits[static_cast<size_t>(i)];\n        if (!seen[static_cast<size_t>(id)]) {\n            seen[static_cast<size_t>(id)] = 1;\n            oldest_cafe = id;\n        }\n    }\n\n    cout << oldest_cafe << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "给定按时间顺序记录的 $n$（$1 \\le n \\le 2 \\cdot 10^5$）次咖啡馆访问编号 $a_1, \\dots, a_n$（$0 \\le a_i \\le 2 \\cdot 10^5$）。求那家「最后一次被访问的时刻最早」的咖啡馆编号。",
+          "brute_force_bottleneck": "对每家咖啡馆分别向后查找其末次出现位置需要 $O(n^2)$，在 $n = 2 \\cdot 10^5$ 下必然超时。",
+          "core_insight_walkthrough": "设咖啡馆 $x$ 的最后一次访问下标为 $L(x)$，题目要求 $\\arg\\min_x L(x)$。如果我们把访问日志从最晚的 $i = n - 1$ 倒序扫到最早的 $i = 0$，并用布尔数组 `seen` 标记已经遇到过的咖啡馆，那么每家咖啡馆 $x$ **第一次**被标记的时刻恰好就是 $i = L(x)$！由于下标 $i$ 严格递减，整个倒序扫描过程中**最后一次**触发 `!seen[id]` 的咖啡馆，其 $L(x)$ 必然全局最小。因此每次遇到未标记编号直接覆盖 `oldest_cafe = id` 即可！",
+          "pitfalls": "- 咖啡馆编号允许为 0（0 <= a_i <= 2e5），绝不能用 0 作为「未访问」哨兵，也不可漏掉编号 0。\n- 倒序扫描循环条件必须是 i >= 0 且循环变量使用有符号 int，使用无符号 size_t 倒减会在 0 处下溢死循环。\n- seen 数组按 max_id + 1 动态开空间，避免硬编码较小上界越界，也省去多余内存。",
+          "annotated_code_notes": "读入完整访问序列并记录最大编号 `max_id`，随后从 `n - 1` 倒序扫至 `0`，每次遇见尚未标记的咖啡馆即置 `seen[id] = 1` 并覆盖答案 `oldest_cafe`。",
+          "pattern_mantra": "末次最早逆向寻，从尾扫头标初逢；越晚入表越久远，末个新客即真容。"
+        }
+      },
+      {
+        "approach_name": "编号-时间戳二元组排序与分组取末次极小法",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p2_01_struct_custom_sort"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) return 0;\n\n    vector<pair<int, int>> records(static_cast<size_t>(n));\n    for (int i = 0; i < n; ++i) {\n        int id;\n        cin >> id;\n        records[static_cast<size_t>(i)] = {id, i};\n    }\n\n    sort(records.begin(), records.end());\n\n    int best_time = n;\n    int best_id = records[0].first;\n    for (int j = 0; j < n; ++j) {\n        bool is_group_last = (j + 1 == n) ||\n            (records[static_cast<size_t>(j)].first != records[static_cast<size_t>(j + 1)].first);\n        if (is_group_last && records[static_cast<size_t>(j)].second < best_time) {\n            best_time = records[static_cast<size_t>(j)].second;\n            best_id = records[static_cast<size_t>(j)].first;\n        }\n    }\n\n    cout << best_id << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "脱离咖啡馆编号值域上限的限制，把每次访问建模为 `(咖啡馆编号, 访问时间戳)` 二元组，统一聚合同店记录并提取末次时间戳最早者。",
+          "brute_force_bottleneck": "当咖啡馆编号不再局限于 $[0, 2 \\cdot 10^5]$ 而扩至 $10^9$ 时，按值域开桶会直接爆内存；而使用默认 `unordered_map` 在 Codeforces 上存在被定向构造哈希冲突卡至 $O(n^2)$ 的风险。",
+          "core_insight_walkthrough": "将第 $i$ 次访问存为 `pair<int, int>{id, i}` 后执行 `std::sort`：排序默认先按 `id` 升序将同一咖啡馆的全部记录聚合到连续段，段内再按时间戳 `i` 升序排列。因此每个连续段的**最后一个元素**（满足 `j + 1 == n || records[j].first != records[j + 1].first`）就精确代表该咖啡馆的最后一次访问时刻！遍历所有段尾元素，取 `.second` 最小者对应的 `.first` 即为答案，全程不依赖值域且绝无哈希冲突风险。",
+          "pitfalls": "- 必须取每个相同编号分组的「最后一个」元素（最大时间戳），若误取分组首元素会变成求首次访问最早者（永远输出 a[0]）。\n- 判定分组末尾时先写 j + 1 == n 短路，避免在最后一项访问 records[j + 1] 越界。\n- best_time 初始值设为 n（严格大于最大合法下标 n - 1），确保首组结果必能正确刷新 best_id。",
+          "annotated_code_notes": "将每次访问记录为 `{id, i}` 并排序，使相同编号按时间戳升序成组；扫描识别每个组尾记录，维护最小末次时间戳对应的 `best_id` 并输出。",
+          "pattern_mantra": "编时成对排序聚，同店末项即终访；遍历组尾求最小，无关值域抗哈希。"
+        }
+      }
+    ]
+  },
+  {
+    "id": "0c4cf19f-cc18-431f-ab6a-56afa9a650ba",
+    "pid": "CF90A",
+    "code": "CF90A",
+    "slug": "qy-cf90a-2087",
+    "bucket": "qy_dirty_out",
+    "sub_category": "qy_corrupted_or_shifted_out",
+    "checker_type": "default",
+    "repair_dirty_out": true,
+    "solutions": [
+      {
+        "approach_name": "分颜色独立末班车时刻 O(1) 数学公式法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p0_04_operators"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    array<int, 3> cnt{};\n    if (!(cin >> cnt[0] >> cnt[1] >> cnt[2])) return 0;\n\n    int finish_time = 0;\n    for (int color = 0; color < 3; ++color) {\n        if (cnt[static_cast<size_t>(color)] == 0) continue;\n        int cars_needed = (cnt[static_cast<size_t>(color)] + 1) / 2;\n        int last_boarding = color + 3 * (cars_needed - 1);\n        finish_time = max(finish_time, last_boarding + 30);\n    }\n\n    cout << finish_time << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "缆车按红（0 分首发）、绿（1 分）、蓝（2 分）循环每分钟到达一辆，每辆最多载 2 人，上山需 30 分钟。三组学生人数为 $r, g, b$（$0 \\le r, g, b \\le 100$，$r + g + b > 0$）且各只乘对应颜色车，求全员登顶的最短总时间。",
+          "brute_force_bottleneck": "当某组人数扩至 $10^9$ 时，按分钟模拟每辆缆车必然超时；且若不考虑某颜色人数为 0 的情形而盲目套公式，在扩展场景下容易产生语义漏洞。",
+          "core_insight_walkthrough": "三种颜色的缆车与乘客互不干扰：颜色 $c \\in \\{0, 1, 2\\}$（依次代表红、绿、蓝）的第 $k$ 辆车（$k \\ge 1$）恰好在第 $c + 3(k - 1)$ 分钟到达山脚。贪心让每辆车尽可能坐满 2 人，则有 $m > 0$ 名乘客的颜色组共需 $k = \\lceil m / 2 \\rceil = (m + 1) / 2$ 辆车，该组最后一人在第 $c + 3(k - 1)$ 分钟上车、于 $+ 30$ 分钟后抵达山顶。对所有人数非零的颜色组取登顶时刻的最大值，即为全员到齐的最短时间。",
+          "pitfalls": "- 必须特判 cnt[color] == 0 时跳过该颜色（没人坐车不需要等待该颜色缆车），保证逻辑严谨且即使全 0 输入也不出负时刻。\n- 向上取整 ceil(m / 2) 用整型写成 (m + 1) / 2，不能写成 m / 2（奇数人会漏算最后 1 人）。\n- 红、绿、蓝首发时刻分别是 0、1、2 分钟（不是 1、2、3），第 1 辆车等待时间为 0 而非 3，故公式中是 3 * (cars_needed - 1)。",
+          "annotated_code_notes": "将 `r, g, b` 放入数组 `cnt[0..2]`，对每个非零组计算所需班次 `(cnt[c] + 1) / 2` 及末班抵达时间 `c + 3 * (cars - 1) + 30`，取最大值输出。",
+          "pattern_mantra": "三色独立各贪满，半数上取定班次；首发零一二周期三，末班加卅取最迟。"
+        }
+      },
+      {
+        "approach_name": "逐分钟缆车时间轴离散事件模拟法",
+        "time_complexity": "O(r + g + b)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int rem[3];\n    if (!(cin >> rem[0] >> rem[1] >> rem[2])) return 0;\n\n    int minute = 0;\n    int last_board = -1;\n    while (rem[0] > 0 || rem[1] > 0 || rem[2] > 0) {\n        int color = minute % 3;\n        if (rem[color] > 0) {\n            rem[color] = max(0, rem[color] - 2);\n            last_board = minute;\n        }\n        ++minute;\n    }\n\n    cout << (last_board == -1 ? 0 : last_board + 30) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "由于 $r, g, b \\le 100$，最多经历约 150 分钟即可送完所有学生，可以直接沿时间轴按分钟模拟每辆缆车进站载客的全过程。",
+          "brute_force_bottleneck": "手算偏移量 `27/28/29` 时容易因 0-based 与 1-based 时刻混淆差 1 分钟；按时间轴直演事件既直观零推导负担，又能与数学公式解法互相独立验证。",
+          "core_insight_walkthrough": "维护当前时刻 `minute`（从 `0` 开始）及三组剩余待乘人数 `rem[0..2]`。只要仍有人留在山脚，第 `minute` 分钟进站的缆车颜色必为 `minute % 3`：若该颜色还有等待乘客，则贪心让至多 2 人立即上车（`rem[color] = max(0, rem[color] - 2)`）并刷新末次上车时刻 `last_board = minute`；若无人匹配则缆车空载离站。全部送完后，最后一名上车乘客经 30 分钟抵达山顶，总耗时即为 `last_board + 30`。",
+          "pitfalls": "- 只有当当前颜色确有乘客上车（rem[color] > 0）时才更新 last_board，空车驶过绝不能刷新末次上车时间。\n- 循环结束时 minute 已经自增过 1，不可直接用 minute + 30（否则会多算 1 分钟），应专门记录 last_board + 30。\n- 第一辆红车在 minute = 0 到达而非 minute = 1，起始时刻错设为 1 会使所有答案整体偏大 1。",
+          "annotated_code_notes": "从 `minute = 0` 起逐分钟以 `minute % 3` 判定到站车色，有对应待乘学生则减至多 2 人并记录 `last_board`，循环结束输出 `last_board + 30`。",
+          "pattern_mantra": "零分启程逐分演，模三辨色满二登；空车跳过实登录，末客加卅即全程。"
+        }
+      }
+    ]
+  }
+]
