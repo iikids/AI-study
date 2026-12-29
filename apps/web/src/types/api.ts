@@ -10,6 +10,7 @@ export type StudyMode = 'foundation' | 'sprint';
 export type SprintTargetTier = 'T1_T2' | 'T3_T4' | 'ALL';
 export type QualityTier = 'S' | 'A' | 'B';
 export type CognitiveLevel = 'T1' | 'T2' | 'T3' | 'T4';
+export type ProblemAuditStatus = 'unreviewed' | 'verified' | 'needs_fix';
 export type ClosedLoopStep = 'diagnose' | 'learn' | 'practice' | 'exam';
 export type BootcampTier = 'A' | 'B' | 'C';
 export type BootcampFeasibility = 'reachable' | 'borderline' | 'foundation';
@@ -179,6 +180,7 @@ export interface ProblemSolutionItem {
   target_stage: string;
   required_node_ids?: string[];
   required_node_codes?: string[];
+  required_node_titles?: string[];
   six_part_analysis?: SixPartAnalysis;
   std_code?: string;
   is_verified?: boolean;
@@ -277,6 +279,8 @@ export interface LessonQuickCheckResponse {
   items: LessonQuickCheckGradedItem[];
   unlocked_practice: boolean;
   mastery_score: number;
+  quick_check_pass_required?: number;
+  quick_check_total?: number;
 }
 
 export interface LessonDetail {
@@ -303,6 +307,8 @@ export interface LessonDetail {
   pptx_download_url?: string | null;
   quick_checks?: LessonQuickCheckItem[];
   quick_check_passed?: boolean;
+  quick_check_pass_required?: number;
+  quick_check_total?: number;
   interactive_blocks: InteractiveBlock[];
   video_url: string | null;
   estimated_minutes: number;
@@ -768,7 +774,9 @@ export interface MistakeItem {
 
 export interface AiTutorResponse {
   session_id: string;
-  level: 'L1' | 'L2' | 'L3';
+  level?: 'auto' | 'L1' | 'L2' | 'L3';
+  strategy_used?: 'explain' | 'debug' | 'hint' | 'step_by_step' | string;
+  strategy_label?: string;
   reply: string;
   refused_full_solution: boolean;
   detected_approach?: string | null;
@@ -779,7 +787,10 @@ export interface AiTutorResponse {
 
 export interface AiSessionMessage {
   role: 'user' | 'assistant';
-  level?: 'L1' | 'L2' | 'L3';
+  level?: 'auto' | 'L1' | 'L2' | 'L3';
+  strategy_used?: string;
+  strategy_label?: string;
+  selected_text?: string | null;
   content: string;
   created_at: string;
 }
@@ -1280,6 +1291,7 @@ export interface Curriculum68Node {
   status: NodeMasteryStatus;
   unlocked: boolean;
   auto_skipped?: boolean;
+  needs_refresh?: boolean;
   lesson_id: string | null;
   lesson_title?: string | null;
   lesson_completed?: boolean;
@@ -2074,6 +2086,8 @@ export interface PracticeTopicItem {
   solved: boolean;
   best_score: number;
   attempts?: number;
+  solution_count?: number;
+  audit_status?: ProblemAuditStatus;
 }
 
 export interface PracticeTopicsResponse {
@@ -2081,4 +2095,115 @@ export interface PracticeTopicsResponse {
   total: number;
   limit: number;
   offset: number;
+}
+
+// =========================================================================
+// V7 Quick Placement, Stress Test & Teacher Audit/Multi-Solution Types
+// =========================================================================
+
+export interface QuickPlacementQuestion {
+  id: string;
+  difficulty_tier: number;
+  phase: number;
+  prompt_md: string;
+  code_snippet?: string | null;
+  options: Array<{ key: string; text: string }>;
+}
+
+export interface QuickPlacementHistoryItem {
+  question_id: string;
+  answer: string;
+}
+
+export interface QuickPlacementResponse {
+  status: 'in_progress' | 'completed';
+  question_index?: number;
+  total_questions: number;
+  current_question?: QuickPlacementQuestion | null;
+  history?: QuickPlacementHistoryItem[];
+  correct_count?: number;
+  estimated_phase?: number;
+  estimated_rating?: number;
+  recommended_preset?: DiagnosticPresetCode;
+  recommended_preset_name?: string;
+  recommended_route?: string;
+  summary?: string;
+  items?: Array<{
+    question_id: string;
+    correct: boolean;
+    expected: string;
+    explanation?: string;
+  }>;
+}
+
+export interface StressTestRequest {
+  brute_code: string;
+  sol_code: string;
+  gen_code: string;
+  gen_lang: 'python3' | 'cpp17';
+  rounds?: number;
+  language?: 'cpp17' | 'cpp20' | 'cpp14' | 'python3';
+}
+
+export interface StressTestResponse {
+  matched: boolean;
+  status:
+    | 'MATCHED'
+    | 'MISMATCH'
+    | 'CE'
+    | 'GEN_ERROR'
+    | 'BRUTE_ERROR'
+    | 'SOL_ERROR'
+    | 'TIMEOUT'
+    | string;
+  rounds_run: number;
+  total_rounds: number;
+  round?: number | null;
+  input?: string;
+  brute_output?: string;
+  sol_output?: string;
+  message?: string;
+  compile_output?: string;
+  elapsed_ms?: number;
+}
+
+export interface TeacherProblemListItem extends ProblemListItem {
+  audit_status?: ProblemAuditStatus;
+  audit_notes?: string | null;
+  audited_at?: string | null;
+  audited_by?: string | null;
+  solution_count?: number;
+  verified_solution_count?: number;
+  is_exam_reserved?: boolean;
+  solutions_summary?: Array<{
+    id?: string;
+    approach_name: string;
+    time_complexity?: string;
+    is_verified?: boolean;
+  }>;
+}
+
+export interface TeacherProblemsResponse {
+  items: TeacherProblemListItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  summary?: {
+    total: number;
+    verified: number;
+    unreviewed: number;
+    needs_fix: number;
+    exam_reserved: number;
+    multi_solution: number;
+  };
+}
+
+export interface TeacherProblemDetail extends ProblemDetail {
+  audit_status?: ProblemAuditStatus;
+  audit_notes?: string | null;
+  audited_at?: string | null;
+  audited_by?: string | null;
+  is_exam_reserved?: boolean;
+  solution_count?: number;
+  verified_solution_count?: number;
 }

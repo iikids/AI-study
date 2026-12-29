@@ -364,7 +364,7 @@ async def build_curriculum_68(
     node_ids = [n["id"] for n in static_nodes]
     lesson_ids = [n["lesson_id"] for n in static_nodes if n["lesson_id"]]
 
-    mastery_map: dict[str, tuple[float, int]] = {}
+    mastery_map: dict[str, tuple[float, int, datetime | None]] = {}
     comp_map: dict[str, bool] = {}
     quick_passed_map: dict[str, bool] = {}
     override_ids: set[str] = set()
@@ -372,13 +372,18 @@ async def build_curriculum_68(
     if user is not None and node_ids:
         m_rows = (
             await db.execute(
-                select(UserMastery.node_id, UserMastery.mastery_score, UserMastery.attempts_count).where(
+                select(
+                    UserMastery.node_id,
+                    UserMastery.mastery_score,
+                    UserMastery.attempts_count,
+                    UserMastery.updated_at,
+                ).where(
                     UserMastery.user_id == user.id,
                     UserMastery.node_id.in_(node_ids),
                 )
             )
         ).all()
-        mastery_map = {nid: (float(sc or 0.0), int(att or 0)) for nid, sc, att in m_rows}
+        mastery_map = {nid: (float(sc or 0.0), int(att or 0), upd) for nid, sc, att, upd in m_rows}
 
         if lesson_ids:
             c_rows = (
@@ -408,7 +413,7 @@ async def build_curriculum_68(
     def _prereq_satisfied(pid: str) -> bool:
         if pid in override_ids:
             return True
-        if mastery_map.get(pid, (0.0, 0))[0] >= 40.0:
+        if mastery_map.get(pid, (0.0, 0, None))[0] >= 40.0:
             return True
         p_lid = lid_by_nid.get(pid)
         return bool(p_lid and (quick_passed_map.get(p_lid, False) or comp_map.get(p_lid, False)))
@@ -417,13 +422,21 @@ async def build_curriculum_68(
     mastered_total = 0
     learning_total = 0
     current_node_id: str | None = None
+    now_utc = datetime.now(timezone.utc)
 
     for item in static_nodes:
         nid = item["id"]
         lid = item["lesson_id"]
-        score, attempts = mastery_map.get(nid, (0.0, 0))
+        score, attempts, m_updated = mastery_map.get(nid, (0.0, 0, None))
         score_r = round(score, 1)
         st = mastery_status(score_r, attempts)
+        m_updated_utc = as_utc(m_updated)
+        # V7: Mastered nodes untouched for > 30 days are flagged for gentle SRS refresh
+        needs_refresh = bool(
+            st == "mastered"
+            and m_updated_utc is not None
+            and (now_utc - m_updated_utc) > timedelta(days=30)
+        )
         if st == "mastered":
             mastered_total += 1
         elif st == "learning":
@@ -451,6 +464,7 @@ async def build_curriculum_68(
             "summary": item["summary"],
             "mastery_score": score_r,
             "status": st,
+            "needs_refresh": needs_refresh,
             "unlocked": unlocked,
             "auto_skipped": score_r >= 80.0,
             "lesson_id": lid,

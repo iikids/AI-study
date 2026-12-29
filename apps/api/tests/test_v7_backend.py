@@ -1,0 +1,1306 @@
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from sqlalchemy import select
+
+from app.core.database import ensure_v7_schema_columns, get_session_factory
+from app.core.security import hash_password
+from app.models.entities import (
+    AIProvider,
+    Exam,
+    ExamAttempt,
+    KnowledgeNode,
+    Lesson,
+    MistakeBook,
+    MistakeReflection,
+    Problem,
+    ProblemKnowledgeNode,
+    ProblemSolution,
+    Submission,
+    Tenant,
+    User,
+    UserMastery,
+    UserNodeOverride,
+)
+from app.seed_v5_learn import _sync_v6_handout_media
+from app.services.adaptive_engine import update_mastery_on_submission
+from app.services.ai_gateway import call_openai_compatible
+from app.services.cpp_error_translator import translate_cpp_error
+from app.services.exam_score_estimator import estimate_student_exam_readiness
+from app.services.judge_client import judge_client
+from app.services.normalizers import grade_quick_checks, quick_check_pass_required
+from app.services.smart_exam_service import select_problem_for_slot
+from app.services.v3_helpers import TZ_SHANGHAI, build_curriculum_68
+from tests.conftest import login_as
+
+
+async def _create_user(
+    username: str,
+    *,
+    role: str = "student",
+    oi_rating: int = 800,
+    assigned_track_code: str = "oi_csp_j",
+) -> str:
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        u = User(
+            tenant_id=tenant.id,
+            username=username,
+            display_name=f"V7测试-{username}",
+            password_hash=hash_password("Pass1234!"),
+            role=role,
+            assigned_track_code=assigned_track_code,
+            target_track_code=assigned_track_code,
+            oi_rating=oi_rating,
+            impl_rating=oi_rating,
+            model_rating=oi_rating,
+            thinking_rating=oi_rating,
+            opt_rating=oi_rating,
+            theory_rating=oi_rating,
+        )
+        db.add(u)
+        await db.commit()
+        return u.id
+
+
+# ---------------------------------------------------------------------------
+# 1. AI Tutor Overhaul: 4096 Truncation Retry + Auto-Router + 10-Turn Memory
+#    + Highlight-to-Ask + Python3 & ASan/UBSan Error Translator
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_v7_ai_truncation_retry_and_auto_router(client: httpx.AsyncClient) -> None:
+    uid_low = await _create_user("v7_tutor_low", oi_rating=760, assigned_track_code="oi_cpp_0")
+    await _create_user("v7_tutor_high", oi_rating=1850, assigned_track_code="oi_noip")
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        lesson = (
+            await db.execute(select(Lesson).where(Lesson.tenant_id == tenant.id).limit(1))
+        ).scalar_one()
+        problem = (
+            await db.execute(
+                select(Problem)
+                .where(Problem.tenant_id == tenant.id, Problem.kind == "oi_code")
+                .limit(1)
+            )
+        ).scalar_one()
+
+        # Seed a MistakeReflection so profile injection pulls top-2 pitfalls
+        db.add(
+            MistakeReflection(
+                tenant_id=tenant.id,
+                user_id=uid_low,
+                problem_id=problem.id,
+                tag="overflow_oob",
+                note="int 溢出",
+            )
+        )
+
+        # Configure mock OpenAI-compatible provider
+        provider = AIProvider(
+            tenant_id=tenant.id,
+            name="v7-mock-deepseek",
+            provider_type="openai_compatible",
+            base_url="https://mock-v7-llm.local/v1",
+            api_key="dummy-test-token",
+            model_name="deepseek-flash",
+            purpose="tutor",
+            is_default=True,
+            is_active=True,
+            daily_token_limit_per_student=500000,
+        )
+        # Deactivate any other default provider for deterministic selection
+        other_provs = (
+            await db.execute(select(AIProvider).where(AIProvider.tenant_id == tenant.id))
+        ).scalars().all()
+        for op in other_provs:
+            op.is_default = False
+        db.add(provider)
+        await db.commit()
+
+    captured_payloads: list[dict[str, Any]] = []
+
+    with respx.mock(assert_all_called=False) as mock_http:
+        call_idx = {"n": 0}
+
+        def _responder(request: httpx.Request) -> httpx.Response:
+            import json as _json
+
+            body = _json.loads(request.content.decode("utf-8"))
+            captured_payloads.append(body)
+            call_idx["n"] += 1
+            if call_idx["n"] == 1:
+                # Simulate deepseek-flash truncated reply (finish_reason == "length")
+                return httpx.Response(
+                    200,
+                    json={
+                        "choices": [
+                            {
+                                "finish_reason": "length",
+                                "message": {"content": "首先我们来看状态转移方程 $dp[i]$"},
+                            }
+                        ],
+                        "usage": {"prompt_tokens": 50, "completion_tokens": 100},
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "finish_reason": "stop",
+                            "message": {
+                                "content": "完整讲解：设状态 $dp[i]$ 表示前 $i$ 项最优值，请检查边界 $i=0$。"
+                            },
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 80, "completion_tokens": 60},
+                },
+            )
+
+        mock_http.post("https://mock-v7-llm.local/v1/chat/completions").mock(side_effect=_responder)
+
+        # 1a. Verify call_openai_compatible retries on finish_reason == "length"
+        text, pt, ct = await call_openai_compatible(
+            base_url="https://mock-v7-llm.local/v1",
+            api_key="dummy-test-token",
+            model_name="deepseek-flash",
+            messages=[{"role": "user", "content": "讲一下 DP"}],
+            max_tokens=1024,
+        )
+        assert "完整讲解" in text
+        assert len(captured_payloads) == 2
+        assert captured_payloads[1]["max_tokens"] >= 4096
+
+        # 1b. Auto-router + Highlight-to-Ask + 10-turn memory via HTTP API
+        hdr_low = await login_as(client, "v7_tutor_low", "Pass1234!")
+        hdr_high = await login_as(client, "v7_tutor_high", "Pass1234!")
+
+        # Highlight-to-Ask -> strategy_used="explain", strategy_label="详解"
+        r1 = await client.post(
+            "/api/v1/ai/tutor",
+            headers=hdr_low,
+            json={
+                "lesson_id": lesson.id,
+                "message": "帮我解释一下这句话",
+                "selected_text": "数组下标从 0 开始，长度为 n 时合法范围是 [0, n-1]",
+                "action_hint": "explain",
+            },
+        )
+        assert r1.status_code == 200
+        d1 = r1.json()
+        assert d1["strategy_used"] == "explain"
+        assert d1["strategy_label"] == "详解"
+        sess_id = d1["session_id"]
+
+        # Follow-up in same session -> debug intent
+        r2 = await client.post(
+            "/api/v1/ai/tutor",
+            headers=hdr_low,
+            json={
+                "session_id": sess_id,
+                "lesson_id": lesson.id,
+                "problem_id": problem.id,
+                "code": "int a[5]; cout << a[10];",
+                "message": "我的代码 RE 报错了，帮我找错",
+            },
+        )
+        assert r2.status_code == 200
+        d2 = r2.json()
+        assert d2["strategy_used"] == "debug"
+        assert d2["strategy_label"] == "找错"
+        # Check previous turn was injected into LLM messages + profile pitfalls injected
+        last_msgs = captured_payloads[-1]["messages"]
+        assert any("帮我解释一下这句话" in m["content"] for m in last_msgs if m["role"] == "user")
+        assert "忘开 long long" in last_msgs[-1]["content"] or "overflow_oob" in last_msgs[-1]["content"]
+
+        # GET /ai/sessions?lesson_id=... returns the session
+        rs = await client.get(
+            f"/api/v1/ai/sessions?lesson_id={lesson.id}",
+            headers=hdr_low,
+        )
+        assert rs.status_code == 200
+        sessions = rs.json()["sessions"]
+        assert any(s["id"] == sess_id and s["lesson_id"] == lesson.id for s in sessions)
+
+        # High-rating student asking general question -> "hint" / "启发"
+        r3 = await client.post(
+            "/api/v1/ai/tutor",
+            headers=hdr_high,
+            json={
+                "problem_id": problem.id,
+                "message": "这道题状态怎么设计比较好？",
+            },
+        )
+        assert r3.status_code == 200
+        assert r3.json()["strategy_used"] == "hint"
+        assert r3.json()["strategy_label"] == "启发"
+
+        # Low-rating student asking general question -> "step_by_step" / "分步"
+        r4 = await client.post(
+            "/api/v1/ai/tutor",
+            headers=hdr_low,
+            json={
+                "problem_id": problem.id,
+                "message": "这题我完全没思路，怎么做？",
+            },
+        )
+        assert r4.status_code == 200
+        assert r4.json()["strategy_used"] == "step_by_step"
+        assert r4.json()["strategy_label"] == "分步"
+
+    # Cleanup mock provider
+    async with get_session_factory()() as db:
+        prov = (
+            await db.execute(select(AIProvider).where(AIProvider.name == "v7-mock-deepseek"))
+        ).scalar_one_or_none()
+        if prov is not None:
+            await db.delete(prov)
+            await db.commit()
+
+
+def test_v7_python3_and_asan_ubsan_error_translator() -> None:
+    asan_err = translate_cpp_error(
+        verdict="RE",
+        compile_output="",
+        stderr="==12==ERROR: AddressSanitizer: heap-buffer-overflow on address 0x6020 at main.cpp:14",
+        code="vector<int> a(5); cout << a[10];",
+        language="cpp17",
+    )
+    assert asan_err is not None
+    blob_asan = f"{asan_err.get('headline', '')} {asan_err.get('detail', '')}"
+    assert "越界" in blob_asan and "14" in blob_asan
+
+    ubsan_err = translate_cpp_error(
+        verdict="RE",
+        compile_output="",
+        stderr="main.cpp:9:12: runtime error: signed integer overflow: 2000000000 + 2000000000 cannot be represented in type 'int'",
+        code="int x = 2e9 + 2e9;",
+        language="cpp17",
+    )
+    assert ubsan_err is not None
+    blob_ub = f"{ubsan_err.get('headline', '')} {ubsan_err.get('detail', '')} {ubsan_err.get('suggestion', '')}"
+    assert "long long" in blob_ub
+
+    py_idx = translate_cpp_error(
+        verdict="RE",
+        compile_output="",
+        stderr='Traceback (most recent call last):\n  File "main.py", line 6, in <module>\n    print(a[10])\nIndexError: list index out of range',
+        code="a = [1, 2]\nprint(a[10])",
+        language="python3",
+    )
+    assert py_idx is not None
+    blob_py = f"{py_idx.get('headline', '')} {py_idx.get('detail', '')}"
+    assert "Python" in blob_py and "越界" in blob_py
+
+    py_indent = translate_cpp_error(
+        verdict="CE",
+        compile_output='File "main.py", line 3\n    print(x)\nIndentationError: unexpected indent',
+        stderr="",
+        code="x = 1\n  print(x)",
+        language="python3",
+    )
+    assert py_indent is not None
+    blob_ind = f"{py_indent.get('headline', '')} {py_indent.get('detail', '')}"
+    assert "缩进" in blob_ind
+
+
+# ---------------------------------------------------------------------------
+# 2. 6 Audited Backend Flaws
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_v7_exam_reserved_sql_priority_and_wooden_barrel_cap(client: httpx.AsyncClient) -> None:
+    uid = await _create_user("v7_estimator_stu", oi_rating=1150, assigned_track_code="oi_gesp")
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc())
+                .limit(1)
+            )
+        ).scalar_one()
+
+        # Insert an isolated exam_reserved problem at rating 1320 (same band as public problems)
+        reserved_prob = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-exam-reserved-priority-test",
+            pid="V7EXR01",
+            title="V7 模考独占题测试",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1320,
+            quality_tier="B",
+            source_series="original",
+            usage_pools=["exam_reserved"],
+            copyright_status="clean",
+            content_md="测试题面",
+            eval_spec={"testcases": [{"input": "1\n", "expected_output": "1\n"}]},
+        )
+        db.add(reserved_prob)
+
+        # Give student 100% mastery on all Phase 0 nodes so node_estimated for GESP 1 would be ~100
+        p0_nodes = (
+            await db.execute(
+                select(KnowledgeNode).where(
+                    KnowledgeNode.tenant_id == tenant.id,
+                    KnowledgeNode.is_canonical.is_(True),
+                    KnowledgeNode.phase == 0,
+                )
+            )
+        ).scalars().all()
+        for pn in p0_nodes:
+            db.add(
+                UserMastery(
+                    tenant_id=tenant.id,
+                    user_id=uid,
+                    node_id=pn.id,
+                    mastery_score=98.0,
+                    confidence=1.0,
+                    attempts_count=4,
+                    correct_count=4,
+                )
+            )
+
+        # Record a NON-ZERO failing GESP 1 mock (52/100 < pass_line 60!)
+        # Before V7 fix: max(52 + 15, 59) = 67 -> FALSELY reported PASS!
+        # After V7 fix: min(52 + 15, 59) = 59 -> STRICTLY < 60!
+        exam = Exam(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            title="V7 GESP1 木桶测试卷",
+            competition="oi",
+            track_code="oi_gesp",
+            exam_level="gesp_1",
+            duration_minutes=120,
+            problem_ids=[],
+        )
+        db.add(exam)
+        await db.flush()
+        now_utc = datetime.now(timezone.utc)
+        db.add(
+            ExamAttempt(
+                tenant_id=tenant.id,
+                exam_id=exam.id,
+                user_id=uid,
+                status="submitted",
+                score=52,
+                max_score=100,
+                started_at=now_utc - timedelta(minutes=60),
+                ends_at=now_utc + timedelta(minutes=60),
+                submitted_at=now_utc,
+            )
+        )
+        await db.commit()
+
+        picked = await select_problem_for_slot(
+            db,
+            tenant_id=tenant.id,
+            slot_kind="oi_code",
+            target_rating_min=1310,
+            target_rating_max=1330,
+            exclude_ids=set(),
+            preferred_node_ids={node.id},
+            core_node_ids={node.id},
+            randomize_top_k=1,
+        )
+        assert picked is not None
+        assert picked.id == reserved_prob.id
+
+        student = (await db.execute(select(User).where(User.id == uid))).scalar_one()
+        readiness = await estimate_student_exam_readiness(db, student)
+        gesp1 = next(e for e in readiness["exams"] if e["exam_code"] == "gesp_1")
+        assert gesp1["calibrated_by_mock"] is True
+        assert gesp1["estimated_score"] < 60.0, f"Non-zero failing mock must never pass: {gesp1}"
+
+        # Phase 3-5 uncalibrated check: 1150 rating student should have very conservative NOIP estimate
+        noip = next(e for e in readiness["exams"] if e["exam_code"] == "noip")
+        assert noip["calibrated_by_mock"] is False
+        assert noip["estimated_score"] < 60.0
+
+
+@pytest.mark.asyncio
+async def test_v7_first_ac_cap_58_all_phases_and_30d_needs_refresh(client: httpx.AsyncClient) -> None:
+    uid = await _create_user("v7_cap58_stu", oi_rating=1800, assigned_track_code="oi_noip")
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        user = (await db.execute(select(User).where(User.id == uid))).scalar_one()
+        # Pick a Phase 3-5 canonical node (or highest available canonical node)
+        p4_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .order_by(KnowledgeNode.phase.desc(), KnowledgeNode.sort_order.asc())
+                .limit(1)
+            )
+        ).scalar_one()
+        stale_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(
+                    KnowledgeNode.tenant_id == tenant.id,
+                    KnowledgeNode.is_canonical.is_(True),
+                    KnowledgeNode.id != p4_node.id,
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+
+        # Two distinct T4 hard problems on p4_node
+        t4_a = Problem(
+            tenant_id=tenant.id,
+            track_id=p4_node.track_id,
+            node_id=p4_node.id,
+            slug="v7-t4-cap-a",
+            pid="V7T4A",
+            title="V7 省选压轴 A",
+            competition="oi",
+            kind="oi_code",
+            difficulty=5,
+            difficulty_rating=2150,
+            cognitive_level="T4",
+            content_md="test",
+        )
+        t4_b = Problem(
+            tenant_id=tenant.id,
+            track_id=p4_node.track_id,
+            node_id=p4_node.id,
+            slug="v7-t4-cap-b",
+            pid="V7T4B",
+            title="V7 省选压轴 B",
+            competition="oi",
+            kind="oi_code",
+            difficulty=5,
+            difficulty_rating=2200,
+            cognitive_level="T4",
+            content_md="test",
+        )
+        db.add_all([t4_a, t4_b])
+        await db.flush()
+
+        # 1st single-problem AC on T4 MUST cap at <= 58% (never jump straight to 80% green!)
+        sub1 = Submission(
+            tenant_id=tenant.id,
+            user_id=user.id,
+            problem_id=t4_a.id,
+            kind="oi_code",
+            language="cpp17",
+            status="completed",
+            verdict="AC",
+            score=100,
+            max_score=100,
+        )
+        db.add(sub1)
+        await db.flush()
+        await update_mastery_on_submission(
+            db, user=user, problem=t4_a, score=100, max_score=100, verdict="AC", details={}, submission_id=sub1.id
+        )
+        m_after_1 = (
+            await db.execute(
+                select(UserMastery).where(UserMastery.user_id == user.id, UserMastery.node_id == p4_node.id)
+            )
+        ).scalar_one()
+        assert m_after_1.mastery_score <= 58.0, f"Single T4 AC must cap <= 58%, got {m_after_1.mastery_score}"
+
+        # 2nd distinct problem AC unlocks >= 80% green
+        sub2 = Submission(
+            tenant_id=tenant.id,
+            user_id=user.id,
+            problem_id=t4_b.id,
+            kind="oi_code",
+            language="cpp17",
+            status="completed",
+            verdict="AC",
+            score=100,
+            max_score=100,
+        )
+        db.add(sub2)
+        await db.flush()
+        await update_mastery_on_submission(
+            db, user=user, problem=t4_b, score=100, max_score=100, verdict="AC", details={}, submission_id=sub2.id
+        )
+        m_after_2 = (
+            await db.execute(
+                select(UserMastery).where(UserMastery.user_id == user.id, UserMastery.node_id == p4_node.id)
+            )
+        ).scalar_one()
+        assert m_after_2.mastery_score >= 80.0
+
+        # Add a mastered node untouched for 35 days -> needs_refresh == True
+        db.add(
+            UserMastery(
+                tenant_id=tenant.id,
+                user_id=user.id,
+                node_id=stale_node.id,
+                mastery_score=90.0,
+                confidence=0.9,
+                attempts_count=3,
+                correct_count=3,
+                updated_at=datetime.now(timezone.utc) - timedelta(days=35),
+            )
+        )
+        await db.commit()
+
+        curr = await build_curriculum_68(db, tenant_id=tenant.id, user=user)
+        flat = {nd["id"]: nd for ph in curr["phases"] for nd in ph["nodes"]}
+        assert flat[stale_node.id]["needs_refresh"] is True
+        assert flat[p4_node.id]["needs_refresh"] is False
+
+
+@pytest.mark.asyncio
+async def test_v7_quick_check_threshold_and_lesson_response(client: httpx.AsyncClient) -> None:
+    assert quick_check_pass_required(4) == 3
+    assert quick_check_pass_required(5) == 4
+    assert quick_check_pass_required(6) == 5
+
+    qcs_4 = [
+        {"id": f"q{i}", "type": "single_choice", "prompt": f"Q{i}", "choices": ["A", "B"], "expected": "A"}
+        for i in range(1, 5)
+    ]
+    res_3_of_4 = grade_quick_checks(qcs_4, {"q1": "A", "q2": "A", "q3": "A", "q4": "B"})
+    assert res_3_of_4["passed"] is True
+    assert res_3_of_4["quick_check_pass_required"] == 3
+    assert res_3_of_4["quick_check_total"] == 4
+
+    qcs_6 = [
+        {"id": f"q{i}", "type": "single_choice", "prompt": f"Q{i}", "choices": ["A", "B"], "expected": "A"}
+        for i in range(1, 7)
+    ]
+    assert grade_quick_checks(qcs_6, {"q1": "A", "q2": "A", "q3": "A", "q4": "A", "q5": "B", "q6": "B"})["passed"] is False
+    res_5_of_6 = grade_quick_checks(qcs_6, {"q1": "A", "q2": "A", "q3": "A", "q4": "A", "q5": "A", "q6": "B"})
+    assert res_5_of_6["passed"] is True
+    assert res_5_of_6["quick_check_pass_required"] == 5
+
+    # Verify HTTP endpoints expose quick_check_pass_required & quick_check_total
+    hdr = await login_as(client, "student", "Student123!")
+    async with get_session_factory()() as db:
+        lesson = (await db.execute(select(Lesson).limit(1))).scalar_one()
+        orig_qc = lesson.quick_checks
+        lesson.quick_checks = qcs_4
+        await db.commit()
+        lid = lesson.id
+
+    try:
+        r_get = await client.get(f"/api/v1/lessons/{lid}", headers=hdr)
+        assert r_get.status_code == 200
+        assert r_get.json()["quick_check_total"] == 4
+        assert r_get.json()["quick_check_pass_required"] == 3
+
+        r_sub = await client.post(
+            f"/api/v1/lessons/{lid}/quick-check",
+            headers=hdr,
+            json={"answers": {"q1": "A", "q2": "A", "q3": "A", "q4": "B"}},
+        )
+        assert r_sub.status_code == 200
+        assert r_sub.json()["passed"] is True
+        assert r_sub.json()["quick_check_pass_required"] == 3
+        assert r_sub.json()["quick_check_total"] == 4
+    finally:
+        async with get_session_factory()() as db:
+            lesson = (await db.execute(select(Lesson).where(Lesson.id == lid))).scalar_one()
+            lesson.quick_checks = orig_qc
+            await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_v7_diagnostic_old_mastery_snapshot_beginner45_exempt_and_quick_placement(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = await _create_user("v7_diag_stu", oi_rating=800, assigned_track_code="oi_cpp_0")
+    hdr = await login_as(client, "v7_diag_stu", "Pass1234!")
+
+    # 1. Test POST /diagnostic/quick-placement (5 adaptive steps)
+    r_start = await client.post(
+        "/api/v1/diagnostic/quick-placement",
+        headers=hdr,
+        json={"action": "start"},
+    )
+    assert r_start.status_code == 200
+    d0 = r_start.json()
+    assert d0["completed"] is False
+    assert d0["step"] == 1
+    assert d0["total_steps"] == 5
+
+    # Walk all 5 steps answering correctly -> should recommend noip_150 or provincial_180
+    from app.routers.diagnostic_v3 import QUICK_PLACEMENT_BY_ID
+
+    hist: list[dict[str, str]] = []
+    cur_q = d0["question"]
+    final_res: dict[str, Any] = {}
+    for _ in range(5):
+        ans = QUICK_PLACEMENT_BY_ID[cur_q["question_id"]]["answer"]
+        hist.append({"question_id": cur_q["question_id"], "answer": ans})
+        r_step = await client.post(
+            "/api/v1/diagnostic/quick-placement",
+            headers=hdr,
+            json={"action": "answer", "history": hist},
+        )
+        assert r_step.status_code == 200
+        body = r_step.json()
+        if body["completed"]:
+            final_res = body
+            break
+        cur_q = body["question"]
+    assert final_res["completed"] is True
+    assert final_res["correct_count"] == 5
+    assert final_res["recommended_preset"] in ("noip_150", "provincial_180")
+    assert final_res["estimated_rating"] >= 1900
+
+    # 2. Test beginner_45 diagnostic with 100% coding score -> exempts p0_01..p0_06 + old_mastery == 0.0 (NOT 85 -> 85!)
+    async def _fake_judge(**kwargs: Any) -> dict[str, Any]:
+        return {"verdict": "AC", "score": 100, "max_score": 100, "time_ms": 12, "memory_kb": 1024}
+
+    monkeypatch.setattr(judge_client, "judge_submission", _fake_judge)
+
+    r_ds = await client.post(
+        "/api/v1/diagnostic/sessions/start",
+        headers=hdr,
+        json={"preset": "beginner_45", "resume": False},
+    )
+    assert r_ds.status_code == 201
+    sess = r_ds.json()
+    sess_id = sess["id"]
+    for cp in sess["coding_problems"]:
+        r_code = await client.post(
+            f"/api/v1/diagnostic/sessions/{sess_id}/submit-code",
+            headers=hdr,
+            json={"problem_id": cp["id"], "language": "cpp17", "code": "int main(){}"},
+        )
+        assert r_code.status_code == 200
+
+    r_fin = await client.post(
+        f"/api/v1/diagnostic/sessions/{sess_id}/finish",
+        headers=hdr,
+        json={"objective_answers": {}},
+    )
+    assert r_fin.status_code == 200
+    rep = r_fin.json()
+    assert rep["exempted_nodes_count"] >= 1
+    # Every newly exempted node without direct coding touch must show old_mastery == 0.0 -> new_mastery == 85.0
+    exempt_rows = [u for u in rep["updated_nodes"] if u["new_mastery"] == 85.0]
+    assert exempt_rows, f"Expected exempted nodes in report: {rep['updated_nodes']}"
+    assert any(u["old_mastery"] == 0.0 for u in exempt_rows), f"85->85 bug still present: {exempt_rows}"
+
+    async with get_session_factory()() as db:
+        ovs = (
+            await db.execute(
+                select(UserNodeOverride).where(
+                    UserNodeOverride.user_id == uid,
+                    UserNodeOverride.override_type == "diagnostic_exempt",
+                )
+            )
+        ).scalars().all()
+        assert len(ovs) >= 1
+
+
+@pytest.mark.asyncio
+async def test_v7_student_home_utc8_and_review_cta_and_topic_filters(client: httpx.AsyncClient) -> None:
+    uid = await _create_user("v7_home_stu", oi_rating=1050, assigned_track_code="oi_csp_j")
+    hdr = await login_as(client, "v7_home_stu", "Pass1234!")
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .limit(1)
+            )
+        ).scalar_one()
+
+        # Give student mastery so needs_onboarding is False
+        db.add(
+            UserMastery(
+                tenant_id=tenant.id,
+                user_id=uid,
+                node_id=node.id,
+                mastery_score=50.0,
+                confidence=0.5,
+                attempts_count=1,
+                correct_count=1,
+            )
+        )
+
+        # Create 2 distinct problems: one Chinese multi-solution approved, one English-only unreviewed
+        p_cn = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-filter-cn-multi",
+            pid="V7CN01",
+            title="V7 中文多解测试题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1250,
+            cognitive_level="T3",
+            quality_tier="S",
+            source_series="csp_j",
+            audit_status="approved",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            content_md="这是一道中文题面",
+        )
+        p_en = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-filter-en-only",
+            pid="V7EN01",
+            title="English Only Graph Query",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1250,
+            cognitive_level="T2",
+            quality_tier="B",
+            source_series="codeforces",
+            audit_status="unreviewed",
+            usage_pools=["practice_pool"],
+            copyright_status="clean",
+            content_md="Given an undirected graph, compute the shortest path.",
+        )
+        db.add_all([p_cn, p_en])
+        await db.flush()
+
+        db.add_all(
+            [
+                ProblemSolution(
+                    tenant_id=tenant.id,
+                    problem_id=p_cn.id,
+                    approach_name="解法一：暴力",
+                    std_code="int main(){}",
+                    is_verified=True,
+                    sort_order=0,
+                ),
+                ProblemSolution(
+                    tenant_id=tenant.id,
+                    problem_id=p_cn.id,
+                    approach_name="解法二：优化",
+                    std_code="int main(){}",
+                    is_verified=True,
+                    sort_order=1,
+                ),
+            ]
+        )
+
+        # UTC+8 natural day test: 1 submission BEFORE today 00:00+08:00 (must NOT count), 1 submission NOW (MUST count)
+        now_utc = datetime.now(timezone.utc)
+        today_midnight_utc = (
+            now_utc.astimezone(TZ_SHANGHAI)
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+            .astimezone(timezone.utc)
+        )
+        db.add_all(
+            [
+                Submission(
+                    tenant_id=tenant.id,
+                    user_id=uid,
+                    problem_id=p_en.id,
+                    kind="oi_code",
+                    language="cpp17",
+                    status="completed",
+                    verdict="AC",
+                    score=100,
+                    max_score=100,
+                    created_at=today_midnight_utc - timedelta(minutes=15),
+                ),
+                Submission(
+                    tenant_id=tenant.id,
+                    user_id=uid,
+                    problem_id=p_cn.id,
+                    kind="oi_code",
+                    language="cpp17",
+                    status="completed",
+                    verdict="AC",
+                    score=100,
+                    max_score=100,
+                    created_at=now_utc,
+                ),
+                # Due MistakeBook item -> primary_cta.step MUST be "复刷"!
+                MistakeBook(
+                    tenant_id=tenant.id,
+                    user_id=uid,
+                    problem_id=p_en.id,
+                    node_id=node.id,
+                    status="active",
+                    next_review_at=now_utc - timedelta(hours=2),
+                ),
+            ]
+        )
+        await db.commit()
+
+    r_home = await client.get("/api/v1/student/home", headers=hdr)
+    assert r_home.status_code == 200
+    hd = r_home.json()
+    assert hd["today_progress"]["solved_today"] == 1
+    assert hd["today_progress"]["due_reviews"] >= 1
+    assert hd["primary_cta"]["step"] == "复刷"
+    assert hd["primary_cta"]["route"] == "/student/practice?tab=mistakes"
+
+    # Topic filters
+    r_filt = await client.get(
+        "/api/v1/student/practice/topics",
+        headers=hdr,
+        params={
+            "chinese_only": "true",
+            "source_series": "csp_j",
+            "quality_tier": "S",
+            "cognitive_level": "T3",
+            "multi_solution_only": "true",
+            "audit_status": "approved",
+            "q": "V7CN01",
+        },
+    )
+    assert r_filt.status_code == 200
+    items = r_filt.json()["items"]
+    assert len(items) == 1
+    assert items[0]["pid"] == "V7CN01"
+    assert items[0]["solution_count"] == 2
+    assert items[0]["audit_status"] == "approved"
+
+    # English-only problem must be excluded by chinese_only=true
+    r_en = await client.get(
+        "/api/v1/student/practice/topics",
+        headers=hdr,
+        params={"chinese_only": "true", "q": "V7EN01"},
+    )
+    assert r_en.status_code == 200
+    assert r_en.json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_v7_fix_phase1_monsters_and_handout_media_sync(
+    client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    script_path = repo_root / "scripts" / "v7_fix_phase1_monsters.py"
+    spec = importlib.util.spec_from_file_location("v7_fix_phase1_monsters", script_path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        p1_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(
+                    KnowledgeNode.tenant_id == tenant.id,
+                    KnowledgeNode.is_canonical.is_(True),
+                    KnowledgeNode.phase == 1,
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+        monster = Problem(
+            tenant_id=tenant.id,
+            track_id=p1_node.track_id,
+            node_id=p1_node.id,
+            slug="v7-monster-csp2026d4t6",
+            pid="CSP2026D4T6",
+            title="CSP2026D4T6 线段树合并与斜率优化",
+            competition="oi",
+            kind="oi_code",
+            difficulty=2,
+            difficulty_rating=950,
+            cognitive_level="T2",
+            content_md="给定树上查询，使用线段树合并维护。",
+        )
+        db.add(monster)
+        await db.flush()
+        db.add(
+            ProblemKnowledgeNode(
+                tenant_id=tenant.id,
+                problem_id=monster.id,
+                node_id=p1_node.id,
+                is_primary=True,
+                role="example",
+            )
+        )
+        await db.commit()
+
+        res1 = await mod.fix_phase1_monsters(db)
+        assert res1["ok"] is True
+        assert any(it["pid"] == "CSP2026D4T6" and it["to_phase"] >= 4 for it in res1["items"])
+
+        # Re-run MUST be idempotent (0 relocated for CSP2026D4T6)
+        res2 = await mod.fix_phase1_monsters(db)
+        assert not any(it["pid"] == "CSP2026D4T6" for it in res2["items"])
+
+    # Verify _sync_v6_handout_media idempotency
+    fake_v5 = tmp_path / "specs" / "v5"
+    fake_v6_media = tmp_path / "specs" / "v6" / "handout_media"
+    fake_v5.mkdir(parents=True)
+    fake_v6_media.mkdir(parents=True)
+    (fake_v6_media / "diagram_01.svg").write_text("<svg/>", encoding="utf-8")
+    fake_uploads = tmp_path / "uploads"
+
+    c1 = _sync_v6_handout_media(fake_v5, fake_uploads)
+    assert c1 == 1
+    assert (fake_uploads / "images" / "handouts" / "diagram_01.svg").exists()
+    c2 = _sync_v6_handout_media(fake_v5, fake_uploads)
+    assert c2 == 0
+
+
+# ---------------------------------------------------------------------------
+# 3. Hardcore Workbench: ASan Debug + Online Stress Tester + Exam Lock 403
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_v7_asan_run_and_stress_test_with_exam_lock(
+    client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = await _create_user("v7_stress_stu", oi_rating=1500)
+    hdr = await login_as(client, "v7_stress_stu", "Pass1234!")
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        prob = (
+            await db.execute(
+                select(Problem)
+                .where(
+                    Problem.tenant_id == tenant.id,
+                    Problem.kind == "oi_code",
+                    Problem.is_archived.is_(False),
+                    Problem.copyright_status == "clean",
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+        pid = prob.id
+        track_id = prob.track_id
+
+    seen_run: dict[str, Any] = {}
+
+    async def _fake_run_code(**kwargs: Any) -> dict[str, Any]:
+        seen_run.update(kwargs)
+        return {
+            "status": "RE",
+            "stdout": "",
+            "stderr": "==1==ERROR: AddressSanitizer: stack-buffer-overflow on address 0x7ff at main.cpp:8",
+            "compile_output": "",
+            "time_ms": 15,
+            "memory_kb": 4096,
+            "exit_code": 1,
+        }
+
+    async def _fake_stress(**kwargs: Any) -> dict[str, Any]:
+        return {
+            "status": "MISMATCH",
+            "rounds_run": 3,
+            "total_rounds": kwargs["rounds"],
+            "elapsed_ms": 240,
+            "failed_round": 3,
+            "failing_input": "5 10\n",
+            "brute_output": "15\n",
+            "sol_output": "14\n",
+            "compile_output": "",
+            "message": "第 3 组抓到反例",
+        }
+
+    monkeypatch.setattr(judge_client, "run_code", _fake_run_code)
+    monkeypatch.setattr(judge_client, "stress_test", _fake_stress)
+
+    r_asan = await client.post(
+        f"/api/v1/problems/{pid}/run",
+        headers=hdr,
+        json={"language": "cpp17", "code": "int main(){ int a[3]; return a[9]; }", "stdin": "", "debug_asan": True},
+    )
+    assert r_asan.status_code == 200
+    assert seen_run.get("debug_asan") is True
+    fe = r_asan.json().get("friendly_error") or {}
+    assert "越界" in f"{fe.get('headline', '')} {fe.get('detail', '')}"
+
+    r_st = await client.post(
+        f"/api/v1/problems/{pid}/stress-test",
+        headers=hdr,
+        json={
+            "brute_code": "int main(){}",
+            "sol_code": "int main(){}",
+            "gen_code": "print(1, 2)",
+            "gen_lang": "python3",
+            "rounds": 10,
+            "language": "cpp17",
+        },
+    )
+    assert r_st.status_code == 200
+    assert r_st.json()["status"] == "MISMATCH"
+    assert r_st.json()["failed_round"] == 3
+
+    # Activate an ongoing exam attempt -> stress-test MUST return 403 EXAM_LOCKED!
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        ex = Exam(
+            tenant_id=tenant.id,
+            track_id=track_id,
+            title="V7 对拍锁考测试",
+            competition="oi",
+            track_code="oi_csp_j",
+            duration_minutes=60,
+            problem_ids=[pid],
+        )
+        db.add(ex)
+        await db.flush()
+        db.add(
+            ExamAttempt(
+                tenant_id=tenant.id,
+                exam_id=ex.id,
+                user_id=uid,
+                status="in_progress",
+                started_at=datetime.now(timezone.utc),
+                ends_at=datetime.now(timezone.utc) + timedelta(minutes=60),
+            )
+        )
+        await db.commit()
+
+    r_locked = await client.post(
+        f"/api/v1/problems/{pid}/stress-test",
+        headers=hdr,
+        json={
+            "brute_code": "int main(){}",
+            "sol_code": "int main(){}",
+            "gen_code": "print(1, 2)",
+            "gen_lang": "python3",
+            "rounds": 5,
+            "language": "cpp17",
+        },
+    )
+    assert r_locked.status_code == 403
+    assert r_locked.json()["code"] == "EXAM_LOCKED"
+
+
+@pytest.mark.asyncio
+async def test_v7_hydro_judge_asan_and_stress_service_unit() -> None:
+    """Directly unit-test services/hydro-judge HydroJudgeService ASan & stress_test logic in isolated process."""
+    repo_root = Path(__file__).resolve().parents[3]
+    hj_dir = repo_root / "services" / "hydro-judge"
+    script = """
+import asyncio
+from typing import Any
+from app.config import Settings as HJSettings
+from app.go_judge_client import CompileResult, ExecResult
+from app.judge_service import HydroJudgeService
+from app.models import RunRequest, StressTestRequest
+
+class _FakeGoJudge:
+    def __init__(self) -> None:
+        self.compile_calls: list[dict[str, Any]] = []
+        self.exec_calls: list[dict[str, Any]] = []
+        self.deleted_ids: list[str] = []
+        self._fid = 0
+
+    async def compile_source(self, spec: Any, code: str, **kwargs: Any) -> CompileResult:
+        self._fid += 1
+        self.compile_calls.append({"spec": spec.canonical, "code": code, **kwargs})
+        return CompileResult(ok=True, file_id=f"bin_{self._fid}" if spec.compiled else None)
+
+    async def execute(self, spec: Any, **kwargs: Any) -> ExecResult:
+        self.exec_calls.append({"spec": spec.canonical, **kwargs})
+        stdin_val = str(kwargs.get("stdin", "")).strip()
+        fid = kwargs.get("binary_file_id")
+        if fid == "bin_2" and stdin_val == "2":
+            return ExecResult(status="OK", stdout="999\\n", time_ms=5, memory_kb=512)
+        return ExecResult(status="OK", stdout=f"{stdin_val}\\n", time_ms=5, memory_kb=512)
+
+    async def run_python_script(self, script_code: str, **kwargs: Any) -> ExecResult:
+        seed = (kwargs.get("cli_args") or ["1"])[0]
+        return ExecResult(status="OK", stdout=f"{seed}\\n", time_ms=10, memory_kb=1024)
+
+    async def delete_file(self, file_id: str | None) -> None:
+        if file_id:
+            self.deleted_ids.append(file_id)
+
+async def _run() -> None:
+    fake_gj = _FakeGoJudge()
+    svc = HydroJudgeService(settings=HJSettings(), client=fake_gj)  # type: ignore[arg-type]
+    run_res = await svc.run_custom(
+        RunRequest(language="cpp17", code="int main(){return 0;}", stdin="1\\n", debug_asan=True)
+    )
+    assert run_res.status == "OK"
+    c_args = fake_gj.compile_calls[0]["compile_args_override"]
+    assert "-fsanitize=address,undefined" in c_args
+    assert "-O1" in c_args and "-g" in c_args
+    assert any("detect_leaks=0" in e for e in (fake_gj.exec_calls[0]["extra_env"] or []))
+
+    fake_gj2 = _FakeGoJudge()
+    svc2 = HydroJudgeService(settings=HJSettings(), client=fake_gj2)  # type: ignore[arg-type]
+    st_res = await svc2.stress_test(
+        StressTestRequest(
+            brute_code="int main(){}",
+            sol_code="int main(){}",
+            gen_code="import sys; print(sys.argv[1])",
+            gen_lang="python3",
+            rounds=10,
+            language="cpp17",
+        )
+    )
+    assert st_res.status == "MISMATCH"
+    assert st_res.failed_round == 2
+    assert st_res.rounds_run == 2
+    assert st_res.brute_output.strip() == "2"
+    assert st_res.sol_output.strip() == "999"
+    assert set(fake_gj2.deleted_ids) == {"bin_1", "bin_2"}
+    print("HYDRO_JUDGE_UNIT_OK")
+
+asyncio.run(_run())
+"""
+    proc = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=str(hj_dir),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"hydro-judge unit failed: {proc.stdout}\n{proc.stderr}"
+    assert "HYDRO_JUDGE_UNIT_OK" in proc.stdout
+
+
+# ---------------------------------------------------------------------------
+# 4. Teacher Problem Bank, Solution Inspection & Pool/Audit Management + Schema
+# ---------------------------------------------------------------------------
+@pytest.mark.asyncio
+async def test_v7_teacher_problem_bank_and_pool_management(client: httpx.AsyncClient) -> None:
+    # Ensure idempotent startup schema column helper succeeds cleanly
+    await ensure_v7_schema_columns()
+
+    hdr_stu = await login_as(client, "student", "Student123!")
+    hdr_coach = await login_as(client, "coach", "Coach123!")
+
+    # RBAC: students forbidden
+    r_forbid = await client.get("/api/v1/teacher/problems", headers=hdr_stu)
+    assert r_forbid.status_code == 403
+
+    # Create a problem with 2 solutions referencing a canonical node
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .limit(1)
+            )
+        ).scalar_one()
+        prob = Problem(
+            tenant_id=tenant.id,
+            track_id=node.track_id,
+            node_id=node.id,
+            slug="v7-teacher-bank-prob",
+            pid="V7TB01",
+            title="V7 教师题库审核测试题",
+            competition="oi",
+            kind="oi_code",
+            difficulty=3,
+            difficulty_rating=1400,
+            cognitive_level="T2",
+            quality_tier="A",
+            source_series="gesp",
+            usage_pools=["practice_pool"],
+            audit_status="unreviewed",
+            content_md="题目内容",
+        )
+        db.add(prob)
+        await db.flush()
+        db.add_all(
+            [
+                ProblemSolution(
+                    tenant_id=tenant.id,
+                    problem_id=prob.id,
+                    approach_name="朴素枚举",
+                    time_complexity="O(N^2)",
+                    space_complexity="O(N)",
+                    target_stage="Phase 1",
+                    required_node_ids=[node.id],
+                    six_part_analysis={"problem_breakdown": "拆解题意", "pattern_mantra": "暴力先行"},
+                    std_code="int main(){return 0;}",
+                    is_verified=True,
+                    sort_order=0,
+                ),
+                ProblemSolution(
+                    tenant_id=tenant.id,
+                    problem_id=prob.id,
+                    approach_name="二分优化",
+                    time_complexity="O(N log N)",
+                    space_complexity="O(N)",
+                    target_stage="Phase 2",
+                    required_node_ids=[node.id],
+                    six_part_analysis={"problem_breakdown": "单调性二分"},
+                    std_code="int main(){return 0;}",
+                    is_verified=False,
+                    sort_order=1,
+                ),
+            ]
+        )
+        await db.commit()
+        pid = prob.id
+        node_title = node.title
+
+    # List teacher problems
+    r_list = await client.get(
+        "/api/v1/teacher/problems",
+        headers=hdr_coach,
+        params={"q": "V7TB01", "min_solutions": 2},
+    )
+    assert r_list.status_code == 200
+    items = r_list.json()["items"]
+    assert len(items) == 1
+    assert items[0]["solution_count"] == 2
+    assert items[0]["verified_solution_count"] == 1
+    assert items[0]["is_exam_reserved"] is False
+    assert items[0]["audit_status"] == "unreviewed"
+
+    # Detail endpoint exposes full solutions + required_node_titles
+    r_det = await client.get(
+        f"/api/v1/teacher/problems/{pid}",
+        headers=hdr_coach,
+    )
+    assert r_det.status_code == 200
+    det = r_det.json()
+    assert len(det["solutions"]) == 2
+    assert node_title in det["solutions"][0]["required_node_titles"]
+    assert det["solutions"][0]["std_code"] == "int main(){return 0;}"
+    assert det["solutions"][0]["six_part_analysis"]["pattern_mantra"] == "暴力先行"
+
+    # PATCH /teacher/problems/{id}/pool -> toggle exam_reserved + verify audit
+    r_patch = await client.patch(
+        f"/api/v1/teacher/problems/{pid}/pool",
+        headers=hdr_coach,
+        json={
+            "is_exam_reserved": True,
+            "quality_tier": "S",
+            "audit_status": "verified",
+            "audit_notes": "样例与双解法核验通过",
+        },
+    )
+    assert r_patch.status_code == 200
+    pd = r_patch.json()
+    assert pd["is_exam_reserved"] is True
+    assert "exam_reserved" in pd["usage_pools"]
+    assert pd["quality_tier"] == "S"
+    assert pd["audit_status"] == "verified"
+    assert pd["audit_notes"] == "样例与双解法核验通过"
+    assert pd["audited_at"] is not None
+    assert pd["audited_by"] is not None
+
+    # Confirm exam_reserved_only=true & audit_status=verified filter finds it
+    r_list2 = await client.get(
+        "/api/v1/teacher/problems",
+        headers=hdr_coach,
+        params={"q": "V7TB01", "exam_reserved_only": "true", "audit_status": "verified"},
+    )
+    assert r_list2.status_code == 200
+    assert r_list2.json()["total"] == 1

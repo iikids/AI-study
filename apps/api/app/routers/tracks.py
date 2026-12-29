@@ -58,6 +58,7 @@ from app.services.normalizers import (
     grade_quick_checks,
     normalize_six_part_analysis,
     public_quick_checks,
+    quick_check_pass_required,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
 from app.services.v3_helpers import build_curriculum_68, quality_tier_sort_expr
@@ -662,6 +663,9 @@ async def get_lesson(
         db_override=lesson.exam_value_meta,
     )
     knowledge_md = lesson.knowledge_md or lesson.content_md
+    pub_qcs = public_quick_checks(lesson.quick_checks)
+    qc_total = len(pub_qcs)
+    qc_pass_required = quick_check_pass_required(qc_total)
     return {
         "id": lesson.id,
         "node_id": lesson.node_id,
@@ -684,7 +688,9 @@ async def get_lesson(
         "has_rich_slides": has_rich_slides,
         "has_pptx": has_pptx,
         "pptx_download_url": f"/api/v1/lessons/{lesson.id}/pptx" if has_pptx else None,
-        "quick_checks": public_quick_checks(lesson.quick_checks),
+        "quick_checks": pub_qcs,
+        "quick_check_total": qc_total,
+        "quick_check_pass_required": qc_pass_required,
         "quick_check_passed": bool(comp.quick_check_passed) if comp else False,
         "interactive_blocks": lesson.interactive_blocks or [],
         "video_url": lesson.video_url,
@@ -842,6 +848,8 @@ async def submit_lesson_quick_check(
         "max_score": graded["max_score"],
         "correct_count": graded["correct_count"],
         "total_count": graded["total_count"],
+        "quick_check_total": graded["quick_check_total"],
+        "quick_check_pass_required": graded["quick_check_pass_required"],
         "items": graded["items"],
         "unlocked_practice": graded["passed"],
         "mastery_score": round(float(mastery.mastery_score), 1),
@@ -959,18 +967,21 @@ async def run_lesson_example(
     if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
         raise AppError(404, "未找到该例题", "NOT_FOUND")
 
+    lang = payload.language or "cpp17"
     res = await judge_client.run_code(
-        language=payload.language or "cpp17",
+        language=lang,
         code=payload.code,
         stdin=payload.stdin,
         time_limit_ms=problem.time_limit_ms,
         memory_limit_mb=problem.memory_limit_mb,
+        debug_asan=bool(payload.debug_asan),
     )
     res["friendly_error"] = translate_cpp_error(
         verdict=str(res.get("status") or ""),
         compile_output=str(res.get("compile_output") or ""),
         stderr=str(res.get("stderr") or ""),
         code=payload.code,
+        language=lang,
     )
     return res
 
@@ -1045,6 +1056,7 @@ async def submit_lesson_example(
         compile_output=compile_out,
         stderr=str(res.get("stderr") or ""),
         code=payload.code,
+        language=lang,
     )
     primary_std = problem.solutions[0].std_code if problem.solutions else ""
     ai_hint = await generate_targeted_example_hint(
@@ -1251,11 +1263,13 @@ async def run_standalone_code(
         stdin=payload.stdin,
         time_limit_ms=payload.time_limit_ms,
         memory_limit_mb=payload.memory_limit_mb,
+        debug_asan=bool(payload.debug_asan),
     )
     res["friendly_error"] = translate_cpp_error(
         verdict=str(res.get("status") or ""),
         compile_output=str(res.get("compile_output") or ""),
         stderr=str(res.get("stderr") or ""),
         code=payload.code,
+        language=payload.language,
     )
     return res

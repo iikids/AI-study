@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
   BookOpen,
@@ -10,13 +10,16 @@ import {
   LogOut,
   Moon,
   Server,
+  Sparkles,
   Sun,
   Target,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { useThemeStore } from '@/stores/themeStore';
+import { useAiTutorStore } from '@/stores/aiTutorStore';
 import { ServerConfigModal } from '@/components/ServerConfigModal';
+import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 
 /**
  * Portal 1 — Student Portal Shell (`/student/*`).
@@ -29,11 +32,44 @@ export const StudentShell: React.FC = () => {
   const logout = useAuthStore((s) => s.logout);
   const { competition, setCompetition } = useWorkspaceStore();
   const { theme, toggleTheme } = useThemeStore();
+  const aiOpen = useAiTutorStore((s) => s.open);
+  const aiContext = useAiTutorStore((s) => s.context);
+  const setAiOpen = useAiTutorStore((s) => s.setOpen);
+  const toggleAiOpen = useAiTutorStore((s) => s.toggleOpen);
+  const clearAiContext = useAiTutorStore((s) => s.clearContext);
+  const location = useLocation();
   const navigate = useNavigate();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [serverModalOpen, setServerModalOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const allowAiDock =
+    !location.pathname.startsWith('/student/exam') &&
+    !location.pathname.startsWith('/student/test');
+
+  // Ensure AI dock closes immediately when entering exam or diagnostic routes
+  useEffect(() => {
+    if (!allowAiDock && aiOpen) {
+      setAiOpen(false);
+    }
+    if (location.pathname === '/student') {
+      clearAiContext();
+    }
+  }, [allowAiDock, aiOpen, setAiOpen, location.pathname, clearAiContext]);
+
+  // Global Alt+A toggle for persistent right-docked AI Teacher
+  useEffect(() => {
+    if (!allowAiDock) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        toggleAiOpen();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [allowAiDock, toggleAiOpen]);
 
   const isDesktop = Boolean(window.desktopExam?.isDesktopApp);
   const enabledCompetitions = user?.enabled_competitions ?? ['oi'];
@@ -221,6 +257,40 @@ export const StudentShell: React.FC = () => {
       <main className="flex-1 flex flex-col min-h-0">
         <Outlet />
       </main>
+
+      {/* Persistent Right-Edge Floating Dock for AI Teacher (hidden on exam/test routes) */}
+      {allowAiDock && !aiOpen && (
+        <button
+          type="button"
+          data-testid="ai-dock-trigger"
+          onClick={() => setAiOpen(true)}
+          title="打开 AI 老师 (Alt+A)"
+          aria-label="打开 AI 老师"
+          className="fixed right-0 top-1/2 -translate-y-1/2 z-30 py-3 px-2 rounded-l-xl border border-r-0 border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm shadow-lg hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:border-blue-300 dark:hover:border-blue-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-sky-400 flex flex-col items-center gap-1.5 transition-all"
+        >
+          <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
+          <span
+            className="text-[11px] font-semibold tracking-wider select-none"
+            style={{ writingMode: 'vertical-rl' }}
+          >
+            AI 老师
+          </span>
+        </button>
+      )}
+
+      {allowAiDock && (
+        <AiTutorDrawer
+          docked
+          open={aiOpen}
+          onClose={() => setAiOpen(false)}
+          lessonId={aiContext.lessonId}
+          problemId={aiContext.problemId}
+          code={aiContext.code}
+          promptDraft={aiContext.promptDraft}
+          lastVerdict={aiContext.lastVerdict}
+          contextLabel={aiContext.contextLabel}
+        />
+      )}
 
       <ServerConfigModal open={serverModalOpen} onClose={() => setServerModalOpen(false)} />
     </div>

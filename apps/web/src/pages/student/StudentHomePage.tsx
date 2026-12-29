@@ -1,10 +1,12 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   Award,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Flame,
   GraduationCap,
@@ -13,7 +15,7 @@ import {
   Target,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
-import type { ExamReadinessResponse, StudentHomeResponse } from '@/types/api';
+import type { ExamReadinessResponse, RadarPoint, StudentHomeResponse } from '@/types/api';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { ExamReadinessCard } from '@/components/ExamReadinessCard';
@@ -34,6 +36,27 @@ const FEASIBILITY_META: Record<string, { label: string; cls: string }> = {
     cls: 'bg-orange-50 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300',
   },
 };
+
+const BEGINNER_DIM_LABEL_MAP: Record<string, string> = {
+  代码实现: '代码基本功',
+  实现能力: '代码基本功',
+  数学建模: '审题转化',
+  建模抽象: '审题转化',
+  思维转化: '逻辑思维',
+  算法思维: '逻辑思维',
+  算法优化: '巧算提速',
+  复杂度优化: '巧算提速',
+  初赛理论: '概念常识',
+  理论基础: '概念常识',
+};
+
+function mapRadarForPhase(points: RadarPoint[], phase: number): RadarPoint[] {
+  if (phase > 1) return points;
+  return points.map((pt) => ({
+    ...pt,
+    dimension: BEGINNER_DIM_LABEL_MAP[pt.dimension] || pt.dimension,
+  }));
+}
 
 function resolveCtaStepBadge(step?: string): string {
   const s = (step || '').trim().toLowerCase();
@@ -63,6 +86,7 @@ function resolveCtaRoute(cta: StudentHomeResponse['primary_cta']): string {
     return '/student/learn';
   }
   if (base.startsWith('/student/practice')) {
+    if (base.includes('?')) return base;
     if (cta.node_id) return `/student/practice?node=${encodeURIComponent(cta.node_id)}`;
     return '/student/practice';
   }
@@ -107,6 +131,7 @@ export const StudentHomePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [onboardingBusy, setOnboardingBusy] = useState<'zero_basis' | 'experienced' | null>(null);
   const [onboardingError, setOnboardingError] = useState<string | null>(null);
+  const [fallbackRadarOpen, setFallbackRadarOpen] = useState(false);
 
   const handleOnboardingChoice = async (mode: 'zero_basis' | 'experienced') => {
     if (onboardingBusy) return;
@@ -154,6 +179,11 @@ export const StudentHomePage: React.FC = () => {
     };
   }, [competition]);
 
+  const friendlyRadar = useMemo(() => {
+    if (!data) return [];
+    return mapRadarForPhase(data.radar_5dim || [], data.current_stage.phase);
+  }, [data]);
+
   if (loading) return <PageLoader />;
   if (error || !data) {
     return (
@@ -163,8 +193,9 @@ export const StudentHomePage: React.FC = () => {
     );
   }
 
-  const { student, current_stage, radar_5dim, today_progress, primary_cta, phase_summary, active_bootcamp } =
+  const { student, current_stage, today_progress, primary_cta, phase_summary, active_bootcamp } =
     data;
+  const isBeginner = current_stage.phase <= 1;
 
   const coreGreenPct = Math.min(
     100,
@@ -174,19 +205,38 @@ export const StudentHomePage: React.FC = () => {
         : current_stage.core_green_rate
     )
   );
-  const ratingPct = Math.min(
-    100,
-    current_stage.rating_target > 0
-      ? Math.round((current_stage.oi_rating / current_stage.rating_target) * 100)
-      : 100
-  );
   const ctaUrl = resolveCtaRoute(primary_cta);
   const ctaBtnLabel = resolveCtaButtonLabel(primary_cta.step);
   const showOnboardingCard = Boolean(data.needs_onboarding);
 
+  // Avoid rendering duplicate "从第 1 课开始" link if primary CTA already routes to the first node
+  const ctaAlreadyPointsFirstNode =
+    Boolean(data.first_node?.id) &&
+    (primary_cta.node_id === data.first_node?.id ||
+      ctaUrl.includes(encodeURIComponent(data.first_node?.id || '')));
+
+  const radarExpandedContent = (
+    <div className="rounded-xl border border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-4">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
+          {isBeginner ? '五维学习能力画像' : '五维竞赛能力雷达'}
+        </span>
+        <Link
+          to="/student/test"
+          className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
+        >
+          去定级测评 →
+        </Link>
+      </div>
+      <Suspense fallback={<PageLoader compact />}>
+        <MasteryRadarChart data={friendlyRadar} height={220} />
+      </Suspense>
+    </div>
+  );
+
   return (
-    <div className="w-full max-w-[1560px] mx-auto px-6 xl:px-8 py-6 space-y-5">
-      {/* V6 Zero-Basis vs Experienced 2-Choice Onboarding Card */}
+    <div className="w-full max-w-[1380px] mx-auto px-6 xl:px-8 py-6 space-y-5">
+      {/* V6/V7 Zero-Basis vs Experienced 2-Choice Onboarding Card */}
       {showOnboardingCard && (
         <section
           data-testid="student-onboarding-card"
@@ -256,191 +306,213 @@ export const StudentHomePage: React.FC = () => {
         </section>
       )}
 
-      {/* Row 1: Primary Learning Focus + 5-Dim Capability Radar */}
+      {/* Row 1: Calm Breathable "今日 1 件事" Hero Card + Minimalist 3-Metric Today Progress */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left: Assigned Stage + Single Primary CTA + Today's Progress */}
-        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-6 flex flex-col justify-between gap-6">
-          <div className="space-y-4">
-            {/* Stage & Rating Header */}
+        <section
+          data-testid="home-today-focus-card"
+          className="lg:col-span-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-6 sm:p-7 flex flex-col justify-between gap-6"
+        >
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <span className="font-semibold text-blue-600 dark:text-blue-400">
-                    {current_stage.target_exam}
-                  </span>
-                  {student.campus_name && (
-                    <>
-                      <span>·</span>
-                      <span>{student.campus_name}</span>
-                    </>
-                  )}
-                </div>
-                <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-                  {current_stage.title}
+              <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-blue-600 dark:text-sky-400">
+                  {isBeginner
+                    ? current_stage.title.replace(/^Phase \d+\s*·\s*/i, '')
+                    : current_stage.title}
+                </span>
+                <span>·</span>
+                <span>{current_stage.target_exam}</span>
+                {student.campus_name && (
+                  <>
+                    <span className="hidden sm:inline">·</span>
+                    <span className="hidden sm:inline">{student.campus_name}</span>
+                  </>
+                )}
+              </div>
+
+              <span className="px-2.5 py-1 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700 text-xs font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                {isBeginner ? `成长分 ${student.oi_rating}` : `OI Rating ${student.oi_rating}`}
+              </span>
+            </div>
+
+            <div className="space-y-1.5 pt-1">
+              <div className="text-xs font-medium text-slate-400">
+                {student.display_name}，今天先做好这一件事
+              </div>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <span className="px-2.5 py-0.5 rounded-md bg-blue-600 text-white text-xs font-bold shrink-0">
+                  {resolveCtaStepBadge(primary_cta.step)}
+                </span>
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                  {primary_cta.title}
                 </h1>
               </div>
-
-              <div className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700 text-right">
-                <div className="text-[11px] text-slate-400 font-medium">OI Rating</div>
-                <div className="text-lg font-bold font-mono text-slate-900 dark:text-white tabular-nums leading-tight">
-                  {student.oi_rating}
-                </div>
-              </div>
-            </div>
-
-            {/* Dual-Condition Upgrade Progress */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">本阶核心绿灯</span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
-                    {current_stage.core_green_count} / {current_stage.core_total_count} ({coreGreenPct}%)
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                    style={{ width: `${coreGreenPct}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    晋级 {current_stage.next_stage_title.split('·')[0].trim()} 目标分
-                  </span>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200 font-mono tabular-nums">
-                    {current_stage.oi_rating} / {current_stage.rating_target}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-blue-600 transition-all duration-300"
-                    style={{ width: `${ratingPct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-              本阶段已绿 {current_stage.core_green_count}/{current_stage.core_total_count} 节，达 75% + 过阶段考即晋级下一阶段
+              {primary_cta.subtitle && (
+                <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {primary_cta.subtitle}
+                </p>
+              )}
             </div>
           </div>
 
-          {/* Primary Single CTA */}
-          <div className="rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 p-4 flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-bold">
-                  {resolveCtaStepBadge(primary_cta.step)}
-                </span>
-                <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                  {primary_cta.title}
-                </span>
+          <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+              <span>
+                本阶进度{' '}
+                <strong className="text-slate-800 dark:text-slate-100">
+                  {current_stage.core_green_count}/{current_stage.core_total_count}
+                </strong>
+              </span>
+              <div className="w-24 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  style={{ width: `${coreGreenPct}%` }}
+                />
               </div>
-              {primary_cta.subtitle && (
-                <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {primary_cta.subtitle}
-                </div>
-              )}
             </div>
 
-            <div className="flex items-center gap-2.5 shrink-0">
-              {!showOnboardingCard && data.first_node && today_progress.mastered_nodes === 0 && (
-                <Link
-                  to={`/student/learn?node=${encodeURIComponent(data.first_node.id)}`}
-                  className="text-xs font-medium text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-blue-400"
-                >
-                  从第 1 课开始
-                </Link>
-              )}
+            <div className="flex items-center gap-3 shrink-0">
+              {!showOnboardingCard &&
+                data.first_node &&
+                today_progress.mastered_nodes === 0 &&
+                !ctaAlreadyPointsFirstNode && (
+                  <Link
+                    to={`/student/learn?node=${encodeURIComponent(data.first_node.id)}`}
+                    className="text-xs font-medium text-slate-500 hover:text-blue-600 dark:text-slate-400 dark:hover:text-sky-400"
+                  >
+                    从第 1 课开始
+                  </Link>
+                )}
               <button
                 type="button"
                 data-testid="home-primary-cta-btn"
                 onClick={() => navigate(ctaUrl)}
-                className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors shrink-0"
+                className="h-10 px-6 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors"
               >
                 {ctaBtnLabel}
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
+        </section>
 
-          {/* Compact Today's Progress Strip */}
-          <div className="grid grid-cols-3 gap-3 pt-1 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2.5 pt-3">
-              <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <Target className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-[11px] text-slate-400">今日刷题</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {today_progress.solved_today} / {today_progress.target_daily}
+        {/* Right: Minimalist 3-Metric Today Progress Card */}
+        <section className="lg:col-span-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-5 flex flex-col justify-between gap-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400">今日进度</h2>
+            <Link
+              to="/student/learn"
+              className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
+            >
+              68 节大纲 →
+            </Link>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="rounded-xl bg-slate-50/80 dark:bg-slate-800/50 px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                  <Target className="w-4 h-4" />
                 </div>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  今日完成题目
+                </span>
               </div>
+              <span className="text-base font-bold font-mono text-slate-900 dark:text-white tabular-nums">
+                {today_progress.solved_today}
+                <span className="text-xs font-normal text-slate-400">
+                  {' '}
+                  / {today_progress.target_daily}
+                </span>
+              </span>
             </div>
 
             <Link
               to="/student/learn"
-              className="flex items-center gap-2.5 pt-3 hover:opacity-80 transition-opacity"
+              className="rounded-xl bg-slate-50/80 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800 px-4 py-3 flex items-center justify-between transition-colors"
             >
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <CheckCircle2 className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-[11px] text-slate-400">全大纲掌握</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {today_progress.mastered_nodes} / {today_progress.total_nodes}
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 className="w-4 h-4" />
                 </div>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  已掌握知识点
+                </span>
               </div>
+              <span className="text-base font-bold font-mono text-slate-900 dark:text-white tabular-nums">
+                {today_progress.mastered_nodes}
+                <span className="text-xs font-normal text-slate-400">
+                  {' '}
+                  / {today_progress.total_nodes}
+                </span>
+              </span>
             </Link>
 
             <Link
               to="/student/practice?tab=mistakes"
-              className="flex items-center gap-2.5 pt-3 hover:opacity-80 transition-opacity"
+              className="rounded-xl bg-slate-50/80 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800 px-4 py-3 flex items-center justify-between transition-colors"
             >
-              <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <RotateCcw className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-[11px] text-slate-400">待复刷错题</div>
-                <div className="text-sm font-bold text-slate-900 dark:text-white tabular-nums">
-                  {today_progress.due_reviews}
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <RotateCcw className="w-4 h-4" />
                 </div>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                  待复刷错题
+                </span>
               </div>
+              <span
+                className={`text-base font-bold font-mono tabular-nums ${
+                  today_progress.due_reviews > 0
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
+                {today_progress.due_reviews}
+              </span>
             </Link>
-          </div>
-        </section>
-
-        {/* Right: 5-Dim Mastery Radar */}
-        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-5 flex flex-col">
-          <div className="flex items-center justify-between mb-1">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">五维竞赛能力</h2>
-            <Link
-              to="/student/test"
-              className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              综合测评 →
-            </Link>
-          </div>
-          <div className="flex-1 flex items-center justify-center min-h-[245px]">
-            <Suspense fallback={<PageLoader compact />}>
-              <MasteryRadarChart data={radar_5dim || []} height={245} />
-            </Suspense>
           </div>
         </section>
       </div>
 
-      {/* Row 1.5: V5.2 Real-Time Competition Exam Readiness & Top Boost Nodes */}
-      {readiness && (
+      {/* Row 2: Unified Collapsible "能力与目标分" Card (1 Primary Target + 2 Boost Nodes; Expand -> 5-Dim Radar + All 12 Exams) */}
+      {readiness ? (
         <ExamReadinessCard
           data={readiness}
+          singlePrimaryMode
+          maxBoostNodes={2}
+          title={isBeginner ? '当前阶段目标与提分建议' : '能力与目标分'}
+          expandLabel={
+            isBeginner
+              ? '展开五维能力与全部赛事目标'
+              : `展开五维能力与全部 ${readiness.exams?.length || 12} 项考力`
+          }
+          expandedExtra={radarExpandedContent}
           onStartNode={(nodeId) => navigate(`/student/learn?node=${encodeURIComponent(nodeId)}`)}
         />
+      ) : (
+        <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-slate-900 dark:text-white">
+              {isBeginner ? '五维学习能力' : '五维竞赛能力'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setFallbackRadarOpen((v) => !v)}
+              className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+            >
+              <span>{fallbackRadarOpen ? '收起雷达' : '展开五维能力'}</span>
+              {fallbackRadarOpen ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
+              )}
+            </button>
+          </div>
+          {fallbackRadarOpen && radarExpandedContent}
+        </section>
       )}
 
-      {/* Row 2 (Conditional): Embedded Today's Bootcamp Schedule — ONLY if enrolled */}
+      {/* Row 3 (Conditional): Embedded Today's Bootcamp Schedule — ONLY if enrolled */}
       {active_bootcamp && (
         <section className="rounded-2xl bg-white dark:bg-slate-900 border border-amber-200/90 dark:border-amber-900/60 shadow-card overflow-hidden">
           <div className="px-5 py-3.5 border-b border-amber-100 dark:border-amber-900/40 bg-amber-50/40 dark:bg-amber-950/20 flex flex-wrap items-center justify-between gap-3">
@@ -547,49 +619,52 @@ export const StudentHomePage: React.FC = () => {
         </section>
       )}
 
-      {/* Row 3: 6-Phase 68-Node Mastery Strip */}
-      <section className="space-y-3">
+      {/* Row 4: Lightweight Single-Row 6-Phase Capsule Strip */}
+      <section
+        data-testid="home-phase-capsule-strip"
+        className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card px-5 py-4 space-y-3"
+      >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-            六阶 68 知识点进度
+          <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <BookOpen className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
+            六阶学习路线
           </h2>
           <Link
             to="/student/learn"
-            className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline"
+            className="text-xs font-medium text-blue-600 dark:text-sky-400 hover:underline"
           >
             打开完整课程大纲 →
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           {(phase_summary || []).map((p) => {
             const pct =
               p.total_nodes > 0 ? Math.round((p.mastered_nodes / p.total_nodes) * 100) : 0;
             const isCurrent = p.phase === current_stage.phase;
+            const shortTitle = p.title.replace(/^Phase \d+\s*·\s*/i, '');
             return (
               <Link
                 key={p.phase}
                 to={`/student/learn?phase=${p.phase}`}
-                className={`rounded-xl p-3.5 border transition-all bg-white dark:bg-slate-900 shadow-card hover:border-blue-500 ${
+                className={`flex-1 min-w-[140px] px-3 py-2 rounded-xl border transition-all flex flex-col gap-1.5 ${
                   isCurrent
-                    ? 'border-blue-500 ring-1 ring-blue-500/20'
-                    : 'border-slate-200/80 dark:border-slate-800'
+                    ? 'border-blue-500 bg-blue-50/50 dark:bg-blue-950/30'
+                    : 'border-slate-200/80 dark:border-slate-800 hover:border-blue-400 bg-slate-50/50 dark:bg-slate-950/40'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">
-                    P{p.phase}
+                <div className="flex items-center justify-between gap-1.5 text-xs">
+                  <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">
+                    <span className="font-mono text-blue-600 dark:text-sky-400 mr-1">
+                      P{p.phase}
+                    </span>
+                    {shortTitle}
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                  <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
                     {p.mastered_nodes}/{p.total_nodes}
                   </span>
                 </div>
-                <div className="mt-1.5 text-xs font-bold text-slate-900 dark:text-white truncate">
-                  {p.title.replace(/^Phase \d+\s*·\s*/i, '')}
-                </div>
-                <div className="text-[11px] text-slate-400 truncate mt-0.5">{p.subtitle}</div>
-                <div className="mt-2.5 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-1 rounded-full bg-slate-200/80 dark:bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full rounded-full ${
                       pct >= 80 ? 'bg-emerald-500' : 'bg-blue-600'
@@ -608,7 +683,7 @@ export const StudentHomePage: React.FC = () => {
         <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 px-5 py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
             <Award className="w-4 h-4" />
-            <span>本阶段双达标已完成，可参加全真模拟赛检验冲刺水平</span>
+            <span>本阶段目标已达成，可参加全真模拟赛检验冲刺水平</span>
           </div>
           <Link
             to="/student/exam"

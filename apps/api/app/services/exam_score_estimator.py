@@ -37,13 +37,14 @@ from app.models.entities import (
     UserNodeOverride,
 )
 
-# V6: Difficulty/rating energy-level scaling for advanced exams (prevents trivial 1-AC inflation)
-# (floor_rating, full_credit_rating, min_multiplier)
-_ADVANCED_EXAM_RATING_BANDS: dict[str, tuple[float, float, float]] = {
-    "csp_j_final": (700.0, 1350.0, 0.45),
-    "csp_s_final": (900.0, 1800.0, 0.25),
-    "noip": (1050.0, 2100.0, 0.20),
-    "provincial": (1200.0, 2350.0, 0.15),
+# V7: Calibrated difficulty/rating energy-level scaling for advanced exams
+# (floor_rating, full_credit_rating, min_multiplier, curve_exponent)
+# Phase 3-5 exams (csp_s_final, noip, provincial) use a convex exponent (> 1.0) so no-mock estimates avoid optimism
+_ADVANCED_EXAM_RATING_BANDS: dict[str, tuple[float, float, float, float]] = {
+    "csp_j_final": (750.0, 1400.0, 0.42, 1.05),
+    "csp_s_final": (1050.0, 1950.0, 0.20, 1.25),
+    "noip": (1250.0, 2250.0, 0.15, 1.30),
+    "provincial": (1450.0, 2500.0, 0.12, 1.35),
 }
 
 PHASE_TITLES: dict[int, str] = {
@@ -983,18 +984,22 @@ async def estimate_student_exam_readiness(
                         }
                     )
 
-        # V6: Apply oi_rating energy-level scaling on advanced exams (CSP-J/S, NOIP, Provincial)
+        # V7: Apply calibrated oi_rating energy-level scaling on advanced exams (CSP-J/S, NOIP, Provincial)
         u_rating = float(student.oi_rating or 800)
         rating_mult = 1.0
+        matched_attempts = mock_by_level.get(ec, [])
         if ec in _ADVANCED_EXAM_RATING_BANDS:
-            floor_r, full_r, min_mult = _ADVANCED_EXAM_RATING_BANDS[ec]
+            floor_r, full_r, min_mult, exp_p = _ADVANCED_EXAM_RATING_BANDS[ec]
             frac = max(0.0, min(1.0, (u_rating - floor_r) / max(1.0, full_r - floor_r)))
-            rating_mult = min_mult + (1.0 - min_mult) * frac
+            curved = frac ** exp_p if not matched_attempts else frac
+            rating_mult = min_mult + (1.0 - min_mult) * curved
+            if not matched_attempts and ec in ("csp_s_final", "noip", "provincial"):
+                # Uncalibrated Phase 3-5 estimate applies conservative 0.90 factor until verified by mock
+                rating_mult *= 0.90
 
         node_estimated = weighted_eff_sum * full_score * rating_mult
         coverage_pct = round((covered_nodes / total_nodes) * 100.0, 1) if total_nodes else 0.0
 
-        matched_attempts = mock_by_level.get(ec, [])
         mock_score: float | None = None
         if matched_attempts:
             latest = matched_attempts[0]
@@ -1005,12 +1010,12 @@ async def estimate_student_exam_readiness(
 
         if mock_score is not None:
             blended = w_mastery_mock * node_estimated + w_mock * mock_score
-            # V6: Wooden-barrel cap from recent same-level mock exam (0-score mock NEVER reports pass!)
+            # V7: Wooden-barrel cap from recent same-level mock exam (ANY failing mock NEVER reports pass!)
             barrel_cap = mock_score + full_score * 0.22
             if pass_line is not None and mock_score < float(pass_line):
                 barrel_cap = min(
                     barrel_cap,
-                    max(mock_score + full_score * 0.15, float(pass_line) - 1.0),
+                    min(mock_score + full_score * 0.15, float(pass_line) - 1.0),
                 )
                 if mock_score <= 0.0:
                     barrel_cap = min(barrel_cap, float(pass_line) - 1.0, full_score * 0.18)

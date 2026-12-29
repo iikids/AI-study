@@ -47,6 +47,7 @@ class HydroJudgeClient:
         stdin: str = "",
         time_limit_ms: int = 2000,
         memory_limit_mb: int = 256,
+        debug_asan: bool = False,
     ) -> dict[str, Any]:
         payload = {
             "language": language,
@@ -54,6 +55,7 @@ class HydroJudgeClient:
             "stdin": stdin,
             "time_limit_ms": time_limit_ms,
             "memory_limit_mb": memory_limit_mb,
+            "debug_asan": bool(debug_asan),
         }
         try:
             resp = await self._get_client().post("/api/run", json=payload)
@@ -61,6 +63,40 @@ class HydroJudgeClient:
             return resp.json()
         except httpx.HTTPError as exc:
             raise AppError(503, f"判题沙箱服务暂不可用: {exc}", "JUDGE_UNAVAILABLE") from exc
+
+    async def stress_test(
+        self,
+        *,
+        brute_code: str,
+        sol_code: str,
+        gen_code: str,
+        gen_lang: str = "python3",
+        rounds: int = 20,
+        language: str = "cpp17",
+        time_limit_ms: int = 1000,
+        memory_limit_mb: int = 256,
+    ) -> dict[str, Any]:
+        payload = {
+            "brute_code": brute_code,
+            "sol_code": sol_code,
+            "gen_code": gen_code,
+            "gen_lang": gen_lang,
+            "rounds": max(1, min(int(rounds), 30)),
+            "language": language,
+            "time_limit_ms": max(100, min(int(time_limit_ms), 3000)),
+            "memory_limit_mb": max(16, min(int(memory_limit_mb), 512)),
+            "max_wall_seconds": 12.0,
+        }
+        try:
+            resp = await self._get_client().post(
+                "/api/stress-test",
+                json=payload,
+                timeout=httpx.Timeout(25.0, connect=5.0),
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except httpx.HTTPError as exc:
+            raise AppError(503, f"在线对拍沙箱暂不可用: {exc}", "JUDGE_UNAVAILABLE") from exc
 
     async def judge_submission(
         self,

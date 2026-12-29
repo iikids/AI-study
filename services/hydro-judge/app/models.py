@@ -23,6 +23,7 @@ class RunRequest(BaseModel):
     stdin: str = Field(default="")
     time_limit_ms: int = Field(default=2000, ge=100, le=10000)
     memory_limit_mb: int = Field(default=256, ge=16, le=512)
+    debug_asan: bool = Field(default=False)
 
 
 class RunResponse(BaseModel):
@@ -168,3 +169,41 @@ class GenerateTestdataResponse(BaseModel):
     total_bytes: int = 0
     sample_results: list[SampleCheckResult] = Field(default_factory=list)
     cases: list[GeneratedCaseMetric] = Field(default_factory=list)
+
+
+StressStatusType = Literal[
+    "MATCHED",
+    "MISMATCH",
+    "CE_BRUTE",
+    "CE_SOL",
+    "CE_GEN",
+    "GEN_ERROR",
+    "BRUTE_ERROR",
+    "SOL_ERROR",
+    "TIMEOUT",
+]
+
+
+class StressTestRequest(BaseModel):
+    brute_code: str = Field(..., min_length=1, max_length=256_000)
+    sol_code: str = Field(..., min_length=1, max_length=256_000)
+    gen_code: str = Field(..., min_length=1, max_length=256_000)
+    gen_lang: Literal["python3", "cpp17"] = "python3"
+    rounds: int = Field(default=20, ge=1, le=30)
+    language: str = Field(default="cpp17", description="cpp14 | cpp17 | cpp20 | c | python3")
+    time_limit_ms: int = Field(default=1000, ge=100, le=3000)
+    memory_limit_mb: int = Field(default=256, ge=16, le=512)
+    max_wall_seconds: float = Field(default=12.0, ge=2.0, le=15.0)
+
+
+class StressTestResponse(BaseModel):
+    status: StressStatusType
+    rounds_run: int = 0
+    total_rounds: int = 0
+    elapsed_ms: int = 0
+    failed_round: int | None = None
+    failing_input: str = ""
+    brute_output: str = ""
+    sol_output: str = ""
+    compile_output: str = ""
+    message: str = ""

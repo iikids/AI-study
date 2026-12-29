@@ -325,14 +325,19 @@ async def update_mastery_on_submission(
 
             if is_passed:
                 prior_distinct_ac = len(prior_ac_pids_by_node.get(nid, set()))
-                if prior_distinct_ac == 0 and not is_high_diff:
-                    # V6: First simple AC on this node is capped at 55% (no single-AC jump to 80% green!)
-                    if old_score < 55.0:
-                        step_up = max(22.0, 55.0 - old_score) * scale if is_primary else 18.0 * scale
-                        new_score = min(55.0, round(old_score + step_up, 1))
+                if prior_distinct_ac == 0:
+                    # V7: First single-problem AC on ANY node across ALL phases (incl. Phase 3-5 T3/T4)
+                    # is capped at 58% — student must AC >= 2 distinct problems to earn 80% green mastery!
+                    first_cap = 58.0 if is_high_diff else 55.0
+                    if old_score >= 80.0:
+                        new_score = min(100.0, round(old_score + 4.0 * scale, 1))
+                    elif old_score < first_cap:
+                        step_up = max(24.0, first_cap - old_score) * scale if is_primary else 20.0 * scale
+                        new_score = min(first_cap, round(old_score + step_up, 1))
                     else:
-                        new_score = min(75.0, round(old_score + 6.0 * scale, 1))
+                        new_score = min(75.0, round(old_score + 5.0 * scale, 1))
                 elif is_high_diff:
+                    # 2nd+ distinct AC with T3/T4 challenge: smoothly unlocks >= 80% green
                     gain = max(26.0, (100.0 - old_score) * 0.55) * scale
                     base_target = max(80.0, target) if is_primary else old_score + gain
                     new_score = min(100.0, round(max(old_score + gain, base_target), 1))

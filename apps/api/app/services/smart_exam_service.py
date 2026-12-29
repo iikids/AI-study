@@ -4,7 +4,7 @@ import random
 from datetime import datetime, timezone
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -444,27 +444,35 @@ async def select_problem_for_slot(
     if exclude_ids:
         base_filters.append(~Problem.id.in_(list(exclude_ids)))
 
+    mid = (target_rating_min + target_rating_max) // 2
+    # V7: SQL-level exam_reserved priority so isolated exam-pool problems always enter the candidate window first
+    exam_reserved_first = case(
+        (cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'), 0),
+        else_=1,
+    )
+
     candidates = (
         await db.execute(
             select(Problem)
             .options(joinedload(Problem.node), selectinload(Problem.node_links))
             .where(*base_filters)
             .order_by(
+                exam_reserved_first,
                 (Problem.testdata_path.isnot(None)).desc(),
+                func.abs(func.coalesce(Problem.difficulty_rating, 1000) - mid),
                 quality_tier_sort_expr(),
                 source_series_sort_expr(),
                 Problem.difficulty_rating.asc(),
             )
-            .limit(240)
+            .limit(400)
         )
     ).scalars().unique().all()
 
     if not candidates:
         return None
 
-    mid = (target_rating_min + target_rating_max) // 2
     avoid_nids = avoid_node_ids or set()
-    scored: list[tuple[tuple[int, int, int, int, int, int, int], Problem]] = []
+    scored: list[tuple[tuple[int, int, int, int, int, int, int, int], Problem]] = []
 
     for p in candidates:
         p_node_ids = {p.node_id, *(lnk.node_id for lnk in (p.node_links or []))}
@@ -485,7 +493,8 @@ async def select_problem_for_slot(
             0 if in_band else 1,
             hits_weak if preferred_node_ids else hits_core,
             band_dist // 60,
-            is_exam_pool + tier_rank,
+            is_exam_pool,
+            tier_rank,
             abs(r - mid),
         )
         scored.append((key, p))

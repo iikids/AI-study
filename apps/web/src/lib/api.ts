@@ -62,9 +62,13 @@ import type {
   ProblemListItem,
   PromptRunResponse,
   PublicParentReport,
+  QuickPlacementHistoryItem,
+  QuickPlacementResponse,
   SmartExamGenerateResponse,
   SmartExamPreset,
   SprintTargetTier,
+  StressTestRequest,
+  StressTestResponse,
   StudentExamCenterResponse,
   StudentHomeResponse,
   StudentOnboardingResponse,
@@ -77,6 +81,8 @@ import type {
   TeacherExamSummary,
   TeacherExportMp4Job,
   TeacherLessonSaveResponse,
+  TeacherProblemDetail,
+  TeacherProblemsResponse,
   TemplateCheatsheetResponse,
   TrackGraphResponse,
   TrackSummary,
@@ -372,16 +378,26 @@ export const api = {
     ),
   getProblem: (problemId: string) =>
     request<ProblemDetail>(`/problems/${encodeURIComponent(problemId)}`),
-  runSandboxCode: (payload: { language: string; code: string; stdin?: string }) =>
+  runSandboxCode: (payload: {
+    language: string;
+    code: string;
+    stdin?: string;
+    debug_asan?: boolean;
+  }) =>
     request<CodeRunResponse>('/run-code', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
   runProblemCode: (
     problemId: string,
-    payload: { language: string; code: string; stdin: string }
+    payload: { language: string; code: string; stdin: string; debug_asan?: boolean }
   ) =>
     request<CodeRunResponse>(`/problems/${encodeURIComponent(problemId)}/run`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  stressTestProblem: (problemId: string, payload: StressTestRequest) =>
+    request<StressTestResponse>(`/problems/${encodeURIComponent(problemId)}/stress-test`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -435,12 +451,14 @@ export const api = {
     ),
   getPitfalls: () => request<PitfallsResponse>('/mistakes/pitfalls'),
 
-  // Socratic AI Tutor
+  // Socratic / Adaptive AI Teacher (V7 auto profile + selection + 10-turn memory)
   askTutor: (payload: {
     problem_id?: string | null;
     lesson_id?: string | null;
-    level: 'L1' | 'L2' | 'L3';
+    level?: 'auto' | 'L1' | 'L2' | 'L3';
     message: string;
+    selected_text?: string | null;
+    action_hint?: 'explain' | 'analogy' | 'code_walkthrough' | null;
     code?: string | null;
     prompt_draft?: string | null;
     last_verdict?: string | null;
@@ -448,16 +466,27 @@ export const api = {
   }) =>
     request<AiTutorResponse>('/ai/tutor', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ level: 'auto', ...payload }),
     }),
-  getAiSessions: (problemId?: string) =>
-    request<{
+  getAiSessions: (
+    params?: string | { problem_id?: string | null; lesson_id?: string | null }
+  ) => {
+    const query =
+      typeof params === 'string'
+        ? { problem_id: params }
+        : {
+            problem_id: params?.problem_id || undefined,
+            lesson_id: params?.lesson_id || undefined,
+          };
+    return request<{
       sessions: Array<{
         id: string;
         problem_id: string | null;
+        lesson_id?: string | null;
         messages: AiSessionMessage[];
       }>;
-    }>(`/ai/sessions${qs({ problem_id: problemId })}`),
+    }>(`/ai/sessions${qs(query)}`);
+  },
   getAiQuota: () => request<AiQuotaResponse>('/ai/quota'),
 
   // Mock Exams
@@ -788,10 +817,24 @@ export const api = {
     min_rating?: number;
     max_rating?: number;
     solved?: 'all' | 'solved' | 'unsolved' | 'true' | 'false';
+    chinese_only?: boolean;
+    source_series?: string;
+    quality_tier?: string;
+    cognitive_level?: string;
+    multi_solution_only?: boolean;
+    audit_status?: string;
     q?: string;
     limit?: number;
     offset?: number;
   }) => request<PracticeTopicsResponse>(`/student/practice/topics${qs(params || {})}`),
+  quickPlacement: (payload: {
+    action: 'start' | 'answer';
+    history?: QuickPlacementHistoryItem[];
+  }) =>
+    request<QuickPlacementResponse>('/diagnostic/quick-placement', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   getStudentCurriculum68: () => request<Curriculum68Response>('/student/curriculum-68'),
   getDiagnosticPresets: () => request<DiagnosticPresetsResponse>('/diagnostic/presets'),
   startDiagnosticSession: (payload: {
@@ -1112,7 +1155,7 @@ export const api = {
   runLessonExample: (
     lessonId: string,
     problemId: string,
-    payload: { language: string; code: string; stdin: string }
+    payload: { language: string; code: string; stdin: string; debug_asan?: boolean }
   ) =>
     request<CodeRunResponse>(
       `/lessons/${encodeURIComponent(lessonId)}/examples/${encodeURIComponent(problemId)}/run`,
@@ -1246,4 +1289,46 @@ export const api = {
     request<ChapterSummariesResponse>(`/curriculum/chapter-summaries${qs({ phase })}`),
   getTemplateCheatsheet: (params?: { phase?: number; category?: string; q?: string }) =>
     request<TemplateCheatsheetResponse>(`/curriculum/templates${qs(params || {})}`),
+
+  // =========================================================================
+  // V7 Teacher Problem Audit Status, Multi-Solution Preview & Pool Management
+  // =========================================================================
+  getTeacherProblems: (params?: {
+    q?: string;
+    phase?: number;
+    node_id?: string;
+    quality_tier?: string;
+    cognitive_level?: string;
+    source_series?: string;
+    audit_status?: string;
+    min_solutions?: number;
+    exam_reserved_only?: boolean;
+    include_archived?: boolean;
+    page?: number;
+    page_size?: number;
+  }) => request<TeacherProblemsResponse>(`/teacher/problems${qs(params || {})}`),
+  getTeacherProblemDetail: (problemId: string) =>
+    request<TeacherProblemDetail>(`/teacher/problems/${encodeURIComponent(problemId)}`),
+  updateTeacherProblemPool: (
+    problemId: string,
+    payload: {
+      is_exam_reserved?: boolean;
+      usage_pools?: string[];
+      audit_status?: 'unreviewed' | 'verified' | 'needs_fix';
+      audit_notes?: string;
+    }
+  ) =>
+    request<{
+      ok?: boolean;
+      id?: string;
+      is_exam_reserved?: boolean;
+      usage_pools?: string[];
+      audit_status?: 'unreviewed' | 'verified' | 'needs_fix';
+      audit_notes?: string | null;
+      audited_at?: string | null;
+      audited_by?: string | null;
+    }>(`/teacher/problems/${encodeURIComponent(problemId)}/pool`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
 };

@@ -725,12 +725,12 @@ async def test_v6_ai_tutor_reasoning_max_tokens_lesson_context_and_phase_tone(
             assert t_res["ok"] is True
             assert captured_payloads[-1]["max_tokens"] == 128
 
-            # (b) run_socratic_tutor with lesson_id (Phase 0) -> max_tokens == 1000, lesson title & knowledge_md injected
+            # (b) run_socratic_tutor with lesson_id (Phase 0) -> V7 max_tokens == 4096, lesson title & knowledge_md injected
             await run_socratic_tutor(
                 db, user=kid, level="L1", message="变量是什么意思？", lesson_id=ls_p0.id
             )
             p_kid = captured_payloads[-1]
-            assert p_kid["max_tokens"] == 1000
+            assert p_kid["max_tokens"] == 4096
             assert "严禁" in p_kid["messages"][0]["content"] or "绝对不要使用" in p_kid["messages"][0]["content"]
             assert ls_p0.title in p_kid["messages"][1]["content"]
 
@@ -740,16 +740,16 @@ async def test_v6_ai_tutor_reasoning_max_tokens_lesson_context_and_phase_tone(
                 db, user=pro, level="L2", message="为什么 TLE？", code=long_code, last_verdict="TLE"
             )
             p_pro = captured_payloads[-1]
-            assert p_pro["max_tokens"] == 1000
-            assert "450" in p_pro["messages"][0]["content"]
+            assert p_pro["max_tokens"] == 4096
+            assert "520" in p_pro["messages"][0]["content"] or "450" in p_pro["messages"][0]["content"]
             assert len(p_pro["messages"][1]["content"]) > 3000
 
-            # (d) generate_targeted_example_hint -> max_tokens == 600
+            # (d) generate_targeted_example_hint -> V7 max_tokens == 1200
             await generate_targeted_example_hint(
                 db, user=kid, problem=p_any, code="int main(){}", verdict="WA",
                 compile_output="", friendly_error=None, std_code="int main(){return 0;}",
             )
-            assert captured_payloads[-1]["max_tokens"] == 600
+            assert captured_payloads[-1]["max_tokens"] == 1200
 
 
 @pytest.mark.asyncio

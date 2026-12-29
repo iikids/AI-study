@@ -10,7 +10,7 @@ from sqlalchemy.orm import joinedload
 
 from app.core.cache import cache
 from app.core.config import get_settings
-from app.core.database import close_engine, get_session_factory
+from app.core.database import close_engine, ensure_v7_schema_columns, get_session_factory
 from app.core.errors import (
     AppError,
     app_error_handler,
@@ -46,6 +46,10 @@ from app.services.ws_manager import ws_manager
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await cache.connect()
+    try:
+        await ensure_v7_schema_columns()
+    except Exception:
+        pass
     yield
     await close_ai_http_client()
     await judge_client.close()

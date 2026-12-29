@@ -17,6 +17,12 @@ interface ExamReadinessCardProps {
   compact?: boolean;
   /** Hides interactive student jump/mock links (used in Teacher & Parent portals) */
   readOnly?: boolean;
+  /** V7 breathable mode: shows 1 primary target + up to 2 boost nodes by default, with optional radar slot inside expanded drawer */
+  singlePrimaryMode?: boolean;
+  maxBoostNodes?: number;
+  expandedExtra?: React.ReactNode;
+  title?: string;
+  expandLabel?: string;
   onStartNode?: (nodeId: string, lessonId?: string | null) => void;
 }
 
@@ -33,10 +39,18 @@ const ExamScoreGauge: React.FC<{
   compact?: boolean;
   readOnly?: boolean;
 }> = ({ item, compact = false, readOnly = false }) => {
-  const full = Math.max(1, item.full_score || 100);
-  const scorePct = Math.min(100, Math.max(0, (item.estimated_score / full) * 100));
-  const lowPct = Math.min(100, Math.max(0, (item.score_low / full) * 100));
-  const highPct = Math.min(100, Math.max(lowPct, (item.score_high / full) * 100));
+  const full = Math.max(1, Number.isFinite(item.full_score) ? item.full_score : 100);
+  const est = Number.isFinite(item.estimated_score) ? item.estimated_score : 0;
+  const low = Number.isFinite(item.score_low) ? item.score_low : Math.max(0, est - 6);
+  const high = Number.isFinite(item.score_high) ? item.score_high : Math.min(full, est + 6);
+  const covPct = Number.isFinite(item.coverage_pct)
+    ? item.coverage_pct
+    : item.total_nodes > 0
+      ? (item.mastered_nodes / item.total_nodes) * 100
+      : 0;
+  const scorePct = Math.min(100, Math.max(0, (est / full) * 100));
+  const lowPct = Math.min(100, Math.max(0, (low / full) * 100));
+  const highPct = Math.min(100, Math.max(lowPct, (high / full) * 100));
 
   const thresholds = [
     item.pass_line != null ? { label: '合格', value: item.pass_line, color: 'bg-amber-400' } : null,
@@ -63,12 +77,14 @@ const ExamScoreGauge: React.FC<{
             <span className="text-sm font-bold text-slate-900 dark:text-white">
               {item.exam_name}
             </span>
-            <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${badgeCls}`}>
-              {item.status_label}
-            </span>
+            {item.status_label && (
+              <span className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${badgeCls}`}>
+                {item.status_label}
+              </span>
+            )}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-            考点覆盖 {Math.round(item.coverage_pct)}%（{item.mastered_nodes}/{item.total_nodes} 节）
+            考点覆盖 {Math.round(covPct)}%（{item.mastered_nodes ?? 0}/{item.total_nodes ?? 0} 节）
             {item.calibrated_by_mock && item.mock_score != null
               ? ` · 模考实测 ${item.mock_score} 分已校准`
               : ''}
@@ -78,12 +94,12 @@ const ExamScoreGauge: React.FC<{
         <div className="text-right shrink-0 tabular-nums">
           <div className="flex items-baseline justify-end gap-1">
             <span className="text-2xl font-extrabold font-mono text-slate-900 dark:text-white leading-none">
-              {Math.round(item.estimated_score)}
+              {Math.round(est)}
             </span>
-            <span className="text-xs font-mono text-slate-400">/ {item.full_score}</span>
+            <span className="text-xs font-mono text-slate-400">/ {full}</span>
           </div>
           <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-            区间 {Math.round(item.score_low)}–{Math.round(item.score_high)}
+            区间 {Math.round(low)}–{Math.round(high)}
           </div>
         </div>
       </div>
@@ -144,16 +160,24 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
   data,
   compact = false,
   readOnly = false,
+  singlePrimaryMode = false,
+  maxBoostNodes,
+  expandedExtra,
+  title,
+  expandLabel,
   onStartNode,
 }) => {
   const [expanded, setExpanded] = useState(false);
 
-  const primaryTargets =
+  const rawPrimary =
     data.primary_targets && data.primary_targets.length > 0
       ? data.primary_targets
       : (data.exams || []).slice(0, 2);
+  const primaryTargets = singlePrimaryMode ? rawPrimary.slice(0, 1) : rawPrimary;
   const allExams = data.exams || [];
-  const boostNodes = (data.top_boost_nodes || []).slice(0, 3);
+  const boostLimit = maxBoostNodes ?? (singlePrimaryMode ? 2 : 3);
+  const boostNodes = (data.top_boost_nodes || []).slice(0, boostLimit);
+  const canExpand = Boolean(expandedExtra) || allExams.length > primaryTargets.length;
 
   return (
     <section
@@ -170,7 +194,7 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              实时赛事考力预估
+              {title || '实时赛事考力预估'}
             </h2>
             {data.current_phase_benchmark?.label && (
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
@@ -180,13 +204,18 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
           </div>
         </div>
 
-        {allExams.length > primaryTargets.length && (
+        {canExpand && (
           <button
             type="button"
+            data-testid="exam-readiness-expand-btn"
             onClick={() => setExpanded((v) => !v)}
             className="h-8 px-3 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 shrink-0"
           >
-            <span>{expanded ? '收起坐标表' : `查看全部 ${allExams.length} 项赛事`}</span>
+            <span>
+              {expanded
+                ? '收起详情'
+                : expandLabel || `查看全部 ${allExams.length} 项赛事`}
+            </span>
             {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         )}
@@ -214,7 +243,11 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
           </div>
           <div
             className={`grid gap-2.5 ${
-              compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3'
+              compact
+                ? 'grid-cols-1'
+                : boostNodes.length <= 2
+                ? 'grid-cols-1 md:grid-cols-2'
+                : 'grid-cols-1 md:grid-cols-3'
             }`}
           >
             {boostNodes.map((node) => {
@@ -222,7 +255,7 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
                 <div className="flex items-center justify-between gap-2 w-full">
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                      {node.node_title}
+                      {node.node_title || (node as { title?: string }).title || node.node_code}
                     </div>
                     <div className="text-[11px] text-slate-400 truncate mt-0.5 tabular-nums">
                       {node.exam_value_tag || `${node.target_exam_name} · 掌握 ${Math.round(node.current_mastery)}%`}
@@ -275,67 +308,87 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
         </div>
       )}
 
-      {/* Expandable Full 12-Exam Score Coordinate Table */}
-      {expanded && allExams.length > 0 && (
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400">
-                <th className="py-2 pr-3 font-medium">赛事等级</th>
-                <th className="py-2 px-3 font-medium text-right">当前预估</th>
-                <th className="py-2 px-3 font-medium text-right">官方分数线</th>
-                <th className="py-2 px-3 font-medium text-right">考点覆盖</th>
-                <th className="py-2 pl-3 font-medium text-right">达标状态</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-              {allExams.map((ex) => {
-                const badgeCls = STATUS_BADGE_MAP[ex.status_level] || STATUS_BADGE_MAP.building;
-                const linesText = [
-                  ex.pass_line != null ? `合格 ${ex.pass_line}` : null,
-                  ex.skip_line != null ? `跳级 ${ex.skip_line}` : null,
-                  ex.first_prize_line != null ? `一等 ${ex.first_prize_line}` : null,
-                  ex.strong_province_line != null ? `强省 ${ex.strong_province_line}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(' / ');
-                return (
-                  <tr key={ex.exam_code} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                    <td className="py-2.5 pr-3 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                      <span className="inline-flex items-center gap-1.5">
-                        {ex.calibrated_by_mock ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                        ) : (
-                          <Sparkles className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
-                        )}
-                        {ex.exam_name}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                      <span className="font-bold text-slate-900 dark:text-white">
-                        {Math.round(ex.estimated_score)}
-                      </span>
-                      <span className="text-slate-400"> / {ex.full_score}</span>
-                      <span className="text-[11px] text-slate-400 ml-1">
-                        ({Math.round(ex.score_low)}–{Math.round(ex.score_high)})
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                      {linesText || '—'}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
-                      {Math.round(ex.coverage_pct)}%
-                    </td>
-                    <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                      <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeCls}`}>
-                        {ex.status_label}
-                      </span>
-                    </td>
+      {/* Expandable Radar + Full 12-Exam Score Coordinate Table */}
+      {expanded && (
+        <div
+          data-testid="exam-readiness-expanded-panel"
+          className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-4"
+        >
+          {expandedExtra}
+
+          {allExams.length > 0 && (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400">
+                    <th className="py-2 pr-3 font-medium">赛事等级</th>
+                    <th className="py-2 px-3 font-medium text-right">当前预估</th>
+                    <th className="py-2 px-3 font-medium text-right">官方分数线</th>
+                    <th className="py-2 px-3 font-medium text-right">考点覆盖</th>
+                    <th className="py-2 pl-3 font-medium text-right">达标状态</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {allExams.map((ex) => {
+                    const badgeCls = STATUS_BADGE_MAP[ex.status_level] || STATUS_BADGE_MAP.building;
+                    const exFull = Math.max(1, Number.isFinite(ex.full_score) ? ex.full_score : 100);
+                    const exEst = Number.isFinite(ex.estimated_score) ? ex.estimated_score : 0;
+                    const exLow = Number.isFinite(ex.score_low) ? ex.score_low : Math.max(0, exEst - 6);
+                    const exHigh = Number.isFinite(ex.score_high)
+                      ? ex.score_high
+                      : Math.min(exFull, exEst + 6);
+                    const exCov = Number.isFinite(ex.coverage_pct)
+                      ? ex.coverage_pct
+                      : ex.total_nodes > 0
+                        ? (ex.mastered_nodes / ex.total_nodes) * 100
+                        : 0;
+                    const linesText = [
+                      ex.pass_line != null ? `合格 ${ex.pass_line}` : null,
+                      ex.skip_line != null ? `跳级 ${ex.skip_line}` : null,
+                      ex.first_prize_line != null ? `一等 ${ex.first_prize_line}` : null,
+                      ex.strong_province_line != null ? `强省 ${ex.strong_province_line}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' / ');
+                    return (
+                      <tr key={ex.exam_code} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                        <td className="py-2.5 pr-3 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5">
+                            {ex.calibrated_by_mock ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            ) : (
+                              <Sparkles className="w-3.5 h-3.5 text-slate-300 dark:text-slate-600 shrink-0" />
+                            )}
+                            {ex.exam_name}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          <span className="font-bold text-slate-900 dark:text-white">
+                            {Math.round(exEst)}
+                          </span>
+                          <span className="text-slate-400"> / {exFull}</span>
+                          <span className="text-[11px] text-slate-400 ml-1">
+                            ({Math.round(exLow)}–{Math.round(exHigh)})
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          {linesText || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
+                          {Math.round(exCov)}%
+                        </td>
+                        <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${badgeCls}`}>
+                            {ex.status_label || '夯实基础'}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
     </section>

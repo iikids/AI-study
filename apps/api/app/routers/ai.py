@@ -34,6 +34,8 @@ async def ai_tutor(
         prompt_draft=payload.prompt_draft,
         last_verdict=payload.last_verdict,
         session_id=payload.session_id,
+        selected_text=payload.selected_text,
+        action_hint=payload.action_hint,
     )
     await db.commit()
     return res
@@ -42,6 +44,7 @@ async def ai_tutor(
 @router.get("/sessions")
 async def list_ai_sessions(
     problem_id: str | None = Query(default=None),
+    lesson_id: str | None = Query(default=None),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
@@ -53,6 +56,8 @@ async def list_ai_sessions(
     )
     if problem_id:
         stmt = stmt.where(AISession.problem_id == problem_id)
+    if lesson_id:
+        stmt = stmt.where(AISession.lesson_id == lesson_id)
     sessions = (await db.execute(stmt)).scalars().all()
     return {
         "sessions": [

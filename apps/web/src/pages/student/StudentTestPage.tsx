@@ -10,8 +10,11 @@ import {
   FileText,
   Play,
   RotateCcw,
+  Save,
   Send,
+  X,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type {
@@ -23,7 +26,10 @@ import type {
   DiagnosticPresetsResponse,
   DiagnosticSessionDetail,
   DiagnosticSubmitCodeResponse,
+  QuickPlacementHistoryItem,
+  QuickPlacementResponse,
 } from '@/types/api';
+import { highlightCppLine } from '@/lib/cppHighlight';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { SplitPane } from '@/components/ui/SplitPane';
 import { VerdictBadge } from '@/components/ui/StatusBadge';
@@ -79,6 +85,10 @@ function normalizeObjectiveOptions(
   return [];
 }
 
+function getDiagnosticDraftKey(sessionId: string): string {
+  return `oj_diagnostic_draft_${sessionId}`;
+}
+
 type ActiveSelection =
   | { kind: 'objective'; index: number }
   | { kind: 'coding'; index: number };
@@ -121,7 +131,18 @@ export const StudentTestPage: React.FC = () => {
   const [confirmFinishOpen, setConfirmFinishOpen] = useState(false);
   const [report, setReport] = useState<DiagnosticFinishReport | null>(null);
   const [showObjDetail, setShowObjDetail] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const initialDraftsRef = useRef<Record<string, string>>({});
+  const codeDraftsRef = useRef<
+    Record<string, { language: string; code: string; stdin: string }>
+  >({});
+
+  // V7 10-Minute Adaptive Quick Placement Modal state
+  const [qpOpen, setQpOpen] = useState(false);
+  const [qpLoading, setQpLoading] = useState(false);
+  const [qpError, setQpError] = useState<string | null>(null);
+  const [qpData, setQpData] = useState<QuickPlacementResponse | null>(null);
+  const [qpHistory, setQpHistory] = useState<QuickPlacementHistoryItem[]>([]);
 
   const loadPresets = useCallback(async () => {
     setLoadingPresets(true);
@@ -144,6 +165,43 @@ export const StudentTestPage: React.FC = () => {
     objectiveAnswersRef.current = objectiveAnswers;
   }, [objectiveAnswers]);
 
+  useEffect(() => {
+    codeDraftsRef.current = codeDrafts;
+  }, [codeDrafts]);
+
+  // V7 3-second localStorage draft auto-save for diagnostic sessions
+  useEffect(() => {
+    if (!session || session.status === 'submitted' || report) return;
+    const key = getDiagnosticDraftKey(session.id);
+    const saveDraft = () => {
+      if (submittedOnceRef.current) return;
+      try {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            objectiveAnswers: objectiveAnswersRef.current,
+            codeDrafts: codeDraftsRef.current,
+          })
+        );
+        const now = new Date();
+        setDraftSavedAt(
+          `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(
+            2,
+            '0'
+          )}:${String(now.getSeconds()).padStart(2, '0')}`
+        );
+      } catch {
+        // ignore quota errors
+      }
+    };
+    const timer = window.setInterval(saveDraft, 3000);
+    window.addEventListener('beforeunload', saveDraft);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', saveDraft);
+    };
+  }, [session, report]);
+
   const hydrateSession = useCallback((sess: DiagnosticSessionDetail) => {
     setSession(sess);
     setReport(sess.report || null);
@@ -151,10 +209,7 @@ export const StudentTestPage: React.FC = () => {
     setCodeError(null);
     submittedOnceRef.current = sess.status === 'submitted';
 
-    const savedAns = sess.saved_objective_answers || {};
-    setObjectiveAnswers(savedAns);
-    objectiveAnswersRef.current = savedAns;
-
+    let savedAns = sess.saved_objective_answers || {};
     const drafts: Record<string, { language: string; code: string; stdin: string }> = {};
     const initialMap: Record<string, string> = {};
     for (const cp of sess.coding_problems || []) {
@@ -168,8 +223,37 @@ export const StudentTestPage: React.FC = () => {
       };
       initialMap[cp.id] = starter;
     }
+
+    // Restore localStorage drafts cleanly if refreshing mid-diagnostic
+    if (sess.status !== 'submitted') {
+      try {
+        const raw = window.localStorage.getItem(getDiagnosticDraftKey(sess.id));
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            objectiveAnswers?: Record<string, string | string[]>;
+            codeDrafts?: Record<string, { language: string; code: string; stdin: string }>;
+          };
+          if (parsed?.objectiveAnswers) {
+            savedAns = { ...savedAns, ...parsed.objectiveAnswers };
+          }
+          if (parsed?.codeDrafts) {
+            for (const pid of Object.keys(drafts)) {
+              if (parsed.codeDrafts[pid]) {
+                drafts[pid] = { ...drafts[pid], ...parsed.codeDrafts[pid] };
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore malformed draft
+      }
+    }
+
+    setObjectiveAnswers(savedAns);
+    objectiveAnswersRef.current = savedAns;
     initialDraftsRef.current = initialMap;
     setCodeDrafts(drafts);
+    codeDraftsRef.current = drafts;
     setConfirmFinishOpen(false);
     setRunOutputs({});
     setJudgeOutputs({});
@@ -213,23 +297,48 @@ export const StudentTestPage: React.FC = () => {
     }
   };
 
-  const handleFinishSession = useCallback(async () => {
-    if (!session || submittedOnceRef.current) return;
-    submittedOnceRef.current = true;
-    setConfirmFinishOpen(false);
-    setFinishing(true);
-    setError(null);
-    try {
-      const res = await api.finishDiagnosticSession(session.id, objectiveAnswersRef.current);
-      setReport(res);
-      setSession((prev) => (prev ? { ...prev, status: 'submitted', report: res } : prev));
-    } catch (err) {
-      submittedOnceRef.current = false;
-      setError(err instanceof ApiError ? err.message : '交卷评分失败');
-    } finally {
-      setFinishing(false);
-    }
-  }, [session]);
+  const handleFinishSession = useCallback(
+    async (autoSubmitDrafts = false) => {
+      if (!session || submittedOnceRef.current) return;
+      submittedOnceRef.current = true;
+      setConfirmFinishOpen(false);
+      setFinishing(true);
+      setError(null);
+      try {
+        // When timer expires, auto-submit any modified unsubmitted coding drafts so student work is never lost
+        if (autoSubmitDrafts) {
+          for (const cp of session.coding_problems || []) {
+            if (cp.best_verdict) continue;
+            const draft = codeDraftsRef.current[cp.id];
+            const orig = (initialDraftsRef.current[cp.id] || '').trim();
+            if (draft && draft.code.trim() && draft.code.trim() !== orig) {
+              await api
+                .submitDiagnosticCode(session.id, {
+                  problem_id: cp.id,
+                  language: draft.language,
+                  code: draft.code,
+                })
+                .catch(() => {});
+            }
+          }
+        }
+        const res = await api.finishDiagnosticSession(session.id, objectiveAnswersRef.current);
+        try {
+          window.localStorage.removeItem(getDiagnosticDraftKey(session.id));
+        } catch {
+          // ignore
+        }
+        setReport(res);
+        setSession((prev) => (prev ? { ...prev, status: 'submitted', report: res } : prev));
+      } catch (err) {
+        submittedOnceRef.current = false;
+        setError(err instanceof ApiError ? err.message : '交卷评分失败');
+      } finally {
+        setFinishing(false);
+      }
+    },
+    [session]
+  );
 
   // Stable wall-clock timer (independent of keystrokes/objectiveAnswers)
   useEffect(() => {
@@ -238,11 +347,44 @@ export const StudentTestPage: React.FC = () => {
       const left = Math.max(0, Math.floor((endsAtMsRef.current - Date.now()) / 1000));
       setRemainingSec(left);
       if (left <= 0 && !submittedOnceRef.current) {
-        void handleFinishSession();
+        void handleFinishSession(true);
       }
     }, 1000);
     return () => window.clearInterval(id);
   }, [session, report, handleFinishSession]);
+
+  const handleStartQuickPlacement = async () => {
+    setQpOpen(true);
+    setQpLoading(true);
+    setQpError(null);
+    setQpData(null);
+    setQpHistory([]);
+    try {
+      const res = await api.quickPlacement({ action: 'start' });
+      setQpData(res);
+      setQpHistory(res.history || []);
+    } catch (err) {
+      setQpError(err instanceof ApiError ? err.message : '启动快速摸底失败');
+    } finally {
+      setQpLoading(false);
+    }
+  };
+
+  const handleAnswerQuickPlacement = async (questionId: string, answer: string) => {
+    if (qpLoading) return;
+    const nextHistory = [...qpHistory, { question_id: questionId, answer }];
+    setQpLoading(true);
+    setQpError(null);
+    try {
+      const res = await api.quickPlacement({ action: 'answer', history: nextHistory });
+      setQpData(res);
+      setQpHistory(res.history || nextHistory);
+    } catch (err) {
+      setQpError(err instanceof ApiError ? err.message : '提交答案失败');
+    } finally {
+      setQpLoading(false);
+    }
+  };
 
   const handleRunCode = async (prob: DiagnosticCodingProblem) => {
     if (!session || runningCode) return;
@@ -588,6 +730,15 @@ export const StudentTestPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
+            {draftSavedAt && (
+              <span
+                data-testid="diagnostic-draft-saved-indicator"
+                className="hidden md:inline-flex items-center gap-1 text-[11px] text-slate-400 tabular-nums"
+              >
+                <Save className="w-3 h-3 text-emerald-500" />
+                草稿已存 {draftSavedAt}
+              </span>
+            )}
             <div
               className={`h-8 px-3 rounded-lg font-mono text-xs font-bold tabular-nums inline-flex items-center gap-1.5 ${
                 remainingSec <= 300
@@ -1257,20 +1408,31 @@ export const StudentTestPage: React.FC = () => {
         <h1 className="text-lg font-bold text-slate-900 dark:text-white">
           综合能力测评（客观理论 + C++ 复赛编程）
         </h1>
-        <button
-          type="button"
-          onClick={() => {
-            const firstNode =
-              presetsData?.zero_basis_entry?.node_id ||
-              presetsData?.zero_basis_entry?.node_code ||
-              'p0_01_computer_env';
-            navigate(`/student/learn?node=${encodeURIComponent(firstNode)}`);
-          }}
-          className="h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
-        >
-          零基础？直接从第 1 节开始学
-          <ArrowRight className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="quick-placement-btn"
+            onClick={() => void handleStartQuickPlacement()}
+            className="h-8 px-3.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:border-blue-500 text-xs font-semibold text-blue-700 dark:text-sky-300 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-500" />
+            10 分钟智能快速摸底
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const firstNode =
+                presetsData?.zero_basis_entry?.node_id ||
+                presetsData?.zero_basis_entry?.node_code ||
+                'p0_01_computer_env';
+              navigate(`/student/learn?node=${encodeURIComponent(firstNode)}`);
+            }}
+            className="h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+          >
+            零基础？直接从第 1 节开始学
+            <ArrowRight className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -1413,6 +1575,148 @@ export const StudentTestPage: React.FC = () => {
             ))}
           </div>
         </section>
+      )}
+
+      {/* V7 10-Minute Adaptive Quick Placement Modal */}
+      {qpOpen && (
+        <div
+          data-testid="quick-placement-modal"
+          className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          onClick={() => setQpOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[88vh] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between shrink-0">
+              <div className="flex items-center gap-2">
+                <Zap className="w-4 h-4 text-amber-500" />
+                <span className="text-sm font-bold text-slate-900 dark:text-white">
+                  10 分钟智能快速摸底
+                </span>
+                {qpData?.status === 'in_progress' && (
+                  <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300 tabular-nums">
+                    第 {(qpData.question_index ?? 0) + 1} / {qpData.total_questions} 题
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setQpOpen(false)}
+                className="p-1 rounded-md text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                aria-label="关闭快速摸底"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              {qpLoading && !qpData ? (
+                <PageLoader compact />
+              ) : qpError ? (
+                <div className="text-xs text-red-600 py-8 text-center">{qpError}</div>
+              ) : qpData?.status === 'completed' ? (
+                <div className="space-y-4">
+                  <div className="rounded-xl bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900 p-4 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white">
+                        摸底完成：建议起步 Phase {qpData.estimated_phase ?? 0}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-blue-600 dark:text-sky-400 tabular-nums">
+                        答对 {qpData.correct_count ?? 0}/{qpData.total_questions} · 预估 R
+                        {qpData.estimated_rating ?? 800}
+                      </span>
+                    </div>
+                    {qpData.summary && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {qpData.summary}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQpOpen(false);
+                        navigate(qpData.recommended_route || '/student/learn');
+                      }}
+                      className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      直接开始学习
+                    </button>
+                    {qpData.recommended_preset && (
+                      <button
+                        type="button"
+                        data-testid="quick-placement-start-preset-btn"
+                        onClick={() => {
+                          const targetPreset = qpData.recommended_preset!;
+                          setQpOpen(false);
+                          void handleStartPreset(targetPreset);
+                        }}
+                        className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                      >
+                        去测「{qpData.recommended_preset_name || qpData.recommended_preset}」
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : qpData?.current_question ? (
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <span className="px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-sky-300 font-mono font-semibold">
+                      Phase {qpData.current_question.phase}
+                    </span>
+                    <span>自适应定档题</span>
+                  </div>
+
+                  <Suspense fallback={<PageLoader compact />}>
+                    <MarkdownRenderer
+                      content={qpData.current_question.prompt_md}
+                      className="text-sm"
+                      enableSelectionAsk={false}
+                    />
+                  </Suspense>
+
+                  {qpData.current_question.code_snippet && (
+                    <div className="rounded-xl bg-[#0F172A] border border-slate-800 py-3 px-2 font-mono text-xs leading-6 overflow-x-auto">
+                      {qpData.current_question.code_snippet.split('\n').map((line, lIdx) => (
+                        <div key={lIdx} className="flex items-start gap-3 px-2">
+                          <span className="w-5 text-right text-slate-500 select-none shrink-0 tabular-nums">
+                            {lIdx + 1}
+                          </span>
+                          <span className="whitespace-pre text-slate-100">
+                            {highlightCppLine(line)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    {qpData.current_question.options.map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        disabled={qpLoading}
+                        onClick={() =>
+                          void handleAnswerQuickPlacement(qpData.current_question!.id, opt.key)
+                        }
+                        className="w-full text-left px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-blue-500 hover:bg-blue-50/40 dark:hover:bg-blue-950/30 flex items-center gap-3 text-sm transition-colors disabled:opacity-50"
+                      >
+                        <span className="w-6 h-6 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center shrink-0">
+                          {opt.key}
+                        </span>
+                        <span className="text-slate-800 dark:text-slate-100">{opt.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

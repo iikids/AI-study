@@ -9,10 +9,11 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from app.core.cache import cache
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.errors import AppError
@@ -33,6 +34,7 @@ from app.models.entities import (
     ParentReportToken,
     Problem,
     ProblemKnowledgeNode,
+    ProblemSolution,
     User,
 )
 from app.routers.coach import _ensure_coach_owns_student
@@ -44,6 +46,7 @@ from app.schemas.api import (
     TeacherExamReplaceSlotRequest,
     TeacherExamUpdateRequest,
     TeacherLessonUpdateRequest,
+    TeacherProblemPoolUpdateRequest,
     TeacherSmartDraftRequest,
     TeacherStageUpdateRequest,
 )
@@ -59,9 +62,15 @@ from app.services.ai_gateway import (
 )
 from app.services.bootcamp_service import get_benchmark
 from app.services.exam_score_estimator import estimate_student_exam_readiness
+from app.services.hydro_parser import (
+    extract_samples_from_md,
+    needs_legacy_html_cleanup,
+    normalize_legacy_html_md,
+)
 from app.services.normalizers import (
     REFLECTION_TAG_META,
     normalize_quick_checks_storage,
+    normalize_six_part_analysis,
 )
 from app.services.pptx_generator import generate_pptx_from_slides
 from app.services.smart_exam_service import (
@@ -87,6 +96,8 @@ from app.services.v3_helpers import (
     invalidate_v3_curriculum_cache,
     normalize_enabled_competitions,
     quality_tier_sort_expr,
+    source_series_sort_expr,
+    write_audit_log,
 )
 
 router = APIRouter(tags=["teacher"])
@@ -1345,3 +1356,384 @@ async def download_courseware_mp4_job(
         media_type="video/mp4",
         filename=filename,
     )
+
+
+# --- V7 Teacher Problem Bank, Solution Inspection & Pool/Audit Management ---
+@router.get("/teacher/problems")
+async def list_teacher_problems(
+    phase: int | None = Query(default=None, ge=0, le=5),
+    node_id: str | None = Query(default=None),
+    kind: str | None = Query(default=None),
+    quality_tier: str | None = Query(default=None),
+    source_series: str | None = Query(default=None),
+    cognitive_level: str | None = Query(default=None),
+    audit_status: str | None = Query(default=None),
+    exam_reserved_only: bool | None = Query(default=None),
+    min_solutions: int | None = Query(default=None, ge=0, le=10),
+    include_archived: bool = Query(default=False),
+    q: str | None = Query(default=None, max_length=120),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V7 Teacher Problem Bank list with audit_status, exam_reserved toggle & solution counts (ZERO N+1)."""
+    filters = [
+        Problem.tenant_id == user.tenant_id,
+        Problem.competition == "oi",
+    ]
+    if not include_archived:
+        filters.append(Problem.is_archived.is_(False))
+    if phase is not None:
+        filters.append(KnowledgeNode.phase == phase)
+    if node_id and node_id.strip():
+        raw_nid = node_id.strip()
+        resolved_nid = (
+            await db.execute(
+                select(KnowledgeNode.id).where(
+                    KnowledgeNode.tenant_id == user.tenant_id,
+                    or_(KnowledgeNode.id == raw_nid, KnowledgeNode.code == raw_nid),
+                )
+            )
+        ).scalar_one_or_none()
+        if resolved_nid is None:
+            return {"items": [], "total": 0, "page": page, "page_size": page_size}
+        pkn_pids = (
+            await db.execute(
+                select(ProblemKnowledgeNode.problem_id).where(
+                    ProblemKnowledgeNode.tenant_id == user.tenant_id,
+                    ProblemKnowledgeNode.node_id == resolved_nid,
+                )
+            )
+        ).scalars().all()
+        if pkn_pids:
+            filters.append(or_(Problem.node_id == resolved_nid, Problem.id.in_(pkn_pids)))
+        else:
+            filters.append(Problem.node_id == resolved_nid)
+    if kind and kind.strip():
+        filters.append(Problem.kind == kind.strip())
+    if quality_tier and quality_tier.strip():
+        filters.append(func.upper(Problem.quality_tier) == quality_tier.strip().upper())
+    if source_series and source_series.strip():
+        filters.append(func.lower(Problem.source_series) == source_series.strip().lower())
+    if cognitive_level and cognitive_level.strip():
+        filters.append(func.upper(Problem.cognitive_level) == cognitive_level.strip().upper())
+    if audit_status and audit_status.strip():
+        filters.append(Problem.audit_status == audit_status.strip().lower())
+    if exam_reserved_only is True:
+        filters.append(cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'))
+    elif exam_reserved_only is False:
+        filters.append(~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'))
+    if min_solutions is not None and min_solutions > 0:
+        sol_subq = (
+            select(ProblemSolution.problem_id)
+            .where(ProblemSolution.tenant_id == user.tenant_id)
+            .group_by(ProblemSolution.problem_id)
+            .having(func.count(ProblemSolution.id) >= min_solutions)
+        )
+        filters.append(Problem.id.in_(sol_subq))
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        filters.append(or_(Problem.title.ilike(like), Problem.pid.ilike(like), Problem.slug.ilike(like)))
+
+    total = int(
+        (
+            await db.execute(
+                select(func.count(Problem.id))
+                .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+                .where(*filters)
+            )
+        ).scalar()
+        or 0
+    )
+
+    rows = (
+        await db.execute(
+            select(
+                Problem.id,
+                Problem.pid,
+                Problem.slug,
+                Problem.title,
+                Problem.kind,
+                Problem.difficulty,
+                Problem.difficulty_rating,
+                Problem.cognitive_level,
+                Problem.quality_tier,
+                Problem.source_series,
+                Problem.usage_pools,
+                Problem.audit_status,
+                Problem.audit_notes,
+                Problem.audited_at,
+                Problem.audited_by,
+                Problem.is_archived,
+                Problem.testdata_path,
+                Problem.tags,
+                Problem.node_id,
+                KnowledgeNode.phase,
+                KnowledgeNode.code.label("node_code"),
+                KnowledgeNode.title.label("node_title"),
+            )
+            .join(KnowledgeNode, KnowledgeNode.id == Problem.node_id)
+            .where(*filters)
+            .order_by(
+                KnowledgeNode.phase.asc(),
+                quality_tier_sort_expr(),
+                source_series_sort_expr(),
+                Problem.difficulty_rating.asc(),
+                Problem.pid.asc(),
+            )
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+
+    page_pids = [r.id for r in rows]
+    sol_stats: dict[str, tuple[int, int]] = {}
+    if page_pids:
+        s_rows = (
+            await db.execute(
+                select(
+                    ProblemSolution.problem_id,
+                    func.count(ProblemSolution.id),
+                    func.sum(case((ProblemSolution.is_verified.is_(True), 1), else_=0)),
+                )
+                .where(ProblemSolution.problem_id.in_(page_pids))
+                .group_by(ProblemSolution.problem_id)
+            )
+        ).all()
+        sol_stats = {pid: (int(tot or 0), int(ver or 0)) for pid, tot, ver in s_rows}
+
+    return {
+        "items": [
+            {
+                "id": r.id,
+                "pid": r.pid,
+                "slug": r.slug,
+                "title": r.title,
+                "kind": r.kind,
+                "phase": int(r.phase or 0),
+                "node_id": r.node_id,
+                "node_code": r.node_code,
+                "node_title": r.node_title,
+                "difficulty": int(r.difficulty or 2),
+                "difficulty_rating": int(r.difficulty_rating or 1000),
+                "cognitive_level": r.cognitive_level or "T2",
+                "quality_tier": r.quality_tier or "A",
+                "source_series": r.source_series or "original",
+                "usage_pools": list(r.usage_pools or ["practice_pool"]),
+                "is_exam_reserved": "exam_reserved" in (r.usage_pools or []),
+                "audit_status": r.audit_status or "unreviewed",
+                "audit_notes": r.audit_notes or "",
+                "audited_at": r.audited_at.isoformat() if r.audited_at else None,
+                "audited_by": r.audited_by,
+                "is_archived": bool(r.is_archived),
+                "has_testdata": bool(r.testdata_path),
+                "solution_count": sol_stats.get(r.id, (0, 0))[0],
+                "verified_solution_count": sol_stats.get(r.id, (0, 0))[1],
+                "tags": r.tags or [],
+            }
+            for r in rows
+        ],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+    }
+
+
+@router.get("/teacher/problems/{problem_id}")
+async def get_teacher_problem_detail(
+    problem_id: str,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V7 Teacher Problem Detail with full multi-solution 6-part analyses, std_code & required_node_titles."""
+    problem = (
+        await db.execute(
+            select(Problem)
+            .options(
+                joinedload(Problem.node),
+                selectinload(Problem.solutions),
+                selectinload(Problem.node_links).joinedload(ProblemKnowledgeNode.node),
+            )
+            .where(
+                Problem.tenant_id == user.tenant_id,
+                or_(Problem.id == problem_id, Problem.slug == problem_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if problem is None:
+        raise AppError(404, "未找到该题目", "NOT_FOUND")
+
+    # Batch-resolve all required_node_ids across solutions (ZERO N+1!)
+    req_nids: set[str] = set()
+    for s in problem.solutions or []:
+        for nid in s.required_node_ids or []:
+            if nid:
+                req_nids.add(str(nid))
+    req_title_map: dict[str, str] = {}
+    if req_nids:
+        n_rows = (
+            await db.execute(
+                select(KnowledgeNode.id, KnowledgeNode.title).where(KnowledgeNode.id.in_(list(req_nids)))
+            )
+        ).all()
+        req_title_map = {nid: title for nid, title in n_rows}
+
+    clean_md = (
+        normalize_legacy_html_md(problem.content_md)
+        if needs_legacy_html_cleanup(problem.content_md)
+        else (problem.content_md or "")
+    )
+    clean_samples = list(problem.samples or [])
+    if not clean_samples and clean_md:
+        clean_samples = extract_samples_from_md(clean_md)
+
+    sols_sorted = sorted(problem.solutions or [], key=lambda s: int(s.sort_order or 0))
+    pools = list(problem.usage_pools or ["practice_pool"])
+    return {
+        "id": problem.id,
+        "pid": problem.pid,
+        "slug": problem.slug,
+        "title": problem.title,
+        "competition": problem.competition,
+        "kind": problem.kind,
+        "phase": int(problem.node.phase or 0) if problem.node else 0,
+        "node_id": problem.node_id,
+        "node_code": problem.node.code if problem.node else "",
+        "node_title": problem.node.title if problem.node else "",
+        "difficulty": int(problem.difficulty or 2),
+        "difficulty_rating": int(problem.difficulty_rating or 1000),
+        "cognitive_level": problem.cognitive_level or "T2",
+        "quality_tier": problem.quality_tier or "A",
+        "source_series": problem.source_series or "original",
+        "usage_pools": pools,
+        "is_exam_reserved": "exam_reserved" in pools,
+        "copyright_status": problem.copyright_status or "clean",
+        "audit_status": problem.audit_status or "unreviewed",
+        "audit_notes": problem.audit_notes or "",
+        "audited_at": problem.audited_at.isoformat() if problem.audited_at else None,
+        "audited_by": problem.audited_by,
+        "is_archived": bool(problem.is_archived),
+        "has_testdata": bool(problem.testdata_path or (problem.eval_spec or {}).get("testcases")),
+        "testdata_path": problem.testdata_path,
+        "time_limit_ms": problem.time_limit_ms,
+        "memory_limit_mb": problem.memory_limit_mb,
+        "content_md": clean_md,
+        "samples": clean_samples,
+        "tags": problem.tags or [],
+        "node_links": [
+            {
+                "node_id": lnk.node_id,
+                "code": lnk.node.code if lnk.node else "",
+                "title": lnk.node.title if lnk.node else "",
+                "phase": int(lnk.node.phase or 0) if lnk.node else 0,
+                "is_primary": bool(lnk.is_primary),
+                "role": lnk.role,
+                "drill_tier": lnk.drill_tier,
+                "sort_order": int(lnk.sort_order or 0),
+                "weight": float(lnk.weight or 1.0),
+            }
+            for lnk in (problem.node_links or [])
+        ],
+        "solution_count": len(sols_sorted),
+        "verified_solution_count": sum(1 for s in sols_sorted if s.is_verified),
+        "solutions": [
+            {
+                "id": s.id,
+                "approach_name": s.approach_name,
+                "time_complexity": s.time_complexity or "",
+                "space_complexity": s.space_complexity or "",
+                "target_stage": s.target_stage or "",
+                "required_node_ids": list(s.required_node_ids or []),
+                "required_node_titles": [
+                    req_title_map[nid] for nid in (s.required_node_ids or []) if nid in req_title_map
+                ],
+                "six_part_analysis": normalize_six_part_analysis(s.six_part_analysis),
+                "std_code": s.std_code or "",
+                "is_verified": bool(s.is_verified),
+                "sort_order": int(s.sort_order or 0),
+            }
+            for s in sols_sorted
+        ],
+    }
+
+
+@router.patch("/teacher/problems/{problem_id}/pool")
+async def update_teacher_problem_pool(
+    problem_id: str,
+    payload: TeacherProblemPoolUpdateRequest,
+    user: User = Depends(require_coach),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V7 Teacher 1-click Problem Pool & Audit Status editor (exam_reserved toggle, quality_tier, audit_status)."""
+    problem = (
+        await db.execute(
+            select(Problem).where(
+                Problem.tenant_id == user.tenant_id,
+                or_(Problem.id == problem_id, Problem.slug == problem_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if problem is None:
+        raise AppError(404, "未找到该题目", "NOT_FOUND")
+
+    pools = list(problem.usage_pools or ["practice_pool"])
+    if payload.usage_pools is not None:
+        pools = list(dict.fromkeys(str(x).strip() for x in payload.usage_pools if str(x).strip()))
+    if payload.is_exam_reserved is True:
+        if "exam_reserved" not in pools:
+            pools.append("exam_reserved")
+    elif payload.is_exam_reserved is False:
+        pools = [p for p in pools if p != "exam_reserved"]
+        if not pools:
+            pools = ["practice_pool"]
+    problem.usage_pools = pools or ["practice_pool"]
+
+    if payload.quality_tier is not None:
+        problem.quality_tier = payload.quality_tier
+    if payload.cognitive_level is not None:
+        problem.cognitive_level = payload.cognitive_level
+    if payload.difficulty_rating is not None:
+        problem.difficulty_rating = int(payload.difficulty_rating)
+    if payload.is_archived is not None:
+        problem.is_archived = bool(payload.is_archived)
+
+    now = datetime.now(timezone.utc)
+    if payload.audit_status is not None:
+        problem.audit_status = payload.audit_status
+        problem.audited_at = now
+        problem.audited_by = user.id
+    if payload.audit_notes is not None:
+        problem.audit_notes = payload.audit_notes
+        problem.audited_at = now
+        problem.audited_by = user.id
+
+    await write_audit_log(
+        db,
+        actor=user,
+        action="teacher_problem_pool_update",
+        target_type="problem",
+        target_id=problem.id,
+        detail=payload.model_dump(exclude_none=True),
+    )
+    await db.commit()
+    await cache.delete(f"problem_meta:{user.tenant_id}:{problem.id}")
+    await invalidate_v3_curriculum_cache(user.tenant_id)
+    await invalidate_track_cache(user.tenant_id)
+
+    return {
+        "id": problem.id,
+        "pid": problem.pid,
+        "slug": problem.slug,
+        "title": problem.title,
+        "usage_pools": list(problem.usage_pools or ["practice_pool"]),
+        "is_exam_reserved": "exam_reserved" in (problem.usage_pools or []),
+        "quality_tier": problem.quality_tier,
+        "cognitive_level": problem.cognitive_level,
+        "difficulty_rating": int(problem.difficulty_rating or 1000),
+        "audit_status": problem.audit_status or "unreviewed",
+        "audit_notes": problem.audit_notes or "",
+        "audited_at": problem.audited_at.isoformat() if problem.audited_at else None,
+        "audited_by": problem.audited_by,
+        "is_archived": bool(problem.is_archived),
+    }

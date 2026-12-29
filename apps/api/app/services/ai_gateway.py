@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -18,12 +18,36 @@ from app.models.entities import (
     AISession,
     AIUsageLog,
     ExamAttempt,
+    ExampleAttempt,
     Lesson,
+    MistakeReflection,
     Problem,
     ProblemSolution,
+    Submission,
     User,
+    UserMastery,
 )
-from app.services.normalizers import normalize_purpose, normalize_six_part_analysis
+from app.services.normalizers import (
+    REFLECTION_TAG_META,
+    normalize_purpose,
+    normalize_six_part_analysis,
+)
+
+STRATEGY_LABELS: dict[str, str] = {
+    "explain": "详解",
+    "debug": "找错",
+    "hint": "启发",
+    "step_by_step": "分步",
+}
+
+DEBUG_INTENT_RE = re.compile(
+    r"(错|bug|报错|wa|tle|mle|re|ce|过不了|死循环|越界|编译|不对|哪里错|找错|调试)",
+    re.IGNORECASE,
+)
+STEP_INTENT_RE = re.compile(
+    r"(怎么写|步骤|思路|还是不会|没思路|伪代码|拆解|一步步|框架|流程)",
+    re.IGNORECASE,
+)
 
 FULL_SOLUTION_ASK_RE = re.compile(
     r"(完整\s*的?\s*(?:ac\s*)?代码|ac\s*代码|直接给\s*我?.*?(?:答案|代码)|直接发\s*代码|给我全部代码|帮我写完|full\s+code|complete\s+solution|copy\s*paste|give\s+me\s+the\s+answer)",
@@ -144,38 +168,66 @@ async def call_openai_compatible(
     model_name: str,
     messages: list[dict[str, str]],
     temperature: float = 0.3,
-    max_tokens: int = 1000,
-    timeout: float = 30.0,
+    max_tokens: int = 2048,
+    timeout: float = 35.0,
+    retry_on_truncate: bool = True,
 ) -> tuple[str, int, int]:
-    """Call any OpenAI-compatible /chat/completions endpoint via pooled AsyncClient (reasoning-model safe)."""
+    """Call any OpenAI-compatible /chat/completions endpoint via pooled AsyncClient (reasoning-model safe + auto-retry on length truncation)."""
     url = base_url.rstrip("/")
     if not url.endswith("/chat/completions"):
         url = f"{url}/chat/completions"
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    body = {
-        "model": model_name,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
+
     client = _get_ai_http_client()
-    resp = await client.post(
-        url,
-        headers=headers,
-        json=body,
-        timeout=httpx.Timeout(timeout, connect=3.0),
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    choices = data.get("choices") or []
-    msg = (choices[0].get("message") or {}) if choices else {}
-    raw_content = msg.get("content")
-    content = str(raw_content or "").strip()
-    usage = data.get("usage") or {}
-    p_tok = int(usage.get("prompt_tokens") or max(20, sum(len(m["content"]) for m in messages) // 3))
-    c_tok = int(usage.get("completion_tokens") or max(20, len(content) // 3))
+
+    async def _post_once(msgs: list[dict[str, str]], mt: int) -> tuple[str, int, int, str]:
+        body = {
+            "model": model_name,
+            "messages": msgs,
+            "temperature": temperature,
+            "max_tokens": mt,
+        }
+        resp = await client.post(
+            url,
+            headers=headers,
+            json=body,
+            timeout=httpx.Timeout(timeout, connect=3.0),
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        choices = data.get("choices") or []
+        choice0 = choices[0] if choices else {}
+        msg = choice0.get("message") or {}
+        finish_reason = str(choice0.get("finish_reason") or "").lower()
+        raw_content = msg.get("content")
+        text = str(raw_content or "").strip()
+        usage = data.get("usage") or {}
+        p_t = int(usage.get("prompt_tokens") or max(20, sum(len(m["content"]) for m in msgs) // 3))
+        c_t = int(usage.get("completion_tokens") or max(20, len(text) // 3))
+        return text, p_t, c_t, finish_reason
+
+    content, p_tok, c_tok, finish_reason = await _post_once(messages, max_tokens)
+
+    # V7: Auto-retry once with concise instruction if reasoning model hit max_tokens or returned empty content
+    if retry_on_truncate and (finish_reason == "length" or not content):
+        retry_msgs = [
+            *messages,
+            {
+                "role": "user",
+                "content": "请直接输出完整、精炼的最终中文答复（避免过长推理占用输出额度，不要中途截断）。",
+            },
+        ]
+        try:
+            r_content, r_p, r_c, _ = await _post_once(retry_msgs, max(max_tokens, 4096))
+            p_tok += r_p
+            c_tok += r_c
+            if r_content and (not content or len(r_content) >= len(content)):
+                content = r_content
+        except Exception:
+            pass
+
     return content, p_tok, c_tok
 
 
@@ -499,11 +551,58 @@ def _strip_full_ac_code_if_needed(reply: str, level: str) -> tuple[str, bool]:
     return reply, False
 
 
+def _decide_tutor_strategy(
+    *,
+    requested_level: str,
+    problem: Problem | None,
+    lesson: Lesson | None,
+    code: str | None,
+    last_verdict: str | None,
+    message: str,
+    selected_text: str | None,
+    action_hint: str | None,
+    problem_attempts: int,
+    prior_assistant_turns: int,
+) -> tuple[str, str, str]:
+    """V7 Profile + Intent Auto-Decision Router -> (strategy_used, strategy_label, effective_level)."""
+    req = (requested_level or "auto").strip()
+    # Explicit legacy L1/L2/L3 honored when no highlight action overrides
+    if req in ("L1", "L2", "L3") and not selected_text and not action_hint:
+        if req == "L1":
+            strat = "explain" if (problem is None and lesson is not None) else "hint"
+            return strat, STRATEGY_LABELS[strat], "L1"
+        if req == "L2":
+            return "debug", STRATEGY_LABELS["debug"], "L2"
+        return "step_by_step", STRATEGY_LABELS["step_by_step"], "L3"
+
+    # 1. Highlight-to-Ask on handout/statement/editorial -> thorough explain
+    if selected_text or action_hint:
+        eff_lv = "L2" if action_hint == "code_walkthrough" else "L1"
+        return "explain", STRATEGY_LABELS["explain"], eff_lv
+
+    # 2. Pure lesson concept Q&A (no coding problem attached, no failing verdict)
+    verdict_up = (last_verdict or "").strip().upper()
+    has_fail_verdict = verdict_up in ("WA", "TLE", "MLE", "RE", "CE", "PA", "OLE", "NZEC")
+    if problem is None and lesson is not None and not has_fail_verdict and not (code and DEBUG_INTENT_RE.search(message)):
+        return "explain", STRATEGY_LABELS["explain"], "L1"
+
+    # 3. Debugging intent (failing verdict or student submitted code asking about bug)
+    if has_fail_verdict or (code and code.strip() and DEBUG_INTENT_RE.search(message)):
+        return "debug", STRATEGY_LABELS["debug"], "L2"
+
+    # 4. Repeatedly stuck / follow-up asking for steps -> structured step-by-step guidance
+    if problem_attempts >= 2 or prior_assistant_turns >= 2 or STEP_INTENT_RE.search(message):
+        return "step_by_step", STRATEGY_LABELS["step_by_step"], "L3"
+
+    # 5. First-time problem solving -> Socratic hint
+    return "hint", STRATEGY_LABELS["hint"], "L1"
+
+
 async def run_socratic_tutor(
     db: AsyncSession,
     *,
     user: User,
-    level: str,
+    level: str = "auto",
     message: str,
     problem_id: str | None = None,
     lesson_id: str | None = None,
@@ -511,6 +610,8 @@ async def run_socratic_tutor(
     prompt_draft: str | None = None,
     last_verdict: str | None = None,
     session_id: str | None = None,
+    selected_text: str | None = None,
+    action_hint: str | None = None,
 ) -> dict[str, Any]:
     # 1. HARD EXAM LOCK (server-enforced!)
     await ensure_not_exam_locked(db, user)
@@ -544,6 +645,58 @@ async def run_socratic_tutor(
     student_phase = _resolve_tutor_phase(user, lesson, problem)
     matched_sol = detect_student_approach(list(problem.solutions or []), code, message) if problem else None
 
+    # V7: Read student profile signals (node mastery, problem attempts, Top-2 MistakeReflection pitfall tags)
+    active_node_id = (problem.node_id if problem else None) or (lesson.node_id if lesson else None)
+    node_mastery_score = 0.0
+    if active_node_id:
+        m_val = (
+            await db.execute(
+                select(UserMastery.mastery_score).where(
+                    UserMastery.user_id == user.id,
+                    UserMastery.node_id == active_node_id,
+                )
+            )
+        ).scalar_one_or_none()
+        node_mastery_score = round(float(m_val or 0.0), 1)
+
+    problem_attempts = 0
+    if problem is not None:
+        sub_cnt = int(
+            (
+                await db.execute(
+                    select(func.count(Submission.id)).where(
+                        Submission.user_id == user.id, Submission.problem_id == problem.id
+                    )
+                )
+            ).scalar()
+            or 0
+        )
+        ex_cnt = int(
+            (
+                await db.execute(
+                    select(func.count(ExampleAttempt.id)).where(
+                        ExampleAttempt.user_id == user.id, ExampleAttempt.problem_id == problem.id
+                    )
+                )
+            ).scalar()
+            or 0
+        )
+        problem_attempts = sub_cnt + ex_cnt
+
+    pitfall_rows = (
+        await db.execute(
+            select(MistakeReflection.tag, func.count(MistakeReflection.id))
+            .where(MistakeReflection.user_id == user.id)
+            .group_by(MistakeReflection.tag)
+            .order_by(func.count(MistakeReflection.id).desc())
+            .limit(2)
+        )
+    ).all()
+    top_pitfalls = [
+        f"{REFLECTION_TAG_META.get(str(tag), (str(tag), ''))[0]}（{int(cnt)}次）"
+        for tag, cnt in pitfall_rows
+    ]
+
     session: AISession | None = None
     if session_id:
         session = (
@@ -562,6 +715,22 @@ async def run_socratic_tutor(
         db.add(session)
         await db.flush()
 
+    prior_history = list(session.messages or [])
+    prior_assistant_turns = sum(1 for m in prior_history if m.get("role") == "assistant")
+
+    strategy_used, strategy_label, eff_level = _decide_tutor_strategy(
+        requested_level=level,
+        problem=problem,
+        lesson=lesson,
+        code=code,
+        last_verdict=last_verdict,
+        message=message,
+        selected_text=selected_text,
+        action_hint=action_hint,
+        problem_attempts=problem_attempts,
+        prior_assistant_turns=prior_assistant_turns,
+    )
+
     asked_full = bool(FULL_SOLUTION_ASK_RE.search(message))
     model_used = "local-socratic-engine"
     p_tokens = max(30, len(message) // 2)
@@ -574,35 +743,48 @@ async def run_socratic_tutor(
     eff_model = (provider.model_name if provider and _provider_is_callable(provider) else settings.DEFAULT_AI_MODEL)
 
     if eff_base and (eff_key or "localhost" in eff_base or "127.0.0.1" in eff_base):
-        level_instruction = {
-            "L1": "处于给点提示（L1）：只提 2-3 个启发式问题和思路方向，严禁给出代码片段或具体答案。",
-            "L2": "处于帮我找错（L2）：基于学生代码/草稿指出逻辑错误位置与边界隐患，严禁给出完整可运行代码或可直接复制的最终提示词。",
-            "L3": "处于讲讲步骤（L3）：只给出结构化步骤或伪代码骨架，严禁提供可直接 AC 的完整 C++/Python 程序。",
-        }[level]
+        is_handout_only = (problem is None) and (lesson is not None)
+        strategy_instruction = {
+            "explain": (
+                "当前模式为【详解】：把学生选中/提问的知识点彻底讲透，可给生活例子与极短 2–5 行演示语句；"
+                + ("（当前在讲义学习中，可清晰举例，但无需写长篇整题代码。）" if is_handout_only else "（当前在做题中，严禁直接给出本题完整可 AC 代码！）")
+            ),
+            "debug": "当前模式为【找错】：结合学生代码、评测结果与历史常犯踩坑点，精准指出逻辑漏洞或边界隐患并引导如何修改，严禁直接贴出完整可 AC 代码。",
+            "hint": "当前模式为【启发】：只提 2–3 个直击要害的苏格拉底式启发问题与思路切入点，严禁泄露代码片段或最终答案。",
+            "step_by_step": "当前模式为【分步】：学生已多次思考或追问，请给出清晰的 3–4 步解题拆解骨架或精简伪代码，严禁直接提供可复制 AC 的完整程序。",
+        }[strategy_used]
 
         if student_phase <= 1:
             tone_instruction = (
-                "你是面向零基础青少年的亲切耐心 C++ 启蒙老师。回复必须用生活类比和大白话，短句分点，不超过 220 字。\n"
+                "你是面向零基础青少年的亲切耐心 C++ 启蒙老师。回复多用生活类比和大白话，短句分点，清晰完整（不超过 280 字）。\n"
                 "严格禁令：绝对不要使用「时间复杂度」「空间复杂度」「循环不变量」「状态转移」「单调性」「摊还」等晦涩术语！"
             )
             code_limit = 1800
         elif student_phase == 2:
             tone_instruction = (
-                "你是信息学普及组（CSP-J / GESP 5–6级）专业教练。回复清晰精炼（不超过 300 字），优先结合具体小样例引导思考。"
+                "你是信息学普及组（CSP-J / GESP 5–6级）专业教练。回复清晰精炼完整（不超过 360 字），优先结合具体小样例引导思考。"
             )
             code_limit = 2500
         else:
             tone_instruction = (
-                "你是信息学提高组/NOIP/省选资深教练。回复专业直击要害（不超过 450 字），可精准点出复杂度瓶颈、数据结构维护与边界反例。"
+                "你是信息学提高组/NOIP/省选资深教练。回复专业直击要害（不超过 520 字），可精准点出复杂度瓶颈、数据结构维护与边界反例。"
             )
             code_limit = 4000
 
         system_prompt = (
             f"{tone_instruction}\n"
-            "重要：如果提供了多解法参考，请优先顺着学生正在尝试的解法方向引导排错，而不是强迫学生改写别的解法。\n"
-            f"硬性规定：{level_instruction}"
+            "排版硬规范：所有数学公式、幂次、下标和复杂度一律用 `$...$` 包裹（例如 `$2^{k+1}$`、`$O(N \\log N)$`、`$a_i$`），严禁裸露 `2^{k+1}` 源码；务必完整收尾，不可在编号中间截断。\n"
+            "多解法尊重：如果提供了多解法参考，请优先顺着学生正在尝试的解法方向引导排错，而不是强迫学生改写别的解法。\n"
+            f"辅导策略：{strategy_instruction}"
         )
-        context_parts = []
+
+        # Build live student profile & context block
+        profile_line = (
+            f"【学生实时画像】OI Rating={int(user.oi_rating or 800)}，当前阶段=Phase {student_phase}，"
+            f"本知识点掌握度={node_mastery_score}%，本题已尝试={problem_attempts}次"
+            + (f"，历史最高频踩坑={'、'.join(top_pitfalls)}" if top_pitfalls else "")
+        )
+        context_parts = [profile_line]
         if lesson:
             lesson_md = (lesson.knowledge_md or lesson.content_md or "").strip()
             context_parts.append(
@@ -617,9 +799,16 @@ async def run_socratic_tutor(
                 f"核心思路：{six.get('core_insight_walkthrough', '')[:300]}\n"
                 f"易错点：{'; '.join(six.get('pitfalls', [])[:3])}"
             )
+        if selected_text:
+            action_desc = {
+                "explain": "解释这段话的意思",
+                "analogy": "用生活例子讲透这段内容",
+                "code_walkthrough": "逐行拆解这段代码",
+            }.get(action_hint or "", "围绕选中内容讲解")
+            context_parts.append(f"【学生划词选中片段】（意图：{action_desc}）：\n{selected_text[:1500]}")
         if last_verdict:
             context_parts.append(f"最近评测结果：{last_verdict}")
-            if student_phase >= 3 and code:
+            if code:
                 from app.services.cpp_error_translator import translate_cpp_error
 
                 err_info = translate_cpp_error(verdict=last_verdict, code=code)
@@ -632,18 +821,26 @@ async def run_socratic_tutor(
         if prompt_draft:
             context_parts.append(f"学生 Prompt 草稿：\n{prompt_draft[:1800]}")
         context_parts.append(f"学生提问：{message}")
+
+        # V7: Include up to 10 recent turns from session.messages for multi-turn memory!
+        llm_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        for hm in prior_history[-10:]:
+            h_role = str(hm.get("role") or "")
+            h_content = str(hm.get("content") or "").strip()
+            if h_role in ("user", "assistant") and h_content:
+                llm_messages.append({"role": h_role, "content": h_content[:1200]})
+        llm_messages.append({"role": "user", "content": "\n\n".join(context_parts)})
+
         try:
             reply, p_tokens, c_tokens = await call_openai_compatible(
                 base_url=eff_base,
                 api_key=eff_key,
                 model_name=eff_model,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": "\n\n".join(context_parts)},
-                ],
+                messages=llm_messages,
                 temperature=0.3,
-                max_tokens=1000,
-                timeout=30.0,
+                max_tokens=4096,
+                timeout=45.0,
+                retry_on_truncate=True,
             )
             model_used = eff_model
         except Exception:
@@ -651,8 +848,8 @@ async def run_socratic_tutor(
 
     if not reply:
         reply = _build_local_socratic_reply(
-            level=level,
-            message=message,
+            level=eff_level,
+            message=f"{selected_text}\n{message}" if selected_text else message,
             problem=problem,
             lesson=lesson,
             code=code,
@@ -664,13 +861,33 @@ async def run_socratic_tutor(
         )
         c_tokens = max(60, len(reply) // 2)
 
-    reply, stripped = _strip_full_ac_code_if_needed(reply, level)
-    refused_full = asked_full or stripped
+    # Problem mode strictly forbids leaking full compilable AC code; pure lesson concept mode allows short demo snippets
+    stripped = False
+    if problem is not None:
+        reply, stripped = _strip_full_ac_code_if_needed(reply, eff_level)
+    refused_full = (asked_full and problem is not None) or stripped
 
     now_iso = datetime.now(timezone.utc).isoformat()
     history = list(session.messages or [])
-    history.append({"role": "user", "level": level, "content": message, "created_at": now_iso})
-    history.append({"role": "assistant", "level": level, "content": reply, "created_at": now_iso})
+    history.append(
+        {
+            "role": "user",
+            "level": level,
+            "selected_text": selected_text[:300] if selected_text else None,
+            "content": message,
+            "created_at": now_iso,
+        }
+    )
+    history.append(
+        {
+            "role": "assistant",
+            "level": eff_level,
+            "strategy_used": strategy_used,
+            "strategy_label": strategy_label,
+            "content": reply,
+            "created_at": now_iso,
+        }
+    )
     session.messages = history[-30:]
     session.updated_at = datetime.now(timezone.utc)
 
@@ -692,6 +909,8 @@ async def run_socratic_tutor(
     return {
         "session_id": session.id,
         "level": level,
+        "strategy_used": strategy_used,
+        "strategy_label": strategy_label,
         "reply": reply,
         "detected_approach": matched_sol.approach_name if matched_sol else None,
         "refused_full_solution": refused_full,
@@ -829,6 +1048,7 @@ async def test_provider_connection(provider: AIProvider) -> dict[str, Any]:
             temperature=0.0,
             max_tokens=128,
             timeout=15.0,
+            retry_on_truncate=False,
         )
         ms = int((time.perf_counter() - t0) * 1000)
         return {"ok": True, "latency_ms": ms, "message": f"连接成功，响应：{(content or 'OK')[:40]}"}

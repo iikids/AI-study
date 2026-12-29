@@ -54,17 +54,147 @@ def _find_chinese_punct_in_code(code: str) -> tuple[int, str] | None:
     return None
 
 
+def _translate_python_error(raw: str, low: str, v: str, line_no: int | None) -> dict[str, Any] | None:
+    """Translate common Python3 tracebacks into friendly Chinese explanations."""
+    py_line_m = re.findall(r'File\s+"[^"]+",\s+line\s+(\d+)', raw)
+    py_line = int(py_line_m[-1]) if py_line_m else line_no
+    loc = f"第 {py_line} 行" if py_line else "代码里"
+
+    if "indentationerror" in low or "taberror" in low:
+        return {
+            "headline": f"{loc}出现 Python 缩进错误（IndentationError）",
+            "detail": "Python 严格依靠行首空格决定代码块归属，常见原因是混用了 Tab 和空格，或某一行多/少了空格。",
+            "line_no": py_line,
+            "suggestion": "统一使用 4 个空格缩进，检查 `if`/`for`/`def` 下一行是否对齐。",
+            "category": "py_indentation",
+        }
+    if "syntaxerror" in low:
+        return {
+            "headline": f"{loc}存在 Python 语法错误（SyntaxError）",
+            "detail": "解释器看不懂这一行写法，常见原因是漏了末尾英文冒号 `:`、括号/引号没配对，或混入了中文标点。",
+            "line_no": py_line,
+            "suggestion": "核对报错行及其上一行的冒号 `:`、括号配对和英文半角符号。",
+            "category": "py_syntax",
+        }
+    m_name = re.search(r"NameError:\s+name\s+'([^']+)'\s+is not defined", raw)
+    if m_name or "nameerror" in low:
+        sym = f" `{m_name.group(1)}` " if m_name else ""
+        return {
+            "headline": f"{loc}的变量或函数名{sym}未定义（NameError）",
+            "detail": f"程序使用{sym}之前还没有给它赋值或定义，或者是大小写拼错了。",
+            "line_no": py_line,
+            "suggestion": "先给变量赋初值再使用，核对拼写大小写或是否漏了 `import`。",
+            "category": "py_name_error",
+        }
+    if "indexerror" in low:
+        return {
+            "headline": f"{loc}发生列表下标越界（IndexError）",
+            "detail": "访问的位置超过了列表/字符串的长度（Python 下标从 `0` 到 `len - 1`，空列表不能直接取 `[0]`）。",
+            "line_no": py_line,
+            "suggestion": "检查 `range(...)` 的上界与列表长度，访问前确认列表非空。",
+            "category": "py_index_error",
+        }
+    if "zerodivisionerror" in low:
+        return {
+            "headline": f"{loc}发生除以 0 错误（ZeroDivisionError）",
+            "detail": "除法 `/`、`//` 或取余 `%` 的除数变成了 0。",
+            "line_no": py_line,
+            "suggestion": "在做除法或取余前先用 `if b != 0:` 检查除数。",
+            "category": "py_zero_div",
+        }
+    if "recursionerror" in low:
+        return {
+            "headline": f"{loc}发生递归深度超限（RecursionError）",
+            "detail": "递归函数无限调用或深度超过 Python 默认上限（约 1000 层）。",
+            "line_no": py_line,
+            "suggestion": "检查递归退出条件能否到达；深递归题目需在开头加 `sys.setrecursionlimit(200000)` 或改写循环。",
+            "category": "py_recursion",
+        }
+    if "typeerror" in low:
+        return {
+            "headline": f"{loc}发生数据类型不匹配（TypeError）",
+            "detail": "把不兼容的类型混在一起运算（例如直接把字符串和整数相加，或把整数当函数/列表调用）。",
+            "line_no": py_line,
+            "suggestion": "读入的数字记得先用 `int()` / `float()` 转换，拼接字符串时用 `str()` 或 f-string。",
+            "category": "py_type_error",
+        }
+    if "valueerror" in low:
+        return {
+            "headline": f"{loc}发生数值转换或解包错误（ValueError）",
+            "detail": "常见原因是 `int()` 转换了空字符串/非数字，或 `a, b = map(...)` 与实际输入个数不一致。",
+            "line_no": py_line,
+            "suggestion": "改用 `sys.stdin.read().split()` 统一按空白切分读入，避免空行或行末空格干扰。",
+            "category": "py_value_error",
+        }
+    return None
+
+
+def _translate_sanitizer_error(raw: str, low: str, line_no: int | None) -> dict[str, Any] | None:
+    """Translate ASan / UBSan diagnostic output into crisp Chinese debugging tips."""
+    if "addresssanitizer" not in low and "runtime error:" not in low and "undefinedbehaviorsanitizer" not in low:
+        return None
+    asan_line_m = re.search(r"main\.cpp:(\d+)", raw)
+    eff_line = int(asan_line_m.group(1)) if asan_line_m else line_no
+    loc = f"第 {eff_line} 行" if eff_line else "代码运行中"
+
+    if "buffer-overflow" in low or "out of bounds" in low:
+        kind_cn = "堆内存" if "heap-buffer-overflow" in low else ("栈数组" if "stack-buffer-overflow" in low else "全局数组")
+        return {
+            "headline": f"ASan 调试捕获：{loc}发生{kind_cn}越界读写！",
+            "detail": "AddressSanitizer/UBSan 精准抓到程序访问了数组合法下标之外的内存（常见如访问 `a[n]`、负数下标或数组开小了）。",
+            "line_no": eff_line,
+            "suggestion": f"立刻检查{loc}附近的数组大小与循环下标边界（按最大数据范围多开 `+10`）。",
+            "category": "asan_oob",
+        }
+    if "signed integer overflow" in low:
+        return {
+            "headline": f"UBSan 调试捕获：{loc}发生 32 位整数溢出！",
+            "detail": "算术运算结果超出了 `int` 的最大范围（约 $2.1 \\times 10^9$），触发未定义行为。",
+            "line_no": eff_line,
+            "suggestion": "把参与乘法/累加的变量和常量改成 `long long`（如 `1LL * a * b`）。",
+            "category": "ubsan_overflow",
+        }
+    if "division by zero" in low:
+        return {
+            "headline": f"UBSan 调试捕获：{loc}发生除以 0 或对 0 取模！",
+            "detail": "程序在运行期间执行了除数为 0 的运算。",
+            "line_no": eff_line,
+            "suggestion": f"在{loc}执行 `/` 或 `%` 之前加判零保护。",
+            "category": "ubsan_div_zero",
+        }
+    if "shift exponent" in low:
+        return {
+            "headline": f"UBSan 调试捕获：{loc}发生非法位移动作！",
+            "detail": "移位位数为负数或超过了变量位宽（如对 32 位 `int` 左移 `>= 32` 位，应写成 `1LL << k`）。",
+            "line_no": eff_line,
+            "suggestion": "使用 `1LL << k` 并确保移位量在合法范围 `[0, 62]` 内。",
+            "category": "ubsan_shift",
+        }
+    if "addresssanitizer" in low:
+        return {
+            "headline": f"ASan 调试捕获：{loc}存在非法内存访问或内存错误",
+            "detail": raw[:220],
+            "line_no": eff_line,
+            "suggestion": "检查数组边界、空容器 `top()/back()` 访问以及指针是否为空或已释放。",
+            "category": "asan_generic",
+        }
+    return None
+
+
 def translate_cpp_error(
     *,
     verdict: str,
     compile_output: str = "",
     stderr: str = "",
     code: str = "",
+    language: str = "cpp17",
 ) -> dict[str, Any] | None:
-    """Translate raw g++ / runtime verdicts into kid-friendly plain Chinese explanations."""
+    """Translate raw g++ / ASan / UBSan / Python3 verdicts into kid-friendly plain Chinese explanations."""
     v = (verdict or "").strip().upper()
     if v in ("AC", "OK", "PASS", "ACCEPTED", "PENDING", "JUDGING", ""):
-        return None
+        # Even on OK/AC, surface ASan/UBSan runtime warnings if stderr reported one
+        if "runtime error:" not in (stderr or "").lower() and "addresssanitizer" not in (stderr or "").lower():
+            return None
 
     raw = f"{compile_output or ''}\n{stderr or ''}".strip()
     # Normalize Linux UTF-8 GCC curly quotes (‘’ “”) to ASCII quotes so all patterns match reliably
@@ -76,6 +206,17 @@ def translate_cpp_error(
     )
     low = raw.lower()
     line_no = _extract_line_no(raw)
+
+    # 0a. ASan / UBSan diagnostics (highest precision when debug_asan=True!)
+    san_err = _translate_sanitizer_error(raw, low, line_no)
+    if san_err is not None:
+        return san_err
+
+    # 0b. Python3 tracebacks & errors
+    if (language or "").lower().startswith("py") or "traceback (most recent call last):" in low:
+        py_err = _translate_python_error(raw, low, v, line_no)
+        if py_err is not None:
+            return py_err
 
     # 1. Chinese full-width punctuation (most common Phase 0 rookie mistake!)
     if re.search(r"stray\s+'\\(?:357|343|274|243|342|302)", raw) or (
@@ -291,8 +432,8 @@ async def generate_targeted_example_hint(
                     {"role": "user", "content": prompt},
                 ],
                 temperature=0.2,
-                max_tokens=600,
-                timeout=15.0,
+                max_tokens=1200,
+                timeout=20.0,
             )
             db.add(
                 AIUsageLog(

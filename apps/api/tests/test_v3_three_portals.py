@@ -126,7 +126,7 @@ async def test_v3_student_home_curriculum_68_and_clean_problems(client: httpx.As
     assert home["student"]["enabled_competitions"] == ["oi"]
     assert home["today_progress"]["total_nodes"] == 68
     assert len(home["radar_5dim"]) == 5
-    assert home["primary_cta"]["step"] in ("测", "学", "练", "考")
+    assert home["primary_cta"]["step"] in ("测", "学", "练", "考", "复刷")
     assert len(home["phase_summary"]) == 6
     assert sum(p["total_nodes"] for p in home["phase_summary"]) == 68
     assert home["first_node"] is not None

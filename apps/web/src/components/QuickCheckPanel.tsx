@@ -9,6 +9,7 @@ const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 interface QuickCheckPanelProps {
   lessonNodeId: string;
   items: LessonQuickCheckItem[];
+  passRequired?: number | null;
   answers: Record<string, string | number>;
   onChangeAnswer: (id: string, value: string | number) => void;
   onSubmit: () => void;
@@ -49,6 +50,7 @@ function getKindMeta(type: string): { label: string; icon: React.ReactNode; badg
 export const QuickCheckPanel: React.FC<QuickCheckPanelProps> = ({
   lessonNodeId,
   items,
+  passRequired,
   answers,
   onChangeAnswer,
   onSubmit,
@@ -63,6 +65,12 @@ export const QuickCheckPanel: React.FC<QuickCheckPanelProps> = ({
     const v = answers[it.id];
     return v !== undefined && String(v).trim() !== '';
   }).length;
+  const requiredCorrect =
+    passRequired && passRequired > 0
+      ? Math.min(items.length, passRequired)
+      : items.length <= 4
+      ? Math.ceil(items.length * 0.75)
+      : Math.ceil(items.length * 0.8);
 
   return (
     <section
@@ -356,9 +364,15 @@ export const QuickCheckPanel: React.FC<QuickCheckPanelProps> = ({
         data-testid="quick-check-footer"
         className="pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
           <span>
             已答 <strong className="font-mono text-slate-800 dark:text-slate-100">{answeredCount}</strong> / {items.length} 题
+          </span>
+          <span
+            data-testid="quick-check-pass-hint"
+            className="text-slate-400 dark:text-slate-500"
+          >
+            · 答对 {requiredCorrect}/{items.length} 题即可解锁「练」
           </span>
           {result && (
             <span

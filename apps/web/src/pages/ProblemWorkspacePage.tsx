@@ -1,10 +1,11 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   BookMarked,
   BookOpen,
+  Bug,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -12,10 +13,13 @@ import {
   Code2,
   Copy,
   Lightbulb,
+  ListChecks,
   Lock,
   Play,
   RotateCcw,
+  Save,
   Send,
+  Shuffle,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -28,6 +32,7 @@ import type {
   SubmissionDetail,
 } from '@/types/api';
 import { highlightCppLine } from '@/lib/cppHighlight';
+import { useAiTutorStore } from '@/stores/aiTutorStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
 import { SplitPane } from '@/components/ui/SplitPane';
@@ -39,6 +44,7 @@ import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
 const TemplateCheatsheetDrawer = lazy(() => import('@/components/TemplateCheatsheetDrawer'));
+const StressTestModal = lazy(() => import('@/components/StressTestModal'));
 
 const DEFAULT_CPP = `#include <iostream>
 using namespace std;
@@ -72,6 +78,37 @@ function formatPublicSourceSeries(series?: string): string | null {
 function isCppLanguage(lang: string): boolean {
   const low = lang.toLowerCase();
   return low.startsWith('cpp') || low === 'c' || low.startsWith('cc');
+}
+
+function hasUsableSolutions(sols: ProblemSolutionItem[] | undefined): boolean {
+  return Boolean(
+    sols && sols.some((s) => Boolean(s.std_code?.trim() || s.six_part_analysis))
+  );
+}
+
+function getProblemDraftKey(problemId: string): string {
+  return `oj_problem_code_draft_${problemId}`;
+}
+
+function normalizeOutputLines(raw: string): string[] {
+  return (raw || '')
+    .replace(/\r\n/g, '\n')
+    .trimEnd()
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/, ''));
+}
+
+interface SampleBatchResult {
+  index: number;
+  input: string;
+  expected: string;
+  actual: string;
+  status: string;
+  matched: boolean;
+  time_ms: number;
+  compile_output?: string;
+  stderr?: string;
+  friendly_error?: CodeRunResponse['friendly_error'];
 }
 
 const ProblemSolutionPanel: React.FC<{
@@ -290,11 +327,26 @@ const ObjectiveWorkbench: React.FC<{
   onSubmitted?: (sub: SubmissionDetail) => void;
 }> = ({ problem, embedded = false, onSubmitted }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const useDockedAi = location.pathname.startsWith('/student');
+  const aiOpen = useAiTutorStore((s) => s.open);
+  const toggleAiOpen = useAiTutorStore((s) => s.toggleOpen);
   const [answers, setAnswers] = useState<ObjectiveAnswers>({});
   const [submitting, setSubmitting] = useState(false);
   const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tutorOpen, setTutorOpen] = useState(false);
+  const [localTutorOpen, setLocalTutorOpen] = useState(false);
+
+  useEffect(() => {
+    if (!useDockedAi) return;
+    useAiTutorStore.getState().setContext({
+      problemId: problem.id,
+      lessonId: null,
+      code: null,
+      lastVerdict: submission?.verdict ?? null,
+      contextLabel: `${problem.pid} · ${problem.title}`,
+    });
+  }, [useDockedAi, problem.id, problem.pid, problem.title, submission?.verdict]);
 
   const handleSubmit = async () => {
     setSubmitting(true);
@@ -345,15 +397,15 @@ const ObjectiveWorkbench: React.FC<{
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setTutorOpen((o) => !o)}
+                onClick={() => (useDockedAi ? toggleAiOpen() : setLocalTutorOpen((o) => !o))}
                 className={`h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 ${
-                  tutorOpen
+                  (useDockedAi ? aiOpen : localTutorOpen)
                     ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                AI 助教
+                AI 老师
               </button>
               {submission && (
                 <button
@@ -424,12 +476,14 @@ const ObjectiveWorkbench: React.FC<{
         </div>
       </div>
 
-      <AiTutorDrawer
-        open={tutorOpen}
-        onClose={() => setTutorOpen(false)}
-        problemId={problem.id}
-        lastVerdict={submission?.verdict ?? null}
-      />
+      {!useDockedAi && (
+        <AiTutorDrawer
+          open={localTutorOpen}
+          onClose={() => setLocalTutorOpen(false)}
+          problemId={problem.id}
+          lastVerdict={submission?.verdict ?? null}
+        />
+      )}
     </div>
   );
 };
@@ -442,23 +496,51 @@ const CodingWorkbench: React.FC<{
   onSubmitted?: (sub: SubmissionDetail) => void;
 }> = ({ problem, embedded = false, showTemplatesButton = true, onSubmitted }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const useDockedAi = location.pathname.startsWith('/student');
+  const setAiOpen = useAiTutorStore((s) => s.setOpen);
+
   const availableLangs =
     problem.languages && problem.languages.length > 0
       ? problem.languages
       : ['cpp17', 'cpp20', 'python3'];
 
-  const [language, setLanguage] = useState<string>(availableLangs[0]);
+  const readSavedDraft = (): { language?: string; code?: string } | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem(getProblemDraftKey(problem.id));
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { language?: string; code?: string };
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const [language, setLanguage] = useState<string>(() => {
+    const saved = readSavedDraft();
+    if (saved?.language && availableLangs.includes(saved.language)) return saved.language;
+    return availableLangs[0];
+  });
   const [code, setCode] = useState<string>(() => {
+    const saved = readSavedDraft();
+    if (saved?.code && saved.code.trim()) return saved.code;
     const starter = problem.starter_code?.[availableLangs[0]];
     if (starter) return starter;
     return availableLangs[0].startsWith('py') ? DEFAULT_PY : DEFAULT_CPP;
   });
 
   const [leftTab, setLeftTab] = useState<'statement' | 'solution' | 'history'>('statement');
-  const [bottomTab, setBottomTab] = useState<'run' | 'result'>('run');
+  const [bottomTab, setBottomTab] = useState<'run' | 'samples' | 'result'>('run');
   const [stdin, setStdin] = useState<string>(problem.samples?.[0]?.input || '');
+  const [debugAsan, setDebugAsan] = useState<boolean>(false);
   const [runResult, setRunResult] = useState<CodeRunResponse | null>(null);
   const [running, setRunning] = useState(false);
+
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [sampleResults, setSampleResults] = useState<SampleBatchResult[]>([]);
+  const [stressTestOpen, setStressTestOpen] = useState(false);
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
@@ -475,8 +557,52 @@ const CodingWorkbench: React.FC<{
   const [pendingLangSwitch, setPendingLangSwitch] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
-  const [tutorOpen, setTutorOpen] = useState(false);
+  const [localTutorOpen, setLocalTutorOpen] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
+
+  const codeRef = useRef(code);
+  const langRef = useRef(language);
+  useEffect(() => {
+    codeRef.current = code;
+    langRef.current = language;
+  }, [code, language]);
+
+  // 3-second localStorage draft auto-save to prevent accidental loss on refresh
+  useEffect(() => {
+    const key = getProblemDraftKey(problem.id);
+    const saveDraft = () => {
+      try {
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({ language: langRef.current, code: codeRef.current })
+        );
+        const now = new Date();
+        setDraftSavedAt(
+          `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+        );
+      } catch {
+        // ignore quota errors
+      }
+    };
+    const timer = window.setInterval(saveDraft, 3000);
+    window.addEventListener('beforeunload', saveDraft);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('beforeunload', saveDraft);
+    };
+  }, [problem.id]);
+
+  // Keep right-docked AI Teacher synced with live problem code & verdict
+  useEffect(() => {
+    if (!useDockedAi) return;
+    useAiTutorStore.getState().setContext({
+      problemId: problem.id,
+      lessonId: null,
+      code,
+      lastVerdict: submission?.verdict ?? null,
+      contextLabel: `${problem.pid} · ${problem.title}`,
+    });
+  }, [useDockedAi, problem.id, problem.pid, problem.title, code, submission?.verdict]);
 
   useEffect(() => {
     setSolutions(problem.solutions || []);
@@ -488,6 +614,20 @@ const CodingWorkbench: React.FC<{
       )
     );
   }, [problem]);
+
+  // Ensure unlocked solution tab NEVER shows empty if initial problem payload omitted solution bodies
+  useEffect(() => {
+    if (leftTab === 'solution' && solutionUnlocked && !hasUsableSolutions(solutions)) {
+      api
+        .getProblem(problem.id)
+        .then((fresh) => {
+          if (hasUsableSolutions(fresh.solutions)) {
+            setSolutions(fresh.solutions || []);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [leftTab, solutionUnlocked, solutions, problem.id]);
 
   useEffect(() => {
     if (leftTab === 'history') {
@@ -506,9 +646,15 @@ const CodingWorkbench: React.FC<{
 
   const handleLanguageChange = (nextLang: string, forceReset = false) => {
     if (forceReset) {
+      const resetCode = getStarterForLang(nextLang);
       setLanguage(nextLang);
-      setCode(getStarterForLang(nextLang));
+      setCode(resetCode);
       setPendingLangSwitch(null);
+      try {
+        window.localStorage.removeItem(getProblemDraftKey(problem.id));
+      } catch {
+        // ignore
+      }
       return;
     }
     if (nextLang === language) return;
@@ -532,12 +678,59 @@ const CodingWorkbench: React.FC<{
     setError(null);
     setBottomTab('run');
     try {
-      const res = await api.runProblemCode(problem.id, { language, code, stdin });
+      const res = await api.runProblemCode(problem.id, {
+        language,
+        code,
+        stdin,
+        debug_asan: isCppLanguage(language) ? debugAsan : false,
+      });
       setRunResult(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '运行失败');
     } finally {
       setRunning(false);
+    }
+  };
+
+  const handleRunAllSamples = async () => {
+    const samples = problem.samples || [];
+    if (samples.length === 0 || batchRunning) return;
+    setBatchRunning(true);
+    setError(null);
+    setBottomTab('samples');
+    try {
+      const results: SampleBatchResult[] = [];
+      for (let idx = 0; idx < samples.length; idx++) {
+        const s = samples[idx];
+        const res = await api.runProblemCode(problem.id, {
+          language,
+          code,
+          stdin: s.input,
+          debug_asan: isCppLanguage(language) ? debugAsan : false,
+        });
+        const actual = res.stdout || '';
+        const matched =
+          res.status === 'OK' &&
+          normalizeOutputLines(actual).join('\n') === normalizeOutputLines(s.output).join('\n');
+        results.push({
+          index: idx,
+          input: s.input,
+          expected: s.output,
+          actual,
+          status: res.status,
+          matched,
+          time_ms: res.time_ms,
+          compile_output: res.compile_output,
+          stderr: res.stderr,
+          friendly_error: res.friendly_error,
+        });
+        if (res.status === 'CE') break;
+      }
+      setSampleResults(results);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '批量运行样例失败');
+    } finally {
+      setBatchRunning(false);
     }
   };
 
@@ -553,12 +746,13 @@ const CodingWorkbench: React.FC<{
       if (res.needs_reflection) {
         setShowReflection(true);
       }
-      if (solutions.length === 0) {
+      // Always refresh problem detail if solutions lack usable code/analysis (fixes V6 first-submit blank solution bug)
+      if (!hasUsableSolutions(solutions)) {
         api
           .getProblem(problem.id)
           .then((fresh) => {
-            if (fresh.solutions && fresh.solutions.length > 0) {
-              setSolutions(fresh.solutions);
+            if (hasUsableSolutions(fresh.solutions)) {
+              setSolutions(fresh.solutions || []);
             }
           })
           .catch(() => {});
@@ -722,7 +916,7 @@ const CodingWorkbench: React.FC<{
           <ProblemSolutionPanel
             solutions={solutions}
             unlocked={solutionUnlocked}
-            onOpenTutor={() => setTutorOpen(true)}
+            onOpenTutor={() => (useDockedAi ? setAiOpen(true) : setLocalTutorOpen(true))}
           />
         ) : (
           <div className="space-y-2">
@@ -793,17 +987,67 @@ const CodingWorkbench: React.FC<{
           >
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
+          {isCppLanguage(language) && (
+            <button
+              type="button"
+              data-testid="asan-debug-toggle"
+              onClick={() => setDebugAsan((v) => !v)}
+              title="开启 ASan/UBSan 内存越界与未定义行为检测（仅自测生效）"
+              className={`h-7 px-2 rounded-md border text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
+                debugAsan
+                  ? 'border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+              }`}
+            >
+              <Bug className="w-3 h-3" />
+              <span className="hidden xl:inline">ASan</span>
+            </button>
+          )}
+          {draftSavedAt && (
+            <span
+              className="hidden 2xl:inline-flex items-center gap-1 text-[11px] text-slate-400 tabular-nums"
+              title="本地草稿每 3 秒自动保存"
+            >
+              <Save className="w-3 h-3 text-emerald-500" />
+              {draftSavedAt}
+            </span>
+          )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             disabled={running}
             onClick={handleRun}
-            className="h-7 px-3 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 disabled:opacity-50"
+            className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 disabled:opacity-50"
           >
             <Play className="w-3 h-3" />
             {running ? '运行中' : '运行'}
+          </button>
+          {problem.samples && problem.samples.length > 0 && (
+            <button
+              type="button"
+              data-testid="run-all-samples-btn"
+              disabled={batchRunning}
+              onClick={() => void handleRunAllSamples()}
+              title="一键运行全部样例并逐行 Diff 比对"
+              className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 disabled:opacity-50"
+            >
+              <ListChecks className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span className="hidden sm:inline">
+                {batchRunning ? '测样例...' : '测全部样例'}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            data-testid="open-stress-test-btn"
+            onClick={() => setStressTestOpen(true)}
+            title="在线随机对拍（暴力代码 + 数据生成器找 Hack 样例）"
+            className="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1"
+          >
+            <Shuffle className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span className="hidden xl:inline">对拍</span>
           </button>
           <button
             type="button"
@@ -823,21 +1067,24 @@ const CodingWorkbench: React.FC<{
               title="打开全站 68 节 C++17 模板速查手册"
             >
               <BookMarked className="w-3.5 h-3.5 text-blue-600 dark:text-sky-400" />
-              <span className="hidden sm:inline">模板速查</span>
+              <span className="hidden lg:inline">模板速查</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setTutorOpen((o) => !o)}
-            className={`h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1 ${
-              tutorOpen
-                ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            AI
-          </button>
+          {!useDockedAi && (
+            <button
+              type="button"
+              onClick={() => setLocalTutorOpen((o) => !o)}
+              title="打开/收起 AI 老师"
+              className={`h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1 ${
+                localTutorOpen
+                  ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              AI
+            </button>
+          )}
         </div>
       </div>
 
@@ -864,14 +1111,44 @@ const CodingWorkbench: React.FC<{
             <button
               type="button"
               onClick={() => setBottomTab('run')}
-              className={`h-9 border-b-2 font-medium transition-colors ${
+              className={`h-9 border-b-2 font-medium transition-colors inline-flex items-center gap-1.5 ${
                 bottomTab === 'run'
                   ? 'border-blue-600 text-blue-600 dark:text-blue-400'
                   : 'border-transparent text-slate-500'
               }`}
             >
               自测终端
+              {debugAsan && isCppLanguage(language) && (
+                <span className="px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 text-[10px] font-mono">
+                  ASan
+                </span>
+              )}
             </button>
+            {problem.samples && problem.samples.length > 0 && (
+              <button
+                type="button"
+                data-testid="bottom-samples-tab"
+                onClick={() => setBottomTab('samples')}
+                className={`h-9 border-b-2 font-medium transition-colors inline-flex items-center gap-1.5 ${
+                  bottomTab === 'samples'
+                    ? 'border-blue-600 text-blue-600 dark:text-blue-400'
+                    : 'border-transparent text-slate-500'
+                }`}
+              >
+                样例比对
+                {sampleResults.length > 0 && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-semibold tabular-nums ${
+                      sampleResults.every((r) => r.matched)
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                    }`}
+                  >
+                    {sampleResults.filter((r) => r.matched).length}/{sampleResults.length}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setBottomTab('result')}
@@ -931,6 +1208,126 @@ const CodingWorkbench: React.FC<{
                   </div>
                 )}
               </div>
+            </div>
+          ) : bottomTab === 'samples' ? (
+            <div data-testid="sample-diff-panel" className="space-y-2.5">
+              {batchRunning ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  正在逐个运行全部样例并比对输出...
+                </div>
+              ) : sampleResults.length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-400">
+                  点击上方「测全部样例」一键比对全部样例输入输出
+                </div>
+              ) : (
+                sampleResults.map((sr) => {
+                  const expLines = normalizeOutputLines(sr.expected);
+                  const actLines = normalizeOutputLines(sr.actual);
+                  const maxLines = Math.max(expLines.length, actLines.length);
+                  return (
+                    <div
+                      key={sr.index}
+                      className={`rounded-lg border overflow-hidden text-xs ${
+                        sr.matched
+                          ? 'border-emerald-200 dark:border-emerald-900 bg-white dark:bg-slate-900'
+                          : 'border-rose-200 dark:border-rose-900 bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      <div className="px-3 py-1.5 bg-slate-50/80 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          {sr.matched ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                          )}
+                          <span className="font-semibold text-slate-800 dark:text-slate-100">
+                            样例 #{sr.index + 1}
+                          </span>
+                          <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                            {sr.time_ms}ms
+                          </span>
+                        </div>
+                        <span
+                          className={`font-semibold text-[11px] ${
+                            sr.matched
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {sr.matched
+                            ? '完全一致'
+                            : sr.status !== 'OK'
+                            ? `运行异常 (${sr.status})`
+                            : '输出差异'}
+                        </span>
+                      </div>
+                      {sr.status !== 'OK' ? (
+                        <div className="p-2.5 space-y-1.5">
+                          <FriendlyErrorCard
+                            friendlyError={sr.friendly_error}
+                            verdict={sr.status}
+                            compileOutput={sr.compile_output}
+                            stderr={sr.stderr}
+                          />
+                        </div>
+                      ) : !sr.matched ? (
+                        <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800 font-mono text-[11px]">
+                          <div className="p-2 space-y-0.5">
+                            <div className="font-sans text-[10px] text-slate-400 mb-1">
+                              预期输出
+                            </div>
+                            {Array.from({ length: maxLines }).map((_, lIdx) => {
+                              const eLine = expLines[lIdx] ?? '';
+                              const aLine = actLines[lIdx] ?? '';
+                              const diff = eLine !== aLine;
+                              return (
+                                <div
+                                  key={lIdx}
+                                  className={`px-1.5 py-0.5 rounded whitespace-pre-wrap ${
+                                    diff
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200'
+                                      : 'text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <span className="text-slate-400 mr-2 select-none">
+                                    {lIdx + 1}
+                                  </span>
+                                  {eLine || '∅'}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="p-2 space-y-0.5">
+                            <div className="font-sans text-[10px] text-slate-400 mb-1">
+                              你的输出
+                            </div>
+                            {Array.from({ length: maxLines }).map((_, lIdx) => {
+                              const eLine = expLines[lIdx] ?? '';
+                              const aLine = actLines[lIdx] ?? '';
+                              const diff = eLine !== aLine;
+                              return (
+                                <div
+                                  key={lIdx}
+                                  className={`px-1.5 py-0.5 rounded whitespace-pre-wrap ${
+                                    diff
+                                      ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-200'
+                                      : 'text-slate-600 dark:text-slate-300'
+                                  }`}
+                                >
+                                  <span className="text-slate-400 mr-2 select-none">
+                                    {lIdx + 1}
+                                  </span>
+                                  {aLine || '∅'}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
+              )}
             </div>
           ) : submission ? (
             <div className="space-y-3">
@@ -1076,13 +1473,31 @@ const CodingWorkbench: React.FC<{
       className={`w-full ${embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]'} flex overflow-hidden`}
     >
       <SplitPane left={leftPane} right={rightPane} initialLeftPercent={44} />
-      <AiTutorDrawer
-        open={tutorOpen}
-        onClose={() => setTutorOpen(false)}
-        problemId={problem.id}
-        code={code}
-        lastVerdict={submission?.verdict ?? null}
-      />
+      {!useDockedAi && (
+        <AiTutorDrawer
+          open={localTutorOpen}
+          onClose={() => setLocalTutorOpen(false)}
+          problemId={problem.id}
+          code={code}
+          lastVerdict={submission?.verdict ?? null}
+        />
+      )}
+      {stressTestOpen && (
+        <Suspense fallback={null}>
+          <StressTestModal
+            open
+            problemId={problem.id}
+            problemTitle={problem.title}
+            solCode={code}
+            language={language}
+            onClose={() => setStressTestOpen(false)}
+            onLoadHackInput={(hackIn) => {
+              setStdin(hackIn);
+              setBottomTab('run');
+            }}
+          />
+        </Suspense>
+      )}
       {showTemplatesButton && templatesOpen && (
         <Suspense fallback={null}>
           <TemplateCheatsheetDrawer
@@ -1148,6 +1563,8 @@ const PromptLabWorkbench: React.FC<{
   onSubmitted?: (sub: SubmissionDetail) => void;
 }> = ({ problem, embedded = false, onSubmitted }) => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const useDockedAi = location.pathname.startsWith('/student');
   const spec = problem.prompt_spec;
 
   const [systemPrompt, setSystemPrompt] = useState(spec?.starter_system_prompt || '');
@@ -1161,6 +1578,20 @@ const PromptLabWorkbench: React.FC<{
   const [bottomTab, setBottomTab] = useState<'preview' | 'report'>('preview');
   const [error, setError] = useState<string | null>(null);
   const [tutorOpen, setTutorOpen] = useState(false);
+
+  const promptDraft = `[System]\n${systemPrompt}\n\n[User]\n${userPrompt}`;
+
+  useEffect(() => {
+    if (!useDockedAi) return;
+    useAiTutorStore.getState().setContext({
+      problemId: problem.id,
+      lessonId: null,
+      code: null,
+      promptDraft,
+      lastVerdict: submission?.verdict ?? null,
+      contextLabel: `${problem.pid} · ${problem.title}`,
+    });
+  }, [useDockedAi, problem.id, problem.pid, problem.title, promptDraft, submission?.verdict]);
 
   const handleRun = async () => {
     setRunning(true);
@@ -1300,18 +1731,20 @@ const PromptLabWorkbench: React.FC<{
             <Send className="w-3 h-3" />
             {submitting ? '评测中...' : '提交评测'}
           </button>
-          <button
-            type="button"
-            onClick={() => setTutorOpen((o) => !o)}
-            className={`h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1 ${
-              tutorOpen
-                ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            AI
-          </button>
+          {!useDockedAi && (
+            <button
+              type="button"
+              onClick={() => setTutorOpen((o) => !o)}
+              className={`h-7 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1 ${
+                tutorOpen
+                  ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              AI
+            </button>
+          )}
         </div>
       </div>
 
@@ -1541,13 +1974,15 @@ const PromptLabWorkbench: React.FC<{
       className={`w-full ${embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]'} flex overflow-hidden`}
     >
       <SplitPane left={leftPane} right={rightPane} initialLeftPercent={42} />
-      <AiTutorDrawer
-        open={tutorOpen}
-        onClose={() => setTutorOpen(false)}
-        problemId={problem.id}
-        promptDraft={`[System]\n${systemPrompt}\n\n[User]\n${userPrompt}`}
-        lastVerdict={submission?.verdict ?? null}
-      />
+      {!useDockedAi && (
+        <AiTutorDrawer
+          open={tutorOpen}
+          onClose={() => setTutorOpen(false)}
+          problemId={problem.id}
+          promptDraft={promptDraft}
+          lastVerdict={submission?.verdict ?? null}
+        />
+      )}
     </div>
   );
 };

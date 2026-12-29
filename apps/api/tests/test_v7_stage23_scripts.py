@@ -1,0 +1,865 @@
+from __future__ import annotations
+
+import json
+import sys
+import zipfile
+from pathlib import Path
+
+import httpx
+import pytest
+from sqlalchemy import select
+from sqlalchemy.orm import selectinload
+
+# Make apps/api/scripts importable
+_SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from v7_audit_existing_problems import (  # noqa: E402
+    audit_existing_problems,
+    load_problem_testcases,
+    token_normalize_match,
+)
+from v7_import_verified_batch import load_input_items, run_import_batch  # noqa: E402
+
+from app.core.database import get_session_factory  # noqa: E402
+from app.models.entities import (  # noqa: E402
+    KnowledgeNode,
+    Problem,
+    ProblemSolution,
+    Tenant,
+)
+
+_CPP_A_PLUS_B_AC = r"""
+#include <iostream>
+using namespace std;
+int main() {
+    long long a, b;
+    if (cin >> a >> b) cout << (a + b) << "\n";
+    return 0;
+}
+"""
+
+_CPP_A_PLUS_B_PARTIAL = r"""
+#include <iostream>
+using namespace std;
+int main() {
+    long long a, b;
+    if (cin >> a >> b) {
+        if (a <= 100 && b <= 100) cout << (a + b) << "\n";
+        else cout << -1 << "\n";
+    }
+    return 0;
+}
+"""
+
+_CPP_WA = r"""
+#include <iostream>
+using namespace std;
+int main() {
+    long long a, b;
+    if (cin >> a >> b) cout << (a + b + 1) << "\n";
+    return 0;
+}
+"""
+
+_CPP_CE = r"""
+#include <iostream>
+int main() { undeclared_symbol_xyz(); }
+"""
+
+
+def _write_subtask_testdata_dir(td_dir: Path) -> None:
+    td_dir.mkdir(parents=True, exist_ok=True)
+    (td_dir / "1.in").write_text("2 3\n", encoding="utf-8")
+    (td_dir / "1.out").write_text("5\n", encoding="utf-8")
+    (td_dir / "2.in").write_text("10 20\n", encoding="utf-8")
+    (td_dir / "2.out").write_text("30\n", encoding="utf-8")
+    (td_dir / "3.in").write_text("1000000000 2000000000\n", encoding="utf-8")
+    (td_dir / "3.out").write_text("3000000000\n", encoding="utf-8")
+    (td_dir / "config.yaml").write_text(
+        "type: default\n"
+        "time: 1000ms\n"
+        "memory: 256m\n"
+        "subtasks:\n"
+        "  - id: 1\n"
+        "    type: min\n"
+        "    score: 40\n"
+        "    cases:\n"
+        "      - input: 1.in\n"
+        "        output: 1.out\n"
+        "      - input: 2.in\n"
+        "        output: 2.out\n"
+        "  - id: 2\n"
+        "    type: min\n"
+        "    score: 60\n"
+        "    cases:\n"
+        "      - input: 3.in\n"
+        "        output: 3.out\n",
+        encoding="utf-8",
+    )
+
+
+def test_v7_stage2_token_match_and_zip_loader(tmp_path: Path) -> None:
+    assert token_normalize_match("1  2\r\n3 \n\n", "1 2\n3") is True
+    assert token_normalize_match("1 2", "1 3") is False
+
+    # Test .zip archive loading with Hydro config.yaml
+    zpath = tmp_path / "sample_td.zip"
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("1.in", "3 4\n")
+        zf.writestr("1.out", "7\n")
+        zf.writestr("config.yaml", "subtasks:\n  - id: 1\n    score: 100\n    cases:\n      - input: 1.in\n        output: 1.out\n")
+    cases, ok, err = load_problem_testcases(
+        testdata_path=str(zpath),
+        config_yaml=None,
+        eval_spec=None,
+        testdata_root=tmp_path,
+    )
+    assert ok is True and err == ""
+    assert len(cases) == 1
+    assert cases[0].subtask_id == 1
+    assert cases[0].expected_output.strip() == "7"
+
+    # Corrupt zip returns data_ok=False
+    bad_zip = tmp_path / "broken.zip"
+    bad_zip.write_bytes(b"not a real zip file")
+    _, bad_ok, bad_err = load_problem_testcases(
+        testdata_path=str(bad_zip),
+        config_yaml=None,
+        eval_spec=None,
+        testdata_root=tmp_path,
+    )
+    assert bad_ok is False and "corrupt" in bad_err
+
+
+@pytest.mark.asyncio
+async def test_v7_audit_existing_problems_real_gpp(client: httpx.AsyncClient, tmp_path: Path) -> None:
+    td_ok = tmp_path / "td_ok"
+    _write_subtask_testdata_dir(td_ok)
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        p0_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(
+                    KnowledgeNode.tenant_id == tenant.id,
+                    KnowledgeNode.is_canonical.is_(True),
+                    KnowledgeNode.phase == 0,
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+
+        # Mark existing seeded problems already audited so `--only-unreviewed` focuses cleanly on our 4 test problems
+        existing_probs = (
+            await db.execute(select(Problem).where(Problem.tenant_id == tenant.id))
+        ).scalars().all()
+        for ep in existing_probs:
+            ep.audit_status = "verified"
+
+        # 1. Valid data + AC solution -> verified
+        p_ac = Problem(
+            tenant_id=tenant.id,
+            track_id=p0_node.track_id,
+            node_id=p0_node.id,
+            slug="v7-aud-ac",
+            pid="V7AUD01",
+            title="V7 审核通过测试",
+            competition="oi",
+            kind="oi_code",
+            testdata_path=str(td_ok),
+            samples=[{"input": "2 3", "output": "5"}],
+            audit_status="unreviewed",
+            content_md="计算 A+B",
+        )
+        # 2. Valid data + WA solution -> needs_fix (and English title in Phase 0 -> captured!)
+        p_wa = Problem(
+            tenant_id=tenant.id,
+            track_id=p0_node.track_id,
+            node_id=p0_node.id,
+            slug="v7-aud-wa",
+            pid="V7AUD02",
+            title="Sum Two Integers WA",
+            competition="oi",
+            kind="oi_code",
+            testdata_path=str(td_ok),
+            samples=[{"input": "2 3", "output": "5"}],
+            audit_status="unreviewed",
+            content_md="Given A and B output A+B.",
+        )
+        # 3. Valid data + 0 solutions -> unreviewed (in zero_solution_items)
+        p_zero = Problem(
+            tenant_id=tenant.id,
+            track_id=p0_node.track_id,
+            node_id=p0_node.id,
+            slug="v7-aud-zero",
+            pid="V7AUD03",
+            title="V7 零标程测试",
+            competition="oi",
+            kind="oi_code",
+            testdata_path=str(td_ok),
+            samples=[{"input": "2 3", "output": "5"}],
+            audit_status="unreviewed",
+            content_md="零标程题面",
+        )
+        # 4. Missing testdata -> needs_fix
+        p_nodata = Problem(
+            tenant_id=tenant.id,
+            track_id=p0_node.track_id,
+            node_id=p0_node.id,
+            slug="v7-aud-nodata",
+            pid="V7AUD04",
+            title="V7 缺数据测试",
+            competition="oi",
+            kind="oi_code",
+            testdata_path=str(tmp_path / "does_not_exist"),
+            samples=[],
+            audit_status="unreviewed",
+            content_md="缺数据题面",
+        )
+        db.add_all([p_ac, p_wa, p_zero, p_nodata])
+        await db.flush()
+
+        sol_ac = ProblemSolution(
+            tenant_id=tenant.id,
+            problem_id=p_ac.id,
+            approach_name="AC 标程",
+            std_code=_CPP_A_PLUS_B_AC,
+            is_verified=False,
+        )
+        sol_wa = ProblemSolution(
+            tenant_id=tenant.id,
+            problem_id=p_wa.id,
+            approach_name="WA 标程",
+            std_code=_CPP_WA,
+            is_verified=True,
+        )
+        db.add_all([sol_ac, sol_wa])
+        await db.commit()
+
+        # Dry run first -> does NOT mutate DB
+        dry_rep = await audit_existing_problems(
+            db,
+            only_unreviewed=True,
+            dry_run=True,
+            workers=2,
+            testdata_root=tmp_path,
+        )
+        assert dry_rep["ok"] is True
+        assert dry_rep["summary"]["total_scanned"] == 4
+        assert dry_rep["summary"]["verified"] == 1
+        assert dry_rep["summary"]["needs_fix"] == 2
+        assert dry_rep["summary"]["unreviewed"] == 1
+
+        # Real run -> persists DB statuses
+        rep = await audit_existing_problems(
+            db,
+            only_unreviewed=True,
+            dry_run=False,
+            workers=2,
+            testdata_root=tmp_path,
+        )
+        assert rep["ok"] is True
+        assert rep["summary"]["verified"] == 1
+        assert rep["summary"]["needs_fix"] == 2
+        assert rep["summary"]["unreviewed"] == 1
+        assert any(it["pid"] == "V7AUD02" for it in rep["phase01_english_title_items"])
+        assert any(it["pid"] == "V7AUD03" for it in rep["zero_solution_items"])
+        assert any(it["pid"] == "V7AUD01" for it in rep["single_solution_items"])
+
+        # Verify persisted DB columns
+        p_ac_db = (
+            await db.execute(
+                select(Problem).options(selectinload(Problem.solutions)).where(Problem.slug == "v7-aud-ac")
+            )
+        ).scalar_one()
+        assert p_ac_db.audit_status == "verified"
+        assert p_ac_db.audited_by == "v7_real_judge_verifier"
+        assert p_ac_db.audited_at is not None
+        assert p_ac_db.solutions[0].is_verified is True
+
+        p_wa_db = (
+            await db.execute(
+                select(Problem).options(selectinload(Problem.solutions)).where(Problem.slug == "v7-aud-wa")
+            )
+        ).scalar_one()
+        assert p_wa_db.audit_status == "needs_fix"
+        assert p_wa_db.solutions[0].is_verified is False
+
+        p_zero_db = (await db.execute(select(Problem).where(Problem.slug == "v7-aud-zero"))).scalar_one()
+        assert p_zero_db.audit_status == "unreviewed"
+
+
+@pytest.mark.asyncio
+async def test_v7_import_verified_batch_all_4_modes(client: httpx.AsyncClient, tmp_path: Path) -> None:
+    td_root = tmp_path / "testdata"
+    td_existing = td_root / "v7-enrich-target"
+    _write_subtask_testdata_dir(td_existing)
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        p3_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(
+                    KnowledgeNode.tenant_id == tenant.id,
+                    KnowledgeNode.is_canonical.is_(True),
+                    KnowledgeNode.phase == 3,
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+        p1_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(
+                    KnowledgeNode.tenant_id == tenant.id,
+                    KnowledgeNode.is_canonical.is_(True),
+                    KnowledgeNode.phase == 1,
+                )
+                .limit(1)
+            )
+        ).scalar_one()
+
+        prob_target = Problem(
+            tenant_id=tenant.id,
+            track_id=p1_node.track_id,
+            node_id=p1_node.id,
+            slug="v7-enrich-target",
+            pid="V7IMP01",
+            title="Original English Title",
+            competition="oi",
+            kind="oi_code",
+            testdata_path=str(td_existing),
+            audit_status="unreviewed",
+            content_md="读入两数求其和。",
+        )
+        db.add(prob_target)
+        await db.commit()
+
+        # --- Mode 1: `titles` (JSON file loader + idempotency) ---
+        titles_file = tmp_path / "titles.json"
+        titles_file.write_text(
+            json.dumps(
+                [
+                    {"pid": "V7IMP01", "zh_title": "两数之和（汉化标题）"},
+                    {"pid": "NON_EXISTENT_999", "zh_title": "不存在的题"},
+                ],
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        t_items = load_input_items([titles_file])
+        r_t1 = await run_import_batch(db, mode="titles", items=t_items)
+        assert r_t1["updated"] == 1
+        assert r_t1["rejected_count"] == 1
+        r_t2 = await run_import_batch(db, mode="titles", items=t_items)
+        assert r_t2["updated"] == 0 and r_t2["unchanged"] == 1
+
+        # --- Mode 2: `enrich-solutions` (Accept optimal+partial; Reject CE & WA!) ---
+        # (a) Reject CE & WA without mutating DB
+        r_enr_bad = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=2,
+            items=[
+                {
+                    "slug": "v7-enrich-target",
+                    "solutions": [{"approach_name": "CE错解", "std_code": _CPP_CE}],
+                },
+                {
+                    "slug": "v7-enrich-target",
+                    "solutions": [{"approach_name": "WA错解", "std_code": _CPP_WA}],
+                },
+            ],
+        )
+        assert r_enr_bad["accepted_count"] == 0
+        assert r_enr_bad["rejected_count"] == 2
+
+        # (b) Accept optimal 100% AC + partial Subtask-1 solution
+        r_enr_ok = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=2,
+            items=[
+                {
+                    "slug": "v7-enrich-target",
+                    "solutions": [
+                        {
+                            "approach_name": "解法一：小范围部分分",
+                            "time_complexity": "O(1)",
+                            "space_complexity": "O(1)",
+                            "expected_verdict": "partial",
+                            "expected_subtasks": [1],
+                            "std_code": _CPP_A_PLUS_B_PARTIAL,
+                            "six_part_analysis": {"problem_breakdown": "仅处理 a,b <= 100"},
+                        },
+                        {
+                            "approach_name": "解法二：long long 正解",
+                            "time_complexity": "O(1)",
+                            "space_complexity": "O(1)",
+                            "required_node_codes": [p1_node.code],
+                            "std_code": _CPP_A_PLUS_B_AC,
+                            "six_part_analysis": {"problem_breakdown": "使用 long long 防溢出"},
+                        },
+                    ],
+                }
+            ],
+        )
+        assert r_enr_ok["accepted_count"] == 1
+        assert r_enr_ok["rejected_count"] == 0
+
+        refreshed = (
+            await db.execute(
+                select(Problem)
+                .options(selectinload(Problem.solutions))
+                .where(Problem.slug == "v7-enrich-target")
+            )
+        ).scalar_one()
+        assert refreshed.audit_status == "verified"
+        assert refreshed.audited_by == "v7_dual_neon_xhigh"
+        assert len(refreshed.solutions) == 2
+        assert all(s.is_verified for s in refreshed.solutions)
+
+        # --- Mode 3: `import-objective` (Accept complete GESP paper; Reject incomplete) ---
+        r_obj = await run_import_batch(
+            db,
+            mode="import-objective",
+            items=[
+                {
+                    "pid": "V7OBJ01",
+                    "slug": "v7-gesp5-paper-1",
+                    "title": "GESP 5级模拟客观卷 #1",
+                    "node_code": p3_node.code,
+                    "source_series": "gesp",
+                    "exam_reserved": True,
+                    "questions": [
+                        {
+                            "id": "1",
+                            "type": "select",
+                            "prompt": "快速排序的平均时间复杂度是？",
+                            "options": ["A. O(N)", "B. O(N log N)", "C. O(N^2)", "D. O(log N)"],
+                            "expected": "B",
+                            "max_score": 50,
+                            "explanation": "随机/平均分治递归深度 O(log N)，每层 O(N)。",
+                        },
+                        {
+                            "id": "2",
+                            "type": "input",
+                            "prompt": "2^10 等于多少？",
+                            "expected": "1024",
+                            "max_score": 50,
+                            "explanation": "2 的 10 次方为 1024。",
+                        },
+                    ],
+                },
+                {
+                    # Invalid: missing explanation -> MUST be rejected!
+                    "pid": "V7OBJ_BAD",
+                    "title": "缺解析非法卷",
+                    "node_code": p3_node.code,
+                    "questions": [
+                        {
+                            "id": "1",
+                            "type": "select",
+                            "prompt": "测试题",
+                            "options": ["A. 1", "B. 2"],
+                            "expected": "A",
+                            "max_score": 100,
+                            "explanation": "",
+                        }
+                    ],
+                },
+            ],
+        )
+        assert r_obj["accepted_count"] == 1
+        assert r_obj["rejected_count"] == 1
+        obj_db = (await db.execute(select(Problem).where(Problem.slug == "v7-gesp5-paper-1"))).scalar_one()
+        assert obj_db.kind == "oi_objective"
+        assert obj_db.audit_status == "verified"
+        assert "exam_reserved" in (obj_db.usage_pools or [])
+
+        # --- Mode 4: `import-coding` (Generator -> Compact <=250KB ZIP + ASan + -O2; Reject WA & >250KB!) ---
+        good_gen = (
+            "import sys\n"
+            "s = int(sys.argv[1])\n"
+            "if s <= 2:\n"
+            "    print(s * 10, s * 20)\n"
+            "else:\n"
+            "    print(1000000000 + s, 2000000000 + s)\n"
+        )
+        # Generator outputting > 260 KB of incompressible pseudo-random digits -> exceeds 250 KB ZIP cap!
+        huge_gen = (
+            "import random, sys\n"
+            "rng = random.Random(int(sys.argv[1]))\n"
+            "chunk = ''.join(str(rng.randrange(10)) for _ in range(320000))\n"
+            "print(chunk)\n"
+        )
+
+        r_cod = await run_import_batch(
+            db,
+            mode="import-coding",
+            testdata_dir=td_root,
+            workers=2,
+            max_zip_kb=250,
+            items=[
+                {
+                    "pid": "V7COD01",
+                    "slug": "v7-new-coding-exam-01",
+                    "title": "V7 高阶模考独占新题",
+                    "node_code": p3_node.code,
+                    "difficulty": 4,
+                    "difficulty_rating": 1850,
+                    "cognitive_level": "T3",
+                    "quality_tier": "S",
+                    "exam_reserved": True,
+                    "content_md": "## 题目描述\n给定两个整数 $A, B$，输出 $A+B$。",
+                    "samples": [{"input": "2 3\n", "output": "5\n"}],
+                    "testdata_generator": good_gen,
+                    "subtasks": [
+                        {"id": 1, "score": 40, "type": "min", "cases": [{"seed": 1}, {"seed": 2}]},
+                        {"id": 2, "score": 60, "type": "min", "cases": [{"seed": 3}, {"seed": 4}]},
+                    ],
+                    "solutions": [
+                        {
+                            "approach_name": "部分分暴力",
+                            "expected_verdict": "partial",
+                            "expected_subtasks": [1],
+                            "std_code": _CPP_A_PLUS_B_PARTIAL,
+                        },
+                        {
+                            "approach_name": "64位整数正解",
+                            "time_complexity": "O(1)",
+                            "space_complexity": "O(1)",
+                            "required_node_codes": [p3_node.code],
+                            "std_code": _CPP_A_PLUS_B_AC,
+                            "six_part_analysis": {"problem_breakdown": "注意 64 位整数范围"},
+                        },
+                    ],
+                },
+                {
+                    # Oversized > 250 KB testdata.zip -> MUST be rejected!
+                    "pid": "V7COD_HUGE",
+                    "slug": "v7-huge-zip-reject",
+                    "title": "超大测试包拒收测试",
+                    "node_code": p3_node.code,
+                    "content_md": "超大测试包",
+                    "testdata_generator": huge_gen,
+                    "case_count": 3,
+                    "solutions": [
+                        {
+                            "approach_name": "直出长度",
+                            "std_code": "#include <iostream>\n#include <string>\nusing namespace std;\nint main(){ string s; if(cin>>s) cout<<s.size()<<'\\n'; }\n",
+                        }
+                    ],
+                },
+                {
+                    # Optimal solution WA on sample -> MUST be rejected!
+                    "pid": "V7COD_WA",
+                    "slug": "v7-wa-coding-reject",
+                    "title": "WA 标程拒收测试",
+                    "node_code": p3_node.code,
+                    "content_md": "WA 拒收",
+                    "samples": [{"input": "2 3\n", "output": "5\n"}],
+                    "testcases": [{"input": "2 3\n", "expected_output": "5\n"}],
+                    "solutions": [{"approach_name": "WA 解法", "std_code": _CPP_WA}],
+                },
+            ],
+        )
+        assert r_cod["accepted_count"] == 1
+        assert r_cod["rejected_count"] == 2
+        assert any("exceeds" in r["reason"] for r in r_cod["rejected"])
+        assert not (td_root / "v7-huge-zip-reject").exists()
+
+        cod_db = (
+            await db.execute(
+                select(Problem)
+                .options(selectinload(Problem.solutions), selectinload(Problem.node_links))
+                .where(Problem.slug == "v7-new-coding-exam-01")
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert cod_db.audit_status == "verified"
+        assert cod_db.audited_by == "v7_dual_neon_xhigh"
+        assert "exam_reserved" in (cod_db.usage_pools or [])
+        assert len(cod_db.solutions) == 2
+        assert len(cod_db.node_links) >= 1
+
+        zip_out = Path(cod_db.testdata_path or "") / "testdata.zip"
+        assert zip_out.exists() and zip_out.stat().st_size <= 250 * 1024
+        assert (Path(cod_db.testdata_path or "") / "config.yaml").exists()
+
+        # Re-importing the exact same coding item must remain 100% idempotent (still 2 solutions, no duplicates)
+        r_cod_dup = await run_import_batch(
+            db,
+            mode="import-coding",
+            testdata_dir=td_root,
+            workers=2,
+            max_zip_kb=250,
+            items=[
+                {
+                    "pid": "V7COD01",
+                    "slug": "v7-new-coding-exam-01",
+                    "title": "V7 高阶模考独占新题（更新）",
+                    "node_code": p3_node.code,
+                    "exam_reserved": True,
+                    "content_md": "## 题目描述\n给定两个整数 $A, B$，输出 $A+B$。",
+                    "samples": [{"input": "2 3\n", "output": "5\n"}],
+                    "testdata_generator": good_gen,
+                    "subtasks": [
+                        {"id": 1, "score": 40, "type": "min", "cases": [{"seed": 1}, {"seed": 2}]},
+                        {"id": 2, "score": 60, "type": "min", "cases": [{"seed": 3}, {"seed": 4}]},
+                    ],
+                    "solutions": [
+                        {
+                            "approach_name": "部分分暴力",
+                            "expected_verdict": "partial",
+                            "expected_subtasks": [1],
+                            "std_code": _CPP_A_PLUS_B_PARTIAL,
+                        },
+                        {
+                            "approach_name": "64位整数正解",
+                            "std_code": _CPP_A_PLUS_B_AC,
+                        },
+                    ],
+                }
+            ],
+        )
+        assert r_cod_dup["accepted_count"] == 1
+        cod_db2 = (
+            await db.execute(
+                select(Problem)
+                .options(selectinload(Problem.solutions), selectinload(Problem.node_links))
+                .where(Problem.slug == "v7-new-coding-exam-01")
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert len(cod_db2.solutions) == 2
+        assert cod_db2.title == "V7 高阶模考独占新题（更新）"
+
+
+def test_v7_verify_coding_batch_hard_gate(tmp_path: Path) -> None:
+    """Verify Stage 3 dual-agent coding hard gate: PASS authentic 3-solution problem; REJECT clone, WA/CE, >250KB."""
+    root_scripts = Path(__file__).resolve().parents[3] / "scripts"
+    if str(root_scripts) not in sys.path:
+        sys.path.insert(0, str(root_scripts))
+    from v7_verify_coding_batch import verify_coding_batch  # noqa: E402
+
+    # 3 genuinely distinct solutions for Range Sum Query:
+    # 1) Partial O(NQ) brute force (Subtask 1)
+    # 2) AC #1: O(N + Q) Prefix Sum array
+    # 3) AC #2: O((N + Q) log N) Fenwick Tree (BIT)
+    sol_brute = r"""
+#include <iostream>
+#include <vector>
+using namespace std;
+int main() {
+    int n, q;
+    if (!(cin >> n >> q)) return 0;
+    vector<long long> a(n + 1);
+    for (int i = 1; i <= n; ++i) cin >> a[i];
+    while (q--) {
+        int l, r;
+        cin >> l >> r;
+        if (n > 200) { cout << -1 << "\n"; continue; }
+        long long s = 0;
+        for (int i = l; i <= r; ++i) s += a[i];
+        cout << s << "\n";
+    }
+    return 0;
+}
+"""
+    sol_prefix = r"""
+#include <iostream>
+#include <vector>
+using namespace std;
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n, q;
+    if (!(cin >> n >> q)) return 0;
+    vector<long long> pre(n + 1, 0);
+    for (int i = 1; i <= n; ++i) {
+        long long x;
+        cin >> x;
+        pre[i] = pre[i - 1] + x;
+    }
+    while (q--) {
+        int l, r;
+        cin >> l >> r;
+        cout << (pre[r] - pre[l - 1]) << "\n";
+    }
+    return 0;
+}
+"""
+    sol_bit = r"""
+#include <iostream>
+#include <vector>
+using namespace std;
+struct Fenwick {
+    int sz;
+    vector<long long> tr;
+    explicit Fenwick(int n) : sz(n), tr(n + 1, 0) {}
+    void add(int idx, long long delta) {
+        for (; idx <= sz; idx += idx & -idx) tr[idx] += delta;
+    }
+    long long ask(int idx) const {
+        long long res = 0;
+        for (; idx > 0; idx -= idx & -idx) res += tr[idx];
+        return res;
+    }
+};
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    int n, q;
+    if (!(cin >> n >> q)) return 0;
+    Fenwick bit(n);
+    for (int i = 1; i <= n; ++i) {
+        long long v;
+        cin >> v;
+        bit.add(i, v);
+    }
+    for (int k = 0; k < q; ++k) {
+        int l, r;
+        cin >> l >> r;
+        long long ans = bit.ask(r) - bit.ask(l - 1);
+        cout << ans << "\n";
+    }
+    return 0;
+}
+"""
+    # Disguised clone of sol_prefix (only comments & variable name changed -> similarity > 0.88!)
+    sol_prefix_clone = r"""
+#include <iostream>
+#include <vector>
+using namespace std;
+// Fake clone: identical algorithm with a comment!
+int main() {
+    int n, q;
+    if (!(cin >> n >> q)) return 0;
+    vector<long long> pre(n + 1, 0);
+    for (int i = 1; i <= n; ++i) {
+        long long x;
+        cin >> x;
+        pre[i] = pre[i - 1] + x;
+    }
+    while (q--) {
+        int l, r;
+        cin >> l >> r;
+        cout << (pre[r] - pre[l - 1]) << "\n";
+    }
+    return 0;
+}
+"""
+
+    good_six = {
+        "problem_breakdown": "给定长度为 N 的序列与 Q 次区间和查询，每次快速输出闭区间 [L, R] 之和。",
+        "brute_force_bottleneck": "每次暴力遍历 [L, R] 累加耗时 O(NQ)，当 N, Q 达到 10^5 时会超时。",
+        "core_insight_walkthrough": "预处理前缀和或使用树状数组维护前缀累加值，单次查询降至 O(1) 或 O(log N)。",
+        "pitfalls": ["总和可能超过 32 位 int，必须使用 long long", "注意左端点是 L-1 而非 L"],
+        "annotated_code_notes": "读入时同步维护累加结构，查询直接做差分相减。",
+        "pattern_mantra": "静态区间和用前缀，动态单点改上树状数组。",
+    }
+    good_md = (
+        "## 题目描述\n给定一个长度为 $N$ 的整数数组和 $Q$ 次询问，每次给出闭区间 $[L, R]$，请计算区间内所有元素的和。\n\n"
+        "## 输入格式\n第一行输入两个正整数 $N, Q$。第二行输入 $N$ 个整数。接下来 $Q$ 行每行输入两个整数 $L, R$。\n\n"
+        "## 输出格式\n输出共 $Q$ 行，每行一个整数表示对应区间的元素和。\n\n"
+        "## 数据范围\nSubtask 1 (40分)：$1 \\le N, Q \\le 100$；Subtask 2 (60分)：$1 \\le N, Q \\le 5000$，$|a_i| \\le 10^9$。"
+    )
+    good_samples = [
+        {"input": "4 2\n1 2 3 4\n1 3\n2 4\n", "output": "6\n9\n"},
+        {"input": "3 1\n10 -5 7\n1 3\n", "output": "12\n"},
+    ]
+    good_gen = (
+        "import random, sys\n"
+        "seed = int(sys.argv[1])\n"
+        "rng = random.Random(seed)\n"
+        "n = 20 if seed <= 4 else 300\n"
+        "q = 10 if seed <= 4 else 50\n"
+        "print(n, q)\n"
+        "print(' '.join(str(rng.randint(-1000000, 1000000)) for _ in range(n)))\n"
+        "for _ in range(q):\n"
+        "    l = rng.randint(1, n)\n"
+        "    r = rng.randint(l, n)\n"
+        "    print(l, r)\n"
+    )
+    huge_gen = (
+        "import random, sys\n"
+        "rng = random.Random(int(sys.argv[1]))\n"
+        "n = 35000\n"
+        "print(n, 1)\n"
+        "print(' '.join(str(rng.randint(100000, 999999)) for _ in range(n)))\n"
+        "print(1, n)\n"
+    )
+
+    good_item = {
+        "pid": "V7GATE_OK",
+        "slug": "v7-gate-range-sum-ok",
+        "title": "区间和动态与静态双解",
+        "content_md": good_md,
+        "samples": good_samples,
+        "testdata_generator": good_gen,
+        "subtasks": [
+            {"id": 1, "score": 40, "type": "min", "cases": [{"seed": 1}, {"seed": 2}, {"seed": 3}, {"seed": 4}]},
+            {"id": 2, "score": 60, "type": "min", "cases": [{"seed": i} for i in range(5, 11)]},
+        ],
+        "solutions": [
+            {"approach_name": "部分分：直接暴力累加", "expected_verdict": "partial", "expected_subtasks": [1], "std_code": sol_brute, "six_part_analysis": good_six},
+            {"approach_name": "正解一：一维前缀和", "expected_verdict": "AC", "std_code": sol_prefix, "six_part_analysis": good_six},
+            {"approach_name": "正解二：树状数组 BIT", "expected_verdict": "AC", "std_code": sol_bit, "six_part_analysis": good_six},
+        ],
+    }
+
+    clone_item = {
+        **good_item,
+        "pid": "V7GATE_CLONE",
+        "slug": "v7-gate-clone-reject",
+        "solutions": [
+            {"approach_name": "部分分：暴力", "expected_verdict": "partial", "expected_subtasks": [1], "std_code": sol_brute, "six_part_analysis": good_six},
+            {"approach_name": "解法一：前缀和", "expected_verdict": "AC", "std_code": sol_prefix, "six_part_analysis": good_six},
+            {"approach_name": "解法二：换皮前缀和", "expected_verdict": "AC", "std_code": sol_prefix_clone, "six_part_analysis": good_six},
+        ],
+    }
+
+    wa_item = {
+        **good_item,
+        "pid": "V7GATE_WA",
+        "slug": "v7-gate-wa-reject",
+        "solutions": [
+            {"approach_name": "部分分：暴力", "expected_verdict": "partial", "expected_subtasks": [1], "std_code": sol_brute, "six_part_analysis": good_six},
+            {"approach_name": "正解一：前缀和", "expected_verdict": "AC", "std_code": sol_prefix, "six_part_analysis": good_six},
+            {"approach_name": "错解：WA 标程", "expected_verdict": "AC", "std_code": _CPP_WA, "six_part_analysis": good_six},
+        ],
+    }
+
+    huge_item = {
+        **good_item,
+        "pid": "V7GATE_HUGE",
+        "slug": "v7-gate-huge-reject",
+        "testdata_generator": huge_gen,
+        "subtasks": None,
+        "case_count": 10,
+    }
+
+    zip_out = tmp_path / "verified_zips"
+    rep = verify_coding_batch(
+        [good_item, clone_item, wa_item, huge_item],
+        workers=2,
+        zip_out_dir=zip_out,
+    )
+    assert rep["ok"] is False
+    assert rep["summary"]["passed"] == 1
+    assert rep["summary"]["failed"] == 3
+    assert rep["passed_items"][0]["pid"] == "V7GATE_OK"
+    assert rep["passed_items"][0]["case_count"] == 10
+    assert (zip_out / "v7-gate-range-sum-ok" / "testdata.zip").exists()
+
+    fail_by_pid = {r["pid"]: r for r in rep["failed_items"]}
+    assert "clone" in " ".join(fail_by_pid["V7GATE_CLONE"]["errors"]).lower()
+    assert fail_by_pid["V7GATE_WA"]["stage"] == "judge_cross_check"
+    assert fail_by_pid["V7GATE_HUGE"]["stage"] == "zip_size_cap"

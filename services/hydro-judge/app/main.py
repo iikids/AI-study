@@ -21,6 +21,8 @@ from .models import (
     JudgeResponse,
     RunRequest,
     RunResponse,
+    StressTestRequest,
+    StressTestResponse,
     SubmitJobResponse,
 )
 
@@ -157,6 +159,16 @@ async def generate_testdata(req: GenerateTestdataRequest) -> GenerateTestdataRes
     service = _get_service()
     try:
         return await service.generate_testdata(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/stress-test", response_model=StressTestResponse)
+@app.post("/api/judge/stress-test", response_model=StressTestResponse)
+async def stress_test(req: StressTestRequest) -> StressTestResponse:
+    service = _get_service()
+    try:
+        return await service.stress_test(req)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 

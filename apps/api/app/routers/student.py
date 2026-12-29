@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+import re
+from datetime import date, datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
@@ -23,6 +24,7 @@ from app.models.entities import (
     MistakeBook,
     Problem,
     ProblemKnowledgeNode,
+    ProblemSolution,
     Submission,
     Track,
     User,
@@ -38,6 +40,7 @@ from app.services.adaptive_engine import (
 from app.services.bootcamp_service import get_benchmark
 from app.services.exam_score_estimator import estimate_student_exam_readiness
 from app.services.v3_helpers import (
+    TZ_SHANGHAI,
     build_curriculum_68,
     compute_days_until_expiry,
     format_expiry_shanghai,
@@ -56,7 +59,12 @@ async def get_student_home(
 ) -> dict[str, Any]:
     """Ultra-clean single-payload Student Home (stage, 5-dim radar, 1 CTA, optional bootcamp, 6-phase bar)."""
     now = datetime.now(timezone.utc)
-    since_today = now - timedelta(hours=24)
+    # V7: Use UTC+8 (Asia/Shanghai) natural day 00:00:00 instead of rolling 24h window
+    since_today = (
+        now.astimezone(TZ_SHANGHAI)
+        .replace(hour=0, minute=0, second=0, microsecond=0)
+        .astimezone(timezone.utc)
+    )
 
     curr = await build_curriculum_68(db, tenant_id=user.tenant_id, user=user, include_teacher_meta=False)
 
@@ -271,6 +279,17 @@ async def get_student_home(
             "problem_id": None,
             "exam_id": None,
         }
+    elif due_reviews > 0:
+        primary_cta = {
+            "step": "复刷",
+            "title": f"先清 {due_reviews} 道到期错题",
+            "subtitle": "按艾宾浩斯遗忘曲线已到最佳复习窗口，先攻克错题再推新课效果翻倍",
+            "route": "/student/practice?tab=mistakes",
+            "node_id": cur_node["id"] if cur_node else None,
+            "lesson_id": cur_node["lesson_id"] if cur_node else None,
+            "problem_id": None,
+            "exam_id": None,
+        }
     elif cur_node and not cur_node["quick_check_passed"]:
         primary_cta = {
             "step": "学",
@@ -430,12 +449,18 @@ async def list_student_practice_topics(
     max_rating: int | None = Query(default=None, ge=0, le=4000),
     solved: str | None = Query(default=None, max_length=16),
     q: str | None = Query(default=None, max_length=120),
+    chinese_only: bool | None = Query(default=None),
+    source_series: str | None = Query(default=None, max_length=64),
+    quality_tier: str | None = Query(default=None, max_length=8),
+    cognitive_level: str | None = Query(default=None, max_length=8),
+    multi_solution_only: bool | None = Query(default=None),
+    audit_status: str | None = Query(default=None, max_length=24),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """V6 Student Topic Practice Browser: clean non-exam_reserved OI problems with fast indexed filtering."""
+    """V6/V7 Student Topic Practice Browser: clean non-exam_reserved OI problems with fast indexed filtering."""
     # Compute user's solved problem IDs across BOTH Submission and ExampleAttempt (2 indexed queries)
     sub_agg = (
         await db.execute(
@@ -529,6 +554,49 @@ async def list_student_practice_topics(
         like = f"%{q.strip()}%"
         filters.append(or_(Problem.title.ilike(like), Problem.pid.ilike(like), Problem.slug.ilike(like)))
 
+    if source_series and source_series.strip():
+        filters.append(func.lower(Problem.source_series) == source_series.strip().lower())
+    if quality_tier and quality_tier.strip():
+        filters.append(func.upper(Problem.quality_tier) == quality_tier.strip().upper())
+    if cognitive_level and cognitive_level.strip():
+        filters.append(func.upper(Problem.cognitive_level) == cognitive_level.strip().upper())
+    if audit_status and audit_status.strip():
+        filters.append(Problem.audit_status == audit_status.strip().lower())
+    if multi_solution_only:
+        multi_sol_subq = (
+            select(ProblemSolution.problem_id)
+            .where(ProblemSolution.tenant_id == user.tenant_id)
+            .group_by(ProblemSolution.problem_id)
+            .having(func.count(ProblemSolution.id) >= 2)
+        )
+        filters.append(Problem.id.in_(multi_sol_subq))
+    if chinese_only:
+        dialect_name = db.bind.dialect.name if db.bind is not None else ""
+        if dialect_name == "postgresql":
+            filters.append(
+                or_(
+                    Problem.title.op("~")("[\u4e00-\u9fff]"),
+                    Problem.content_md.op("~")("[\u4e00-\u9fff]"),
+                )
+            )
+        else:
+            cjk_re = re.compile(r"[\u4e00-\u9fff]")
+            cjk_rows = (
+                await db.execute(
+                    select(Problem.id, Problem.title, Problem.content_md).where(
+                        Problem.tenant_id == user.tenant_id,
+                        Problem.competition == "oi",
+                        Problem.is_archived.is_(False),
+                    )
+                )
+            ).all()
+            cjk_ids = [
+                pid for pid, ttl, md in cjk_rows if cjk_re.search(f"{ttl or ''} {md or ''}")
+            ]
+            if not cjk_ids:
+                return {"items": [], "total": 0, "limit": limit, "offset": offset}
+            filters.append(Problem.id.in_(cjk_ids))
+
     total = int(
         (
             await db.execute(
@@ -553,6 +621,7 @@ async def list_student_practice_topics(
                 Problem.cognitive_level,
                 Problem.quality_tier,
                 Problem.source_series,
+                Problem.audit_status,
                 Problem.tags,
                 Problem.node_id,
                 KnowledgeNode.phase,
@@ -573,6 +642,18 @@ async def list_student_practice_topics(
         )
     ).all()
 
+    page_pids = [r.id for r in rows]
+    sol_counts: dict[str, int] = {}
+    if page_pids:
+        sc_rows = (
+            await db.execute(
+                select(ProblemSolution.problem_id, func.count(ProblemSolution.id))
+                .where(ProblemSolution.problem_id.in_(page_pids))
+                .group_by(ProblemSolution.problem_id)
+            )
+        ).all()
+        sol_counts = {pid: int(cnt or 0) for pid, cnt in sc_rows}
+
     return {
         "items": [
             {
@@ -586,6 +667,8 @@ async def list_student_practice_topics(
                 "cognitive_level": r.cognitive_level or "T2",
                 "quality_tier": r.quality_tier or "A",
                 "source_series": r.source_series or "original",
+                "audit_status": r.audit_status or "unreviewed",
+                "solution_count": sol_counts.get(r.id, 0),
                 "phase": int(r.phase or 0),
                 "node_id": r.node_id,
                 "node_code": r.node_code,

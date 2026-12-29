@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +12,7 @@ from redis.asyncio import Redis
 
 from .checkers import run_builtin_checker
 from .config import Settings
-from .go_judge_client import GoJudgeClient, LANGUAGES, resolve_language
+from .go_judge_client import GoJudgeClient, LANGUAGES, build_asan_compile_args, resolve_language
 from .hydro_config import ResolvedSubtask, load_problem_spec, resolve_writable_testdata_dir
 from .models import (
     CaseResult,
@@ -23,11 +24,18 @@ from .models import (
     RunRequest,
     RunResponse,
     SampleCheckResult,
+    StressTestRequest,
+    StressTestResponse,
     SubtaskResult,
     VerdictType,
 )
 
 MAX_GENERATED_CASE_BYTES = 2 * 1024 * 1024  # 2 MiB hard cap per generated .in/.out file
+MAX_STRESS_IO_BYTES = 256 * 1024  # 256 KiB cap per stress test round input/output
+_ASAN_RUN_ENV = [
+    "ASAN_OPTIONS=detect_leaks=0:halt_on_error=1:color=never:allocator_may_return_null=1",
+    "UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:color=never",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -94,14 +102,46 @@ class HydroJudgeService:
 
     async def run_custom(self, req: RunRequest) -> RunResponse:
         spec = resolve_language(req.language)
-        time_ms = min(req.time_limit_ms, self.settings.max_time_limit_ms)
-        mem_mb = min(req.memory_limit_mb, self.settings.max_memory_limit_mb)
+        use_asan = bool(req.debug_asan and spec.compiled and spec.canonical in ("cpp14", "cpp17", "cpp20", "c"))
+        if use_asan:
+            time_ms = min(max(req.time_limit_ms * 2, 2000), min(5000, self.settings.max_time_limit_ms))
+            mem_mb = max(min(req.memory_limit_mb, self.settings.max_memory_limit_mb), 512)
+        else:
+            time_ms = min(req.time_limit_ms, self.settings.max_time_limit_ms)
+            mem_mb = min(req.memory_limit_mb, self.settings.max_memory_limit_mb)
 
         async with self._sem:
             self._active_jobs += 1
             binary_id: str | None = None
             try:
-                comp = await self.client.compile_source(spec, req.code)
+                if use_asan:
+                    comp = await self.client.compile_source(
+                        spec,
+                        req.code,
+                        compile_args_override=build_asan_compile_args(spec, mode="asan_ubsan"),
+                    )
+                    # Defensive fallback if minimal container image lacks libasan/libubsan
+                    if not comp.ok and any(
+                        tok in (comp.compile_output or "").lower()
+                        for tok in ("cannot find -lasan", "libasan", "unrecognized command-line option '-fsanitize=address")
+                    ):
+                        comp = await self.client.compile_source(
+                            spec,
+                            req.code,
+                            compile_args_override=build_asan_compile_args(spec, mode="ubsan_glibcxx"),
+                        )
+                        if not comp.ok and any(
+                            tok in (comp.compile_output or "").lower()
+                            for tok in ("cannot find -lubsan", "libubsan")
+                        ):
+                            comp = await self.client.compile_source(
+                                spec,
+                                req.code,
+                                compile_args_override=build_asan_compile_args(spec, mode="glibcxx"),
+                            )
+                else:
+                    comp = await self.client.compile_source(spec, req.code)
+
                 if not comp.ok:
                     return RunResponse(
                         status="SE" if comp.system_error else "CE",
@@ -117,6 +157,8 @@ class HydroJudgeService:
                     memory_limit_mb=mem_mb,
                     binary_file_id=binary_id,
                     source_code=req.code if not spec.compiled else None,
+                    extra_env=_ASAN_RUN_ENV if use_asan else None,
+                    proc_limit=64 if use_asan else 32,
                 )
                 return RunResponse(
                     status=exec_res.status,  # type: ignore[arg-type]
@@ -130,6 +172,214 @@ class HydroJudgeService:
             finally:
                 self._active_jobs -= 1
                 await self.client.delete_file(binary_id)
+
+    async def stress_test(self, req: StressTestRequest) -> StressTestResponse:
+        """V7 Online OI Stress Tester (对拍器): compile once, run up to 30 rounds within 12s wall cap."""
+        t0 = time.monotonic()
+        wall_cap_s = min(float(req.max_wall_seconds or 12.0), 12.0)
+        total_rounds = max(1, min(int(req.rounds), 30))
+        sol_spec = resolve_language(req.language)
+        gen_spec = resolve_language(req.gen_lang)
+        case_time_ms = min(req.time_limit_ms, 1500, self.settings.max_time_limit_ms)
+        case_mem_mb = min(req.memory_limit_mb, self.settings.max_memory_limit_mb)
+
+        def _elapsed_ms() -> int:
+            return int(round((time.monotonic() - t0) * 1000))
+
+        async with self._sem:
+            self._active_jobs += 1
+            brute_bin: str | None = None
+            sol_bin: str | None = None
+            gen_bin: str | None = None
+            try:
+                # 1. Compile brute-force reference once
+                c_brute = await self.client.compile_source(sol_spec, req.brute_code)
+                if not c_brute.ok:
+                    return StressTestResponse(
+                        status="CE_BRUTE",
+                        total_rounds=total_rounds,
+                        elapsed_ms=_elapsed_ms(),
+                        compile_output=c_brute.compile_output,
+                        message="暴力标程（brute_code）编译失败",
+                    )
+                brute_bin = c_brute.file_id
+
+                # 2. Compile candidate solution once
+                c_sol = await self.client.compile_source(sol_spec, req.sol_code)
+                if not c_sol.ok:
+                    return StressTestResponse(
+                        status="CE_SOL",
+                        total_rounds=total_rounds,
+                        elapsed_ms=_elapsed_ms(),
+                        compile_output=c_sol.compile_output,
+                        message="待测优化解（sol_code）编译失败",
+                    )
+                sol_bin = c_sol.file_id
+
+                # 3. Compile / syntax-check generator once
+                c_gen = await self.client.compile_source(gen_spec, req.gen_code)
+                if not c_gen.ok:
+                    return StressTestResponse(
+                        status="CE_GEN",
+                        total_rounds=total_rounds,
+                        elapsed_ms=_elapsed_ms(),
+                        compile_output=c_gen.compile_output,
+                        message="数据生成器（gen_code）编译/语法检查失败",
+                    )
+                gen_bin = c_gen.file_id
+
+                rounds_run = 0
+                for r in range(1, total_rounds + 1):
+                    remaining_s = wall_cap_s - (time.monotonic() - t0)
+                    if remaining_s <= 0.15:
+                        return StressTestResponse(
+                            status="TIMEOUT",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            message=f"已完成 {rounds_run}/{total_rounds} 组对拍，达到 12 秒总时长保护上限（前 {rounds_run} 组全部一致）",
+                        )
+
+                    step_tl = max(200, min(case_time_ms, int(remaining_s * 1000)))
+                    seed_str = str(r)
+
+                    if gen_spec.compiled:
+                        gen_res = await self.client.execute(
+                            gen_spec,
+                            stdin=f"{seed_str}\n",
+                            time_limit_ms=step_tl,
+                            memory_limit_mb=case_mem_mb,
+                            binary_file_id=gen_bin,
+                            max_output_bytes=MAX_STRESS_IO_BYTES,
+                            cli_args=[seed_str],
+                            extra_env=[f"STRESS_SEED={seed_str}"],
+                        )
+                    else:
+                        gen_res = await self.client.run_python_script(
+                            req.gen_code,
+                            filename="gen.py",
+                            cli_args=[seed_str],
+                            extra_env=[f"STRESS_SEED={seed_str}"],
+                            stdin=f"{seed_str}\n",
+                            time_limit_ms=step_tl,
+                            memory_limit_mb=case_mem_mb,
+                            max_output_bytes=MAX_STRESS_IO_BYTES,
+                        )
+
+                    if gen_res.status != "OK":
+                        return StressTestResponse(
+                            status="GEN_ERROR",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            failed_round=r,
+                            message=f"第 {r} 组数据生成器运行失败（{gen_res.status}）: {(gen_res.stderr or gen_res.message)[:300]}",
+                        )
+
+                    in_text = gen_res.stdout
+                    if not in_text.strip():
+                        return StressTestResponse(
+                            status="GEN_ERROR",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            failed_round=r,
+                            message=f"第 {r} 组数据生成器输出为空，请确保生成器向 stdout 打印合法输入数据",
+                        )
+
+                    # Run brute-force solution
+                    rem_after_gen = wall_cap_s - (time.monotonic() - t0)
+                    if rem_after_gen <= 0.1:
+                        return StressTestResponse(
+                            status="TIMEOUT",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            message=f"已完成 {rounds_run}/{total_rounds} 组对拍，达到 12 秒总时长保护上限",
+                        )
+                    brute_res = await self.client.execute(
+                        sol_spec,
+                        stdin=in_text,
+                        time_limit_ms=max(200, min(case_time_ms, int(rem_after_gen * 1000))),
+                        memory_limit_mb=case_mem_mb,
+                        binary_file_id=brute_bin,
+                        source_code=req.brute_code if not sol_spec.compiled else None,
+                        max_output_bytes=MAX_STRESS_IO_BYTES,
+                    )
+                    if brute_res.status != "OK":
+                        return StressTestResponse(
+                            status="BRUTE_ERROR",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            failed_round=r,
+                            failing_input=in_text[:8192],
+                            brute_output=(brute_res.stderr or brute_res.stdout)[:4096],
+                            message=f"暴力标程在第 {r} 组运行异常（{brute_res.status}）: {(brute_res.stderr or brute_res.message)[:250]}",
+                        )
+
+                    # Run candidate optimized solution
+                    rem_after_brute = wall_cap_s - (time.monotonic() - t0)
+                    if rem_after_brute <= 0.1:
+                        return StressTestResponse(
+                            status="TIMEOUT",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            message=f"已完成 {rounds_run}/{total_rounds} 组对拍，达到 12 秒总时长保护上限",
+                        )
+                    sol_res = await self.client.execute(
+                        sol_spec,
+                        stdin=in_text,
+                        time_limit_ms=max(200, min(case_time_ms, int(rem_after_brute * 1000))),
+                        memory_limit_mb=case_mem_mb,
+                        binary_file_id=sol_bin,
+                        source_code=req.sol_code if not sol_spec.compiled else None,
+                        max_output_bytes=MAX_STRESS_IO_BYTES,
+                    )
+                    rounds_run = r
+                    if sol_res.status != "OK":
+                        return StressTestResponse(
+                            status="SOL_ERROR",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            failed_round=r,
+                            failing_input=in_text[:8192],
+                            brute_output=brute_res.stdout[:8192],
+                            sol_output=(sol_res.stderr or sol_res.stdout)[:4096],
+                            message=f"待测解在第 {r} 组触发 {sol_res.status}: {(sol_res.stderr or sol_res.message)[:250]}",
+                        )
+
+                    chk = run_builtin_checker("default", sol_res.stdout, brute_res.stdout)
+                    if not chk.ok:
+                        return StressTestResponse(
+                            status="MISMATCH",
+                            rounds_run=rounds_run,
+                            total_rounds=total_rounds,
+                            elapsed_ms=_elapsed_ms(),
+                            failed_round=r,
+                            failing_input=in_text[:8192],
+                            brute_output=brute_res.stdout[:8192],
+                            sol_output=sol_res.stdout[:8192],
+                            message=f"第 {r} 组随机数据抓到反例（输出不一致）：{chk.message}",
+                        )
+
+                return StressTestResponse(
+                    status="MATCHED",
+                    rounds_run=rounds_run,
+                    total_rounds=total_rounds,
+                    elapsed_ms=_elapsed_ms(),
+                    message=f"全部 {rounds_run} 组随机对拍通过，暂未发现反例！",
+                )
+            finally:
+                self._active_jobs -= 1
+                if brute_bin:
+                    await self.client.delete_file(brute_bin)
+                if sol_bin:
+                    await self.client.delete_file(sol_bin)
+                if gen_bin:
+                    await self.client.delete_file(gen_bin)
 
     async def evaluate(self, req: JudgeRequest) -> JudgeResponse:
         spec = resolve_language(req.language)

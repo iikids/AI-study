@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -259,6 +260,14 @@ def public_quick_checks(raw_list: list[dict[str, Any]] | None) -> list[dict[str,
     return result
 
 
+def quick_check_pass_required(total: int) -> int:
+    """V7 unified quick-check pass count: >=75% when total<=4 (3/4 passes), >=80% when total>=5 (5/6 passes)."""
+    if total <= 0:
+        return 0
+    threshold = 0.75 if total <= 4 else 0.80
+    return int(math.ceil(total * threshold - 1e-9))
+
+
 def grade_quick_checks(
     raw_list: list[dict[str, Any]] | None, user_answers: dict[str, Any]
 ) -> dict[str, Any]:
@@ -270,6 +279,8 @@ def grade_quick_checks(
             "max_score": 100,
             "correct_count": 0,
             "total_count": 0,
+            "quick_check_pass_required": 0,
+            "quick_check_total": 0,
             "items": [],
         }
 
@@ -355,12 +366,16 @@ def grade_quick_checks(
             }
         )
 
-    passed = (correct_count / len(checks)) >= (0.8 - 1e-9)
+    total_count = len(checks)
+    pass_required = quick_check_pass_required(total_count)
+    passed = correct_count >= pass_required
     return {
         "passed": passed,
         "score": earned,
         "max_score": 100,
         "correct_count": correct_count,
-        "total_count": len(checks),
+        "total_count": total_count,
+        "quick_check_pass_required": pass_required,
+        "quick_check_total": total_count,
         "items": items,
     }

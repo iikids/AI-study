@@ -75,15 +75,26 @@ class RunCodeRequest(BaseModel):
     stdin: str = Field(default="", max_length=200_000)
     time_limit_ms: int = Field(default=2000, ge=100, le=10000)
     memory_limit_mb: int = Field(default=256, ge=16, le=1024)
+    debug_asan: bool = False
 
 
 class RunProblemRequest(BaseModel):
     language: str | None = None
     code: str | None = None
     stdin: str = ""
+    debug_asan: bool = False
     system_prompt: str | None = None
     user_prompt: str | None = None
     test_input: str = ""
+
+
+class StressTestRequest(BaseModel):
+    brute_code: str = Field(..., min_length=1, max_length=200_000)
+    sol_code: str = Field(..., min_length=1, max_length=200_000)
+    gen_code: str = Field(..., min_length=1, max_length=100_000)
+    gen_lang: Literal["python3", "cpp17"] = "python3"
+    rounds: int = Field(default=15, ge=1, le=30)
+    language: Literal["cpp14", "cpp17", "cpp20", "python3"] = "cpp17"
 
 
 class SubmitProblemRequest(BaseModel):
@@ -125,12 +136,14 @@ class MistakeReflectRequest(BaseModel):
 class AITutorRequest(BaseModel):
     problem_id: str | None = None
     lesson_id: str | None = None
-    level: Literal["L1", "L2", "L3"] = "L1"
+    level: Literal["auto", "L1", "L2", "L3"] = "auto"
     message: str = Field(..., min_length=1, max_length=4000)
     code: str | None = Field(default=None, max_length=100_000)
     prompt_draft: str | None = Field(default=None, max_length=50_000)
     last_verdict: str | None = Field(default=None, max_length=32)
     session_id: str | None = None
+    selected_text: str | None = Field(default=None, max_length=2000)
+    action_hint: Literal["explain", "analogy", "code_walkthrough"] | None = None
 
 
 # --- Exams ---
@@ -487,6 +500,24 @@ class StudentOnboardingRequest(BaseModel):
     mode: Literal["zero_basis", "experienced"]
 
 
+class QuickPlacementRequest(BaseModel):
+    action: Literal["start", "answer"] = "start"
+    history: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class TeacherProblemPoolUpdateRequest(BaseModel):
+    is_exam_reserved: bool | None = None
+    usage_pools: list[str] | None = None
+    quality_tier: Literal["S", "A", "B"] | None = None
+    cognitive_level: Literal["T1", "T2", "T3", "T4"] | None = None
+    difficulty_rating: int | None = Field(default=None, ge=500, le=3200)
+    is_archived: bool | None = None
+    audit_status: Literal[
+        "unreviewed", "verified", "needs_fix", "approved", "needs_revision", "rejected"
+    ] | None = None
+    audit_notes: str | None = Field(default=None, max_length=2000)
+
+
 class DiagnosticRunCodeRequest(BaseModel):
     problem_id: str
     language: str = Field(default="cpp17", max_length=32)
@@ -637,6 +668,7 @@ class ExampleRunRequest(BaseModel):
     language: str = Field(default="cpp17", max_length=32)
     code: str = Field(..., min_length=1, max_length=200_000)
     stdin: str = Field(default="", max_length=200_000)
+    debug_asan: bool = False
 
 
 class ExampleSubmitRequest(BaseModel):

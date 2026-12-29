@@ -1,15 +1,18 @@
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
-import { Check, ChevronRight, Copy, Lightbulb, X, ZoomIn } from 'lucide-react';
+import { Check, ChevronRight, Code2, Copy, Lightbulb, Sparkles, X, ZoomIn } from 'lucide-react';
 import { highlightCppLine } from '@/lib/cppHighlight';
+import { useAiTutorStore, type AiActionHint } from '@/stores/aiTutorStore';
 
 interface MarkdownRendererProps {
   content: string;
   className?: string;
+  enableSelectionAsk?: boolean;
 }
 
 type MarkdownSegment =
@@ -425,33 +428,58 @@ const CollapsibleThinkCard: React.FC<{
   onZoomImage: (img: LightboxImage) => void;
 }> = ({ summary, body, onZoomImage }) => {
   const [open, setOpen] = useState(false);
+  const isAdvancedTopic = /拔高|微专题|进阶/.test(summary);
 
   return (
     <div
       data-testid="collapsible-think-card"
-      className="not-prose my-3.5 rounded-xl border border-amber-200/90 dark:border-amber-800/70 bg-amber-50/45 dark:bg-amber-950/20 overflow-hidden"
+      className={`not-prose my-3.5 rounded-xl border overflow-hidden ${
+        isAdvancedTopic
+          ? 'border-indigo-200/90 dark:border-indigo-800/70 bg-indigo-50/40 dark:bg-indigo-950/20'
+          : 'border-amber-200/90 dark:border-amber-800/70 bg-amber-50/45 dark:bg-amber-950/20'
+      }`}
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-amber-50/90 dark:hover:bg-amber-950/35 transition-colors"
+        className={`w-full px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors ${
+          isAdvancedTopic
+            ? 'hover:bg-indigo-50/90 dark:hover:bg-indigo-950/35'
+            : 'hover:bg-amber-50/90 dark:hover:bg-amber-950/35'
+        }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <Lightbulb className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          {isAdvancedTopic ? (
+            <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+          ) : (
+            <Lightbulb className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          )}
           <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
             {renderInlineSummaryText(summary)}
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 dark:text-amber-300 shrink-0">
-          <span>{open ? '收起' : '查看思路'}</span>
+        <span
+          className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
+            isAdvancedTopic
+              ? 'text-indigo-700 dark:text-indigo-300'
+              : 'text-amber-700 dark:text-amber-300'
+          }`}
+        >
+          <span>{open ? '收起' : isAdvancedTopic ? '展开微专题' : '查看思路'}</span>
           <ChevronRight
             className={`w-4 h-4 transition-transform ${open ? 'rotate-90' : ''}`}
           />
         </span>
       </button>
       {open && (
-        <div className="px-4 pb-4 pt-3 border-t border-amber-200/70 dark:border-amber-800/50 bg-white/80 dark:bg-slate-900/75 academic-prose text-[14.5px]">
+        <div
+          className={`px-4 pb-4 pt-3 border-t bg-white/85 dark:bg-slate-900/75 academic-prose text-[14.5px] ${
+            isAdvancedTopic
+              ? 'border-indigo-200/70 dark:border-indigo-800/50'
+              : 'border-amber-200/70 dark:border-amber-800/50'
+          }`}
+        >
           <MarkdownChunk text={body} onZoomImage={onZoomImage} />
         </div>
       )}
@@ -459,10 +487,35 @@ const CollapsibleThinkCard: React.FC<{
   );
 };
 
+interface SelectionPopupState {
+  text: string;
+  x: number;
+  y: number;
+  looksLikeCode: boolean;
+  openedAt: number;
+}
+
+function isSelectionAskAllowedByRoute(): boolean {
+  if (typeof window === 'undefined') return false;
+  const path = window.location.pathname || '';
+  if (
+    path.startsWith('/exams/') ||
+    path.startsWith('/student/exam') ||
+    path.startsWith('/student/test') ||
+    path.startsWith('/parent-report') ||
+    path.startsWith('/login')
+  ) {
+    return false;
+  }
+  return path.startsWith('/student');
+}
+
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
-  ({ content, className = '' }) => {
+  ({ content, className = '', enableSelectionAsk = true }) => {
     const segments = useMemo(() => parseCollapsibleSegments(content || ''), [content]);
     const [zoomImage, setZoomImage] = useState<LightboxImage | null>(null);
+    const [selectionPopup, setSelectionPopup] = useState<SelectionPopupState | null>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
       if (!zoomImage) return;
@@ -473,13 +526,87 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
       return () => window.removeEventListener('keydown', onKeyDown);
     }, [zoomImage]);
 
+    useEffect(() => {
+      if (!selectionPopup) return;
+      const openedAt = selectionPopup.openedAt;
+      const dismiss = () => setSelectionPopup(null);
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') dismiss();
+      };
+      const onMouseDown = (e: MouseEvent) => {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('[data-testid="highlight-ask-popover"]')) return;
+        dismiss();
+      };
+      const onScroll = () => {
+        // Ignore micro-scrolls or programmatic scrollIntoView right as popup opens
+        if (Date.now() - openedAt < 280) return;
+        dismiss();
+      };
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('mousedown', onMouseDown);
+      window.addEventListener('scroll', onScroll, true);
+      return () => {
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('mousedown', onMouseDown);
+        window.removeEventListener('scroll', onScroll, true);
+      };
+    }, [selectionPopup]);
+
+    const handleMouseUp = useCallback(() => {
+      if (!enableSelectionAsk || !isSelectionAskAllowedByRoute()) return;
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+        setSelectionPopup(null);
+        return;
+      }
+      const container = containerRef.current;
+      if (!container) return;
+      const range = sel.getRangeAt(0);
+      if (!container.contains(range.commonAncestorContainer)) return;
+
+      const text = sel.toString().replace(/\s+/g, ' ').trim();
+      if (text.length < 2 || text.length > 300) {
+        setSelectionPopup(null);
+        return;
+      }
+
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return;
+
+      const centerX = Math.max(150, Math.min(window.innerWidth - 150, rect.left + rect.width / 2));
+      const topY = Math.max(64, rect.top - 10);
+      const looksLikeCode =
+        /[;{}()<>=[\]#]|<<|>>|\b(cin|cout|for|while|if|int|long|vector|return|void|struct)\b/.test(
+          text
+        );
+
+      setSelectionPopup({ text, x: centerX, y: topY, looksLikeCode, openedAt: Date.now() });
+    }, [enableSelectionAsk]);
+
+    const triggerSelectionAsk = (actionHint: AiActionHint, message: string) => {
+      if (!selectionPopup) return;
+      const selectedText = selectionPopup.text;
+      setSelectionPopup(null);
+      window.getSelection()?.removeAllRanges();
+      useAiTutorStore.getState().askWithSelection({
+        selectedText,
+        actionHint,
+        message,
+      });
+    };
+
     if (segments.length === 0) {
       return <div className={`academic-prose ${className}`} />;
     }
 
     return (
       <>
-        <div className={`academic-prose ${className}`}>
+        <div
+          ref={containerRef}
+          onMouseUp={handleMouseUp}
+          className={`academic-prose ${className}`}
+        >
           {segments.map((seg, idx) =>
             seg.kind === 'details' ? (
               <CollapsibleThinkCard
@@ -493,6 +620,63 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
             )
           )}
         </div>
+
+        {/* Highlight-to-Ask Floating Bubble (rendered in portal so ancestor transforms never clip fixed coords) */}
+        {selectionPopup &&
+          typeof document !== 'undefined' &&
+          createPortal(
+            <div
+              data-testid="highlight-ask-popover"
+              onMouseDown={(e) => e.preventDefault()}
+              style={{
+                left: `${selectionPopup.x}px`,
+                top: `${selectionPopup.y}px`,
+                transform: 'translate(-50%, -100%)',
+              }}
+              className="fixed z-[65] inline-flex items-center gap-1 p-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md shadow-xl text-xs"
+            >
+              <button
+                type="button"
+                data-testid="highlight-ask-explain"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => triggerSelectionAsk('explain', '这段内容是什么意思？请帮我通俗讲透。')}
+                className="px-2.5 py-1 rounded-full hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-sky-400 font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="w-3 h-3 text-blue-600 dark:text-sky-400" />
+                这段啥意思
+              </button>
+              <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
+              <button
+                type="button"
+                data-testid="highlight-ask-analogy"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  triggerSelectionAsk('analogy', '能举一个具体小例子带我走一遍这段内容吗？')
+                }
+                className="px-2.5 py-1 rounded-full hover:bg-blue-50 dark:hover:bg-blue-950/60 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-sky-400 font-medium transition-colors whitespace-nowrap"
+              >
+                🎯 举个例子
+              </button>
+              <span className="w-px h-3.5 bg-slate-200 dark:bg-slate-700" />
+              <button
+                type="button"
+                data-testid="highlight-ask-code"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() =>
+                  triggerSelectionAsk('code_walkthrough', '请帮我逐行拆解这段代码的含义与执行过程。')
+                }
+                className={`px-2.5 py-1 rounded-full font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                  selectionPopup.looksLikeCode
+                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                    : 'text-slate-700 dark:text-slate-200 hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:text-blue-600 dark:hover:text-sky-400'
+                }`}
+              >
+                <Code2 className="w-3 h-3" />
+                拆解代码
+              </button>
+            </div>,
+            document.body
+          )}
 
         {/* Click-to-zoom Image Lightbox */}
         {zoomImage && (

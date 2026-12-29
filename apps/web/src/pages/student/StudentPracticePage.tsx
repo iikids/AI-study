@@ -23,6 +23,8 @@ import type {
   PitfallsResponse,
   PracticeTopicItem,
   ProblemListItem,
+  SprintTargetTier,
+  StudyMode,
   SubmissionDetail,
 } from '@/types/api';
 import { useAuthStore } from '@/stores/authStore';
@@ -51,7 +53,9 @@ export const StudentPracticePage: React.FC = () => {
       : 'recommend';
   const nodeId = searchParams.get('node') || searchParams.get('node_id') || undefined;
 
-  // Tab 1: Smart Recommendation + Transparent Mastery Progress & Positive Feedback (#120)
+  // Tab 1: Smart Recommendation + Transparent Mastery Progress & Study Mode Switcher
+  const [studyMode, setStudyMode] = useState<StudyMode>('foundation');
+  const [sprintTier, setSprintTier] = useState<SprintTargetTier>('T1_T2');
   const [excludeIds, setExcludeIds] = useState<string[]>([]);
   const [recData, setRecData] = useState<NextProblemResponse | null>(null);
   const [recLoading, setRecLoading] = useState(true);
@@ -98,11 +102,16 @@ export const StudentPracticePage: React.FC = () => {
   const [variantsLoading, setVariantsLoading] = useState(false);
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
-  // Tab 2: 专题选刷 (Topic Problem Picker)
+  // Tab 2: 专题选刷 (Topic Problem Picker with full V7 filters)
   const [topicPhase, setTopicPhase] = useState<number | null>(null);
   const [topicNodeId, setTopicNodeId] = useState<string>(nodeId || '');
   const [topicRatingBand, setTopicRatingBand] = useState<string>('all');
   const [topicSolved, setTopicSolved] = useState<'all' | 'unsolved' | 'solved'>('all');
+  const [topicChineseOnly, setTopicChineseOnly] = useState<boolean>(false);
+  const [topicMultiSolutionOnly, setTopicMultiSolutionOnly] = useState<boolean>(false);
+  const [topicSourceSeries, setTopicSourceSeries] = useState<string>('');
+  const [topicQualityTier, setTopicQualityTier] = useState<string>('');
+  const [topicCognitiveLevel, setTopicCognitiveLevel] = useState<string>('');
   const [topicQuery, setTopicQuery] = useState('');
   const [topicOffset, setTopicOffset] = useState(0);
   const [topicItems, setTopicItems] = useState<PracticeTopicItem[]>([]);
@@ -122,6 +131,8 @@ export const StudentPracticePage: React.FC = () => {
             competition === 'oi'
               ? user?.assigned_track_code || user?.target_track_code || undefined
               : undefined,
+          study_mode: studyMode,
+          sprint_tier: studyMode === 'sprint' ? sprintTier : undefined,
           exclude_ids: excludes.length > 0 ? excludes.join(',') : undefined,
         });
         setRecData(res);
@@ -149,7 +160,14 @@ export const StudentPracticePage: React.FC = () => {
         setRecLoading(false);
       }
     },
-    [nodeId, competition, user?.assigned_track_code, user?.target_track_code]
+    [
+      nodeId,
+      competition,
+      user?.assigned_track_code,
+      user?.target_track_code,
+      studyMode,
+      sprintTier,
+    ]
   );
 
   useEffect(() => {
@@ -194,6 +212,11 @@ export const StudentPracticePage: React.FC = () => {
         min_rating,
         max_rating,
         solved: topicSolved,
+        chinese_only: topicChineseOnly || undefined,
+        source_series: topicSourceSeries || undefined,
+        quality_tier: topicQualityTier || undefined,
+        cognitive_level: topicCognitiveLevel || undefined,
+        multi_solution_only: topicMultiSolutionOnly || undefined,
         q: topicQuery.trim() || undefined,
         limit: TOPIC_PAGE_SIZE,
         offset: topicOffset,
@@ -205,7 +228,19 @@ export const StudentPracticePage: React.FC = () => {
     } finally {
       setTopicLoading(false);
     }
-  }, [topicPhase, topicNodeId, topicRatingBand, topicSolved, topicQuery, topicOffset]);
+  }, [
+    topicPhase,
+    topicNodeId,
+    topicRatingBand,
+    topicSolved,
+    topicChineseOnly,
+    topicSourceSeries,
+    topicQualityTier,
+    topicCognitiveLevel,
+    topicMultiSolutionOnly,
+    topicQuery,
+    topicOffset,
+  ]);
 
   useEffect(() => {
     if (activeTab !== 'topics') return;
@@ -497,6 +532,53 @@ export const StudentPracticePage: React.FC = () => {
         <div className="flex items-center gap-2 shrink-0">
           {activeTab === 'recommend' && (
             <>
+              {/* V7 Study Mode / Sprint Tier Capsule Switcher */}
+              {competition === 'oi' && (
+                <div
+                  data-testid="practice-mode-switcher"
+                  className="hidden md:inline-flex p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[11px] font-semibold"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setStudyMode('foundation')}
+                    className={`px-2 py-1 rounded-md transition-colors ${
+                      studyMode === 'foundation'
+                        ? 'bg-white dark:bg-slate-900 text-blue-600 dark:text-sky-400 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    基础爬坡
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudyMode('sprint');
+                      setSprintTier('T1_T2');
+                    }}
+                    className={`px-2 py-1 rounded-md transition-colors ${
+                      studyMode === 'sprint' && sprintTier === 'T1_T2'
+                        ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    冲刺 T1–T2
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudyMode('sprint');
+                      setSprintTier('T3_T4');
+                    }}
+                    className={`px-2 py-1 rounded-md transition-colors ${
+                      studyMode === 'sprint' && sprintTier === 'T3_T4'
+                        ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    冲刺 T3–T4
+                  </button>
+                </div>
+              )}
               {rec?.problem_rating ? (
                 <span className="hidden sm:inline px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px] font-mono font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                   {rec.gate2_cognitive_level ? `${rec.gate2_cognitive_level} · ` : ''}R{rec.problem_rating}
@@ -721,6 +803,90 @@ export const StudentPracticePage: React.FC = () => {
                       </button>
                     ))}
                   </div>
+
+                  {/* V7 Extended Topic Filters: Source, Quality, Cognitive Tier, Chinese-only, Multi-solution */}
+                  <select
+                    aria-label="按来源筛选"
+                    value={topicSourceSeries}
+                    onChange={(e) => {
+                      setTopicSourceSeries(e.target.value);
+                      setTopicOffset(0);
+                    }}
+                    className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">全部来源</option>
+                    <option value="ccf_gesp">GESP</option>
+                    <option value="ccf_csp_j">CSP-J</option>
+                    <option value="ccf_csp_s">CSP-S</option>
+                    <option value="ccf_noip">NOIP</option>
+                    <option value="codeforces">Codeforces</option>
+                    <option value="atcoder_abc">AtCoder</option>
+                    <option value="cses">CSES</option>
+                    <option value="usaco">USACO</option>
+                  </select>
+
+                  <select
+                    aria-label="按质量档筛选"
+                    value={topicQualityTier}
+                    onChange={(e) => {
+                      setTopicQualityTier(e.target.value);
+                      setTopicOffset(0);
+                    }}
+                    className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">质量 S/A/B</option>
+                    <option value="S">S 级精品</option>
+                    <option value="A">A 级核心</option>
+                    <option value="B">B 级储备</option>
+                  </select>
+
+                  <select
+                    aria-label="按认知层级筛选"
+                    value={topicCognitiveLevel}
+                    onChange={(e) => {
+                      setTopicCognitiveLevel(e.target.value);
+                      setTopicOffset(0);
+                    }}
+                    className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs text-slate-700 dark:text-slate-200"
+                  >
+                    <option value="">层级 T1–T4</option>
+                    <option value="T1">T1 模板</option>
+                    <option value="T2">T2 变式</option>
+                    <option value="T3">T3 融合</option>
+                    <option value="T4">T4 思维</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    data-testid="topics-chinese-only-btn"
+                    onClick={() => {
+                      setTopicChineseOnly((v) => !v);
+                      setTopicOffset(0);
+                    }}
+                    className={`h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors ${
+                      topicChineseOnly
+                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-sky-300'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    仅看中文题
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="topics-multi-sol-btn"
+                    onClick={() => {
+                      setTopicMultiSolutionOnly((v) => !v);
+                      setTopicOffset(0);
+                    }}
+                    className={`h-8 px-2.5 rounded-lg border text-xs font-medium transition-colors ${
+                      topicMultiSolutionOnly
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                    }`}
+                  >
+                    多解法题
+                  </button>
                 </div>
 
                 <span className="text-xs text-slate-400 tabular-nums">
@@ -778,6 +944,11 @@ export const StudentPracticePage: React.FC = () => {
                                 {item.cognitive_level}
                               </span>
                             )}
+                            {item.solution_count && item.solution_count > 1 ? (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-medium">
+                                {item.solution_count} 解
+                              </span>
+                            ) : null}
                           </div>
                           <div className="flex items-center gap-2.5 mt-0.5 text-xs text-slate-400">
                             {item.phase !== null && item.phase !== undefined && (

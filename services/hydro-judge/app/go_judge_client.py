@@ -143,6 +143,32 @@ def resolve_language(name: str) -> LanguageSpec:
     return spec
 
 
+def build_asan_compile_args(
+    spec: LanguageSpec, *, mode: str = "asan_ubsan"
+) -> list[str] | None:
+    """Build C/C++ debug sanitizer compile args replacing -O2 with -O1 -g -Wall -Wextra + sanitizer."""
+    if not spec.compiled or not spec.compile_args:
+        return None
+    if mode == "asan_ubsan":
+        flags = ["-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+    elif mode == "ubsan_glibcxx":
+        flags = ["-O1", "-g", "-Wall", "-Wextra", "-D_GLIBCXX_DEBUG", "-fsanitize=undefined", "-fno-omit-frame-pointer"]
+    else:
+        flags = ["-O1", "-g", "-Wall", "-Wextra", "-D_GLIBCXX_DEBUG", "-fno-omit-frame-pointer"]
+
+    out: list[str] = []
+    inserted = False
+    for a in spec.compile_args:
+        if a == "-O2":
+            out.extend(flags)
+            inserted = True
+        else:
+            out.append(a)
+    if not inserted:
+        out = [spec.compile_args[0], *flags, *spec.compile_args[1:]]
+    return out
+
+
 @dataclass
 class CompileResult:
     ok: bool
@@ -219,11 +245,13 @@ class GoJudgeClient:
         *,
         binary_name: str = "main",
         extra_args: list[str] | None = None,
+        compile_args_override: list[str] | None = None,
     ) -> CompileResult:
-        if not spec.compile_args:
+        base_args = compile_args_override if compile_args_override is not None else spec.compile_args
+        if not base_args:
             return CompileResult(ok=True)
 
-        args = list(spec.compile_args)
+        args = list(base_args)
         if binary_name != "main" and "main" in args:
             args = [binary_name if a == "main" else a for a in args]
         if extra_args:
@@ -312,6 +340,9 @@ class GoJudgeClient:
         binary_file_id: str | None = None,
         source_code: str | None = None,
         max_output_bytes: int | None = None,
+        extra_env: list[str] | None = None,
+        cli_args: list[str] | None = None,
+        proc_limit: int = 32,
     ) -> ExecResult:
         cpu_limit_ns = time_limit_ms * 1_000_000
         # Wall-clock guard ensures sleep()/blocking IO also hits TLE cleanly without hanging
@@ -329,9 +360,16 @@ class GoJudgeClient:
                 return ExecResult(status="SE", message="Missing source code")
             copy_in[spec.source_filename] = {"content": source_code}
 
+        run_args = list(spec.run_args)
+        if cli_args:
+            run_args.extend(cli_args)
+        run_env = list(spec.run_env)
+        if extra_env:
+            run_env.extend(extra_env)
+
         cmd: dict[str, Any] = {
-            "args": spec.run_args,
-            "env": spec.run_env,
+            "args": run_args,
+            "env": run_env,
             "files": [
                 {"content": stdin},
                 {"name": "stdout", "max": out_cap},
@@ -341,7 +379,7 @@ class GoJudgeClient:
             "clockLimit": clock_limit_ns,
             "memoryLimit": mem_limit_bytes,
             "stackLimit": mem_limit_bytes,
-            "procLimit": 32,
+            "procLimit": max(16, proc_limit),
             "copyIn": copy_in,
             "copyOut": ["stdout", "stderr"],
         }

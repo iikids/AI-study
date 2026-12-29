@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -508,6 +509,35 @@ async def _assign_default_drill_tiers(db: AsyncSession, tenant_id: str) -> int:
     return updated
 
 
+def _sync_v6_handout_media(base_v5: Path, upload_root: Path) -> int:
+    """Idempotently copy packages/shared-specs/v6/handout_media/* into UPLOAD_ROOT/images/handouts/."""
+    candidates = [
+        base_v5.parent / "v6" / "handout_media",
+        Path("/app/packages/shared-specs/v6/handout_media"),
+    ]
+    src_dir = next((c for c in candidates if c.exists() and c.is_dir()), None)
+    if src_dir is None:
+        return 0
+    dst_dir = upload_root / "images" / "handouts"
+    dst_dir.mkdir(parents=True, exist_ok=True)
+    copied = 0
+    for src_file in sorted(src_dir.rglob("*")):
+        if not src_file.is_file():
+            continue
+        rel = src_file.relative_to(src_dir)
+        dst_file = dst_dir / rel
+        dst_file.parent.mkdir(parents=True, exist_ok=True)
+        if dst_file.exists():
+            try:
+                if dst_file.stat().st_size == src_file.stat().st_size:
+                    continue
+            except OSError:
+                pass
+        shutil.copy2(src_file, dst_file)
+        copied += 1
+    return copied
+
+
 async def seed_v5_learn(
     db: AsyncSession,
     *,
@@ -582,6 +612,7 @@ async def seed_v5_learn(
     stats = {
         "ok": True,
         "handouts_synced": 0,
+        "handout_media_synced": _sync_v6_handout_media(base_v5, upload_root),
         "slides_updated": 0,
         "vibe_updated": 0,
         "quick_checks_updated": 0,

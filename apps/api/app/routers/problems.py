@@ -24,9 +24,9 @@ from app.models.entities import (
     User,
     UserMastery,
 )
-from app.schemas.api import RunProblemRequest, SubmitProblemRequest
+from app.schemas.api import RunProblemRequest, StressTestRequest, SubmitProblemRequest
 from app.services.adaptive_engine import update_mastery_on_submission
-from app.services.ai_gateway import is_user_exam_locked
+from app.services.ai_gateway import ensure_not_exam_locked, is_user_exam_locked
 from app.services.cpp_error_translator import translate_cpp_error
 from app.services.hydro_parser import (
     extract_samples_from_md,
@@ -89,7 +89,7 @@ async def _get_or_cache_problem_meta(
 ) -> dict[str, Any]:
     cache_key = f"problem_meta:{tenant_id}:{problem.id}"
     meta = await cache.get_json(cache_key)
-    if meta is not None:
+    if meta is not None and "audit_status" in meta:
         if needs_legacy_html_cleanup(meta.get("content_md")):
             meta = dict(meta)
             meta["content_md"] = normalize_legacy_html_md(meta.get("content_md"))
@@ -140,7 +140,11 @@ async def _get_or_cache_problem_meta(
         "source_series": problem.source_series or "original",
         "quality_tier": problem.quality_tier or "A",
         "usage_pools": problem.usage_pools or ["practice_pool"],
+        "is_exam_reserved": "exam_reserved" in (problem.usage_pools or []),
         "copyright_status": problem.copyright_status or "clean",
+        "audit_status": problem.audit_status or "unreviewed",
+        "audit_notes": problem.audit_notes or "",
+        "audited_at": problem.audited_at.isoformat() if problem.audited_at else None,
         "is_archived": bool(problem.is_archived),
         "dimension_weights": normalize_dimension_weights(problem.dimension_weights),
         "track_code": problem.track.code if problem.track else "",
@@ -284,6 +288,7 @@ def serialize_submission(
             compile_output=sub.compile_output or "",
             stderr=str((sub.details or {}).get("stderr") or ""),
             code=raw_code,
+            language=sub.language or "cpp17",
         )
         if sub.kind == "oi_code"
         else None
@@ -529,6 +534,7 @@ async def list_problems(
         Problem.quality_tier,
         Problem.usage_pools,
         Problem.copyright_status,
+        Problem.audit_status,
         Problem.is_archived,
         Problem.dimension_weights,
         Problem.node_id,
@@ -608,7 +614,9 @@ async def list_problems(
                 "source_series": r.source_series or "original",
                 "quality_tier": r.quality_tier or "A",
                 "usage_pools": r.usage_pools or ["practice_pool"],
+                "is_exam_reserved": "exam_reserved" in (r.usage_pools or []),
                 "copyright_status": r.copyright_status or "clean",
+                "audit_status": r.audit_status or "unreviewed",
                 "is_archived": bool(r.is_archived),
                 "dimension_weights": normalize_dimension_weights(r.dimension_weights),
                 "track_code": r.track_code,
@@ -676,18 +684,21 @@ async def run_problem_dry(
     if problem.kind == "oi_code":
         if not payload.code or not payload.code.strip():
             raise AppError(422, "运行代码不能为空", "VALIDATION_ERROR")
+        lang = payload.language or "cpp17"
         res = await judge_client.run_code(
-            language=payload.language or "cpp17",
+            language=lang,
             code=payload.code,
             stdin=payload.stdin,
             time_limit_ms=problem.time_limit_ms,
             memory_limit_mb=problem.memory_limit_mb,
+            debug_asan=bool(payload.debug_asan),
         )
         res["friendly_error"] = translate_cpp_error(
             verdict=str(res.get("status") or ""),
             compile_output=str(res.get("compile_output") or ""),
             stderr=str(res.get("stderr") or ""),
             code=payload.code,
+            language=lang,
         )
         return res
 
@@ -704,6 +715,59 @@ async def run_problem_dry(
         return res
 
     raise AppError(400, "该题型不支持试运行，请直接提交", "VALIDATION_ERROR")
+
+
+@router.post("/problems/{problem_id}/stress-test")
+async def stress_test_problem(
+    problem_id: str,
+    payload: StressTestRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """V7 Online OI Stress Tester (对拍器): brute vs solution vs generator, up to 30 rounds / 12s cap. Blocked during active exams."""
+    await ensure_not_exam_locked(db, user)
+
+    problem = (
+        await db.execute(
+            select(Problem).where(
+                Problem.tenant_id == user.tenant_id,
+                or_(Problem.id == problem_id, Problem.slug == problem_id),
+            )
+        )
+    ).scalar_one_or_none()
+    if problem is None:
+        raise AppError(404, "未找到该题目", "NOT_FOUND")
+    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
+        raise AppError(404, "未找到该题目", "NOT_FOUND")
+    if problem.kind != "oi_code":
+        raise AppError(400, "仅 C++/Python OI 编程题支持在线对拍", "VALIDATION_ERROR")
+
+    res = await judge_client.stress_test(
+        brute_code=payload.brute_code,
+        sol_code=payload.sol_code,
+        gen_code=payload.gen_code,
+        gen_lang=payload.gen_lang,
+        rounds=payload.rounds,
+        language=payload.language or "cpp17",
+        time_limit_ms=min(int(problem.time_limit_ms or 1000), 1500),
+        memory_limit_mb=min(int(problem.memory_limit_mb or 256), 512),
+    )
+    st = str(res.get("status") or "")
+    if st in ("CE_BRUTE", "CE_SOL", "CE_GEN"):
+        code_ref = (
+            payload.brute_code
+            if st == "CE_BRUTE"
+            else (payload.sol_code if st == "CE_SOL" else payload.gen_code)
+        )
+        lang_ref = payload.gen_lang if st == "CE_GEN" else (payload.language or "cpp17")
+        res["friendly_error"] = translate_cpp_error(
+            verdict="CE",
+            compile_output=str(res.get("compile_output") or ""),
+            stderr="",
+            code=code_ref,
+            language=lang_ref,
+        )
+    return res
 
 
 @router.post("/problems/{problem_id}/submit")

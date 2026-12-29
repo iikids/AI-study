@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -77,6 +78,54 @@ async def close_engine() -> None:
         await _engine.dispose()
         _engine = None
         _session_factory = None
+
+
+async def ensure_v7_schema_columns(engine: AsyncEngine | None = None) -> None:
+    """Idempotently add V7 audit columns to `problems` on both PostgreSQL and SQLite."""
+    eng = engine or get_engine()
+    dialect = eng.dialect.name
+    async with eng.begin() as conn:
+        if dialect == "postgresql":
+            await conn.execute(
+                text(
+                    "ALTER TABLE problems "
+                    "ADD COLUMN IF NOT EXISTS audit_status VARCHAR(24) NOT NULL DEFAULT 'unreviewed'"
+                )
+            )
+            await conn.execute(
+                text("ALTER TABLE problems ADD COLUMN IF NOT EXISTS audit_notes TEXT")
+            )
+            await conn.execute(
+                text("ALTER TABLE problems ADD COLUMN IF NOT EXISTS audited_at TIMESTAMPTZ")
+            )
+            await conn.execute(
+                text("ALTER TABLE problems ADD COLUMN IF NOT EXISTS audited_by VARCHAR(100)")
+            )
+            await conn.execute(
+                text(
+                    "CREATE INDEX IF NOT EXISTS ix_problems_audit_status ON problems (audit_status)"
+                )
+            )
+        elif dialect == "sqlite":
+            cols = {
+                row[1]
+                for row in (await conn.execute(text("PRAGMA table_info(problems)"))).fetchall()
+            }
+            if cols:
+                if "audit_status" not in cols:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE problems ADD COLUMN audit_status VARCHAR(24) NOT NULL DEFAULT 'unreviewed'"
+                        )
+                    )
+                if "audit_notes" not in cols:
+                    await conn.execute(text("ALTER TABLE problems ADD COLUMN audit_notes TEXT"))
+                if "audited_at" not in cols:
+                    await conn.execute(text("ALTER TABLE problems ADD COLUMN audited_at DATETIME"))
+                if "audited_by" not in cols:
+                    await conn.execute(
+                        text("ALTER TABLE problems ADD COLUMN audited_by VARCHAR(100)")
+                    )
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:

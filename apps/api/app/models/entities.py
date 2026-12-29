@@ -345,6 +345,11 @@ class Problem(Base):
     samples: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list, nullable=False)
     is_diagnostic: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
+    # V7 Problem Audit & Verification Metadata
+    audit_status: Mapped[str] = mapped_column(String(24), default="unreviewed", nullable=False, index=True)  # unreviewed | verified | needs_fix
+    audit_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    audited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    audited_by: Mapped[str | None] = mapped_column(String(100), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
 

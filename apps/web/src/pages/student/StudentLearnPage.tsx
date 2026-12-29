@@ -17,7 +17,6 @@ import {
   Play,
   Presentation,
   Search,
-  Sparkles,
   Star,
   X,
 } from 'lucide-react';
@@ -34,9 +33,9 @@ import type {
 } from '@/types/api';
 import type { V5SlideLesson, VibeLessonVideo } from '@/types/v5';
 import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useAiTutorStore } from '@/stores/aiTutorStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { VerdictBadge } from '@/components/ui/StatusBadge';
-import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 import { WebSlideViewer } from '@/components/WebSlideViewer';
 import { GoldenExampleCard } from '@/components/GoldenExampleCard';
 import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
@@ -82,7 +81,9 @@ function formatExamValueTag(meta?: ExamValueMeta | null): string | null {
   return null;
 }
 
-const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) => {
+const RunnableCodeCard: React.FC<{
+  block: InteractiveCodeBlock & { expected_output?: string };
+}> = ({ block }) => {
   const [code, setCode] = useState(block.code);
   const [stdin, setStdin] = useState(block.stdin || '');
   const [running, setRunning] = useState(false);
@@ -106,6 +107,11 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
     }
   };
 
+  const expectedTrimmed = block.expected_output?.trim();
+  const actualTrimmed = output?.stdout?.trim();
+  const outputMatchesExpected =
+    Boolean(expectedTrimmed) && output?.status === 'OK' && actualTrimmed === expectedTrimmed;
+
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shadow-card">
       <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
@@ -121,6 +127,7 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
           type="button"
           disabled={running}
           onClick={handleRun}
+          title="运行代码 (Ctrl+Enter)"
           className="h-7 px-3 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1"
         >
           <Play className="w-3 h-3" />
@@ -131,7 +138,13 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
       <div className="relative h-[240px] border-b border-slate-200 dark:border-slate-800">
         <div className="absolute inset-0">
           <Suspense fallback={<PageLoader compact />}>
-            <CodeEditor value={code} onChange={setCode} language={block.language} height="100%" />
+            <CodeEditor
+              value={code}
+              onChange={setCode}
+              language={block.language}
+              height="100%"
+              onRunShortcut={() => void handleRun()}
+            />
           </Suspense>
         </div>
       </div>
@@ -149,12 +162,25 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
         <div className="p-3">
           <div className="flex items-center justify-between text-[11px] font-medium text-slate-400 mb-1">
             <span>输出</span>
-            {output && (
-              <span className="inline-flex items-center gap-2 tabular-nums">
-                <VerdictBadge verdict={output.status} />
-                <span>{output.time_ms}ms</span>
-              </span>
-            )}
+            <div className="flex items-center gap-2 tabular-nums">
+              {expectedTrimmed && output?.status === 'OK' && (
+                <span
+                  className={`px-1.5 py-0.5 rounded font-semibold ${
+                    outputMatchesExpected
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                      : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                  }`}
+                >
+                  {outputMatchesExpected ? '与预期一致' : `预期: ${expectedTrimmed}`}
+                </span>
+              )}
+              {output && (
+                <>
+                  <VerdictBadge verdict={output.status} />
+                  <span>{output.time_ms}ms</span>
+                </>
+              )}
+            </div>
           </div>
           {err ? (
             <pre className="text-xs font-mono text-red-600 whitespace-pre-wrap">{err}</pre>
@@ -163,7 +189,9 @@ const RunnableCodeCard: React.FC<{ block: InteractiveCodeBlock }> = ({ block }) 
               {output.compile_output || output.stderr || output.stdout || '(无输出)'}
             </pre>
           ) : (
-            <div className="text-xs text-slate-400 py-4 text-center">—</div>
+            <div className="text-xs text-slate-400 py-4 text-center">
+              {expectedTrimmed ? `预期输出：${expectedTrimmed}` : '按 Ctrl+Enter 或点击运行'}
+            </div>
           )}
         </div>
       </div>
@@ -251,7 +279,6 @@ export const StudentLearnPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<LearnTab>('vibe');
   const [completing, setCompleting] = useState(false);
-  const [tutorOpen, setTutorOpen] = useState(false);
   const [dojoModalOpen, setDojoModalOpen] = useState(false);
   const [summaryModalPhase, setSummaryModalPhase] = useState<number | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -433,6 +460,20 @@ export const StudentLearnPage: React.FC = () => {
       active = false;
     };
   }, [activeNodeId, activeNodeLessonId, urlLessonId, urlTab]);
+
+  // Sync active lesson into right-docked AI Teacher (when not in drill, clear problemId)
+  useEffect(() => {
+    if (!lesson) return;
+    if (activeTab !== 'drill') {
+      useAiTutorStore.getState().setContext({
+        lessonId: lesson.id,
+        problemId: null,
+        code: null,
+        lastVerdict: null,
+        contextLabel: `本节讲义 · ${lesson.title}`,
+      });
+    }
+  }, [lesson, activeTab]);
 
   const handleSelectNode = (node: Curriculum68Node, bypassLock = false) => {
     if (!bypassLock && !node.unlocked && !isNodeLearned(node)) {
@@ -701,6 +742,12 @@ export const StudentLearnPage: React.FC = () => {
                                     aria-label="已掌握绿灯"
                                   />
                                 )}
+                                {node.needs_refresh && (
+                                  <span
+                                    title="超过 30 天未复刷，建议快速巩固"
+                                    className="w-2 h-2 rounded-full bg-amber-400 shrink-0"
+                                  />
+                                )}
                                 {node.has_vibe_video && (
                                   <Clapperboard
                                     className="w-3 h-3 text-slate-400"
@@ -765,8 +812,8 @@ export const StudentLearnPage: React.FC = () => {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs text-slate-400">
-                      {activeNode
-                        ? formatPhaseBreadcrumb(activeNode.phase, activeNode.category)
+                      {activeNode && activePhase !== undefined
+                        ? formatPhaseBreadcrumb(activePhase, activeNode.category || '')
                         : lesson.node_title}
                     </span>
                     {examValueTag && (
@@ -807,19 +854,6 @@ export const StudentLearnPage: React.FC = () => {
                     <span>模板速查</span>
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  onClick={() => setTutorOpen((o) => !o)}
-                  className={`h-8 px-3 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    tutorOpen
-                      ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  AI
-                </button>
 
                 <button
                   type="button"
@@ -1059,6 +1093,9 @@ export const StudentLearnPage: React.FC = () => {
                 <QuickCheckPanel
                   lessonNodeId={lesson.node_id}
                   items={quickChecks}
+                  passRequired={
+                    qcResult?.quick_check_pass_required ?? lesson.quick_check_pass_required
+                  }
                   answers={qcAnswers}
                   onChangeAnswer={(id, val) =>
                     setQcAnswers((prev) => ({ ...prev, [id]: val }))
@@ -1172,7 +1209,7 @@ export const StudentLearnPage: React.FC = () => {
               </button>
             </div>
             <Suspense fallback={<PageLoader compact />}>
-              <KeyboardDojo defaultOpen />
+              <KeyboardDojo defaultOpen embedded />
             </Suspense>
           </div>
         </div>
@@ -1267,14 +1304,6 @@ export const StudentLearnPage: React.FC = () => {
             }}
           />
         </Suspense>
-      )}
-
-      {lesson && (
-        <AiTutorDrawer
-          open={tutorOpen}
-          onClose={() => setTutorOpen(false)}
-          lessonId={lesson.id}
-        />
       )}
 
       {/* Lazy V5.3 Chapter Summary Modal */}

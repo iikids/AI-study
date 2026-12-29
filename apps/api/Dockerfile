@@ -37,6 +37,7 @@ RUN if python -c "import socket; s=socket.create_connection(('mirrors.cloud.aliy
 COPY apps/api /app
 COPY scripts/audit_prerequisite_alignment.py /app/scripts/audit_prerequisite_alignment.py
 COPY scripts/clean_v6_problems_db.py /app/scripts/clean_v6_problems_db.py
+COPY scripts/v7_fix_phase1_monsters.py /app/scripts/v7_fix_phase1_monsters.py
 COPY packages/shared-specs /packages/shared-specs
 
 RUN mkdir -p /data/testdata /data/uploads /data/uploads/audio/vibe /data/uploads/videos/vibe /data/uploads/pptx /data/uploads/images /data/uploads/images/handouts
@@ -46,4 +47,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
 
-CMD ["sh", "-c", "alembic upgrade head && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1} --http httptools --loop uvloop"]
+CMD ["sh", "-c", "alembic upgrade head && python -c 'import asyncio; from app.core.database import ensure_v7_schema_columns; asyncio.run(ensure_v7_schema_columns())' && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1} --http httptools --loop uvloop"]

@@ -26,6 +26,7 @@ import { VerdictBadge } from '@/components/ui/StatusBadge';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 import { highlightCppLine } from '@/lib/cppHighlight';
+import { useAiTutorStore } from '@/stores/aiTutorStore';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
 const CodeEditor = lazy(() => import('@/components/CodeEditor'));
@@ -250,6 +251,29 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
     }
   };
 
+  // Sync live student code & verdict into persistent right-docked AI Teacher
+  const syncToAiTeacher = () => {
+    if (!isInteractive) return;
+    useAiTutorStore.getState().setContext({
+      lessonId: lessonId ?? null,
+      problemId: example.id,
+      code: studentCode,
+      lastVerdict: latestVerdict,
+      contextLabel: `随堂例题 · ${example.title}`,
+    });
+  };
+
+  useEffect(() => {
+    if (!isInteractive || index !== 0) return;
+    useAiTutorStore.getState().setContext({
+      lessonId: lessonId ?? null,
+      problemId: example.id,
+      code: studentCode,
+      lastVerdict: latestVerdict,
+      contextLabel: `随堂例题 · ${example.title}`,
+    });
+  }, [isInteractive, index, lessonId, example.id, example.title, studentCode, latestVerdict]);
+
   const handleStudentRun = async () => {
     if (!lessonId || !studentCode.trim() || runningStudent) return;
     setRunningStudent(true);
@@ -349,6 +373,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
   return (
     <div
       data-testid={`example-card-${example.id}`}
+      onMouseDown={syncToAiTeacher}
       className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-card overflow-hidden"
     >
       {/* Header */}
@@ -510,7 +535,18 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
                 <Suspense fallback={<PageLoader compact />}>
                   <CodeEditor
                     value={studentCode}
-                    onChange={setStudentCode}
+                    onChange={(nextVal) => {
+                      setStudentCode(nextVal);
+                      if (isInteractive) {
+                        useAiTutorStore.getState().setContext({
+                          lessonId: lessonId ?? null,
+                          problemId: example.id,
+                          code: nextVal,
+                          lastVerdict: latestVerdict,
+                          contextLabel: `随堂例题 · ${example.title}`,
+                        });
+                      }
+                    }}
                     language={language}
                     height="100%"
                     onRunShortcut={() => void handleStudentRun()}
