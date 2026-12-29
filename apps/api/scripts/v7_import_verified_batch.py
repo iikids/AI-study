@@ -29,7 +29,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +48,7 @@ for _cand in (_API_ROOT, Path("/app"), _SCRIPT_DIR):
 from v7_audit_existing_problems import (  # noqa: E402
     AuditTestCase,
     _compile_cpp,
+    _safe_temp_dir,
     load_problem_testcases,
     verify_cpp_solution,
 )
@@ -321,6 +321,7 @@ async def run_mode_enrich_solutions(
     testdata_root: Path,
     workers: int = 4,
     dry_run: bool = False,
+    replace_unverified: bool = False,
     compiler: str | None = None,
 ) -> dict[str, Any]:
     # Preload canonical node_code -> node_id map (1 query)
@@ -402,6 +403,7 @@ async def run_mode_enrich_solutions(
 
     now_utc = datetime.now(timezone.utc)
     touched_pids: list[str] = []
+    total_replaced_unverified = 0
     for (idx, item, prob), vres in zip(jobs, results):
         if not vres["ok"]:
             rejected.append(
@@ -415,8 +417,20 @@ async def run_mode_enrich_solutions(
             )
             continue
 
+        stale_sols = [s for s in list(prob.solutions or []) if not bool(s.is_verified)]
+        replaced_cnt = len(stale_sols) if replace_unverified else 0
+        prev_audit_status = str(prob.audit_status or "")
+
         if not dry_run:
+            if replace_unverified and stale_sols:
+                for stale in stale_sols:
+                    prob.solutions.remove(stale)
+                    await db.delete(stale)
+                await db.flush()
+                total_replaced_unverified += len(stale_sols)
+
             existing_by_name = {s.approach_name.strip(): s for s in (prob.solutions or [])}
+            best_ac_code = ""
             for s_idx, sol in enumerate(item["solutions"]):
                 name = str(sol.get("approach_name") or f"解法 {s_idx + 1}").strip()
                 req_ids = list(sol.get("required_node_ids") or [])
@@ -424,6 +438,10 @@ async def run_mode_enrich_solutions(
                     if nc in node_id_by_code and node_id_by_code[nc] not in req_ids:
                         req_ids.append(node_id_by_code[nc])
                 six = normalize_six_part_analysis(sol.get("six_part_analysis"))
+                code_str = str(sol.get("std_code") or "")
+                exp_v = str(sol.get("expected_verdict") or "AC").strip().lower()
+                if exp_v != "partial" and code_str.strip():
+                    best_ac_code = code_str
                 existing = existing_by_name.get(name)
                 if existing is not None:
                     existing.time_complexity = str(sol.get("time_complexity") or existing.time_complexity)
@@ -431,7 +449,7 @@ async def run_mode_enrich_solutions(
                     existing.target_stage = str(sol.get("target_stage") or existing.target_stage)
                     existing.required_node_ids = req_ids or existing.required_node_ids
                     existing.six_part_analysis = six
-                    existing.std_code = str(sol.get("std_code") or "")
+                    existing.std_code = code_str
                     existing.is_verified = True
                     existing.sort_order = int(sol.get("sort_order", s_idx))
                 else:
@@ -444,17 +462,28 @@ async def run_mode_enrich_solutions(
                         target_stage=str(sol.get("target_stage") or "Phase 2"),
                         required_node_ids=req_ids,
                         six_part_analysis=six,
-                        std_code=str(sol.get("std_code") or ""),
+                        std_code=code_str,
                         is_verified=True,
                         sort_order=int(sol.get("sort_order", s_idx)),
                     )
                     prob.solutions.append(new_sol)
+                    existing_by_name[name] = new_sol
+
+            if best_ac_code:
+                if hasattr(prob, "std_code"):
+                    setattr(prob, "std_code", best_ac_code)
+                if isinstance(prob.eval_spec, dict) and "std_code" in prob.eval_spec:
+                    prob.eval_spec = {**prob.eval_spec, "std_code": best_ac_code}
+
             prob.audit_status = "verified"
             prob.audited_by = _AUDITOR_TAG
             prob.audited_at = now_utc
-            prob.audit_notes = (
-                f"双代理多解真机核验通过: {len(item['solutions'])} 条解法 ({vres['case_count']} 点)"
-            )
+            if replace_unverified and (stale_sols or prev_audit_status == "needs_fix"):
+                prob.audit_notes = "已由 V7 双代理修复坏标程并真机全点 AC 验真"
+            else:
+                prob.audit_notes = (
+                    f"双代理多解真机核验通过: {len(item['solutions'])} 条解法 ({vres['case_count']} 点)"
+                )
             touched_pids.append(prob.id)
 
         accepted.append(
@@ -463,6 +492,7 @@ async def run_mode_enrich_solutions(
                 "problem_id": prob.id,
                 "pid": prob.pid,
                 "solutions_verified": len(item["solutions"]),
+                "replaced_unverified_count": replaced_cnt,
                 "case_count": vres["case_count"],
             }
         )
@@ -476,6 +506,8 @@ async def run_mode_enrich_solutions(
         "ok": True,
         "mode": "enrich-solutions",
         "dry_run": dry_run,
+        "replace_unverified": replace_unverified,
+        "total_replaced_unverified": total_replaced_unverified,
         "total_input": len(items),
         "accepted_count": len(accepted),
         "rejected_count": len(rejected),
@@ -776,8 +808,7 @@ def _build_and_verify_coding_worker(
     memory_limit_mb = int(item.get("memory_limit_mb") or 256)
     primary_code = str(optimal_sols[0]["std_code"])
 
-    with tempfile.TemporaryDirectory(prefix="v7_coding_stage_") as tmp:
-        tmp_dir = Path(tmp)
+    with _safe_temp_dir(prefix="v7_coding_stage_") as tmp_dir:
         exe_suffix = ".exe" if os.name == "nt" else ""
         # Compile primary optimal std_code once (used both to generate missing outputs & verify)
         primary_src = tmp_dir / "primary_std.cpp"
@@ -1409,6 +1440,7 @@ async def run_import_batch(
     workers: int = 4,
     max_zip_kb: int = 250,
     dry_run: bool = False,
+    replace_unverified: bool = False,
     compiler: str | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
@@ -1427,6 +1459,7 @@ async def run_import_batch(
             testdata_root=td_dir,
             workers=workers,
             dry_run=dry_run,
+            replace_unverified=replace_unverified,
             compiler=compiler,
         )
     elif mode == "import-objective":
@@ -1461,6 +1494,11 @@ async def _main() -> None:
     parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--max-zip-kb", type=int, default=250)
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--replace-unverified",
+        action="store_true",
+        help="(enrich-solutions) Purge stale is_verified=False solutions once all new solutions pass real judge.",
+    )
     parser.add_argument("--tenant", type=str, default="default")
     parser.add_argument("--out", type=str, default=None, help="Output path for JSON report.")
     args = parser.parse_args()
@@ -1478,6 +1516,7 @@ async def _main() -> None:
             workers=args.workers,
             max_zip_kb=args.max_zip_kb,
             dry_run=args.dry_run,
+            replace_unverified=args.replace_unverified,
         )
 
     out_json = json.dumps(report, ensure_ascii=False, indent=2)

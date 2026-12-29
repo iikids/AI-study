@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import os
 import re
@@ -29,6 +30,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -417,6 +419,25 @@ def _compile_cpp(
     return False, last_out[:4000], "asan_failed"
 
 
+@contextlib.contextmanager
+def _safe_temp_dir(prefix: str = "v7_verify_") -> Iterator[Path]:
+    """Create a temp directory whose cleanup survives transient Windows WinError 5/32 locks."""
+    tmp = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield Path(tmp)
+    finally:
+        for delay in (0.0, 0.05, 0.15, 0.35):
+            if delay:
+                time.sleep(delay)
+            try:
+                shutil.rmtree(tmp)
+                break
+            except OSError:
+                continue
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 def verify_cpp_solution(
     *,
     std_code: str,
@@ -440,8 +461,7 @@ def verify_cpp_solution(
     per_case_timeout = max(2.0, (int(time_limit_ms or 1000) / 1000.0) * 1.5)
     exe_suffix = ".exe" if os.name == "nt" else ""
 
-    with tempfile.TemporaryDirectory(prefix="v7_verify_") as tmp:
-        tmp_dir = Path(tmp)
+    with _safe_temp_dir(prefix="v7_verify_") as tmp_dir:
         src_path = tmp_dir / "main.cpp"
         bin_path = tmp_dir / f"main{exe_suffix}"
         src_path.write_text(std_code, encoding="utf-8", newline="\n")

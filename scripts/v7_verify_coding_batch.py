@@ -35,6 +35,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import difflib
 import json
 import os
@@ -45,31 +46,387 @@ import sys
 import tempfile
 import time
 import zipfile
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-import yaml
 
-# Ensure apps/api & apps/api/scripts are importable
+@contextlib.contextmanager
+def _safe_temp_dir(prefix: str = "v7_tmp_") -> Iterator[Path]:
+    """Create a temp directory whose cleanup survives transient Windows WinError 5/32 locks."""
+    tmp = tempfile.mkdtemp(prefix=prefix)
+    try:
+        yield Path(tmp)
+    finally:
+        for delay in (0.0, 0.05, 0.15, 0.35):
+            if delay:
+                time.sleep(delay)
+            try:
+                shutil.rmtree(tmp)
+                break
+            except OSError:
+                continue
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+try:
+    import yaml  # type: ignore[import-untyped]
+except ImportError:  # pragma: no cover - bare system Python fallback
+    yaml = None
+
+# Ensure apps/api & apps/api/scripts are importable when available
 _SCRIPT_DIR = Path(__file__).resolve().parent
 _REPO_ROOT = _SCRIPT_DIR.parent
 for _cand in (_REPO_ROOT / "apps" / "api", _REPO_ROOT / "apps" / "api" / "scripts", Path("/app"), Path("/app/scripts")):
     if _cand.exists() and str(_cand) not in sys.path:
         sys.path.insert(0, str(_cand))
 
-from v7_audit_existing_problems import (  # noqa: E402
-    AuditTestCase,
-    _compile_cpp,
-    token_normalize_match,
-    verify_cpp_solution,
-)
-from v7_import_verified_batch import (  # noqa: E402
-    _distribute_scores,
-    load_input_items,
-)
+try:
+    from v7_audit_existing_problems import (  # noqa: E402
+        AuditTestCase,
+        _compile_cpp,
+        token_normalize_match,
+        verify_cpp_solution,
+    )
+    from v7_import_verified_batch import (  # noqa: E402
+        _distribute_scores,
+        load_input_items,
+    )
 
-from app.services.hydro_parser import _safe_slug  # noqa: E402
+    from app.services.hydro_parser import _safe_slug  # noqa: E402
+except ImportError:  # pragma: no cover - zero-dependency stdlib fallback
+    _SAFE_SLUG_RE = re.compile(r"[^a-zA-Z0-9_-]+")
+
+    def _safe_slug(raw: str) -> str:
+        cleaned = _SAFE_SLUG_RE.sub("-", raw.strip().lower()).strip("-")
+        return cleaned[:80] or "problem"
+
+    def _distribute_scores(total: int, count: int) -> list[int]:
+        if count <= 0:
+            return []
+        base, rem = divmod(total, count)
+        return [base + (1 if i < rem else 0) for i in range(count)]
+
+    def load_input_items(inputs: list[Path]) -> list[dict[str, Any]]:
+        files: list[Path] = []
+        for p in inputs:
+            if p.is_dir():
+                files.extend(sorted(f for f in p.rglob("*.json") if f.is_file()))
+                files.extend(sorted(f for f in p.rglob("*.jsonl") if f.is_file()))
+            elif p.is_file():
+                files.append(p)
+            else:
+                raise FileNotFoundError(f"Input path does not exist: {p}")
+
+        items: list[dict[str, Any]] = []
+        for f in files:
+            text = f.read_text(encoding="utf-8").strip()
+            if not text:
+                continue
+            if f.suffix.lower() == ".jsonl":
+                for ln in text.splitlines():
+                    ln = ln.strip()
+                    if ln:
+                        obj = json.loads(ln)
+                        if isinstance(obj, dict):
+                            items.append(obj)
+                continue
+            raw = json.loads(text)
+            if isinstance(raw, list):
+                items.extend(x for x in raw if isinstance(x, dict))
+            elif isinstance(raw, dict):
+                for k in ("items", "problems", "records", "papers", "titles", "data"):
+                    val = raw.get(k)
+                    if isinstance(val, list):
+                        items.extend(x for x in val if isinstance(x, dict))
+                        break
+                else:
+                    items.append(raw)
+        return items
+
+    @dataclass
+    class AuditTestCase:  # type: ignore[no-redef]
+        case_id: str
+        subtask_id: int
+        input_text: str
+        expected_output: str
+        input_name: str = ""
+
+    @dataclass
+    class SolutionVerifyResult:
+        verdict: str
+        passed_cases: int = 0
+        total_cases: int = 0
+        passed_subtasks: list[int] = field(default_factory=list)
+        total_subtasks: list[int] = field(default_factory=list)
+        failed_case_id: str | None = None
+        reason: str = ""
+        compile_output: str = ""
+        asan_mode: str = "none"
+
+    def token_normalize_match(actual: str, expected: str) -> bool:
+        return actual.split() == expected.split()
+
+    def _compile_cpp(
+        compiler: str,
+        src_path: Path,
+        bin_path: Path,
+        *,
+        asan: bool = False,
+        compile_timeout_s: float = 20.0,
+    ) -> tuple[bool, str, str]:
+        if not asan:
+            cmd = [
+                compiler,
+                "-O2",
+                "-std=c++17",
+                "-DONLINE_JUDGE",
+                "-pipe",
+                "-fdiagnostics-color=never",
+                "-o",
+                str(bin_path),
+                str(src_path),
+            ]
+            try:
+                proc = subprocess.run(
+                    cmd, capture_output=True, text=True, timeout=compile_timeout_s, check=False
+                )
+            except subprocess.TimeoutExpired:
+                return False, f"Compilation timed out after {compile_timeout_s}s", "o2"
+            out = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+            return proc.returncode == 0, out[:4000], "o2"
+
+        asan_variants = [
+            ("asan_ubsan", ["-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"]),
+            ("glibcxx_debug", ["-O1", "-g", "-Wall", "-Wextra", "-D_GLIBCXX_DEBUG", "-fno-omit-frame-pointer"]),
+        ]
+        last_out = ""
+        for mode_name, flags in asan_variants:
+            cmd = [compiler, "-std=c++17", *flags, "-fdiagnostics-color=never", "-o", str(bin_path), str(src_path)]
+            try:
+                proc = subprocess.run(
+                    cmd, capture_output=True, text=True, timeout=compile_timeout_s, check=False
+                )
+            except subprocess.TimeoutExpired:
+                return False, f"ASan compilation timed out after {compile_timeout_s}s", mode_name
+            out = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()
+            last_out = out
+            if proc.returncode == 0:
+                return True, out[:4000], mode_name
+            low = out.lower()
+            if mode_name == "asan_ubsan" and any(
+                tok in low for tok in ("cannot find -lasan", "libasan", "unrecognized command-line option", "cannot find -lubsan")
+            ):
+                continue
+            return False, out[:4000], mode_name
+        return False, last_out[:4000], "asan_failed"
+
+    def verify_cpp_solution(
+        *,
+        std_code: str,
+        cases: list[AuditTestCase],
+        time_limit_ms: int = 1000,
+        compiler: str | None = None,
+        run_asan_on_small: bool = False,
+        small_cases_override: list[AuditTestCase] | None = None,
+    ) -> SolutionVerifyResult:
+        if not std_code or not std_code.strip():
+            return SolutionVerifyResult(verdict="CE", total_cases=len(cases), reason="empty std_code")
+        if not cases:
+            return SolutionVerifyResult(verdict="SE", total_cases=0, reason="no testcases")
+
+        gpp = compiler or shutil.which("g++")
+        if not gpp:
+            return SolutionVerifyResult(verdict="SE", total_cases=len(cases), reason="g++ compiler not found in PATH")
+
+        all_subtasks = sorted({c.subtask_id for c in cases})
+        per_case_timeout = max(2.0, (int(time_limit_ms or 1000) / 1000.0) * 1.5)
+        exe_suffix = ".exe" if os.name == "nt" else ""
+
+        with _safe_temp_dir(prefix="v7_verify_") as tmp_dir:
+            src_path = tmp_dir / "main.cpp"
+            bin_path = tmp_dir / f"main{exe_suffix}"
+            src_path.write_text(std_code, encoding="utf-8", newline="\n")
+
+            asan_mode = "none"
+            if run_asan_on_small:
+                asan_bin = tmp_dir / f"main_asan{exe_suffix}"
+                ok_a, out_a, asan_mode = _compile_cpp(gpp, src_path, asan_bin, asan=True)
+                if not ok_a:
+                    return SolutionVerifyResult(
+                        verdict="CE",
+                        total_cases=len(cases),
+                        total_subtasks=all_subtasks,
+                        reason=f"ASan compile failed ({asan_mode}): {out_a[:300]}",
+                        compile_output=out_a,
+                        asan_mode=asan_mode,
+                    )
+                small_pool = (
+                    small_cases_override
+                    if small_cases_override is not None
+                    else [c for c in cases if len(c.input_text) <= 8192][:5]
+                )
+                asan_env = dict(os.environ)
+                asan_env["ASAN_OPTIONS"] = "detect_leaks=0:halt_on_error=1:color=never"
+                asan_env["UBSAN_OPTIONS"] = "print_stacktrace=1:halt_on_error=1:color=never"
+                for sc in small_pool:
+                    try:
+                        proc_a = subprocess.run(
+                            [str(asan_bin)],
+                            input=sc.input_text,
+                            capture_output=True,
+                            text=True,
+                            timeout=max(per_case_timeout * 2.0, 4.0),
+                            cwd=str(tmp_dir),
+                            env=asan_env,
+                            check=False,
+                        )
+                    except subprocess.TimeoutExpired:
+                        return SolutionVerifyResult(
+                            verdict="TLE",
+                            total_cases=len(cases),
+                            total_subtasks=all_subtasks,
+                            failed_case_id=sc.case_id,
+                            reason=f"ASan run TLE on {sc.case_id}",
+                            asan_mode=asan_mode,
+                        )
+                    if proc_a.returncode != 0:
+                        return SolutionVerifyResult(
+                            verdict="RE",
+                            total_cases=len(cases),
+                            total_subtasks=all_subtasks,
+                            failed_case_id=sc.case_id,
+                            reason=f"ASan/UBSan RE on {sc.case_id} (exit={proc_a.returncode}): {(proc_a.stderr or '')[:300]}",
+                            asan_mode=asan_mode,
+                        )
+                    if sc.expected_output and not token_normalize_match(proc_a.stdout, sc.expected_output):
+                        return SolutionVerifyResult(
+                            verdict="WA",
+                            total_cases=len(cases),
+                            total_subtasks=all_subtasks,
+                            failed_case_id=sc.case_id,
+                            reason=f"ASan output mismatch on {sc.case_id}",
+                            asan_mode=asan_mode,
+                        )
+
+            ok_c, comp_out, _ = _compile_cpp(gpp, src_path, bin_path, asan=False)
+            if not ok_c:
+                return SolutionVerifyResult(
+                    verdict="CE",
+                    total_cases=len(cases),
+                    total_subtasks=all_subtasks,
+                    reason=f"Compile Error: {comp_out[:300]}",
+                    compile_output=comp_out,
+                    asan_mode=asan_mode,
+                )
+
+            passed = 0
+            subtask_ok: dict[int, bool] = {sid: True for sid in all_subtasks}
+            first_fail_verdict: str | None = None
+            first_fail_case: str | None = None
+            first_fail_reason = ""
+
+            for tc in cases:
+                try:
+                    proc = subprocess.run(
+                        [str(bin_path)],
+                        input=tc.input_text,
+                        capture_output=True,
+                        text=True,
+                        timeout=per_case_timeout,
+                        cwd=str(tmp_dir),
+                        check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    subtask_ok[tc.subtask_id] = False
+                    if first_fail_verdict is None:
+                        first_fail_verdict = "TLE"
+                        first_fail_case = tc.case_id
+                        first_fail_reason = f"TLE on {tc.case_id} ({tc.input_name}) > {per_case_timeout:.2f}s"
+                    continue
+
+                if proc.returncode != 0:
+                    subtask_ok[tc.subtask_id] = False
+                    if first_fail_verdict is None:
+                        first_fail_verdict = "RE"
+                        first_fail_case = tc.case_id
+                        first_fail_reason = (
+                            f"RE on {tc.case_id} (exit={proc.returncode}): {(proc.stderr or '')[:180]}"
+                        )
+                    continue
+
+                if not token_normalize_match(proc.stdout, tc.expected_output):
+                    subtask_ok[tc.subtask_id] = False
+                    if first_fail_verdict is None:
+                        exp_prev = " ".join(tc.expected_output.split()[:8])[:80]
+                        act_prev = " ".join(proc.stdout.split()[:8])[:80]
+                        first_fail_verdict = "WA"
+                        first_fail_case = tc.case_id
+                        first_fail_reason = (
+                            f"WA on {tc.case_id} ({tc.input_name}): expected '{exp_prev}', got '{act_prev}'"
+                        )
+                    continue
+
+                passed += 1
+
+            passed_subtasks = sorted(sid for sid, ok in subtask_ok.items() if ok)
+            if first_fail_verdict is None:
+                return SolutionVerifyResult(
+                    verdict="AC",
+                    passed_cases=passed,
+                    total_cases=len(cases),
+                    passed_subtasks=passed_subtasks,
+                    total_subtasks=all_subtasks,
+                    compile_output=comp_out,
+                    asan_mode=asan_mode,
+                )
+            return SolutionVerifyResult(
+                verdict=first_fail_verdict,
+                passed_cases=passed,
+                total_cases=len(cases),
+                passed_subtasks=passed_subtasks,
+                total_subtasks=all_subtasks,
+                failed_case_id=first_fail_case,
+                reason=first_fail_reason,
+                compile_output=comp_out,
+                asan_mode=asan_mode,
+            )
+
+
+def _dump_config_yaml(
+    time_limit_ms: int,
+    memory_limit_mb: int,
+    cfg_subtasks: list[dict[str, Any]],
+) -> str:
+    """Serialize Hydro `config.yaml`, falling back cleanly to pure stdlib when PyYAML is absent."""
+    if yaml is not None:
+        return yaml.safe_dump(
+            {
+                "type": "default",
+                "time": f"{time_limit_ms}ms",
+                "memory": f"{memory_limit_mb}m",
+                "subtasks": cfg_subtasks,
+            },
+            sort_keys=False,
+            allow_unicode=True,
+        )
+    lines: list[str] = [
+        "type: default",
+        f"time: {int(time_limit_ms)}ms",
+        f"memory: {int(memory_limit_mb)}m",
+        "subtasks:",
+    ]
+    for st in cfg_subtasks:
+        lines.append(f"  - id: {int(st['id'])}")
+        lines.append(f"    type: {st['type']}")
+        lines.append(f"    score: {int(st['score'])}")
+        lines.append("    cases:")
+        for c in st["cases"]:
+            lines.append(f"      - input: {c['input']}")
+            lines.append(f"        output: {c['output']}")
+    return "\n".join(lines) + "\n"
 
 _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 _RAW_HTML_RE = re.compile(
@@ -326,8 +683,7 @@ def verify_single_coding_problem(
     memory_limit_mb = int(item.get("memory_limit_mb") or 256)
     max_zip_bytes = max(16, int(max_zip_kb)) * 1024
 
-    with tempfile.TemporaryDirectory(prefix="v7_gate_") as tmp:
-        tmp_dir = Path(tmp)
+    with _safe_temp_dir(prefix="v7_gate_") as tmp_dir:
         exe_suffix = ".exe" if os.name == "nt" else ""
         prim_src = tmp_dir / "primary.cpp"
         prim_bin = tmp_dir / f"primary{exe_suffix}"
@@ -541,16 +897,7 @@ def verify_single_coding_problem(
             }
             for i, sid in enumerate(sids)
         ]
-        config_yaml = yaml.safe_dump(
-            {
-                "type": "default",
-                "time": f"{time_limit_ms}ms",
-                "memory": f"{memory_limit_mb}m",
-                "subtasks": cfg_subtasks,
-            },
-            sort_keys=False,
-            allow_unicode=True,
-        )
+        config_yaml = _dump_config_yaml(time_limit_ms, memory_limit_mb, cfg_subtasks)
         zip_path = tmp_dir / "testdata.zip"
         with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
             zf.writestr("config.yaml", config_yaml.encode("utf-8"))

@@ -863,3 +863,190 @@ int main() {
     assert "clone" in " ".join(fail_by_pid["V7GATE_CLONE"]["errors"]).lower()
     assert fail_by_pid["V7GATE_WA"]["stage"] == "judge_cross_check"
     assert fail_by_pid["V7GATE_HUGE"]["stage"] == "zip_size_cap"
+
+
+def test_v7_verify_coding_batch_zero_dependency_stdlib_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Ensure scripts/v7_verify_coding_batch.py works under bare system Python (-S) with no PyYAML/SQLAlchemy."""
+    import subprocess
+    import sys
+
+    import v7_verify_coding_batch as gate_mod
+    import yaml
+
+    repo_root = Path(__file__).resolve().parents[3]
+    script = repo_root / "scripts" / "v7_verify_coding_batch.py"
+
+    # 1. Bare system Python (-S: skip site-packages completely) must run `--help` cleanly
+    proc = subprocess.run(
+        [sys.executable, "-S", str(script), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert proc.returncode == 0, f"bare python -S --help failed: {proc.stderr}"
+    assert "V7 Stage 3 Dual-Agent Coding Batch Hard Gate" in proc.stdout
+
+    # 2. Pure-stdlib `_dump_config_yaml` fallback (`yaml = None`) emits valid Hydro config.yaml
+    sample_subtasks = [
+        {"id": 1, "type": "min", "score": 40, "cases": [{"input": "1.in", "output": "1.out"}]},
+        {"id": 2, "type": "min", "score": 60, "cases": [{"input": "2.in", "output": "2.out"}]},
+    ]
+    monkeypatch.setattr(gate_mod, "yaml", None)
+    dumped = gate_mod._dump_config_yaml(1000, 256, sample_subtasks)
+    parsed = yaml.safe_load(dumped)
+    assert parsed == {
+        "type": "default",
+        "time": "1000ms",
+        "memory": "256m",
+        "subtasks": sample_subtasks,
+    }
+
+    # 3. `_safe_temp_dir` retries transient Windows WinError 5/PermissionError and falls back to ignore_errors
+    real_rmtree = gate_mod.shutil.rmtree
+    calls: list[tuple[str, bool]] = []
+
+    def _flaky_rmtree(path: str | Path, ignore_errors: bool = False, **kwargs: object) -> None:
+        calls.append((str(path), bool(ignore_errors)))
+        if not ignore_errors:
+            raise PermissionError(13, "Access is denied (WinError 5)")
+        real_rmtree(path, ignore_errors=True)
+
+    monkeypatch.setattr(gate_mod.shutil, "rmtree", _flaky_rmtree)
+    monkeypatch.setattr(gate_mod.time, "sleep", lambda _s: None)
+    with gate_mod._safe_temp_dir(prefix="v7_winerr5_") as td:
+        (td / "dummy.exe").write_bytes(b"MZ")
+        created_path = str(td)
+    # 4 retry attempts + 1 final ignore_errors=True fallback -> zero exception raised
+    assert len(calls) == 5
+    assert calls[-1] == (created_path, True)
+    assert not Path(created_path).exists()
+
+
+@pytest.mark.asyncio
+async def test_v7_enrich_solutions_replace_unverified_clears_needs_fix(
+    client: httpx.AsyncClient, tmp_path: Path
+) -> None:
+    """Verify `--replace-unverified` purges stale is_verified=False solutions only when new solutions pass real judge."""
+    td_root = tmp_path / "testdata_replace"
+    p_dir = td_root / "v7-needs-fix-replace"
+    _write_subtask_testdata_dir(p_dir)
+
+    async with get_session_factory()() as db:
+        tenant = (await db.execute(select(Tenant).where(Tenant.slug == "default"))).scalar_one()
+        p1_node = (
+            await db.execute(
+                select(KnowledgeNode)
+                .where(KnowledgeNode.tenant_id == tenant.id, KnowledgeNode.is_canonical.is_(True))
+                .order_by(KnowledgeNode.phase.asc())
+                .limit(1)
+            )
+        ).scalar_one()
+
+        prob = Problem(
+            tenant_id=tenant.id,
+            track_id=p1_node.track_id,
+            node_id=p1_node.id,
+            slug="v7-needs-fix-replace",
+            pid="V7FIX01",
+            title="V7 坏标程替换测试",
+            competition="oi",
+            kind="oi_code",
+            difficulty=2,
+            difficulty_rating=1050,
+            testdata_path=str(p_dir),
+            audit_status="needs_fix",
+            audit_notes="WA on c1",
+            eval_spec={"std_code": _CPP_WA},
+            samples=[{"input": "1 2\n", "output": "3\n"}],
+            content_md="给定两数输出和。",
+        )
+        db.add(prob)
+        await db.flush()
+        db.add(
+            ProblemSolution(
+                tenant_id=tenant.id,
+                problem_id=prob.id,
+                approach_name="旧坏标程",
+                std_code=_CPP_WA,
+                is_verified=False,
+                sort_order=0,
+            )
+        )
+        await db.commit()
+
+        # 1. If replacement fails judge -> MUST reject and keep stale solution untouched!
+        r_fail = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=1,
+            replace_unverified=True,
+            items=[
+                {
+                    "pid": "V7FIX01",
+                    "solutions": [{"approach_name": "仍错解", "std_code": _CPP_WA}],
+                }
+            ],
+        )
+        assert r_fail["accepted_count"] == 0
+        assert r_fail["rejected_count"] == 1
+        p_still = (
+            await db.execute(
+                select(Problem)
+                .options(selectinload(Problem.solutions))
+                .where(Problem.id == prob.id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert p_still.audit_status == "needs_fix"
+        assert len(p_still.solutions) == 1
+        assert p_still.solutions[0].approach_name == "旧坏标程"
+
+        # 2. When new verified solutions pass 100% AC -> purges stale is_verified=False & flips to verified!
+        r_ok = await run_import_batch(
+            db,
+            mode="enrich-solutions",
+            testdata_dir=td_root,
+            workers=1,
+            replace_unverified=True,
+            items=[
+                {
+                    "pid": "V7FIX01",
+                    "solutions": [
+                        {
+                            "approach_name": "解法一：暴力部分分",
+                            "expected_verdict": "partial",
+                            "expected_subtasks": [1],
+                            "std_code": _CPP_A_PLUS_B_PARTIAL,
+                            "six_part_analysis": {"problem_breakdown": "32位整数"},
+                        },
+                        {
+                            "approach_name": "解法二：64位满分正解",
+                            "expected_verdict": "AC",
+                            "std_code": _CPP_A_PLUS_B_AC,
+                            "six_part_analysis": {"problem_breakdown": "使用 long long"},
+                        },
+                    ],
+                }
+            ],
+        )
+        assert r_ok["accepted_count"] == 1
+        assert r_ok["rejected_count"] == 0
+        assert r_ok["total_replaced_unverified"] == 1
+        assert r_ok["accepted"][0]["replaced_unverified_count"] == 1
+
+        p_fixed = (
+            await db.execute(
+                select(Problem)
+                .options(selectinload(Problem.solutions))
+                .where(Problem.id == prob.id)
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one()
+        assert p_fixed.audit_status == "verified"
+        assert p_fixed.audit_notes == "已由 V7 双代理修复坏标程并真机全点 AC 验真"
+        assert p_fixed.eval_spec.get("std_code") == _CPP_A_PLUS_B_AC
+        assert len(p_fixed.solutions) == 2
+        assert all(s.is_verified for s in p_fixed.solutions)
+        assert all(s.approach_name != "旧坏标程" for s in p_fixed.solutions)
