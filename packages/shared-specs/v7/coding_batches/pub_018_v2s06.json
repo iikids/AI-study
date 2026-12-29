@@ -1,0 +1,428 @@
+[
+  {
+    "queue_id": "PUB-0351",
+    "batch_id": "pub_018",
+    "code": "CF1695C",
+    "pid": "CF1695C",
+    "slug": "cf1695c",
+    "source_uid": "cf:CF1695C",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_06_topo_dag",
+    "secondary_node_codes": [
+      "p2_12_linear_dp",
+      "p3_13_bitmask_dp"
+    ],
+    "difficulty_rating": 1700,
+    "title": "零和路径",
+    "tags": [
+      "动态规划",
+      "网格DAG",
+      "位运算优化",
+      "离散介值定理"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个 $n$ 行 $m$ 列的网格图，第 $i$ 行第 $j$ 列（$1 \\le i \\le n, 1 \\le j \\le m$）的格子记作 $(i, j)$，其中写有一个整数 $a_{i,j}$，且保证每个格子的值只能是 $1$ 或 $-1$。\n\n你从左上角格子 $(1, 1)$ 出发，每一步只能**向下**移动到 $(i + 1, j)$，或者**向右**移动到 $(i, j + 1)$，最终到达右下角格子 $(n, m)$。\n\n请判断是否存在一条从 $(1, 1)$ 到 $(n, m)$ 的合法路径，使得路径上经过的所有格子（包含起点 $(1, 1)$ 与终点 $(n, m)$）中的整数之和恰好等于 $0$。\n\n## 输入格式\n\n本题包含多组测试数据。\n\n第一行输入一个整数 $t$（$1 \\le t \\le 10^4$），表示测试数据的组数。\n\n对于每组测试数据：\n- 第一行输入两个正整数 $n, m$（$1 \\le n, m \\le 1000$），表示网格的行数与列数。\n- 接下来 $n$ 行，每行输入 $m$ 个整数，第 $i$ 行第 $j$ 个整数为 $a_{i,j}$（$a_{i,j} \\in \\{-1, 1\\}$）。\n\n保证单个测试点内所有测试数据的 $n \\cdot m$ 之和不超过 $10^6$。\n\n## 输出格式\n\n对于每组测试数据，输出一行字符串：若存在路径和为 $0$ 的合法路径，输出 `YES`；否则输出 `NO`。\n\n## 样例说明\n\n- 样例 1 第 1 组：$1 \\times 1$ 网格路径仅含 1 个格子，路径和为 $1 \\ne 0$，输出 `NO`。\n- 样例 1 第 4 组：$3 \\times 4$ 网格中路径 $(1,1)\\to(1,2)\\to(2,2)\\to(2,3)\\to(2,4)\\to(3,4)$ 的数值依次为 $1, -1, 1, 1, -1, -1$，总和为 $0$，输出 `YES`。\n- 样例 2 第 3 组：$3 \\times 3$ 网格任意路径均经过 $3+3-1=5$ 个格子，奇数个 $\\pm 1$ 之和必为奇数，不可能为 $0$，输出 `NO`。\n\n## 数据范围\n\n本题采用多子任务捆绑评测（Subtask）：\n\n| 子任务 | 分值 | 数据规模约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 20 | $t \\le 8$，$n, m \\le 9$ |\n| Subtask 2 | 30 | $n, m \\le 1000$，单个测试点 $\\sum nm \\le 6 \\times 10^4$ |\n| Subtask 3 | 50 | $1 \\le t \\le 10^4$，$1 \\le n, m \\le 1000$，$\\sum nm \\le 10^6$ |\n\n对所有测试数据，均满足 $a_{i,j} \\in \\{-1, 1\\}$。\n",
+    "samples": [
+      {
+        "input": "5\n1 1\n1\n1 2\n1 -1\n1 4\n1 -1 1 -1\n3 4\n1 -1 -1 -1\n-1 1 1 -1\n1 1 1 -1\n3 4\n1 -1 1 1\n-1 1 -1 1\n1 -1 1 1\n",
+        "output": "NO\nYES\nYES\nYES\nNO\n"
+      },
+      {
+        "input": "4\n2 3\n1 1 1\n1 1 1\n2 3\n1 1 -1\n1 -1 -1\n3 3\n1 -1 1\n-1 1 -1\n1 -1 1\n4 3\n1 1 1\n-1 -1 1\n-1 1 1\n-1 -1 -1\n",
+        "output": "NO\nYES\nNO\nYES\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "奇偶预判 + DFS 路径暴力搜索（Subtask 1 部分分）",
+        "time_complexity": "O(C(n+m-2, n-1))",
+        "space_complexity": "O(nm)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic int rows, cols;\nstatic vector<vector<int>> board;\n\nbool search_zero(int r, int c, int acc) {\n    acc += board[r][c];\n    if (r == rows - 1 && c == cols - 1) {\n        return acc == 0;\n    }\n    if (r + 1 < rows && search_zero(r + 1, c, acc)) {\n        return true;\n    }\n    if (c + 1 < cols && search_zero(r, c + 1, acc)) {\n        return true;\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        cin >> rows >> cols;\n        board.assign(rows, vector<int>(cols));\n        for (int i = 0; i < rows; ++i) {\n            for (int j = 0; j < cols; ++j) {\n                cin >> board[i][j];\n            }\n        }\n        if (((rows + cols - 1) & 1) != 0) {\n            cout << \"NO\\n\";\n            continue;\n        }\n        cout << (search_zero(0, 0, 0) ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从左上角 (1,1) 到右下角 (n,m) 每次只能向下或向右走，任意路径恰好经过 n+m-1 个格子。每个格子权值为 +1 或 -1，询问是否存在一条路径权值和恰好为 0。",
+          "brute_force_bottleneck": "直接用深度优先搜索枚举所有向下/向右的决策组合，总路径数为组合数 C(n+m-2, n-1)。即使预先判断 n+m-1 的奇偶性排除了所有奇数长度网格，在偶数长度且无解的 22×23 网格上搜索树规模仍超过 10^12，导致 Subtask 2 和 Subtask 3 必然超时。",
+          "core_insight_walkthrough": "先利用必要条件剪枝：若路径长度 n+m-1 为奇数，则奇数个 ±1 相加结果必为奇数，直接输出 NO；否则从 (0,0) 递归尝试向下和向右两个分支，一旦在终点命中路径和为 0 即提前返回 true。在 n, m ≤ 9 的 Subtask 1 中，路径总数不超过 C(16,8)=12870，可在毫秒级稳过。",
+          "pitfalls": [
+            "即使 n+m-1 为奇数直接判 NO，也必须先把当前测试数据的 n×m 个整数完整读完，否则会污染下一组测试数据的输入流。",
+            "注意网格下标范围是 0 到 rows-1 与 0 到 cols-1，避免向右或向下越界。"
+          ],
+          "annotated_code_notes": "search_zero(r, c, acc) 维护当前已累加的路径和，到达 (rows-1, cols-1) 时判定 acc == 0；外层先读满整个二维网格，再以 ((rows + cols - 1) & 1) 过滤奇数长度用例。",
+          "pattern_mantra": "奇偶先筛一步步，小图暴搜稳拿分，多测读空莫串行。"
+        }
+      },
+      {
+        "approach_name": "正一计数转化 + bitset 状态压缩 DAG DP（通用满分）",
+        "time_complexity": "O(nm * (n+m) / w)",
+        "space_complexity": "O(m * (n+m) / w)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag",
+          "p3_13_bitmask_dp",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bitset>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nstatic constexpr int MAX_HALF_STEPS = 1005;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n, m;\n        cin >> n >> m;\n        int path_len = n + m - 1;\n        if ((path_len & 1) != 0) {\n            for (int k = 0; k < n * m; ++k) {\n                int dummy;\n                cin >> dummy;\n            }\n            cout << \"NO\\n\";\n            continue;\n        }\n        int need_ones = path_len / 2;\n        vector<bitset<MAX_HALF_STEPS>> reach(m);\n        for (int i = 0; i < n; ++i) {\n            for (int j = 0; j < m; ++j) {\n                int val;\n                cin >> val;\n                bitset<MAX_HALF_STEPS> merged;\n                if (i == 0 && j == 0) {\n                    merged.set(0);\n                } else {\n                    if (i > 0) merged |= reach[j];\n                    if (j > 0) merged |= reach[j - 1];\n                }\n                if (val == 1) {\n                    reach[j] = (merged << 1);\n                } else {\n                    reach[j] = merged;\n                }\n            }\n        }\n        cout << (reach[m - 1].test(static_cast<size_t>(need_ones)) ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "网格仅允许向下与向右移动，构成天然的二维有向无环图（DAG）。路径总步长固定为 L = n + m - 1，要使路径和为 0，当且仅当 L 为偶数且路径中恰好包含 L/2 个 +1 格子。",
+          "brute_force_bottleneck": "若对每个格子维护可达路径和的布尔数组 dp[i][j][k]，状态数达 O(nm(n+m)) ≈ 2×10^9，时间与空间双双爆炸；而直接暴搜又是指数级复杂度。",
+          "core_insight_walkthrough": "不依赖任何关于路径和连续性的高阶性质，直接将“路径和为 0”等价转化为“路径经过的 +1 个数恰好为 target = (n+m-1)/2 ≤ 999”。由于 +1 的个数沿路径单调不减，超出 target 的状态永远不可能再回到 target，因此只需为每列维护一个长度 1005 的 std::bitset 滚动状态：从上方 reach[j] 与左方 reach[j-1] 按位或合并，若当前格为 +1 则整体左移 1 位（<< 1），为 -1 则保持不变。单格转移仅需约 16 次 64 位字长位运算，总计算量约 1.6×10^7 次位操作，轻松通过全部数据。",
+          "pitfalls": [
+            "bitset 长度须大于最大可能目标值 999（取 1005 留足安全余量），且仅用一维 vector<bitset<1005>> reach(m) 滚动，避免开辟 n×m 个 bitset 超内存。",
+            "遇到奇数长度路径直接跳过 DP 时，务必循环读完本组 n×m 个输入数字。",
+            "每组测试数据按实际列数 m 动态创建 reach(m)，切勿按最大列数 1000 统一清空，否则 t=10^4 的小网格测试会退化为 O(1000t)。"
+          ],
+          "annotated_code_notes": "reach[j] 在更新前保存上一行 (i-1, j) 的可达集合，reach[j-1] 保存本行 (i, j-1) 的可达集合；两者按位或得到 merged 后，依据 val==1 决定是否左移一位，最后检查 reach[m-1].test(need_ones)。",
+          "pattern_mantra": "和为零即半数正，单调计数无负移，位集滚动压字长。"
+        }
+      },
+      {
+        "approach_name": "离散介值定理 + 网格 DAG 最值区间滚动 DP（最优满分）",
+        "time_complexity": "O(nm)",
+        "space_complexity": "O(m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\nusing namespace std;\n\nbool has_zero_path(int n, int m) {\n    vector<int> lo(m, 0), hi(m, 0);\n    int first_cell = 0;\n    cin >> first_cell;\n    lo[0] = first_cell;\n    hi[0] = first_cell;\n    for (int c = 1; c < m; ++c) {\n        int v;\n        cin >> v;\n        lo[c] = lo[c - 1] + v;\n        hi[c] = hi[c - 1] + v;\n    }\n    for (int r = 1; r < n; ++r) {\n        int v0;\n        cin >> v0;\n        lo[0] += v0;\n        hi[0] += v0;\n        for (int c = 1; c < m; ++c) {\n            int v;\n            cin >> v;\n            int min_prev = min(lo[c], lo[c - 1]);\n            int max_prev = max(hi[c], hi[c - 1]);\n            lo[c] = min_prev + v;\n            hi[c] = max_prev + v;\n        }\n    }\n    if (((n + m - 1) & 1) != 0) {\n        return false;\n    }\n    return lo[m - 1] <= 0 && hi[m - 1] >= 0;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n, m;\n        cin >> n >> m;\n        cout << (has_zero_path(n, m) ? \"YES\\n\" : \"NO\\n\");\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将网格视为以行号加列号递增为拓扑序的 DAG，需要判断从 (1,1) 到 (n,m) 的所有合法路径权值和集合 S 中是否包含 0。",
+          "brute_force_bottleneck": "即便使用 bitset 压位维护完整集合 S，时间复杂度仍带有 (n+m)/w 的因子。能否进一步把“整套可达集合”压缩成常数个标量？",
+          "core_insight_walkthrough": "关键数学洞察是网格路径的“离散介值定理（步长 2 连续性）”：任意两条从 (1,1) 到 (n,m) 的路径，都可以通过有限次局部拐角翻转（把相邻的“下-右”翻成“右-下”，或反向）相互变换。每次翻转只将路径上的一个格子替换为对角格子，由于格权仅取 ±1，单次翻转引起的路径和变化量只能是 -2、0 或 +2！这意味着最小路径和 lo 到最大路径和 hi 之间所有同奇偶性的整数都是可达的。因此存在零和路径当且仅当：路径长度 n+m-1 为偶数，且 lo[m-1] ≤ 0 ≤ hi[m-1]。在网格 DAG 上按行滚动维护每个格子的最小与最大路径和，即可在严格 O(nm) 时间、O(m) 空间内解决。",
+          "pitfalls": [
+            "不能用全局数组定长初始化或只算最大值忽略最小值，必须同时维护 lo[c] 与 hi[c]，且第 0 行与第 0 列只有唯一前驱，单独初始化最清晰不易错。",
+            "切勿漏判 (n + m - 1) 为偶数这一奇偶性条件，否则如 lo=-1, hi=1 时会误判为 YES。",
+            "多组测试数据需确保每次都读完当前网格所有 n×m 个值，本解在读取同时流式完成转移，天然杜绝漏读。"
+          ],
+          "annotated_code_notes": "has_zero_path 先将第 0 行作为一维前缀和写入 lo/hi；随后逐行流式读入，第 0 列直接累加，其余列按 lo[c]=min(lo[c], lo[c-1])+v 与 hi[c]=max(hi[c], hi[c-1])+v 滚动更新，内层循环无任何分支判断。",
+          "pattern_mantra": "拐角翻转差不超二，同奇同偶全可达，最值夹零线性解。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit_grids(grids):\n    out = [str(len(grids))]\n    for g in grids:\n        n = len(g)\n        m = len(g[0])\n        out.append(f\"{n} {m}\")\n        for row in g:\n            out.append(\" \".join(\"1\" if x == 1 else \"-1\" for x in row))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef rand_grid(rng, n, m, p_one=0.5):\n    return [[1 if rng.random() < p_one else -1 for _ in range(m)] for _ in range(n)]\n\n\ndef make_tight_yes_min0(n, m):\n    # Path length L = n + m - 1 (even). Fill all with +1 except a specific path\n    # that has exactly L/2 cells equal to -1 so min_sum == 0, max_sum > 0.\n    g = [[1] * m for _ in range(n)]\n    path = [(0, c) for c in range(m)] + [(r, m - 1) for r in range(1, n)]\n    half = len(path) // 2\n    for idx in range(half):\n        r, c = path[idx * 2]\n        g[r][c] = -1\n    return g\n\n\ndef make_tight_yes_max0(n, m):\n    # Symmetric: all -1 except a corridor along bottom-left with L/2 cells equal to +1 -> max_sum == 0.\n    g = [[-1] * m for _ in range(n)]\n    path = [(r, 0) for r in range(n)] + [(n - 1, c) for c in range(1, m)]\n    half = len(path) // 2\n    for idx in range(half):\n        r, c = path[idx * 2]\n        g[r][c] = 1\n    return g\n\n\ndef make_tight_no_min2(n, m):\n    # Every path has sum >= 2 (L = n + m - 1 even):\n    # Make first L/2 - 1 diagonals -1 and remaining diagonals +1!\n    # Every path visits exactly one cell per diagonal d = r + c in [0, L-1].\n    L = n + m - 1\n    neg_diags = L // 2 - 1\n    return [[-1 if (r + c) < neg_diags else 1 for c in range(m)] for r in range(n)]\n\n\ndef make_tight_no_max_neg2(n, m):\n    L = n + m - 1\n    pos_diags = L // 2 - 1\n    return [[1 if (r + c) < pos_diags else -1 for c in range(m)] for r in range(n)]\n\n\ndef main():\n    case_id = int(sys.argv[1])\n    rng = random.Random(20261695 + case_id * 97)\n    grids = []\n\n    if case_id == 1:\n        # Subtask 1: minimal boundaries\n        grids.append([[1]])\n        grids.append([[-1]])\n        grids.append([[1, -1]])\n        grids.append([[1], [-1]])\n        grids.append([[1, 1], [-1, -1]])\n        grids.append([[1, -1, 1, -1]])\n        grids.append([[1], [1], [-1], [-1]])\n        grids.append([[1, 1, -1], [-1, 1, -1]])\n    elif case_id == 2:\n        # Subtask 1: small random grids (n, m <= 8)\n        for n, m in [(2, 3), (3, 4), (4, 5), (5, 6), (6, 7), (7, 8)]:\n            grids.append(rand_grid(rng, n, m, 0.5))\n    elif case_id == 3:\n        # Subtask 1: small tight-boundary grids (n, m <= 9)\n        grids.append(make_tight_yes_min0(8, 9))\n        grids.append(make_tight_yes_max0(9, 8))\n        grids.append(make_tight_no_min2(8, 9))\n        grids.append(make_tight_no_max_neg2(9, 8))\n    elif case_id == 4:\n        # Subtask 2: anti-DFS exponential killer (even path length NO)\n        grids.append([[1] * 23 for _ in range(22)])\n        grids.append(make_tight_no_min2(24, 25))\n    elif case_id == 5:\n        # Subtask 2: medium random grids\n        for n, m, p in [\n            (30, 31, 0.5), (40, 41, 0.45), (50, 51, 0.55),\n            (60, 61, 0.5), (45, 45, 0.5), (70, 71, 0.5),\n            (80, 79, 0.48), (65, 66, 0.52),\n        ]:\n            grids.append(rand_grid(rng, n, m, p))\n    elif case_id == 6:\n        # Subtask 2: extreme aspect ratios (1x1000, 1000x1, 2x500, 500x2)\n        grids.append([[1 if i < 500 else -1 for i in range(1000)]])\n        grids.append([[1 if i < 499 else -1 for i in range(1000)]])\n        grids.append([[1] if i < 500 else [-1] for i in range(1000)])\n        grids.append([[1] if i < 501 else [-1] for i in range(1000)])\n        grids.append(make_tight_yes_min0(2, 499))\n        grids.append(make_tight_no_min2(2, 499))\n        grids.append(make_tight_yes_max0(499, 2))\n        grids.append(make_tight_no_max_neg2(499, 2))\n    elif case_id == 7:\n        # Subtask 2: checkerboard + tight boundary (n, m ~ 60)\n        g1 = [[1 if ((r + c) & 1) == 0 else -1 for c in range(61)] for r in range(60)]\n        grids.append(g1)\n        g2 = [[1 if ((r + c) & 1) == 0 else -1 for c in range(61)] for r in range(60)]\n        g2[0][0] = -1\n        grids.append(g2)\n        grids.append(make_tight_yes_min0(70, 71))\n        grids.append(make_tight_no_max_neg2(71, 70))\n    elif case_id == 8:\n        # Subtask 3: high-T stress (t = 5000 tiny grids, catches O(t * 1000) memset!)\n        for k in range(5000):\n            mode = k % 5\n            if mode == 0:\n                grids.append([[1, -1]])\n            elif mode == 1:\n                grids.append([[1], [1]])\n            elif mode == 2:\n                grids.append([[1, -1, 1], [-1, 1, -1]])\n            elif mode == 3:\n                grids.append([[1, 1], [-1, 1], [-1, -1]])\n            else:\n                grids.append([[1]])\n    elif case_id == 9:\n        # Subtask 3: max 1000x1000 odd-parity (L = 1999)\n        g = [[1 if ((r + c) % 3) != 0 else -1 for c in range(1000)] for r in range(1000)]\n        grids.append(g)\n    elif case_id == 10:\n        # Subtask 3: max 1000x999 tight YES (min_sum == 0, corridor only!)\n        grids.append(make_tight_yes_min0(1000, 999))\n    elif case_id == 11:\n        # Subtask 3: max 999x1000 tight NO (min_sum == 2)\n        grids.append(make_tight_no_min2(999, 1000))\n    elif case_id == 12:\n        # Subtask 3: large mixed (random medium-large + structured 700x701 max_sum == 0)\n        for n, m in [(150, 151), (151, 150), (140, 141), (141, 140)]:\n            grids.append(rand_grid(rng, n, m, 0.5))\n        grids.append(make_tight_yes_max0(700, 701))\n    else:\n        raise ValueError(f\"Unknown case_id {case_id}\")\n\n    emit_grids(grids)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0352",
+    "batch_id": "pub_018",
+    "code": "LOJ41443",
+    "pid": "LOJ41443",
+    "slug": "loj41443",
+    "source_uid": "loj:41443",
+    "source": "ccf_icpc",
+    "sub_source": "loj_ccf_provincial",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_06_topo_dag",
+    "secondary_node_codes": [
+      "p2_07_greedy_models",
+      "p2_02_stl_containers"
+    ],
+    "difficulty_rating": 1615,
+    "title": "双端构造回文数列",
+    "tags": [
+      "拓扑排序",
+      "贪心",
+      "双端队列",
+      "CSP-S"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 512,
+    "content_md": "## 题目描述\n\n给定正整数 $n$ 和一个长度为 $2n$ 的整数序列 $a_1, a_2, \\ldots, a_{2n}$，其中整数 $1, 2, \\ldots, n$ 各自恰好出现 $2$ 次。\n\n初始时目标序列 $b$ 为空。你需要连续执行 $2n$ 次操作，每次从以下两种操作中任选一种：\n\n1. 操作 `L`：将当前序列 $a$ 的**开头**元素移除，并追加到序列 $b$ 的末尾；\n2. 操作 `R`：将当前序列 $a$ 的**末尾**元素移除，并追加到序列 $b$ 的末尾。\n\n请判断是否存在一种操作方案，使得最终得到的长度为 $2n$ 的序列 $b$ 是一个**回文数列**（即对所有 $1 \\le i \\le n$，均有 $b_i = b_{2n + 1 - i}$）。若存在，请输出所有合法方案中**字典序最小**的操作字符串。\n\n字典序比较规则：对于两个长度均为 $2n$ 的由字符 `L` 和 `R` 构成的字符串 $s$ 与 $t$，称 $s$ 的字典序小于 $t$，当且仅当存在下标 $1 \\le k \\le 2n$，满足对所有 $1 \\le i < k$ 均有 $s_i = t_i$，且 $s_k = \\text{`L`}, t_k = \\text{`R`}$。\n\n## 输入格式\n\n本题包含多组测试数据，请从标准输入读入。\n\n第一行输入一个整数 $T$（$1 \\le T \\le 100$），表示测试数据的组数。\n\n对于每组测试数据：\n- 第一行输入一个正整数 $n$；\n- 第二行输入 $2n$ 个用空格分隔的正整数 $a_1, a_2, \\ldots, a_{2n}$，保证 $1 \\sim n$ 各出现恰好 $2$ 次。\n\n## 输出格式\n\n输出到标准输出。\n\n对于每组测试数据输出一行：\n- 若无法生成回文数列，输出 `-1`；\n- 否则输出一个长度为 $2n$ 的仅由 `L` 和 `R` 构成的字符串，表示字典序最小的合法操作方案。\n\n## 样例说明\n\n- 样例 1 第 1 组：按 `LRRLLRRRRL` 依次取出的序列为 $b = [4, 5, 3, 1, 2, 2, 1, 3, 5, 4]$，是回文数列；虽然 `LRRLLRRRRR` 也合法，但字典序更大。\n- 样例 2 第 2 组：若第一步选 `L` 取出 $a_1 = 1$，剩余两段会在末尾卡死无法凑出回文；改为第一步选 `R` 取出 $a_8 = 3$ 后，可以构造出唯一最优方案 `RRLLRRRL`，得到回文数列 $[3, 4, 1, 2, 2, 1, 4, 3]$。\n\n## 数据范围\n\n令 $\\sum n$ 表示单个测试点内所有 $T$ 组数据中 $n$ 的总和。对所有测试数据，均满足 $1 \\le T \\le 100$，$1 \\le n, \\sum n \\le 5 \\times 10^5$。\n\n本题采用多子任务捆绑评测（Subtask）：\n\n| 子任务 | 分值 | 数据规模约定 |\n| :---: | :---: | :--- |\n| Subtask 1 | 20 | $T \\le 8$，$n \\le 10$ |\n| Subtask 2 | 30 | $T \\le 10$，$n \\le 1000$，$\\sum n \\le 5000$ |\n| Subtask 3 | 50 | $1 \\le T \\le 100$，$1 \\le n, \\sum n \\le 5 \\times 10^5$ |\n",
+    "samples": [
+      {
+        "input": "2\n5\n4 1 2 4 5 3 1 2 3 5\n3\n3 2 1 2 1 3\n",
+        "output": "LRRLLRRRRL\n-1\n"
+      },
+      {
+        "input": "3\n1\n1 1\n4\n1 2 3 4 1 2 4 3\n4\n1 2 3 1 2 4 4 3\n",
+        "output": "LL\nRRLLRRRL\nLLRRRLRL\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "前半段去重 DFS 回溯 + 后半段唯一匹配（Subtask 1 部分分）",
+        "time_complexity": "O(2^n * n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstatic int N;\nstatic vector<int> A;\nstatic vector<int> first_half_vals;\nstatic vector<char> picked_val;\nstatic string prefix_ops;\nstatic string answer_ops;\nstatic bool solved;\n\nbool match_second_half(int l, int r, string &suffix_ops) {\n    suffix_ops.clear();\n    suffix_ops.reserve(N);\n    for (int i = N - 1; i >= 0; --i) {\n        int want = first_half_vals[i];\n        if (A[l] == want) {\n            suffix_ops.push_back('L');\n            ++l;\n        } else if (A[r] == want) {\n            suffix_ops.push_back('R');\n            --r;\n        } else {\n            return false;\n        }\n    }\n    return true;\n}\n\nvoid backtrack(int depth, int l, int r) {\n    if (solved) return;\n    if (depth == N) {\n        string suffix_ops;\n        if (match_second_half(l, r, suffix_ops)) {\n            answer_ops = prefix_ops + suffix_ops;\n            solved = true;\n        }\n        return;\n    }\n    if (!picked_val[A[l]]) {\n        picked_val[A[l]] = 1;\n        first_half_vals[depth] = A[l];\n        prefix_ops.push_back('L');\n        backtrack(depth + 1, l + 1, r);\n        prefix_ops.pop_back();\n        picked_val[A[l]] = 0;\n        if (solved) return;\n    }\n    if (!picked_val[A[r]]) {\n        picked_val[A[r]] = 1;\n        first_half_vals[depth] = A[r];\n        prefix_ops.push_back('R');\n        backtrack(depth + 1, l, r - 1);\n        prefix_ops.pop_back();\n        picked_val[A[r]] = 0;\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        cin >> N;\n        A.resize(2 * N);\n        for (int i = 0; i < 2 * N; ++i) cin >> A[i];\n        first_half_vals.assign(N, 0);\n        picked_val.assign(N + 1, 0);\n        prefix_ops.clear();\n        answer_ops.clear();\n        solved = false;\n        backtrack(0, 0, 2 * N - 1);\n        if (solved) cout << answer_ops << '\\n';\n        else cout << \"-1\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从序列两端依次取出 2n 个元素拼成回文数列 b。由于 1~n 每个数恰好出现 2 次，回文条件要求前 n 个取出的元素 b[1..n] 必须是 1~n 的一个排列，且后 n 个取出的元素必须恰好是 b[n], b[n-1], ..., b[1]。",
+          "brute_force_bottleneck": "仅靠前半段不重复剪枝时，在诸如 [1..n, 3, 1, 2, 4..n-3, n-1, n, n-2] 这类无解构造上，几乎所有 L/R 组合在前 n 步都不产生重复值，搜索树仍达 2^n 级别（n=28 时超过 2.6×10^8 个分支），在 Subtask 2 和 Subtask 3 必然超时。",
+          "core_insight_walkthrough": "利用“前半段无重复”这一强剪枝将 2^(2n) 暴力直接砍半到 2^n：DFS 按字典序优先尝试 L 再尝试 R，维护 picked_val[] 拒绝任何已在前半段出现过的数；当深度达到 n 时，剩余 n 个数互不相同，只需线性检查能否从剩余区间两端依次匹配 b[n..1]（最后仅剩 1 个元素时优先选 L）。首个搜到的解即为字典序最小解，在 n ≤ 10 的 Subtask 1 上毫秒级通过。",
+          "pitfalls": [
+            "match_second_half 中必须优先判定 A[l] == want 再判定 A[r] == want，这样在最后一步 l == r 时才会输出字典序更小的 'L' 而非 'R'。",
+            "递归回溯前必须严格还原 picked_val[] 与 prefix_ops，多测前重置 solved 标志。"
+          ],
+          "annotated_code_notes": "backtrack(depth, l, r) 在 depth < N 时仅向未出现过的左/右端数值分支；depth == N 时调用 match_second_half 线性校验后半段并立即短路返回。",
+          "pattern_mantra": "前半不重砍半幂，先左后右首解优，末位重合必选左。"
+        }
+      },
+      {
+        "approach_name": "消除依赖图建图 + Kahn 字典序最小拓扑排序（满分）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <queue>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstring solve_by_topo_dag(int n, const vector<int> &a, bool first_is_left) {\n    if (n == 1) {\n        return \"LL\";\n    }\n    int first_idx = first_is_left ? 1 : 2 * n;\n    int first_val = a[first_idx];\n    int p = -1;\n    for (int i = 1; i <= 2 * n; ++i) {\n        if (i != first_idx && a[i] == first_val) {\n            p = i;\n            break;\n        }\n    }\n\n    int L_lo = first_is_left ? 2 : 1;\n    int L_hi = p - 1;\n    int R_lo = p + 1;\n    int R_hi = first_is_left ? 2 * n : 2 * n - 1;\n\n    vector<int> pos1(n + 1, 0), pos2(n + 1, 0);\n    for (int i = 1; i <= 2 * n; ++i) {\n        if (i == first_idx || i == p) continue;\n        int v = a[i];\n        if (pos1[v] == 0) pos1[v] = i;\n        else pos2[v] = i;\n    }\n\n    int total_acts = 2 * (n + 1);\n    vector<char> valid_act(total_acts, 0);\n    vector<int> indeg(total_acts, 0);\n    vector<char> twin_side(total_acts, 'L');\n    vector<array<int, 2>> out_to(2 * n + 1);\n    vector<int> out_cnt(2 * n + 1, 0);\n\n    auto link_blocker = [&](int blocker_pos, int act_id) {\n        out_to[blocker_pos][out_cnt[blocker_pos]++] = act_id;\n        ++indeg[act_id];\n    };\n\n    for (int v = 1; v <= n; ++v) {\n        if (v == first_val) continue;\n        int u = pos1[v];\n        int w = pos2[v];\n        bool u_in_L = (u <= L_hi);\n        bool w_in_L = (w <= L_hi);\n        if (u_in_L && w_in_L) {\n            int actL = 2 * v;\n            valid_act[actL] = 1;\n            twin_side[actL] = 'L';\n            if (u > L_lo) link_blocker(u - 1, actL);\n            if (w < L_hi) link_blocker(w + 1, actL);\n        } else if (!u_in_L && !w_in_L) {\n            int actR = 2 * v + 1;\n            valid_act[actR] = 1;\n            twin_side[actR] = 'R';\n            if (w < R_hi) link_blocker(w + 1, actR);\n            if (u > R_lo) link_blocker(u - 1, actR);\n        } else {\n            int actL = 2 * v;\n            valid_act[actL] = 1;\n            twin_side[actL] = 'R';\n            if (u > L_lo) link_blocker(u - 1, actL);\n            if (w > R_lo) link_blocker(w - 1, actL);\n\n            int actR = 2 * v + 1;\n            valid_act[actR] = 1;\n            twin_side[actR] = 'L';\n            if (w < R_hi) link_blocker(w + 1, actR);\n            if (u < L_hi) link_blocker(u + 1, actR);\n        }\n    }\n\n    queue<int> qL, qR;\n    for (int v = 1; v <= n; ++v) {\n        if (v == first_val) continue;\n        if (valid_act[2 * v] && indeg[2 * v] == 0) qL.push(2 * v);\n        if (valid_act[2 * v + 1] && indeg[2 * v + 1] == 0) qR.push(2 * v + 1);\n    }\n\n    vector<char> removed(n + 1, 0);\n    removed[first_val] = 1;\n    string head_ops(1, first_is_left ? 'L' : 'R');\n    string tail_ops;\n    head_ops.reserve(n);\n    tail_ops.reserve(n);\n\n    auto release_cell = [&](int cell) {\n        for (int k = 0; k < out_cnt[cell]; ++k) {\n            int nxt = out_to[cell][k];\n            if (--indeg[nxt] == 0 && !removed[nxt >> 1]) {\n                if ((nxt & 1) == 0) qL.push(nxt);\n                else qR.push(nxt);\n            }\n        }\n    };\n\n    int done = 0;\n    while (done < n - 1) {\n        int chosen = -1;\n        while (!qL.empty()) {\n            int cand = qL.front();\n            qL.pop();\n            if (!removed[cand >> 1]) {\n                chosen = cand;\n                break;\n            }\n        }\n        if (chosen == -1) {\n            while (!qR.empty()) {\n                int cand = qR.front();\n                qR.pop();\n                if (!removed[cand >> 1]) {\n                    chosen = cand;\n                    break;\n                }\n            }\n        }\n        if (chosen == -1) return \"\";\n\n        int v = chosen >> 1;\n        removed[v] = 1;\n        ++done;\n        head_ops.push_back((chosen & 1) == 0 ? 'L' : 'R');\n        tail_ops.push_back(twin_side[chosen]);\n        release_cell(pos1[v]);\n        release_cell(pos2[v]);\n    }\n\n    reverse(tail_ops.begin(), tail_ops.end());\n    tail_ops.push_back('L');\n    return head_ops + tail_ops;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n;\n        cin >> n;\n        vector<int> a(2 * n + 1);\n        for (int i = 1; i <= 2 * n; ++i) cin >> a[i];\n        string res = solve_by_topo_dag(n, a, true);\n        if (res.empty()) res = solve_by_topo_dag(n, a, false);\n        if (res.empty()) cout << \"-1\\n\";\n        else cout << res << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "第一步仅有选左端 a[1] 或选右端 a[2n] 两种可能。一旦固定第一步及其唯一孪生位置 p，第 2n 步取出的必为 a[p]，而倒数第 2~n 步取出的元素必然构成以 p 为中心向外连续扩张的区间，于是原序列被 p 切分为左段 L=[L_lo..p-1] 与右段 R=[p+1..R_hi]。",
+          "brute_force_bottleneck": "暴力搜索把每次消除看作独立状态转移，忽略了不同数值消除次序之间的局部偏序依赖关系，导致指数级重复探索。",
+          "core_insight_walkthrough": "将每个剩余数值 v（两次出现位置 u < w）的合法消除方式抽象为有向依赖图中的“动作节点”：若同在左段则仅有左取动作 actL(v)（u 须从 L 外端暴露、w 须从 L 内端暴露，分别被 u-1 与 w+1 阻挡）；若同在右段则仅有右取动作 actR(v)（w 须从 R 外端暴露、u 须从 R 内端暴露，被 w+1 与 u-1 阻挡）；若跨左右两段则同时拥有 actL(v) 与 actR(v) 两种候选动作。每个位置至多阻挡 2 个动作，因此整张依赖图的边数不超过 4n！运行 Kahn 拓扑排序，用两个就绪队列 qL 与 qR 始终优先弹出 L 动作；每次弹出一个未消除数值 v 时，立即释放 pos1[v] 与 pos2[v] 的出边并更新邻接动作入度。通过交换论证可知，同时存在可行 L/R 动作时先执行 L 绝不会破坏后续可行性，因此拓扑序成功覆盖全部 n-1 个数值当且仅当有解，且得到的正是字典序最小方案。",
+          "pitfalls": [
+            "跨段数值 v 同时拥有 actL 和 actR 两个动作节点，弹出其中一个标记 removed[v]=1 后，另一个稍后可能仍在另一队列中，出队时务必用 while 跳过已消除的数值。",
+            "同一个数值的两处位置可能同时阻挡同一个内层动作（形成重边），将出边挂在下标 cell 上而非数值上，释放 pos1[v] 和 pos2[v] 时自然将入度准确减 2。",
+            "当 n=1 时直接返回 \"LL\"，且无论 n 为何值，第 2n 步仅剩唯一元素 a[p]，必须追加字典序更小的 'L'。"
+          ],
+          "annotated_code_notes": "out_to[cell][2] 以固定度静态邻接表存储每个位置阻挡的最多 2 个动作节点，实现零动态扩容的线性建图；Kahn 主循环优先消费 qL 再消费 qR，同步记录前半段 head_ops 与后半段逆序 tail_ops。",
+          "pattern_mantra": "首步定心切两段，内外阻挡建偏序，双队拓扑先左优。"
+        }
+      },
+      {
+        "approach_name": "中心切分 + 双端队列贪心模拟（最优满分）",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers",
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <deque>\n#include <iostream>\n#include <string>\n#include <vector>\nusing namespace std;\n\nstring simulate_two_deques(int n, const vector<int> &arr, bool start_left) {\n    int first_pos = start_left ? 0 : 2 * n - 1;\n    int twin_pos = -1;\n    for (int i = 0; i < 2 * n; ++i) {\n        if (i != first_pos && arr[i] == arr[first_pos]) {\n            twin_pos = i;\n            break;\n        }\n    }\n\n    deque<int> left_dq, right_dq;\n    int l_start = start_left ? 1 : 0;\n    int r_end = start_left ? 2 * n - 1 : 2 * n - 2;\n    for (int i = l_start; i < twin_pos; ++i) {\n        left_dq.push_back(arr[i]);\n    }\n    for (int i = r_end; i > twin_pos; --i) {\n        right_dq.push_back(arr[i]);\n    }\n\n    string first_part(1, start_left ? 'L' : 'R');\n    string second_part;\n    first_part.reserve(n);\n    second_part.reserve(n);\n\n    for (int step = 1; step < n; ++step) {\n        if (left_dq.size() >= 2 && left_dq.front() == left_dq.back()) {\n            left_dq.pop_front();\n            left_dq.pop_back();\n            first_part.push_back('L');\n            second_part.push_back('L');\n        } else if (!left_dq.empty() && !right_dq.empty() && left_dq.front() == right_dq.back()) {\n            left_dq.pop_front();\n            right_dq.pop_back();\n            first_part.push_back('L');\n            second_part.push_back('R');\n        } else if (!right_dq.empty() && !left_dq.empty() && right_dq.front() == left_dq.back()) {\n            right_dq.pop_front();\n            left_dq.pop_back();\n            first_part.push_back('R');\n            second_part.push_back('L');\n        } else if (right_dq.size() >= 2 && right_dq.front() == right_dq.back()) {\n            right_dq.pop_front();\n            right_dq.pop_back();\n            first_part.push_back('R');\n            second_part.push_back('R');\n        } else {\n            return \"\";\n        }\n    }\n\n    reverse(second_part.begin(), second_part.end());\n    second_part.push_back('L');\n    return first_part + second_part;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n;\n        cin >> n;\n        vector<int> arr(2 * n);\n        for (int i = 0; i < 2 * n; ++i) cin >> arr[i];\n        string ans = simulate_two_deques(n, arr, true);\n        if (ans.empty()) ans = simulate_two_deques(n, arr, false);\n        if (ans.empty()) cout << \"-1\\n\";\n        else cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在固定第一步选左端或右端并定位其孪生位置 twin_pos 后，后半段取出的 n 个元素必须形成原序列中包含 twin_pos 的连续子段，且按距 twin_pos 由远及近的逆序弹出。",
+          "brute_force_bottleneck": "无需显式建图即可实时感知当前暴露在最外侧与最内侧的候选元素。若每次线性扫描寻找配对位置会退化到 O(n^2)，无法通过大规模子任务。",
+          "core_insight_walkthrough": "将左段 [l_start .. twin_pos-1] 顺序压入双端队列 left_dq，将右段 [twin_pos+1 .. r_end] 逆序压入双端队列 right_dq，使得两个队列的 front() 始终代表当前外端（供前半段选取），back() 始终代表紧贴已定中心区间的内端（供后半段逆序匹配）。每一步只需 O(1) 依次检查四种合法配对，并严格按字典序优先级执行：① left_dq.front()==left_dq.back()（记 L/L）；② left_dq.front()==right_dq.back()（记 L/R）；③ right_dq.front()==left_dq.back()（记 R/L）；④ right_dq.front()==right_dq.back()（记 R/R）。由交换论证：若 L 与 R 同时可配对，先消 L 只会更早暴露剩余元素而绝不破坏 R 的配对能力，且前半段严格字典序更小。先试首步 L，失败再试首步 R，即可 O(n) 一步到位。",
+          "pitfalls": [
+            "同队列首尾配对（left_dq.front()==left_dq.back() 或 right_dq.front()==right_dq.back()）时，必须严格检查 size() >= 2，防止队列仅剩 1 个元素时自己和自己误匹配！",
+            "right_dq 必须逆序压栈（arr[r_end] 在队头 front，arr[twin_pos+1] 在队尾 back），否则外端与内端角色颠倒。",
+            "首步尝试 L 失败后必须完整重置并尝试首步 R，两种方案均失败才输出 -1；最后一步剩余唯一元素统一输出 'L'。"
+          ],
+          "annotated_code_notes": "simulate_two_deques 用两个 std::deque<int> 直观封装左右两段的外端与内端，n-1 轮循环每次 O(1) 弹出首尾并记录 first_part 与 second_part，结束后翻转 second_part 并补末尾 'L'。",
+          "pattern_mantra": "首步劈开双端队，外头配内尾成对，自配判二先左贪。"
+        }
+      }
+    ],
+    "testdata_generator": "from collections import deque\nimport random\nimport sys\n\n\ndef emit_cases(cases):\n    out = [str(len(cases))]\n    for a in cases:\n        n = len(a) // 2\n        out.append(str(n))\n        out.append(\" \".join(map(str, a)))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef gen_valid_from_ops(n, ops_first, ops_second, relabel_rng=None):\n    # Reconstruct a valid array `a` from a chosen target palindrome b = [1..n, n..1]\n    # and operation strings ops_first (len n) + ops_second (len n).\n    b = list(range(1, n + 1)) + list(range(n, 0, -1))\n    if relabel_rng is not None:\n        perm = list(range(1, n + 1))\n        relabel_rng.shuffle(perm)\n        b = [perm[x - 1] for x in b]\n    full_ops = ops_first + ops_second\n    dq = deque()\n    for idx in range(2 * n - 1, -1, -1):\n        if full_ops[idx] == \"L\":\n            dq.appendleft(b[idx])\n        else:\n            dq.append(b[idx])\n    return list(dq)\n\n\ndef gen_random_valid(rng, n, force_start=None, shuffle_labels=True):\n    ops1 = []\n    ops2 = []\n    for i in range(n):\n        if i == 0 and force_start is not None:\n            ops1.append(force_start)\n        else:\n            ops1.append(\"L\" if rng.random() < 0.5 else \"R\")\n        ops2.append(\"L\" if rng.random() < 0.5 else \"R\")\n    return gen_valid_from_ops(n, ops1, ops2, rng if shuffle_labels else None)\n\n\ndef gen_r_only_yes(n):\n    # L-first runs n-2 steps then gets stuck; R-first succeeds!\n    assert n >= 4\n    return list(range(1, n + 1)) + list(range(1, n - 1)) + [n, n - 1]\n\n\ndef gen_deep_no(n):\n    # Both L-first and R-first fail; for n>=26, DFS visits ~2^n duplicate-free prefixes.\n    assert n >= 6\n    return list(range(1, n + 1)) + [3, 1, 2] + list(range(4, n - 2)) + [n - 1, n, n - 2]\n\n\ndef gen_adj_deletable(rng, n):\n    # Special property: sequence reducible by deleting adjacent equal pairs (nested/concatenated).\n    # Build a random Dyck tree of n pairs.\n    seq = []\n    stack = []\n    next_id = 1\n    while next_id <= n or stack:\n        if next_id <= n and (not stack or rng.random() < 0.55):\n            seq.append(next_id)\n            stack.append(next_id)\n            next_id += 1\n        else:\n            seq.append(stack.pop())\n    return seq\n\n\ndef main():\n    case_id = int(sys.argv[1])\n    rng = random.Random(202641443 + case_id * 131)\n    cases = []\n\n    if case_id == 1:\n        # Subtask 1: minimal & n=1..3 exhaustive structures\n        cases.append([1, 1])\n        cases.append([1, 1, 2, 2])\n        cases.append([1, 2, 1, 2])\n        cases.append([1, 2, 2, 1])\n        cases.append([1, 2, 3, 1, 2, 3])\n        cases.append([1, 2, 3, 3, 2, 1])\n        cases.append([3, 2, 1, 2, 1, 3])\n        cases.append(gen_r_only_yes(4))\n    elif case_id == 2:\n        # Subtask 1: small constructible YES (n=5..10)\n        for n in [5, 6, 7, 8, 9, 10]:\n            cases.append(gen_random_valid(rng, n, force_start=\"R\" if n % 2 == 0 else None))\n    elif case_id == 3:\n        # Subtask 1: small tricky NO & R-only cases (n=6..10)\n        cases.append(gen_deep_no(6))\n        cases.append(gen_deep_no(8))\n        cases.append(gen_r_only_yes(9))\n        a = gen_random_valid(rng, 10)\n        a[4], a[5] = a[5], a[4]\n        cases.append(a)\n        cases.append(gen_deep_no(10))\n        cases.append(gen_adj_deletable(rng, 9))\n    elif case_id == 4:\n        # Subtask 2: anti-DFS killer NO cases (n=28, 26 -> DFS guaranteed TLE)\n        cases.append(gen_deep_no(28))\n        cases.append(gen_deep_no(26))\n    elif case_id == 5:\n        # Subtask 2: medium random valid YES reaching upper bound n=1000 (sum n = 1300 <= 5000)\n        cases.append(gen_random_valid(rng, 100))\n        cases.append(gen_random_valid(rng, 200, force_start=\"R\"))\n        cases.append(gen_random_valid(rng, 1000, shuffle_labels=False))\n    elif case_id == 6:\n        # Subtask 2: diverse adjacent-deletable special property (no redundant symmetric copies)\n        cases.append(gen_adj_deletable(rng, 120))\n        cases.append(gen_adj_deletable(rng, 250))\n        cases.append(list(range(1, 1001)) + list(range(1000, 0, -1)))\n        k = 120\n        cases.append(\n            list(range(1, k + 1))\n            + list(range(k, 0, -1))\n            + list(range(k + 1, 2 * k + 1))\n            + list(range(2 * k, k, -1))\n        )\n    elif case_id == 7:\n        # Subtask 2: medium tricky NO & R-only reaching upper bound n=1000 (sum n = 1750 <= 5000)\n        cases.append(gen_r_only_yes(250))\n        cases.append(gen_deep_no(250))\n        cases.append(list(reversed(gen_deep_no(250))))\n        a = gen_random_valid(rng, 1000, shuffle_labels=False)\n        a[500], a[1500] = a[1500], a[500]\n        cases.append(a)\n    elif case_id == 8:\n        # Subtask 3: high-T=100 stress (10 diverse small/medium cases + 90 contiguous n=2900 R-only cases)\n        # Single n=2900 case raw text is ~26.8KB < 32KB DEFLATE window, giving sum n = 261,290 with tiny ZIP cost!\n        cases.append([1, 1])\n        cases.append([1, 2, 1, 2])\n        cases.append(gen_r_only_yes(10))\n        cases.append(gen_deep_no(12))\n        cases.append(list(reversed(gen_deep_no(15))))\n        cases.append(gen_random_valid(rng, 25))\n        cases.append(gen_random_valid(rng, 35, force_start=\"R\"))\n        cases.append(gen_adj_deletable(rng, 50))\n        cases.append(gen_r_only_yes(60))\n        cases.append(gen_deep_no(80))\n        r_block = gen_r_only_yes(2900)\n        for _ in range(90):\n            cases.append(r_block)\n    elif case_id == 9:\n        # Subtask 3: large structured YES (n=2000, block transitions exercising all 4 LL/LR/RL/RR branches)\n        n = 2000\n        ops1 = [\"L\"] * 700 + [\"R\"] * 600 + [\"L\"] * 700\n        ops2 = [\"R\"] * 1000 + [\"L\"] * 1000\n        cases.append(gen_valid_from_ops(n, ops1, ops2, relabel_rng=None))\n    elif case_id == 10:\n        # Subtask 3: large R-first-ONLY YES (n=45000 -> 2n=90000, L-first fails at step n-2 then R-first succeeds;\n        # forces ~2.025e9 ops on naive O(n^2) and catches small fixed arrays like a[20005]/a[50005]!)\n        cases.append(gen_r_only_yes(45000))\n    elif case_id == 11:\n        # Subtask 3: large deep-failing NO on both L-first (n=1800) and R-first (n=400)\n        cases.append(gen_deep_no(1800))\n        cases.append(list(reversed(gen_deep_no(400))))\n    elif case_id == 12:\n        # Subtask 3: large extreme patterns (dual L/R-valid n=2000 + block-alternating valid n=400)\n        cases.append(list(range(1, 2001)) + list(range(1, 2001)))\n        n2 = 400\n        ops1 = [\"L\" if (i // 100) % 2 == 0 else \"R\" for i in range(n2)]\n        ops2 = [\"L\" if (i // 100) % 2 == 1 else \"R\" for i in range(n2)]\n        cases.append(gen_valid_from_ops(n2, ops1, ops2, relabel_rng=None))\n    else:\n        raise ValueError(f\"Unknown case_id {case_id}\")\n\n    emit_cases(cases)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

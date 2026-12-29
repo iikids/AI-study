@@ -1,0 +1,494 @@
+[
+  {
+    "queue_id": "PUB-0249",
+    "batch_id": "pub_013",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "source_uid": "cf:CF1990D",
+    "code": "CF1990D",
+    "pid": "CF1990D",
+    "slug": "cf1990d",
+    "target_phase": 3,
+    "node_code": "p3_13_bitmask_dp",
+    "secondary_node_codes": [
+      "p2_07_greedy_models",
+      "p2_12_linear_dp",
+      "p2_08_dfs_backtrack"
+    ],
+    "difficulty_rating": 1800,
+    "difficulty_calibration_basis": "Codeforces Official Rating=1800 (CF1990D Grid Puzzle，行间状压 DP、状态支配贪心与奇偶链转化经典多解题) -> OI 1800",
+    "tags": [
+      "状态压缩DP",
+      "贪心",
+      "线性DP",
+      "网格覆盖",
+      "Codeforces"
+    ],
+    "title": "网格涂白谜题",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的非负整数数组 $a_1, a_2, \\ldots, a_n$，用来描述一个 $n \\times n$ 的黑白网格。\n\n记第 $i$ 行第 $j$ 列的格子为 $(i, j)$（$1 \\le i, j \\le n$）。初始时，对于每一行 $i$：\n- 前 $a_i$ 个格子 $(i, 1), (i, 2), \\ldots, (i, a_i)$ 为**黑色**；\n- 其余格子 $(i, a_i + 1), \\ldots, (i, n)$ 为**白色**。\n\n你可以按任意顺序执行以下两种操作任意次：\n1. **局部涂白**：任选网格内一个 $2 \\times 2$ 的连续子网格，将其中的 $4$ 个格子全部涂白；\n2. **整行涂白**：任选某一行，将该行的全部 $n$ 个格子涂白。（注意：**不能**整列涂白。）\n\n请你计算将整个网格的所有格子都涂白所需的**最少操作次数**。\n\n## 输入格式\n\n本题包含多组测试数据。\n\n第一行输入一个整数 $t$，表示测试数据组数。\n\n对于每组测试数据：\n- 第一行输入一个整数 $n$，表示网格边长及数组 $a$ 的长度；\n- 第二行输入 $n$ 个整数 $a_1, a_2, \\ldots, a_n$，表示每行初始黑格的数量。\n\n## 输出格式\n\n对于每组测试数据，输出一行一个整数，表示将整个网格全部涂白的最少操作次数。\n\n## 数据范围\n\n- $1 \\le t \\le 10^4$；\n- $1 \\le n \\le 2 \\times 10^5$；\n- $0 \\le a_i \\le n$；\n- 所有测试数据的 $n$ 之和满足 $\\sum n \\le 2 \\times 10^5$。\n\n### 子任务分布\n\n| 子任务 | 分值 | 数据范围 |\n| :--- | :--- | :--- |\n| Subtask 1 | 20 | $t \\le 8,\\; n \\le 10$ |\n| Subtask 2 | 30 | $\\sum n \\le 5000$ |\n| Subtask 3 | 50 | 无额外限制（$\\sum n \\le 2 \\times 10^5$） |\n\n## 样例解释\n\n在样例 1 的第 2 组数据 $a = [2, 4, 4, 2]$ 中，可以通过以下 $3$ 次 $2 \\times 2$ 局部涂白完成：\n- 涂白 $(1,1), (1,2), (2,1), (2,2)$；\n- 涂白 $(2,3), (2,4), (3,3), (3,4)$；\n- 涂白 $(3,1), (3,2), (4,1), (4,2)$。\n\n可以证明无法在 $2$ 次以内完成。在样例 1 的第 3 组数据 $a = [3, 2, 1, 0]$ 中，先整行涂白第 $1$ 行，再对 $(2,1),(2,2),(3,1),(3,2)$ 执行一次局部涂白，共需 $2$ 次操作。\n",
+    "samples": [
+      {
+        "input": "10\n1\n0\n4\n2 4 4 2\n4\n3 2 1 0\n3\n0 3 0\n3\n0 1 3\n3\n3 1 0\n4\n3 1 0 3\n4\n0 2 2 2\n6\n1 3 4 2 0 4\n8\n2 2 5 2 3 4 2 4\n",
+        "output": "0\n3\n2\n1\n2\n2\n3\n2\n4\n6\n"
+      },
+      {
+        "input": "4\n5\n2 4 4 4 2\n6\n2 4 4 4 4 2\n5\n2 4 1 4 2\n6\n2 4 1 1 4 2\n",
+        "output": "5\n5\n5\n5\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit_cases(cases):\n    out = [str(len(cases))]\n    for arr in cases:\n        n = len(arr)\n        assert all(0 <= x <= n for x in arr), f\"Out of range element in arr of len {n}: {arr}\"\n        out.append(str(n))\n        out.append(\" \".join(map(str, arr)))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef make_rand_arr(rng, n, weights):\n    vals, w = zip(*weights)\n    arr = rng.choices(vals, weights=w, k=n)\n    return [min(x, n) for x in arr]\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed * 10007 + 42)\n\n    if mode == \"s1_edge\":\n        cases = [\n            [0],\n            [1],\n            [0, 0],\n            [2, 2],\n            [2, 1],\n            [2, 4, 4, 2],\n            [2, 4, 2, 2],\n            [1, 3, 4, 2, 0, 4],\n        ]\n        emit_cases(cases)\n    elif mode == \"s1_patterns\":\n        cases = [\n            [2, 4, 4, 4, 2],\n            [2, 4, 4, 4, 4, 2],\n            [2, 4, 1, 4, 2],\n            [2, 4, 1, 1, 4, 2],\n            [4, 4, 4, 4, 4, 4],\n            [2, 4, 0, 4, 2, 1, 3, 3, 1, 5],\n            [1, 2, 3, 4, 5, 4, 3, 2, 1, 0],\n            [2, 2, 5, 2, 3, 4, 2, 4, 4, 2],\n        ]\n        emit_cases(cases)\n    elif mode == \"s1_rand\":\n        cases = []\n        weights = [(0, 2), (1, 3), (2, 4), (3, 3), (4, 4), (5, 2), (6, 1)]\n        for _ in range(7):\n            n = rng.randint(5, 10)\n            cases.append(make_rand_arr(rng, n, weights))\n        emit_cases(cases)\n    elif mode == \"s1_trap\":\n        cases = [\n            [1, 3, 2, 3, 2, 4, 4, 2],\n            [1, 3, 2, 2, 3, 2, 1, 4, 4, 2],\n            [3, 3, 3, 3, 3, 3, 3, 3, 3, 3],\n            [2, 0, 2, 0, 2, 0, 2, 0, 2, 0],\n            [0, 1, 3, 4, 2, 2, 4, 3, 1, 0],\n            [2, 3, 4, 4, 3, 2, 4, 4, 2, 2],\n        ]\n        emit_cases(cases)\n    elif mode == \"s2_rand\":\n        cases = []\n        weights = [(0, 2), (1, 4), (2, 5), (3, 4), (4, 5), (5, 2), (8, 1)]\n        for n in [800, 1000, 1200, 1500]:\n            cases.append(make_rand_arr(rng, n, weights))\n        emit_cases(cases)\n    elif mode == \"s2_chains\":\n        c1 = []\n        for k in range(1, 35):\n            c1.append(2)\n            c1.extend([4] * (2 * k))\n            c1.append(2)\n        c2 = []\n        for k in range(1, 35):\n            c2.append(1)\n            c2.extend([3] * (2 * k - 1))\n            c2.append(2)\n        c3 = [2, 4, 1, 4, 2] * 300\n        emit_cases([c1[:1600], c2[:1600], c3[:1500]])\n    elif mode == \"s2_many\":\n        cases = []\n        weights = [(0, 2), (1, 4), (2, 5), (3, 4), (4, 5), (5, 2)]\n        for _ in range(250):\n            n = rng.randint(12, 20)\n            cases.append(make_rand_arr(rng, n, weights))\n        emit_cases(cases)\n    elif mode == \"s2_boundary\":\n        c1 = [2, 4, 4, 2, 5, 0, 2, 3, 4, 1] * 200\n        c2 = [0] * 500 + [2000] * 500 + [2, 4, 4, 2] * 250\n        emit_cases([c1, c2])\n    elif mode == \"s3_struct\":\n        arr = []\n        block_a = [2, 4, 4, 2, 0, 1, 3, 4, 1, 5, 2, 4, 2, 2, 4, 4, 4, 4, 2]\n        block_b = [1, 3, 2, 2, 3, 2, 2, 4, 1, 1, 4, 2, 6, 0, 2, 2, 2]\n        while len(arr) < 190000:\n            arr.extend(block_a)\n            arr.extend(block_b)\n        arr = arr[:190000]\n        weights = [(0, 2), (1, 4), (2, 5), (3, 4), (4, 5), (5, 2)]\n        arr.extend(make_rand_arr(rng, 10000, weights))\n        emit_cases([arr])\n    elif mode == \"s3_max_t\":\n        templates = [\n            [2, 4, 4, 2, 0, 1, 3, 4, 2, 5, 2, 4, 2, 2, 4, 4, 2, 1, 3, 2],\n            [0, 2, 2, 2, 4, 4, 2, 1, 4, 2, 2, 3, 3, 1, 0, 5, 4, 4, 2, 2],\n            [1, 3, 4, 4, 3, 1, 2, 4, 1, 4, 2, 2, 4, 4, 4, 2, 0, 0, 2, 2],\n            [4, 4, 4, 2, 3, 4, 1, 2, 4, 3, 2, 5, 1, 1, 4, 4, 2, 3, 4, 1],\n            [2, 2, 5, 2, 3, 4, 2, 4, 0, 2, 4, 4, 2, 1, 3, 2, 2, 3, 1, 4],\n        ]\n        cases = []\n        for idx in range(10000):\n            base = list(templates[idx % len(templates)])\n            p = rng.randrange(len(base))\n            base[p] = rng.randint(0, 6)\n            cases.append(base)\n        emit_cases(cases)\n    elif mode == \"s3_giant\":\n        # Two giant chains of length 100000 (one odd diff, one even diff) plus max a_i=n spikes\n        part1 = [2] + [4] * 99998 + [2]  # 100000 elements, r-l = 99999 (odd)\n        part2 = [2] + [4] * 99995 + [2, 200000, 0, 200000]  # 100000 elements\n        emit_cases([part1 + part2])\n    elif mode == \"s3_rand\":\n        weights = [(0, 2), (1, 4), (2, 5), (3, 4), (4, 5), (5, 2)]\n        arr = make_rand_arr(rng, 100000, weights)\n        emit_cases([arr])\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_edge",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "s1_patterns",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "s1_trap",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_rand",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "s2_chains",
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "s2_many",
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "s2_boundary",
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_struct",
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "s3_max_t",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "s3_giant",
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "s3_rand",
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "4状态行间轮廓线状压 DP",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_13_bitmask_dp",
+          "p1_02_bitwise_ops"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <array>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic inline int popcnt4(int mask) {\n    return (mask & 1) + ((mask >> 1) & 1);\n}\n\nstatic void solve_case() {\n    int n;\n    cin >> n;\n    vector<int> a(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n    }\n    const int INF = n + 5;\n    array<int, 4> dp = {0, INF, INF, INF};\n    for (int i = 0; i < n; ++i) {\n        array<int, 4> ndp = {INF, INF, INF, INF};\n        int need = 0;\n        if (a[i] >= 1 && a[i] <= 2) {\n            need = 1;\n        } else if (a[i] >= 3 && a[i] <= 4) {\n            need = 3;\n        } else if (a[i] >= 5) {\n            need = -1;\n        }\n        int max_cur = (i + 1 < n) ? 3 : 0;\n        for (int prev = 0; prev < 4; ++prev) {\n            if (dp[prev] >= INF) continue;\n            // Operation 2: clear the entire row i\n            ndp[0] = min(ndp[0], dp[prev] + 1);\n            if (need == -1) continue;\n            // Operation 1: place 2x2 blocks spanning rows (i, i + 1)\n            for (int cur = 0; cur <= max_cur; ++cur) {\n                if (((prev | cur) & need) == need) {\n                    ndp[cur] = min(ndp[cur], dp[prev] + popcnt4(cur));\n                }\n            }\n        }\n        dp = ndp;\n    }\n    cout << dp[0] << '\\n';\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int t = 0;\n    if (cin >> t) {\n        while (t--) {\n            solve_case();\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每行黑格都是前缀连续区间 [1, a_i]，允许用 2x2 方块覆盖相邻两行或用 1 次操作清空整行。核心问题是如何判断哪些行必须整行清空、哪些行能通过跨行 2x2 方块协同省去操作。",
+          "brute_force_bottleneck": "直接在 n×n 网格上搜索 2x2 放置位置，网格规模高达 4×10^10，状态空间呈指数级爆炸；即使按行处理，若不压缩有效列宽，状态数也会随 a_i 增长而不可控。",
+          "core_insight_walkthrough": "先证两个关键结构引理：（1）若某行 a_i >= 5，不使用整行涂白则至少需要 ceil(a_i/2) >= 3 个 2x2 方块触及该行，将这些方块全部替换为对第 i-1、i、i+1 行执行整行涂白，操作数 <= 3 且覆盖范围更广，因此 a_i >= 5 时必可直接整行涂白；（2）对剩余 a_i <= 4 的行，只要未整行涂白，第 1 列黑格必由列 {1,2} 的 2x2 方块覆盖，它顺带盖住了第 2 列，故列 {2,3} 的方块绝无必要，所有 2x2 方块均可对齐到槽位 L={1,2}（bit 0）与槽位 R={3,4}（bit 1）。于是行间只需维护 2 位掩码 dp[mask]（mask∈{0,1,2,3}）表示从第 i 行伸入第 i+1 行的方块集合，逐行做 4×4 转移即可在 O(n) 内求出 dp[0]。",
+          "pitfalls": [
+            "第 n 行已是最后一行，不允许再向第 n+1 行放置越界 2x2 方块，需限制最后一行的 cur=0，最终答案必为 dp[0]。",
+            "a_i = 0 时 need = 0，虽然什么都不做代价为 0，但仍需允许从任意 prev 转移到 cur = 0，切勿误把空行当成必须整行涂白。",
+            "多测场景下每组测试的 INF 与 dp 数组必须独立重置，且不要按最大 N=2e5 清零整个全局数组以免退化为 O(t*N)。"
+          ],
+          "annotated_code_notes": "用 need 表示当前行需要的槽位掩码（0→0，1..2→1，3..4→3，>=5→-1 强制整行涂白）。对每个可达前驱状态 prev，始终尝试整行涂白转移到 ndp[0]；当 need != -1 时枚举当前行向下一行放置的合法掩码 cur，满足 ((prev | cur) & need) == need 即按 popcnt4(cur) 更新。",
+          "pattern_mantra": "超四必整行，余下只两槽；行间压二位，边界末行零。"
+        }
+      },
+      {
+        "approach_name": "状态支配贪心状态机",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(1)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int T = 0;\n    if (!(cin >> T)) return 0;\n    while (T--) {\n        int n;\n        cin >> n;\n        bool cov12 = false;\n        bool cov34 = false;\n        int ops = 0;\n        for (int i = 0; i < n; ++i) {\n            int x;\n            cin >> x;\n            if (!cov12 && !cov34) {\n                if (x == 0) {\n                    continue;\n                }\n                ++ops;\n                if (x <= 2) {\n                    cov12 = true;\n                }\n            } else if (cov12) {\n                cov12 = false;\n                if (x <= 2) {\n                    continue;\n                }\n                ++ops;\n                if (x <= 4) {\n                    cov34 = true;\n                }\n            } else {\n                cov34 = false;\n                if (x == 0) {\n                    continue;\n                }\n                ++ops;\n                if (x <= 4) {\n                    cov12 = true;\n                }\n            }\n        }\n        cout << ops << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在已知只需考虑列槽位 {1,2} 与 {3,4} 的前提下，进一步观察每一行结束后保留哪些跨行覆盖状态能够严格支配其余选择。",
+          "brute_force_bottleneck": "虽然 4 状态状压 DP 已经是 O(n)，但如果能直接证明每一步存在唯一最优的局部决策，就能去掉 DP 表与嵌套循环，实现流式 O(1) 空间的极速求解。",
+          "core_insight_walkthrough": "用两个互斥布尔量 cov12、cov34 表示当前行的 {1,2} 或 {3,4} 是否已被上一行伸下来的 2x2 方块覆盖（二者不会同时为真，因为花 2 次放双块不如各自整行涂白）。分三种前驱状态归纳证明支配性：（1）无覆盖时：x=0 跳过；1<=x<=2 放左块（代价 1 且白赚下一行 cov12=true，严格优于整行涂白）；x>=3 直接整行涂白（代价 1，优于放 2 个方块）。（2）仅有 cov12 时：x<=2 已被覆盖直接清空状态；3<=x<=4 补放右块（代价 1 且给下一行留下 cov34=true，严格优于整行涂白）；x>=5 整行涂白。（3）仅有 cov34 时：x=0 跳过；1<=x<=4 只需补放左块（代价 1 且给下一行留下 cov12=true，注意即使 x<=2 补放左块仍不亏且赚到下一行覆盖）；x>=5 整行涂白。",
+          "pitfalls": [
+            "最易写错的分支是 cov34=true 且 1<=x<=2：此时虽然之前伸下来的 {3,4} 没用上，但当前行仍需涂白 {1,2}，放左块代价与整行涂白同样是 1 且额外惠及下一行，因此 x<=4 应统一设为 cov12=true，而不是只在 3<=x<=4 才设。",
+            "遇到 x=0 时必须把 cov12 或 cov34 清零，因为上一行的 2x2 方块无法越过当前空行延伸到下一行。",
+            "最后一行即便置了 cov12/cov34=true，总代价增加 1 与对最后一行执行整行涂白完全等价，答案依然精确。"
+          ],
+          "annotated_code_notes": "单层循环边读入边转移，不存数组。进入 cov12 或 cov34 分支后先将该标记复位为 false，再根据 x 的大小决定是否跳过、增加操作数及开启交替槽位标记。",
+          "pattern_mantra": "双槽不同存，空行立清零；左接右成链，一二也放左。"
+        }
+      },
+      {
+        "approach_name": "节余转化与奇偶前缀最值线性 DP",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int cases = 0;\n    if (!(cin >> cases)) return 0;\n    while (cases--) {\n        int n;\n        cin >> n;\n        vector<int> len(n + 1, 0);\n        int nonzero_rows = 0;\n        for (int i = 1; i <= n; ++i) {\n            cin >> len[i];\n            if (len[i] > 0) {\n                ++nonzero_rows;\n            }\n        }\n        const int NEG = -1000000000;\n        vector<int> save(n + 1, 0);\n        int best_prev[2] = {NEG, NEG};\n        for (int i = 1; i <= n; ++i) {\n            save[i] = save[i - 1];\n            if (len[i] == 0 || len[i] > 4) {\n                best_prev[0] = NEG;\n                best_prev[1] = NEG;\n                continue;\n            }\n            if (len[i] <= 2) {\n                int p = i & 1;\n                int opp = p ^ 1;\n                if (best_prev[opp] >= 0) {\n                    save[i] = max(save[i], best_prev[opp] + 1);\n                }\n                best_prev[p] = max(best_prev[p], save[i - 1]);\n            }\n        }\n        cout << (nonzero_rows - save[n]) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将“最少操作数”转化为“基准全用整行涂白（所有非零行数）减去通过 2x2 连锁覆盖最多能省下的操作数”，从全局连通块视角重新建模。",
+          "brute_force_bottleneck": "若直接枚举所有可能的 [l, r] 连锁区间做区间选择 DP，区间总数可达 O(n^2)，无法通过 n=2e5 的规模限制。",
+          "core_insight_walkthrough": "任何由 m 个 2x2 方块连成的连通块最多覆盖 m+1 行，因此至多比整行涂白省下 1 次操作！精确充要条件是：该链覆盖闭区间 [l, r]，两端满足 1<=a_l,a_r<=2，中间所有行满足 1<=a_k<=4（不能出现 0 或 >=5 断链），且交替放置 L,R,L,...,L 要求 r-l 为奇数（即 l 与 r 奇偶性相反）。原题彻底等价为：在若干连续合法段中选取最多组互不相交的偶数长度（即 r-l 为奇数）合法配对 [l, r]。设 save[i] 表示前 i 行最多节省的操作数，按段维护两个奇偶槽位 best_prev[0/1] 记录当前合法段内同奇偶起点的最大 save[l-1]，遇到 a_i<=2 时用异性槽位 best_prev[(i&1)^1]+1 更新 save[i]，再用 save[i-1] 更新同性槽位，时间复杂度降至 O(n)。",
+          "pitfalls": [
+            "更新起点槽位 best_prev[p] 时必须使用 save[i-1] 而非 save[i]：若某条链恰好在 i 处结束，第 i 行已被占用，不能再作为下一条链的起点。",
+            "一旦遇到 a_i = 0 或 a_i > 4，说明任何有效节省链都无法跨越第 i 行，必须立即将 best_prev[0] 和 best_prev[1] 重置为极小负值 NEG。",
+            "当 3<=a_i<=4 时，第 i 行既不能作起点也不能作终点，但可以作链的中间桥梁，因此什么都不要重置，仅令 save[i] = save[i-1]。"
+          ],
+          "annotated_code_notes": "先统计 nonzero_rows 作为基准答案，随后单遍扫描 len[1..n] 计算最大节余 save[n]，最终输出 nonzero_rows - save[n]。使用哨兵 NEG=-1e9 避免未初始化槽位误转移。",
+          "pattern_mantra": "一链只省一，两端皆一二；中段不断链，异奇偶配对。"
+        }
+      },
+      {
+        "approach_name": "逐行分支回溯暴力搜索（Subtask 1 部分分）",
+        "time_complexity": "O(3^n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct GridSearch {\n    int n = 0;\n    vector<int> a;\n    int best_ans = 0;\n\n    void dfs(int row, int carried, int used) {\n        if (used >= best_ans) return;\n        if (row == n) {\n            best_ans = used;\n            return;\n        }\n        int val = a[row];\n        bool covered = (val == 0) || (val <= 2 && (carried & 1)) || (val <= 4 && carried == 3);\n        if (covered) {\n            dfs(row + 1, 0, used);\n        }\n        // Try whole-row white dye\n        dfs(row + 1, 0, used + 1);\n        // Try placing 2x2 blocks spanning rows (row, row + 1)\n        if (val <= 4 && row + 1 < n) {\n            int req = (val == 0) ? 0 : (val <= 2 ? 1 : 3);\n            for (int put = 1; put <= 3; ++put) {\n                if (((carried | put) & req) == req) {\n                    int add = (put & 1) + ((put >> 1) & 1);\n                    dfs(row + 1, put, used + add);\n                }\n            }\n        }\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int t = 0;\n    if (!(cin >> t)) return 0;\n    while (t--) {\n        GridSearch gs;\n        cin >> gs.n;\n        gs.a.resize(gs.n);\n        for (int i = 0; i < gs.n; ++i) {\n            cin >> gs.a[i];\n        }\n        gs.best_ans = gs.n;\n        gs.dfs(0, 0, 0);\n        cout << gs.best_ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "作为考场暴搜保底与对拍基线，直接逐行枚举当前行是“被上方覆盖跳过”“整行涂白”还是“向下放置 2x2 方块组合”，直观验证小规模答案。",
+          "brute_force_bottleneck": "不记忆化重复子问题（row, carried）时，每行存在多条合法分支，搜索树节点数随 n 呈指数级增长（最坏约 O(3^n)），在 n <= 10 的 Subtask 1 中毫秒级通过，但在 n >= 500 的 Subtask 2、3 中必然超时。",
+          "core_insight_walkthrough": "先利用前 4 列对齐性质将跨行状态简化为 2 位整数 carried∈{0,1,2,3}，在递归函数 dfs(row, carried, used) 中维护全局最优解 best_ans（初值设为 n，因为每行涂白一次总可行），并加入可行性剪枝 used >= best_ans。通过小数据暴搜与正解对拍，能迅速验证状压与贪心转移是否漏掉边界情况。",
+          "pitfalls": [
+            "最易忽略的剪枝细节是优先搜索“已被覆盖跳过（代价 +0）”分支，能更快压低 best_ans，显著加速 Subtask 1。",
+            "末行 row == n-1 时不能再放置向下延伸的 2x2 方块，需判断 row + 1 < n。",
+            "本解法专用于验证建模正确性与拿稳 Subtask 1 部分分，若直接提交大数据会因指数级重复搜索 TLE，加上按 (row, carried) 的记忆化或滚动数组即可自然演进为解法一的状压 DP。"
+          ],
+          "annotated_code_notes": "将搜索状态封装在 GridSearch 结构体中，每组测试初始化 best_ans = n 后调用 dfs(0, 0, 0)。逻辑与解法一的转移完全一致，是理解状压 DP 状态定义的最佳教学跳板。",
+          "pattern_mantra": "考场先写搜，剪枝保小分；去重记状态，秒变状压正。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0250",
+    "batch_id": "pub_013",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "atcoder",
+    "sub_source": "atcoder_atcoder_corp",
+    "source_uid": "atcoder:tenka1_2012_10",
+    "code": "AT_TENKA1_2012_10",
+    "pid": "AT_TENKA1_2012_10",
+    "slug": "at_tenka1_2012_10",
+    "target_phase": 3,
+    "node_code": "p1_05_simulation",
+    "secondary_node_codes": [
+      "p1_03_array_string",
+      "p1_02_bitwise_ops",
+      "p2_02_stl_containers"
+    ],
+    "difficulty_rating": 1250,
+    "difficulty_calibration_basis": "AtCoder Tenka1 2012 Qual C B（原 Kenkoooo 历史分 d=1080 映射 1651，受早期高水平参赛基数影响偏高；实测核心为手写词法切分、精细模拟与多视角状态建模，精准校准为 OI 1250）",
+    "tags": [
+      "模拟",
+      "字符串",
+      "位运算",
+      "STL容器",
+      "AtCoder"
+    ],
+    "title": "最速皇家同花顺",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 64,
+    "content_md": "## 题目描述\n\n给定一副洗好的扑克牌牌堆（按从顶到底的顺序由字符串 $s$ 表示），你需要从中凑出一副**皇家同花顺**。\n\n你可以重复执行以下操作：从牌堆顶部翻开 $1$ 张牌，然后选择**收入手牌**或**直接弃置**。\n\n初始时手牌为空。你希望在**翻牌次数最少**（即最快完成）的前提下凑出皇家同花顺，且在完成的瞬间，手牌中**不能有任何多余的牌**（必须恰好只有构成皇家同花顺的那 $5$ 张牌）。\n\n请按弃牌的先后顺序输出此时所有被弃置的牌；如果没有弃置任何牌，请输出 `0`。\n\n牌堆字符串 $s$ 遵循如下文法规则：\n\n```text\n牌堆 ::= 单张牌 | 单张牌 + 牌堆\n单张牌 ::= 花色 + 点数\n花色 ::= \"S\" | \"H\" | \"D\" | \"C\"\n点数 ::= \"A\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\" | \"10\" | \"J\" | \"Q\" | \"K\"\n```\n\n所谓**皇家同花顺**，是指同一花色的 `10`、`J`、`Q`、`K`、`A` 五张牌的组合，共有 $4$ 种合法组合：\n- `S10, SJ, SQ, SK, SA`\n- `H10, HJ, HQ, HK, HA`\n- `D10, DJ, DQ, DK, DA`\n- `C10, CJ, CQ, CK, CA`\n\n## 输入格式\n\n输入仅一行，包含一个字符串 $s$，表示牌堆从顶到底的扑克牌序列。\n\n## 输出格式\n\n输出一行字符串，按弃牌顺序依次拼接所有被弃置的牌；若没有任何弃牌，输出 `0`。\n\n## 数据范围\n\n- 牌堆中不存在花色与点数完全相同的重复牌（因此牌堆最多包含 $52$ 张牌，字符串长度满足 $11 \\le |s| \\le 108$）；\n- 题目保证牌堆中一定存在至少一种花色可以凑出皇家同花顺。\n\n### 子任务分布\n\n| 子任务 | 分值 | 数据特征 |\n| :--- | :--- | :--- |\n| Subtask 1 | 30 | 牌数不超过 $15$ 或仅一种花色能凑齐皇家同花顺（含零弃牌边界） |\n| Subtask 2 | 30 | 牌堆中同时存在多种花色可凑齐皇家同花顺，需精确判定最早完成花色 |\n| Subtask 3 | 40 | 完整 $52$ 张牌随机洗牌与最晚第 $49$ 张完成（最多弃置 $44$ 张牌）等极限边界 |\n\n## 样例解释\n\n- **样例 1**：牌堆依次为 `CQ, SA, S10, SQ, H10, SK, SJ, D3`。若弃置 `CQ` 与 `H10`，翻开第 $7$ 张牌 `SJ` 后手牌恰好为 `SA, S10, SQ, SK, SJ`，最快凑齐黑桃皇家同花顺，故输出弃牌序列 `CQH10`。\n- **样例 2**：前 $5$ 张牌即为黑桃皇家同花顺，无需弃牌，输出 `0`。\n- **样例 3**：红桃在翻到第 $10$ 张牌 `HA` 时凑齐，此时黑桃仅差 `SA`，因此弃置红桃皇家同花顺之外的前序牌 `S10SJSQSKDA`。\n",
+    "samples": [
+      {
+        "input": "CQSAS10SQH10SKSJD3\n",
+        "output": "CQH10\n"
+      },
+      {
+        "input": "S10SJSQSKSAC2\n",
+        "output": "0\n"
+      },
+      {
+        "input": "H10S10HJSJHQSQHKSKDAHA\n",
+        "output": "S10SJSQSKDA\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nSUITS = [\"S\", \"H\", \"D\", \"C\"]\nRANKS = [\"A\", \"2\", \"3\", \"4\", \"5\", \"6\", \"7\", \"8\", \"9\", \"10\", \"J\", \"Q\", \"K\"]\nROYAL = [\"10\", \"J\", \"Q\", \"K\", \"A\"]\n\ndef full_deck():\n    return [s + r for s in SUITS for r in RANKS]\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed * 9973 + 17)\n\n    if mode == \"s1_zero_exact\":\n        # Exact 5 cards, zero discard\n        cards = [\"D10\", \"DA\", \"DK\", \"DQ\", \"DJ\"]\n        print(\"\".join(cards))\n    elif mode == \"s1_zero_tail\":\n        # First 5 cards form club royal flush, followed by extra cards\n        cards = [\"CA\", \"CK\", \"CQ\", \"CJ\", \"C10\", \"S10\", \"H10\", \"D10\", \"S2\", \"H9\"]\n        print(\"\".join(cards))\n    elif mode == \"s1_ten_heavy\":\n        # Heavy \"10\" parsing test with small deck\n        cards = [\"S10\", \"H10\", \"D10\", \"C10\", \"H2\", \"HJ\", \"HQ\", \"S9\", \"HK\", \"HA\", \"SA\", \"DA\"]\n        print(\"\".join(cards))\n    elif mode == \"s1_single_small\":\n        base = [\"S\" + r for r in ROYAL] + [\"H2\", \"D3\", \"C4\", \"H9\", \"D10\", \"C10\", \"S8\", \"S7\"]\n        rng.shuffle(base)\n        print(\"\".join(base))\n    elif mode == \"s2_photo_finish\":\n        # Suit D completes at card 11, Suit C completes at card 12\n        cards = [\"C10\", \"D10\", \"CJ\", \"DJ\", \"CQ\", \"DQ\", \"CK\", \"DK\", \"S2\", \"H10\", \"DA\", \"CA\", \"SA\", \"HA\"]\n        print(\"\".join(cards))\n    elif mode == \"s2_four_suits_race\":\n        # All 4 suits have royal straight flush interleaved\n        cards = []\n        for r in [\"10\", \"J\", \"Q\", \"K\"]:\n            for s in [\"S\", \"H\", \"D\", \"C\"]:\n                cards.append(s + r)\n        cards.extend([\"H2\", \"D3\", \"C4\", \"S5\", \"CA\", \"DA\", \"HA\", \"SA\"])\n        print(\"\".join(cards))\n    elif mode == \"s2_multi_rand\":\n        deck = full_deck()\n        rng.shuffle(deck)\n        # Ensure at least 2 suits complete by taking full 35-card prefix containing all royals of S & H\n        royals_sh = [s + r for s in [\"S\", \"H\"] for r in ROYAL]\n        rest = [c for c in deck if c not in royals_sh][:20]\n        sub = royals_sh + rest\n        rng.shuffle(sub)\n        print(\"\".join(sub))\n    elif mode == \"s2_near_tie_10\":\n        # Winning card is a \"10\" (3-char token) right before another suit's \"10\"\n        cards = [\"SA\", \"HA\", \"SK\", \"HK\", \"SQ\", \"HQ\", \"SJ\", \"HJ\", \"D2\", \"C3\", \"D10\", \"C10\", \"H10\", \"S10\", \"D9\"]\n        print(\"\".join(cards))\n    elif mode == \"s3_late_52\":\n        # Worst case: all 4 suits' 5th royal cards sit at positions 49, 50, 51, 52 (44 discards!)\n        last4 = [\"SA\", \"H10\", \"DK\", \"CQ\"]\n        rest = [c for c in full_deck() if c not in last4]\n        rng.shuffle(rest)\n        print(\"\".join(rest + last4))\n    elif mode == \"s3_full_rand\":\n        deck = full_deck()\n        rng.shuffle(deck)\n        print(\"\".join(deck))\n    elif mode == \"s3_max_52_single\":\n        # 52 cards, 3 suits have their last royal at 50..52 and winning suit finishes at 49\n        last4 = [\"C10\", \"D10\", \"H10\", \"S10\"]\n        rest = [c for c in full_deck() if c not in last4]\n        rng.shuffle(rest)\n        print(\"\".join(rest + last4))\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_zero_exact",
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "s1_zero_tail",
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "s1_ten_heavy",
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "s1_single_small",
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_photo_finish",
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "s2_four_suits_race",
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "s2_multi_rand",
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "s2_near_tie_10",
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_late_52",
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "s3_full_rand",
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "s3_full_rand",
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "s3_max_52_single",
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "单遍词法扫描与四花色 5 位状压掩码",
+        "time_complexity": "O(|s|)",
+        "space_complexity": "O(|s|)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_02_bitwise_ops",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstatic int suit_to_id(char c) {\n    if (c == 'S') return 0;\n    if (c == 'H') return 1;\n    if (c == 'D') return 2;\n    return 3;\n}\n\nstatic int royal_bit(const string& s, int pos, int len) {\n    if (len == 3) return 1 << 0;  // \"10\"\n    char r = s[pos + 1];\n    if (r == 'J') return 1 << 1;\n    if (r == 'Q') return 1 << 2;\n    if (r == 'K') return 1 << 3;\n    if (r == 'A') return 1 << 4;\n    return 0;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string s;\n    if (!(cin >> s)) return 0;\n\n    const int n = static_cast<int>(s.size());\n    int mask[4] = {0, 0, 0, 0};\n    vector<pair<int, int>> spans;\n    spans.reserve(52);\n\n    int win_suit = -1;\n    int stop_idx = -1;\n\n    for (int i = 0; i < n;) {\n        int len = (i + 2 < n && s[i + 1] == '1' && s[i + 2] == '0') ? 3 : 2;\n        int sid = suit_to_id(s[i]);\n        int bit = royal_bit(s, i, len);\n        int cur_idx = static_cast<int>(spans.size());\n        spans.push_back({i, len});\n        mask[sid] |= bit;\n        if (mask[sid] == 31) {\n            win_suit = sid;\n            stop_idx = cur_idx;\n            break;\n        }\n        i += len;\n    }\n\n    string discarded;\n    for (int k = 0; k < stop_idx; ++k) {\n        int pos = spans[k].first;\n        int len = spans[k].second;\n        bool keep = (suit_to_id(s[pos]) == win_suit) && (royal_bit(s, pos, len) != 0);\n        if (!keep) {\n            discarded.append(s, static_cast<size_t>(pos), static_cast<size_t>(len));\n        }\n    }\n    if (discarded.empty()) {\n        cout << \"0\\n\";\n    } else {\n        cout << discarded << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "牌堆中每张牌由花色和点数拼接而成（其中点数 10 占 2 字符，其余占 1 字符），且所有牌互不重复。要求找到最早凑齐 10/J/Q/K/A 的花色，并输出该时刻之前所有非该花色皇家牌的拼接串。",
+          "brute_force_bottleneck": "如果边翻牌边尝试决定“收还是弃”，表面看似乎需要回溯决策树；但题目要求结束时手牌恰好只有目标花色的 5 张皇家牌，因此一旦确定目标花色，前面每张牌的留弃方案完全唯一。",
+          "core_insight_walkthrough": "因为牌堆不存在重复牌，任意两种花色的第 5 张皇家牌不可能出现在同一位置，所以“最先集齐 5 张皇家牌”的花色与完成时刻严格唯一！手写确定性词法扫描器（若下一字符为 '1' 则步长为 3，否则为 2），为 4 种花色各维护一个 5 位掩码 mask[0..3]（第 0..4 位分别对应 10, J, Q, K, A）。从左到右扫描并记录每张牌的起止片段 (pos, len)，第一个使 mask[sid] == 31（即二进制 11111）的花色即为唯一优胜花色 win_suit，当前位置 stop_idx 即为停牌点。最后遍历 [0, stop_idx) 输出所有不属于 (win_suit, 皇家点数) 的片段，为空则输出 0。",
+          "pitfalls": [
+            "切牌时切勿固定按每 2 个字符截断，点数 10（如 S10、H10）总共占 3 个字符，必须检查 s[i+1] == '1' && s[i+2] == '0'。",
+            "严禁把完成时刻 stop_idx 之后尚未翻开的牌也误输出；同时当弃牌串为空（前 5 张即为皇家同花顺）时必须输出字符 0 而非空行。",
+            "不要引入 <regex> 正则解析简单文法，手写步长判断既零开销又彻底避免编译耗时与边界意外。"
+          ],
+          "annotated_code_notes": "spans 数组只存原串下标与长度，避免大量小字符串构造；mask[sid] |= bit 在第一次等于 31 时立刻 break，保证单遍停机且不会继续扫描无关后缀。",
+          "pattern_mantra": "遇一取三否则二，四色五位掩码齐；首达三一即停手，前序杂牌空输零。"
+        }
+      },
+      {
+        "approach_name": "枚举四花色独立模拟（STL 集合校验）",
+        "time_complexity": "O(|s|)",
+        "space_complexity": "O(|s|)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <set>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic vector<string> tokenize_deck(const string& raw) {\n    vector<string> cards;\n    size_t idx = 0;\n    while (idx < raw.size()) {\n        if (idx + 2 < raw.size() && raw[idx + 1] == '1' && raw[idx + 2] == '0') {\n            cards.push_back(raw.substr(idx, 3));\n            idx += 3;\n        } else {\n            cards.push_back(raw.substr(idx, 2));\n            idx += 2;\n        }\n    }\n    return cards;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string raw;\n    if (!(cin >> raw)) return 0;\n\n    vector<string> cards = tokenize_deck(raw);\n    const char suits[4] = {'S', 'H', 'D', 'C'};\n    const string royals[5] = {\"10\", \"J\", \"Q\", \"K\", \"A\"};\n\n    int best_draws = static_cast<int>(cards.size()) + 1;\n    string best_out;\n\n    for (char st : suits) {\n        set<string> need;\n        for (const string& rk : royals) {\n            need.insert(string(1, st) + rk);\n        }\n        string trash;\n        for (size_t i = 0; i < cards.size(); ++i) {\n            auto it = need.find(cards[i]);\n            if (it != need.end()) {\n                need.erase(it);\n                if (need.empty()) {\n                    int draws = static_cast<int>(i) + 1;\n                    if (draws < best_draws) {\n                        best_draws = draws;\n                        best_out = trash;\n                    }\n                    break;\n                }\n            } else {\n                trash += cards[i];\n            }\n        }\n    }\n\n    cout << (best_out.empty() ? \"0\" : best_out) << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将“动态选择花色并决策留弃”拆解为两步：先完成牌堆词法切分，再对仅有的 4 种目标花色分别做一次极简离线模拟，取翻牌张数最少的结果。",
+          "brute_force_bottleneck": "新手常试图在单次遍历中同时维护 4 份弃牌字符串或试图用贪心只看第一张出现的皇家牌花色（反例：前几张出现 S10 但黑桃最后才齐，红桃更早齐），容易写乱或误判。",
+          "core_insight_walkthrough": "先将输入串一次性切分为 vector<string> cards。接着枚举目标花色 st ∈ {'S','H','D','C'}，用 std::set<string> need 装入该花色的 5 张皇家牌字符串。顺次扫描 cards：若当前牌在 need 中则从 need 删去，否则直接拼入局部弃牌串 trash；当 need 恰好变空时，此时翻牌张数 draws = i + 1（直接以翻牌张数 draws 作为比较关键字最贴合题目“最短翻牌数”语义，也避免未完成花色或空串边界混淆），若 draws 更小则更新全局最优解并记录此时的弃牌串 trash。",
+          "pitfalls": [
+            "当某花色在牌堆中凑不齐全部 5 张皇家牌时，扫描结束后 need 非空，此时绝对不能更新 best_draws 与 best_out。",
+            "tokenize_deck 切分点数 '10' 时必须检查 idx + 2 < raw.size() && raw[idx + 1] == '1' && raw[idx + 2] == '0'，防止越界读取或将 '10' 误拆成两张牌。",
+            "若前 5 张牌恰好构成某花色的皇家同花顺，最优弃牌串 best_out 为空字符串，输出时必须特判输出 '0' 而非空行。"
+          ],
+          "annotated_code_notes": "将词法切分与业务模拟完全解耦，代码可读性极强；利用 set::erase 天然处理唯一性且省去花色/点数整数映射表，在最多 52 张牌的规模下毫无性能压力。",
+          "pattern_mantra": "先切牌阵再定色，四路模拟比张数；集空记案莫越界，无弃特判输出零。"
+        }
+      },
+      {
+        "approach_name": "二维位置表与极小极大定界建模",
+        "time_complexity": "O(|s|)",
+        "space_complexity": "O(|s|)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_06_2d_array"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstruct Card {\n    int suit;\n    int rank;\n    string label;\n};\n\nstatic int map_suit(char ch) {\n    const string table = \"SHDC\";\n    return static_cast<int>(table.find(ch));\n}\n\nstatic int map_rank(const string& rk) {\n    if (rk == \"A\") return 1;\n    if (rk == \"10\") return 10;\n    if (rk == \"J\") return 11;\n    if (rk == \"Q\") return 12;\n    if (rk == \"K\") return 13;\n    return rk[0] - '0';\n}\n\nstatic bool is_royal_rank(int r) {\n    return r == 1 || r >= 10;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string line;\n    if (!(cin >> line)) return 0;\n\n    vector<Card> deck;\n    const int INF = 1000;\n    int pos[4][14];\n    for (int u = 0; u < 4; ++u) {\n        for (int r = 0; r < 14; ++r) {\n            pos[u][r] = INF;\n        }\n    }\n\n    for (size_t i = 0; i < line.size();) {\n        size_t step = (i + 2 < line.size() && line[i + 1] == '1') ? 3 : 2;\n        string token = line.substr(i, step);\n        int u = map_suit(token[0]);\n        int r = map_rank(token.substr(1));\n        int id = static_cast<int>(deck.size());\n        deck.push_back({u, r, token});\n        pos[u][r] = id;\n        i += step;\n    }\n\n    const int royal_ranks[5] = {10, 11, 12, 13, 1};\n    int chosen_suit = -1;\n    int min_finish = INF;\n    for (int u = 0; u < 4; ++u) {\n        int finish_u = -1;\n        for (int r : royal_ranks) {\n            finish_u = max(finish_u, pos[u][r]);\n        }\n        if (finish_u < min_finish) {\n            min_finish = finish_u;\n            chosen_suit = u;\n        }\n    }\n\n    string ans;\n    for (int i = 0; i < min_finish; ++i) {\n        if (deck[i].suit == chosen_suit && is_royal_rank(deck[i].rank)) {\n            continue;\n        }\n        ans += deck[i].label;\n    }\n    if (ans.empty()) {\n        cout << \"0\\n\";\n    } else {\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "跳出“一步步模拟翻牌”的过程思维，直接从每张牌在序列中的出现下标出发，把最早完成时间抽象为经典的极小极大（Min-Max）问题。",
+          "brute_force_bottleneck": "反复遍历序列做字符串集合查找虽然能过，但缺少数学抽象；一旦将每张牌映射到固定坐标 (suit, rank)，就能用 O(1) 查表直接算出每种花色的确切完成下标。",
+          "core_insight_walkthrough": "建立 4×14 的位置表 pos[u][r]（初值设为 INF=1000），解析牌堆时将第 id 张牌记录在 pos[u][r] = id 并保存结构化牌数组 deck。对于花色 u，凑齐皇家同花顺所需的最小结束下标就是 5 张关键牌中最晚出现的那一张：finish_u = max(pos[u][10], pos[u][11], pos[u][12], pos[u][13], pos[u][1])（若缺牌则自然为 INF）。全局最优花色即为使 finish_u 最小的 chosen_suit，对应停牌下标 min_finish。最后只需扫描 0 <= i < min_finish，跳过花色为 chosen_suit 且点数属于 {1, 10, 11, 12, 13} 的牌，其余全部拼接输出即可。",
+          "pitfalls": [
+            "pos 表初值必须设为大于最大牌数 52 的 INF（如 1000），这样牌堆中缺失某张皇家牌时，该花色的 finish_u 自动变成 INF 而不会被误选。",
+            "点数映射时注意将 'A' 单独映射为 1，'10' 映射为 10，'J/Q/K' 映射为 11/12/13，避免与字符 '2'..'9' 冲突。",
+            "收集弃牌时循环上界是 i < min_finish（不含 min_finish，因为第 min_finish 张牌本身是优胜花色的第 5 张皇家牌）。"
+          ],
+          "annotated_code_notes": "用 struct Card 同时保存结构化整数标签与原始文本 label，既方便整数 O(1) 判定又方便原样输出，展现了从过程模拟升级到位置索引建模的典型思维跃迁。",
+          "pattern_mantra": "牌面落表记下标，同色取最晚完成；四色择小定边界，表前杂牌一遍清。"
+        }
+      }
+    ]
+  }
+]

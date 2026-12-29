@@ -1,0 +1,334 @@
+[
+  {
+    "queue_id": "EXAM-0153",
+    "batch_id": "exam_008",
+    "code": "V7EXM_P1_079",
+    "pid": "V7EXM_P1_079",
+    "slug": "v7exm-p1-079",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_079",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_09_bigint_basic_sort",
+    "secondary_node_codes": [
+      "p1_10_complexity_prefix_two_ptr",
+      "p1_03_array_string"
+    ],
+    "difficulty_rating": 1000,
+    "difficulty_calibration_basis": "国内名校联考 GESP3-4仿真 原创改编规格 (Phase 1, p1_09_bigint_basic_sort) -> OI 1000",
+    "tags": [
+      "高精度运算",
+      "基础排序",
+      "双指针",
+      "方案计数",
+      "取模"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "古镇灯笼巡游",
+    "content_md": "## 题目描述\n\n元宵节夜晚，江南古镇举办盛大的灯笼巡游活动。长街上挂着 $n$ 盏编号为 $1 \\sim n$ 的特制福字灯笼，第 $i$ 盏灯笼上刻有一个极大的正整数福气值 $a_i$。\n\n巡游指挥官需要从这 $n$ 盏灯笼中挑选**至少 $2$ 盏**不同的灯笼组成一支巡游灯队。为了保证灯队头尾呼应、气韵平衡，所选灯队中**福气值最小**的灯笼与**福气值最大**的灯笼，二者的福气值之和不能超过古镇承福上限 $S$，即满足：\n\n$$\\min_{i \\in T} a_i + \\max_{i \\in T} a_i \\le S$$\n\n只要两支灯队包含的灯笼编号集合 $T$ 不同，就被视为不同的巡游方案（即使不同编号的灯笼拥有相同的福气值，它们仍然是不同的灯笼）。\n\n请你计算共有多少种合法的巡游方案。由于方案数可能非常大，请将结果对 $10^9 + 7$ 取模后输出。\n\n## 输入格式\n\n第一行包含两个正整数 $n$ 和 $S$，用一个空格分隔，分别表示灯笼总数和古镇承福上限。\n\n接下来 $n$ 行，第 $i$ 行包含一个正整数 $a_i$，表示第 $i$ 盏灯笼的福气值。\n\n保证所有输入的正整数均不含前导零。\n\n## 输出格式\n\n输出一行一个整数，表示合法巡游方案总数对 $10^9 + 7$ 取模后的结果。\n\n## 数据范围\n\n对于所有测试数据，保证 $2 \\le n \\le 500$，$1 \\le a_i < 10^{100}$，$1 \\le S < 10^{101}$。\n\n- Subtask 1（20 分）：$2 \\le n \\le 14$，$1 \\le a_i < 10^{30}$，$1 \\le S < 10^{31}$。\n- Subtask 2（30 分）：$30 \\le n \\le 120$，$1 \\le a_i < 10^{60}$，$1 \\le S < 10^{61}$。\n- Subtask 3（50 分）：$200 \\le n \\le 500$，$1 \\le a_i < 10^{100}$，$1 \\le S < 10^{101}$。\n\n### 样例解释\n\n在样例 1 中，$4$ 盏灯笼的福气值为 $[6, 2, 8, 4]$，$S = 10$。合法的灯队集合共有 $8$ 种：$\\{2,4\\}, \\{2,6\\}, \\{2,8\\}, \\{2,4,6\\}, \\{2,4,8\\}, \\{2,6,8\\}, \\{2,4,6,8\\}, \\{4,6\\}$（此处以福气值代指对应灯笼）。",
+    "samples": [
+      {
+        "input": "4 10\n6\n2\n8\n4\n",
+        "output": "8\n"
+      },
+      {
+        "input": "3 100000000000000000000000\n99999999999999999999999\n1\n50000000000000000000000\n",
+        "output": "3\n"
+      },
+      {
+        "input": "4 100000000000000000000\n50000000000000000000\n50000000000000000000\n50000000000000000000\n50000000000000000001\n",
+        "output": "4\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "插入排序 + 十亿压位高精度 + 双指针线性计数",
+        "time_complexity": "O(n^2 * L)",
+        "space_complexity": "O(n * L)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 1,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic const int BASE = 1000000000;\nstatic const long long MOD = 1000000007LL;\n\nstruct BigInt {\n    vector<int> limbs; // little-endian base 10^9\n};\n\nBigInt parseBigInt(const string& raw) {\n    BigInt res;\n    int pos = 0;\n    int len = static_cast<int>(raw.size());\n    while (pos + 1 < len && raw[pos] == '0') {\n        ++pos;\n    }\n    for (int end = len; end > pos; end -= 9) {\n        int start = end - 9;\n        if (start < pos) start = pos;\n        int val = 0;\n        for (int i = start; i < end; ++i) {\n            val = val * 10 + (raw[i] - '0');\n        }\n        res.limbs.push_back(val);\n    }\n    if (res.limbs.empty()) res.limbs.push_back(0);\n    return res;\n}\n\nint compareBigInt(const BigInt& x, const BigInt& y) {\n    if (x.limbs.size() != y.limbs.size()) {\n        return x.limbs.size() < y.limbs.size() ? -1 : 1;\n    }\n    for (int i = static_cast<int>(x.limbs.size()) - 1; i >= 0; --i) {\n        if (x.limbs[i] != y.limbs[i]) {\n            return x.limbs[i] < y.limbs[i] ? -1 : 1;\n        }\n    }\n    return 0;\n}\n\nBigInt addBigInt(const BigInt& x, const BigInt& y) {\n    BigInt out;\n    size_t maxLen = x.limbs.size() > y.limbs.size() ? x.limbs.size() : y.limbs.size();\n    out.limbs.reserve(maxLen + 1);\n    long long carry = 0;\n    for (size_t i = 0; i < maxLen || carry > 0; ++i) {\n        long long sum = carry;\n        if (i < x.limbs.size()) sum += x.limbs[i];\n        if (i < y.limbs.size()) sum += y.limbs[i];\n        if (sum >= BASE) {\n            out.limbs.push_back(static_cast<int>(sum - BASE));\n            carry = 1;\n        } else {\n            out.limbs.push_back(static_cast<int>(sum));\n            carry = 0;\n        }\n    }\n    return out;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    string limitStr;\n    if (!(cin >> n >> limitStr)) return 0;\n    BigInt limitVal = parseBigInt(limitStr);\n\n    vector<BigInt> vals(n);\n    for (int i = 0; i < n; ++i) {\n        string token;\n        cin >> token;\n        vals[i] = parseBigInt(token);\n    }\n\n    // Insertion sort in non-decreasing order\n    for (int i = 1; i < n; ++i) {\n        BigInt key = vals[i];\n        int j = i - 1;\n        while (j >= 0 && compareBigInt(key, vals[j]) < 0) {\n            vals[j + 1] = vals[j];\n            --j;\n        }\n        vals[j + 1] = key;\n    }\n\n    vector<long long> pow2(n + 1, 1);\n    for (int i = 1; i <= n; ++i) {\n        pow2[i] = (pow2[i - 1] * 2LL) % MOD;\n    }\n\n    long long answer = 0;\n    int right = n - 1;\n    for (int left = 0; left < n; ++left) {\n        while (right > left && compareBigInt(addBigInt(vals[left], vals[right]), limitVal) > 0) {\n            --right;\n        }\n        if (right <= left) break;\n        long long contrib = pow2[right - left] - 1;\n        if (contrib < 0) contrib += MOD;\n        answer += contrib;\n        if (answer >= MOD) answer -= MOD;\n    }\n\n    cout << answer << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目给出 $n$ 个高达 $100$ 位的正整数福气值 $a_i$ 和上限 $S$，要求统计大小至少为 $2$ 的子集数量，使得子集的最小值与最大值之和不超过 $S$，答案对 $10^9+7$ 取模。由于所有灯笼编号互不相同，子集合法性只取决于所选元素中的最小与最大福气值，与它们原本的排列顺序无关。",
+          "brute_force_bottleneck": "若直接枚举所有 $2^n$ 个子集并扫描极值，时间复杂度高达 $O(2^n \\cdot n \\cdot L)$，在 $n = 30$ 时就已经严重超时。此外，福气值可达 $100$ 位，远远超出 64 位整数 `long long` 的范围（约 $19$ 位），直接用内置整数类型读入和相加必定溢出。",
+          "core_insight_walkthrough": "先将所有福气值按从小到大排序得到 $b_0 \\le b_1 \\le \\dots \\le b_{n-1}$。对于任意大小 $\\ge 2$ 的子集 $T$，设其在排序后数组中出现的最小下标为 $l$、最大下标为 $r$（$l < r$），则必然满足 $\\min(T) = b_l$、$\\max(T) = b_r$（即使存在相同数值，按排序后下标界定两端仍与原集合一一对应，不重不漏）。固定左端点 $l$，寻找满足 $b_l + b_r \\le S$ 的最右下标 $r$：由于 $b$ 单调不减，所有最大下标 $k \\in [l+1, r]$ 都合法，中间元素可任选或不选，总方案数为 $\\sum_{k=l+1}^{r} 2^{k-l-1} = 2^{r-l} - 1$。并且当 $l$ 递增时，最右合法位置 $r$ 单调不增，可用双指针 $O(n)$ 次高精度加法完成统计。高精度采用 $10^9$ 压位存储，将 $100$ 位数压缩为仅 $12$ 个整数块，配合直接插入排序轻松在数毫秒内通关。",
+          "pitfalls": [
+            "数值高达 100 位，切忌用 long long 或 unsigned long long 读入，必须使用高精度结构。",
+            "比较两个大整数大小时，必须先比较有效长度（位数/块数），位数相同再从高位向低位逐位比较，不能直接按字符串字典序比较（否则 \"9\" 会误判大于 \"10\"）。",
+            "取模减法 `pow2[right - left] - 1` 可能出现 `0 - 1 = -1`（当 $2^k \\equiv 0$ 时不会发生，但养成 `+ MOD` 或判负修正的习惯能防止一切负数取模坑）。",
+            "若 $r \\le l$ 时应立即 `break`，因为后续更大的 $b_l$ 必然无法再与任何右侧元素配对。"
+          ],
+          "annotated_code_notes": "1. `BigInt` 以低位在前的 $10^9$ 进制数组保存每个大数，`parseBigInt` 从右向左每 9 位切块。\n2. `compareBigInt` 先比块数再从高位到低位比较；`addBigInt` 用 `long long` 累加防溢出并维护进位。\n3. 排序阶段手写直接插入排序，渐近时间复杂度为 $O(n^2 \\cdot L)$，但借助 $10^9$ 压位将有效块数压至 $\\lceil L/9 \\rceil \\le 12$，常数因子缩小约 9 倍，稳定且不超纲。\n4. 预处理 `pow2[i] = 2^i mod (10^9+7)` 后，用双指针 `left` 右移、`right` 单调左移，每次累加 $(2^{right - left} - 1) \\bmod (10^9+7)$。",
+          "pattern_mantra": "子集极值先排序，固定最小找最右；压位高精防溢出，双指针加等比和。"
+        }
+      },
+      {
+        "approach_name": "选择排序 + 字符串高精度减法 + 排序剪枝逐对计数",
+        "time_complexity": "O(n^2 * L)",
+        "space_complexity": "O(n * L)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_09_bigint_basic_sort",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic const long long MOD_VAL = 1000000007LL;\n\nstring normalizeDecimal(const string& s) {\n    size_t idx = 0;\n    while (idx + 1 < s.size() && s[idx] == '0') {\n        ++idx;\n    }\n    return s.substr(idx);\n}\n\nint cmpDecimal(const string& a, const string& b) {\n    if (a.size() != b.size()) {\n        return a.size() < b.size() ? -1 : 1;\n    }\n    if (a == b) return 0;\n    return a < b ? -1 : 1;\n}\n\n// Precondition: a >= b\nstring subDecimal(const string& a, const string& b) {\n    int i = static_cast<int>(a.size()) - 1;\n    int j = static_cast<int>(b.size()) - 1;\n    int borrow = 0;\n    string rev;\n    rev.reserve(a.size());\n    while (i >= 0) {\n        int da = a[i] - '0';\n        int db = j >= 0 ? (b[j] - '0') : 0;\n        int cur = da - db - borrow;\n        if (cur < 0) {\n            cur += 10;\n            borrow = 1;\n        } else {\n            borrow = 0;\n        }\n        rev.push_back(static_cast<char>('0' + cur));\n        --i;\n        --j;\n    }\n    while (rev.size() > 1 && rev.back() == '0') {\n        rev.pop_back();\n    }\n    string ans(rev.size(), '0');\n    for (size_t k = 0; k < rev.size(); ++k) {\n        ans[k] = rev[rev.size() - 1 - k];\n    }\n    return ans;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    string cap;\n    if (!(cin >> n >> cap)) return 0;\n    cap = normalizeDecimal(cap);\n\n    vector<string> nums(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> nums[i];\n        nums[i] = normalizeDecimal(nums[i]);\n    }\n\n    // Indirect selection sort using index array\n    vector<int> order(n);\n    for (int i = 0; i < n; ++i) order[i] = i;\n    for (int i = 0; i < n; ++i) {\n        int best = i;\n        for (int j = i + 1; j < n; ++j) {\n            if (cmpDecimal(nums[order[j]], nums[order[best]]) < 0) {\n                best = j;\n            }\n        }\n        if (best != i) {\n            int tmp = order[i];\n            order[i] = order[best];\n            order[best] = tmp;\n        }\n    }\n\n    vector<long long> pw(n + 1, 1);\n    for (int i = 1; i <= n; ++i) {\n        pw[i] = (pw[i - 1] * 2LL) % MOD_VAL;\n    }\n\n    long long total = 0;\n    for (int i = 0; i < n; ++i) {\n        const string& lo = nums[order[i]];\n        if (cmpDecimal(lo, cap) >= 0) {\n            break;\n        }\n        string remain = subDecimal(cap, lo);\n        for (int j = i + 1; j < n; ++j) {\n            if (cmpDecimal(nums[order[j]], remain) <= 0) {\n                total += pw[j - i - 1];\n                if (total >= MOD_VAL) total -= MOD_VAL;\n            } else {\n                break;\n            }\n        }\n    }\n\n    cout << total << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将条件 $a_i + a_j \\le S$ 等价改写为 $a_j \\le S - a_i$。在将所有大整数排序后，只需对每个左端点 $i$ 预先算出一次高精度差值 $S - a_i$，再向后枚举合法右端点 $j$ 并累加 $2^{j-i-1}$ 即可。",
+          "brute_force_bottleneck": "如果对每一对 $(i, j)$ 都做一次完整的高精度加法 $a_i + a_j$，不仅需要 $O(n^2)$ 次字符串构造与进位运算，常数较大；而且直接交换长达 $100$ 位的字符串也会带来额外拷贝开销。",
+          "core_insight_walkthrough": "本解法采用“索引数组 + 选择排序”的间接排序策略：只交换整型下标 `order[i]`，避免频繁搬运长字符串。统计阶段把判定式移项为 $b_j \\le S - b_i$：先判断若 $b_i \\ge S$ 则因正整数 $b_j \\ge 1$ 必然无解直接跳出外层循环；否则仅做一次字符串高精度减法 `remain = subDecimal(S, b_i)`，内层枚举 $j$ 时只需纯字符串长度+字典序比较 `cmpDecimal(b_j, remain) <= 0`，一旦超过立即 `break` 剪枝。对于每一对合法的 $(i, j)$，其间共有 $j - i - 1$ 盏可选灯笼，贡献 $2^{j-i-1} \\bmod (10^9+7)$。在 $n \\le 500, L \\le 100$ 规模下，即便面对全等长同前缀的最坏数据，选择排序加内层扫描的总运算量也仅约 $2.5 \\times 10^7$ 次（千万级）字符比较，在 C++ 下仅需数十毫秒，极为稳健。",
+          "pitfalls": [
+            "调用高精度减法 `subDecimal(S, lo)` 前必须先保证 `lo < S`，否则借位会越界产生非法负结果。",
+            "高精度减法完成后必须剥离结果高位产生的前导零（如 `1000 - 999 = 0001` 需规范为 `1`），否则后续按长度比较 `cmpDecimal` 会彻底出错。",
+            "注意枚举顺序：`order` 已按升序排列，内层一旦出现 `nums[order[j]] > remain`，后面所有元素都更大，可直接 `break`。"
+          ],
+          "annotated_code_notes": "1. `cmpDecimal` 先比较 `string::size()`，长度相等时直接利用 `std::string` 的字典序比较，代码极其简洁。\n2. `subDecimal` 从最低位向前逐位相减并维护借位 `borrow`，反转前清理高位零。\n3. 排序采用下标选择排序 `order[0..n-1]`，保证比较次数 $n(n-1)/2$ 且最多仅交换 $n-1$ 次整数。\n4. 外层固定最小元素 `i` 算出剩余额度 `remain`，内层累加 `pw[j - i - 1]` 并实时取模。",
+          "pattern_mantra": "下标选排省拷贝，移项减法降高精；去前导零莫忘记，有序剪枝稳拿分。"
+        }
+      },
+      {
+        "approach_name": "二进制里程表枚举子集 + 十进制数组高精度加法（部分分暴力）",
+        "time_complexity": "O(2^n * n * L)",
+        "space_complexity": "O(n * L)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_09_bigint_basic_sort"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [1],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic const long long MOD_NUM = 1000000007LL;\n\nstruct DecArr {\n    int len;\n    int digits[105];\n};\n\nDecArr buildDecArr(const string& s) {\n    DecArr res;\n    res.len = 0;\n    for (int k = 0; k < 105; ++k) res.digits[k] = 0;\n    int start = 0;\n    int sz = static_cast<int>(s.size());\n    while (start + 1 < sz && s[start] == '0') ++start;\n    for (int i = sz - 1; i >= start; --i) {\n        res.digits[res.len++] = s[i] - '0';\n    }\n    return res;\n}\n\nint cmpDecArr(const DecArr& u, const DecArr& v) {\n    if (u.len != v.len) return u.len < v.len ? -1 : 1;\n    for (int i = u.len - 1; i >= 0; --i) {\n        if (u.digits[i] != v.digits[i]) {\n            return u.digits[i] < v.digits[i] ? -1 : 1;\n        }\n    }\n    return 0;\n}\n\nDecArr sumDecArr(const DecArr& u, const DecArr& v) {\n    DecArr out;\n    for (int k = 0; k < 105; ++k) out.digits[k] = 0;\n    int top = u.len > v.len ? u.len : v.len;\n    int carry = 0;\n    int idx = 0;\n    while (idx < top || carry > 0) {\n        int cur = carry;\n        if (idx < u.len) cur += u.digits[idx];\n        if (idx < v.len) cur += v.digits[idx];\n        out.digits[idx] = cur % 10;\n        carry = cur / 10;\n        ++idx;\n    }\n    out.len = idx;\n    return out;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    string limitText;\n    if (!(cin >> n >> limitText)) return 0;\n    DecArr limitArr = buildDecArr(limitText);\n\n    vector<DecArr> items(n);\n    for (int i = 0; i < n; ++i) {\n        string raw;\n        cin >> raw;\n        items[i] = buildDecArr(raw);\n    }\n\n    vector<int> chosen(n, 0);\n    long long validCount = 0;\n\n    while (true) {\n        int bit = 0;\n        while (bit < n && chosen[bit] == 1) {\n            chosen[bit] = 0;\n            ++bit;\n        }\n        if (bit == n) break;\n        chosen[bit] = 1;\n\n        int picked = 0;\n        int minIdx = -1;\n        int maxIdx = -1;\n        for (int i = 0; i < n; ++i) {\n            if (!chosen[i]) continue;\n            ++picked;\n            if (minIdx == -1 || cmpDecArr(items[i], items[minIdx]) < 0) {\n                minIdx = i;\n            }\n            if (maxIdx == -1 || cmpDecArr(items[i], items[maxIdx]) > 0) {\n                maxIdx = i;\n            }\n        }\n        if (picked >= 2) {\n            DecArr pairSum = sumDecArr(items[minIdx], items[maxIdx]);\n            if (cmpDecArr(pairSum, limitArr) <= 0) {\n                ++validCount;\n                if (validCount >= MOD_NUM) validCount -= MOD_NUM;\n            }\n        }\n    }\n\n    cout << validCount << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不依赖任何排序或数学组合转化，直接按照题意定义暴力检验每一支由灯笼组成的子集：检查灯笼数量是否至少为 $2$，找出其中最小值和最大值，用高精度加法求和并与 $S$ 比较。",
+          "brute_force_bottleneck": "子集总数为 $2^n - 1$，而对每个子集都需遍历 $n$ 个位置并调用最坏耗时 $O(L)$ 的高精度比较更新极值，因此整体最坏时间复杂度为 $O(2^n \\cdot n \\cdot L)$。在 Subtask 1（$n \\le 14$）中，$2^{14} = 16384$，完全可以在数毫秒内稳定拿到 $20$ 分部分分；但在 Subtask 2（$n \\ge 30$）中，$2^{30} > 10^9$，枚举数量呈指数级爆炸，必然超时。",
+          "core_insight_walkthrough": "用长度为 $n$ 的 $0/1$ 数组 `chosen` 模拟二进制加 $1$ 的“里程表”过程，能够安全无溢出地遍历全部非空子集（避免当 $n \\ge 64$ 时 `1ULL << n` 引发移位未定义行为）。对每个选中的子集，线性扫描找出最小下标 `minIdx` 与最大下标 `maxIdx`，若元素个数 $\\ge 2$，则调用竖式数组高精度加法 `sumDecArr` 计算两数之和并判定是否 $\\le S$。这种最贴近题面定义的暴力代码也是考场极佳的对拍程序，可用于验证排序计数正解的正确性。",
+          "pitfalls": [
+            "十进制数组 `digits` 大小必须至少为 102（两 100 位数相加最多产生 101 位），开到 105 可留出充足安全余量。",
+            "切勿直接用 `1 << n` 位移枚举而忽略 $n \\ge 31$ 时的移位未定义行为，用 `chosen` 数组模拟二进制进位更安全。",
+            "本解法仅适用于 Subtask 1（$n \\le 14$），大范围数据需通过排序加组合计数优化至多项式时间。"
+          ],
+          "annotated_code_notes": "1. `DecArr` 用定长数组低位在前存储十进制每位数字，`buildDecArr` 逆序读入字符串。\n2. `sumDecArr` 实现最经典的竖式逐位相加和 `carry = cur / 10` 进位处理。\n3. 主循环通过二进制进位翻转 `chosen` 数组枚举所有 $2^n - 1$ 个非空子集，逐一维护 `minIdx` 与 `maxIdx` 并校验和上限。",
+          "pattern_mantra": "考场先写暴力稳，里程表枚举防移位；小点拿分兼对拍，再推排序降指数。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef rand_bigint(rng, min_digits, max_digits):\n    d = rng.randint(min_digits, max_digits)\n    first = str(rng.randint(1, 9))\n    if d == 1:\n        return int(first)\n    rest = ''.join(str(rng.randint(0, 9)) for _ in range(d - 1))\n    return int(first + rest)\n\ndef emit(n, s_val, arr):\n    out = [f\"{n} {s_val}\"]\n    out.extend(str(x) for x in arr)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n\n    if mode == \"s1_eq\":\n        arr = [10**29 - 1, 1]\n        emit(2, 10**29, arr)\n    elif mode == \"s1_over\":\n        arr = [10**29 - 1, 2]\n        emit(2, 10**29, arr)\n    elif mode == \"s1_mix\":\n        arr = [rng.randint(1, 9), 10, 99, 10**20, 10**20, 10**20 + 1]\n        while len(arr) < 10:\n            arr.append(rand_bigint(rng, 1, 25))\n        rng.shuffle(arr)\n        s_val = 2 * (10**20) + 1\n        emit(len(arr), s_val, arr)\n    elif mode == \"s1_max\":\n        n = 14\n        arr = [rand_bigint(rng, 15, 29) for _ in range(n)]\n        sr = sorted(arr)\n        s_val = sr[4] + sr[10]\n        emit(n, s_val, arr)\n    elif mode == \"s2_hack_exp\":\n        n = 30\n        arr = [rand_bigint(rng, 20, 50) for _ in range(n)]\n        sr = sorted(arr)\n        s_val = sr[10] + sr[22]\n        emit(n, s_val, arr)\n    elif mode == \"s2_all_same\":\n        n = 60\n        v = int(\"7\" * 55)\n        emit(n, 2 * v, [v] * n)\n    elif mode == \"s2_carry\":\n        n = 85\n        arr = []\n        for k in range(1, 60):\n            arr.append(10**k - 1)\n        while len(arr) < n:\n            k = rng.randint(1, 59)\n            arr.append(10**k + rng.choice([-1, 0, 1]))\n        rng.shuffle(arr)\n        s_val = 10**45 + 10**44\n        emit(n, s_val, arr)\n    elif mode == \"s2_mix_len\":\n        n = 120\n        arr = [rand_bigint(rng, 1, 59) for _ in range(n)]\n        sr = sorted(arr)\n        s_val = sr[45] + sr[85]\n        emit(n, s_val, arr)\n    elif mode == \"s3_rev_close\":\n        n = 250\n        base = int(\"9\" * 95 + \"00000\")\n        arr = [base + (n - i) * 7 for i in range(n)]\n        s_val = arr[60] + arr[190]\n        emit(n, s_val, arr)\n    elif mode == \"s3_zero\":\n        n = 350\n        v = int(\"5\" + \"0\" * 94)\n        emit(n, 2 * v - 1, [v] * n)\n    elif mode == \"s3_max_mod\":\n        n = 450\n        v = int(\"9\" * 99)\n        emit(n, 2 * v, [v] * n)\n    elif mode == \"s3_full_rand\":\n        n = 500\n        arr = []\n        for i in range(n):\n            if i % 10 == 0:\n                arr.append(rand_bigint(rng, 90, 99))\n            else:\n                arr.append(rand_bigint(rng, 1, 80))\n        sr = sorted(arr)\n        s_val = sr[180] + sr[380]\n        emit(n, s_val, arr)\n    else:\n        raise ValueError(f\"unknown mode: {mode}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          { "args": ["s1_eq", "101"] },
+          { "args": ["s1_over", "102"] },
+          { "args": ["s1_mix", "103"] },
+          { "args": ["s1_max", "104"] }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          { "args": ["s2_hack_exp", "201"] },
+          { "args": ["s2_all_same", "202"] },
+          { "args": ["s2_carry", "203"] },
+          { "args": ["s2_mix_len", "204"] }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          { "args": ["s3_rev_close", "301"] },
+          { "args": ["s3_zero", "302"] },
+          { "args": ["s3_max_mod", "303"] },
+          { "args": ["s3_full_rand", "304"] }
+        ]
+      }
+    ]
+  },
+  {
+    "queue_id": "EXAM-0154",
+    "batch_id": "exam_008",
+    "code": "AT_ARC044_A",
+    "pid": "AT_ARC044_A",
+    "slug": "at-arc044-a",
+    "source_uid": "atcoder:arc044_a",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "secondary_node_codes": [
+      "p0_10_math_funcs",
+      "p1_05_simulation"
+    ],
+    "difficulty_rating": 1224,
+    "difficulty_calibration_basis": "AtCoder ARC Kenkoooo IRT d=560 -> OI 1224",
+    "tags": [
+      "枚举优化",
+      "素数判定",
+      "数位拆解",
+      "整除性质"
+    ],
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "title": "类素数判定",
+    "content_md": "## 题目描述\n\n小华热衷于研究各种素数判定算法。最近他提出了一个新概念——**类素数**（看起来像素数的数）。对于一个正整数 $N$（$N \\ge 1$），按照以下规则判断它是否为类素数：\n\n1. 如果 $N$ 是素数，则 $N$ 是类素数；\n2. 如果 $N$ 是合数，且将 $N$ 写成十进制表示时，其个位数字既不是偶数也不是 $5$，同时各位数字之和不能被 $3$ 整除，则 $N$ 也是类素数；\n3. 其余所有情况，$N$ 都不是类素数（注意：$1$ 既不是素数也不是合数，因此不是类素数）。\n\n给定正整数 $N$，请你判断它是否为类素数。如果是，输出 `Prime`；否则输出 `Not Prime`。\n\n## 输入格式\n\n输入仅一行，包含一个正整数 $N$。\n\n## 输出格式\n\n如果 $N$ 是类素数，输出一行 `Prime`；否则输出一行 `Not Prime`。\n\n## 数据范围\n\n对于所有测试数据，保证 $1 \\le N \\le 10^9$。\n\n- Subtask 1（30 分）：$1 \\le N \\le 100$。\n- Subtask 2（30 分）：$100 < N \\le 10^5$。\n- Subtask 3（40 分）：$10^5 < N \\le 10^9$。\n\n### 样例解释\n\n- $42$ 是合数且个位为偶数，不是类素数，输出 `Not Prime`。\n- $49$ 是合数，个位为 $9$（既非偶数也非 $5$），各位数字之和 $4 + 9 = 13$ 不能被 $3$ 整除，因此是类素数，输出 `Prime`。\n- $3$ 本身是素数，输出 `Prime`。\n- $1$ 既不是素数也不是合数，输出 `Not Prime`。",
+    "samples": [
+      {
+        "input": "42\n",
+        "output": "Not Prime\n"
+      },
+      {
+        "input": "49\n",
+        "output": "Prime\n"
+      },
+      {
+        "input": "3\n",
+        "output": "Prime\n"
+      },
+      {
+        "input": "1\n",
+        "output": "Not Prime\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "整除性质等价推导：O(1) 常数判定最优解",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_05_branching"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n = 0;\n    if (!(cin >> n)) return 0;\n\n    if (n <= 1) {\n        cout << \"Not Prime\\n\";\n        return 0;\n    }\n\n    const long long specialPrimes[3] = {2, 3, 5};\n    for (int i = 0; i < 3; ++i) {\n        if (n == specialPrimes[i]) {\n            cout << \"Prime\\n\";\n            return 0;\n        }\n        if (n % specialPrimes[i] == 0) {\n            cout << \"Not Prime\\n\";\n            return 0;\n        }\n    }\n\n    cout << \"Prime\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 $1 \\le N \\le 10^9$，当 $N$ 是素数，或者 $N$ 是合数且满足“个位非偶、个位非 $5$、各位数字之和不被 $3$ 整除”时输出 `Prime`，其余情况（含 $N=1$）输出 `Not Prime`。",
+          "brute_force_bottleneck": "常规思路会先写循环试除判断 $N$ 是否为素数，若从 $2$ 枚举到 $N-1$ 复杂度为 $O(N)$，在 $N=10^9$ 时必定超时；即便优化到 $O(\\sqrt{N})$，仍可进一步洞察数论特征把枚举彻底省去。",
+          "core_insight_walkthrough": "利用小学/初等十进制整除判定规律可知：个位为偶数等价于 $2 \\mid N$；个位为 $0$ 或 $5$ 等价于 $5 \\mid N$；各位数字之和能被 $3$ 整除等价于 $3 \\mid N$。因此对合数而言，类素数条件精确等价于“$N$ 不能被 $2, 3, 5$ 中任意一个整除”。另一方面，所有大于 $5$ 的素数本身也天然不被 $2, 3, 5$ 整除，唯独素数 $2, 3, 5$ 自身会被自身整除，需要单独判为 `Prime`；而 $N=1$ 既非素数也非合数，直接判为 `Not Prime`。由此彻底消除了素数试除过程，时间复杂度降至绝对最优的 $O(1)$。",
+          "pitfalls": [
+            "必须特判 $N = 1$ 输出 `Not Prime`，因为 $1$ 既不是素数也不是合数。",
+            "不能直接写 `n % 2 != 0 && n % 3 != 0 && n % 5 != 0` 而漏掉 $N = 2, 3, 5$ 这三个本身就是素数的特例。",
+            "严格核对输出大小写与空格：`Prime` 与 `Not Prime`，首字母均大写。"
+          ],
+          "annotated_code_notes": "1. 先拦截 `n <= 1` 输出 `Not Prime`。\n2. 依次检查数组 `{2, 3, 5}`：若恰好等于该素数则立即输出 `Prime`；否则若能被其整除则必为不满足条件的合数，立即输出 `Not Prime`。\n3. 通过全部三项检查的 $N > 1$（无论本身是素数还是合数）均必为类素数，输出 `Prime`。",
+          "pattern_mantra": "偶五三和即整除，一非素合先剔出；二三五素留特例，余数非零皆类素。"
+        }
+      },
+      {
+        "approach_name": "枚举优化：√N 试除判素 + 整数数位拆解模拟",
+        "time_complexity": "O(sqrt(N))",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_10_math_funcs",
+          "p1_07_func_recursion"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [1, 2, 3],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nbool checkPrimeTrial(long long x) {\n    if (x < 2) return false;\n    for (long long d = 2; d * d <= x; ++d) {\n        if (x % d == 0) return false;\n    }\n    return true;\n}\n\nint calcDigitSum(long long x) {\n    int sum = 0;\n    while (x > 0) {\n        sum += static_cast<int>(x % 10);\n        x /= 10;\n    }\n    return sum;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n = 0;\n    if (!(cin >> n)) return 0;\n\n    if (n == 1) {\n        cout << \"Not Prime\\n\";\n        return 0;\n    }\n\n    if (checkPrimeTrial(n)) {\n        cout << \"Prime\\n\";\n        return 0;\n    }\n\n    int lastDigit = static_cast<int>(n % 10);\n    int digitSum = calcDigitSum(n);\n    bool looksLikePrime = (lastDigit % 2 != 0) && (lastDigit != 5) && (digitSum % 3 != 0);\n\n    if (looksLikePrime) {\n        cout << \"Prime\\n\";\n    } else {\n        cout << \"Not Prime\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "严格按照题面给出的三条规则直接模拟：先排除 $N=1$，再用函数判断 $N$ 是否为素数，若不是素数则通过取模和整除拆解十进制数位，验证合数的三个特征。",
+          "brute_force_bottleneck": "素数判定若暴力枚举 $2 \\sim N-1$，当 $N$ 为接近 $10^9$ 的大素数（如 $999999937$）时需要约 $10^9$ 次除法，必然超时。",
+          "core_insight_walkthrough": "如果合数 $N$ 存在因子 $d$，那么 $d$ 和 $N/d$ 中必有一个不超过 $\\sqrt{N}$。因此将试除枚举上界剪枝为 `d * d <= n`（当 $N \\le 10^9$ 时最多循环 $31622$ 次），即可在不足 $1$ 毫秒内准确判定素数。若返回假（说明 $N$ 是合数），再通过 `n % 10` 取得个位数字，并用 `while (x > 0)` 循环累加各位数位和，直接套用规则判定。",
+          "pitfalls": [
+            "循环条件写作 `d * d <= x` 时，必须把 `d` 定义为 `long long`（或改写为 `d <= x / d`），避免大数场景下 `int` 乘法溢出。",
+            "务必在合数判定之前先特判 `n == 1`，因为 `1` 的个位是 `1`、数位和也是 `1`，若直接进入合数分支会被误判为 `Prime`！",
+            "不要用浮点函数 `sqrt(n)` 作为精确边界，防止精度误差漏掉完全平方数（如 $49 = 7^2$）。"
+          ],
+          "annotated_code_notes": "1. `checkPrimeTrial` 封装 $O(\\sqrt{N})$ 试除素数判定，使用 `long long` 规避平方溢出。\n2. `calcDigitSum` 封装标准十进制数位拆解，累加每一位数字。\n3. `main` 函数按“特判 $1$ -> 判素数 -> 判合数数位条件”的清晰三段式逻辑依次输出答案。",
+          "pattern_mantra": "因子成对不过根，整型平方防溢出；先排一再判素合，数位拆解稳模拟。"
+        }
+      },
+      {
+        "approach_name": "双层乘法枚举因子对（带乘积上界剪枝）+ 规则直译模拟（部分分暴力）",
+        "time_complexity": "O(N log N)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p0_10_math_funcs",
+          "p1_04_enum_optimize"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [1, 2],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n\nusing namespace std;\n\nlong long countFactorPairs(long long n) {\n    long long pairCnt = 0;\n    for (long long a = 1; a <= n; ++a) {\n        for (long long b = 1; a * b <= n; ++b) {\n            if (a * b == n) {\n                ++pairCnt;\n            }\n        }\n    }\n    return pairCnt;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long n = 0;\n    if (!(cin >> n)) return 0;\n\n    long long pairCnt = countFactorPairs(n);\n    if (pairCnt == 2) {\n        cout << \"Prime\\n\";\n        return 0;\n    }\n    if (pairCnt <= 1) {\n        cout << \"Not Prime\\n\";\n        return 0;\n    }\n\n    int ones = static_cast<int>(n % 10);\n    int sumOfDigits = 0;\n    long long cur = n;\n    while (cur > 0) {\n        sumOfDigits += static_cast<int>(cur % 10);\n        cur /= 10;\n    }\n\n    if (ones % 2 != 0 && ones != 5 && sumOfDigits % 3 != 0) {\n        cout << \"Prime\\n\";\n    } else {\n        cout << \"Not Prime\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "从正整数因子分解的最原始乘法定义出发：统计满足 $a \\times b = N$ 的有序正整数对 $(a, b)$ 个数 `pairCnt`。当 `pairCnt == 2` 时仅存在 $(1, N)$ 与 $(N, 1)$，$N$ 必为素数；当 `pairCnt == 1` 时即 $N = 1$（既非素数也非合数）；当 `pairCnt >= 3` 时 $N$ 为合数，再按题面检验十进制个位与数位和条件。",
+          "brute_force_bottleneck": "若不做任何上界剪枝，双层枚举 $1 \\le a, b \\le N$ 复杂度为 $O(N^2)$，连 $N = 10^5$ 都无法通过。加入 `a * b <= n` 乘积上界剪枝后，内层对固定 $a$ 仅迭代 $\\lfloor N / a \\rfloor$ 次，由调和级数求和 $\\sum_{a=1}^{N} \\lfloor N/a \\rfloor = \\Theta(N \\log N)$ 可知：在 Subtask 1（$N \\le 100$）与 Subtask 2（$N \\le 10^5$，约 $1.2 \\times 10^6$ 次乘法）中可在数毫秒内稳拿 $60$ 分，但在 Subtask 3（$N \\sim 10^9$）中迭代量超过 $2 \\times 10^{10}$ 次，必定超时。",
+          "core_insight_walkthrough": "本解法是学习“枚举策略与暴力剪枝”的经典过渡阶梯：相比最原始的 $O(N^2)$ 双重枚举，仅在第二层循环条件中将 `b <= n` 剪枝为 `a * b <= n`，就立刻利用调和级数把复杂度从 $O(N^2)$ 降至 $O(N \\log N)$，一举拿下 Subtask 1 与 Subtask 2 共 $60$ 分。通过 `pairCnt` 的值直接把 $1$（`pairCnt <= 1`）、素数（`pairCnt == 2`）与合数（`pairCnt >= 3`）无遗漏区分开，再对合数拆位校验个位及数字和。同时，这也清晰展示了 $O(N \\log N)$ 面对 $10^9$ 时的瓶颈，从而顺理成章地引出 $O(\\sqrt{N})$ 试除与 $O(1)$ 整除等价优化。",
+          "pitfalls": [
+            "内层判断 `a * b <= n` 时，循环变量 `a` 与 `b` 必须使用 `long long` 类型，否则当 $a = N = 10^9, b = 2$ 时 `a * b = 2 \\times 10^9`（或在更大范围下）极易发生 32 位 `int` 溢出。",
+            "务必单独拦截 `pairCnt <= 1`（对应 $N = 1$ 输出 `Not Prime`），切勿把它混入 `pairCnt != 2` 的合数分支。",
+            "由于调和级数复杂度为 $O(N \\log N)$，该做法在 Subtask 3（$N \\sim 10^9$）会稳定 TLE，满分须进一步利用因子成对对称性剪枝到 $O(\\sqrt{N})$ 或利用 $2,3,5$ 整除定理降至 $O(1)$。"
+          ],
+          "annotated_code_notes": "1. `countFactorPairs` 双层枚举有序正整数对 $(a, b)$，以 `a * b <= n` 剪枝将总迭代次数控制在调和级数 $\\Theta(N \\log N)$。\n2. 主函数依据 `pairCnt == 2`（素数）和 `pairCnt <= 1`（$N=1$）先完成分流。\n3. 对合数分支用 `n % 10` 取个位、循环拆位累加 `sumOfDigits`，再按题意输出 `Prime` 或 `Not Prime`。",
+          "pattern_mantra": "乘积剪枝调和和，一对一素三为合；十万以内毫秒过，十亿瓶颈促根号。"
+        }
+      }
+    ],
+    "testdata_generator": "import sys\n\ndef main():\n    val = int(sys.argv[1])\n    sys.stdout.write(f\"{val}\\n\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          { "args": ["1"] },
+          { "args": ["2"] },
+          { "args": ["3"] },
+          { "args": ["5"] },
+          { "args": ["49"] }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          { "args": ["121"] },
+          { "args": ["123"] },
+          { "args": ["99991"] },
+          { "args": ["65535"] }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          { "args": ["999999937"] },
+          { "args": ["999950659"] },
+          { "args": ["999999993"] },
+          { "args": ["999999985"] },
+          { "args": ["999999998"] },
+          { "args": ["1000000000"] }
+        ]
+      }
+    ]
+  }
+]

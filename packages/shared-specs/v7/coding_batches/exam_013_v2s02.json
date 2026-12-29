@@ -1,0 +1,416 @@
+[
+  {
+    "code": "V7EXM_P1_105",
+    "pid": "V7EXM_P1_105",
+    "slug": "v7exm-p1-105",
+    "source_uid": "elite_mock:exam_reserved:V7EXM_P1_105",
+    "source": "oi_elite_mock",
+    "sub_source": "elite_mock_exam_reserved_p1",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_05_simulation",
+    "secondary_node_codes": [
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1140,
+    "title": "环线地铁高峰换乘疏导",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "精细模拟",
+      "环形问题",
+      "前缀和",
+      "状态维护"
+    ],
+    "content_md": "## 题目描述\n\n某市新建了一条环形地铁线路，沿顺时针方向依次设有 $N$ 座换乘站，编号为 $1, 2, \\dots, N$。由于线路呈闭合环形，第 $N$ 号站沿顺时针方向的下一站是第 $1$ 号站。\n\n早高峰来临前，调度中心监测到第 $i$ 号站台当前聚集了 $a_i$ 名待疏导乘客，而该站台的安全容量上限为 $c_i$ 名乘客。已知整条环线的总安全容量足以容纳全部乘客，即满足 $\\sum_{i=1}^{N} a_i \\le \\sum_{i=1}^{N} c_i$。\n\n为了防止站台踩踏，调度系统启动**顺时针环线接驳分流**机制，按分钟同步执行以下操作：\n\n- 每一分钟开始时，若环上所有站点当前的人数都不超过各自的安全容量上限（即对所有 $i$ 均有 $p_i \\le c_i$），疏导任务结束；\n- 否则，所有当前超载的站点（满足 $p_i > c_i$）**同时**将超出上限的 $p_i - c_i$ 名乘客送上顺时针接驳专车，统一转移至下一站 $(i \\bmod N) + 1$。本分钟内从站点 $i$ 发往站点 $(i \\bmod N) + 1$ 的这 $p_i - c_i$ 名乘客，会被计入第 $i$ 段顺时针区间 $(i \\to (i \\bmod N) + 1)$ 的累计分流量。\n\n请你计算整个疏导过程结束时：\n\n1. **总分流站次 $W$**：所有站点在所有分钟内累计向外转移的乘客总人次（即全部 $N$ 段区间的累计分流量之和）；\n2. **单段最大累计分流量 $M$**：全部 $N$ 段顺时针区间中，累计通过乘客人数最多的那一段的分流量；\n3. **最终满载站点数 $K$**：疏导结束时，站台人数恰好等于其安全容量上限 $c_i$ 的站点数量。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示环形地铁线的站点数量。\n\n第二行包含 $N$ 个非负整数 $a_1, a_2, \\dots, a_N$，表示早高峰初始时各站台的乘客人数。\n\n第三行包含 $N$ 个正整数 $c_1, c_2, \\dots, c_N$，表示各站台的安全容量上限。\n\n## 输出格式\n\n输出一行三个整数，用单个空格隔开，依次表示总分流站次 $W$、单段最大累计分流量 $M$ 以及最终满载站点数 $K$。\n\n## 样例说明\n\n**样例 1 解释**：\n\n初始人数为 $[5, 1, 6, 0]$，容量上限为 $[3, 4, 2, 5]$。\n- 第 $1$ 分钟：第 $1$ 号站超出 $5 - 3 = 2$ 人送往第 $2$ 号站；同时第 $3$ 号站超出 $6 - 2 = 4$ 人送往第 $4$ 号站。本分钟结束后人数变为 $[3, 3, 2, 4]$，均未超载，疏导结束。\n- 四段区间累计分流量为 $[2, 0, 4, 0]$，因此 $W = 6$，$M = 4$；最终第 $1, 3$ 号站满载，故 $K = 2$。\n\n**样例 2 解释**：\n\n初始人数为 $[2, 0, 1, 5, 7]$，容量上限为 $[3, 4, 3, 3, 2]$。\n- 第 $1$ 分钟：第 $4$ 号站转出 $2$ 人至第 $5$ 号站，第 $5$ 号站转出 $5$ 人跨过环尾至第 $1$ 号站，人数变为 $[7, 0, 1, 3, 4]$；\n- 第 $2$ 分钟：第 $1$ 号站转出 $4$ 人至第 $2$ 号站，第 $5$ 号站转出 $2$ 人至第 $1$ 号站，人数变为 $[5, 4, 1, 3, 2]$；\n- 第 $3$ 分钟：第 $1$ 号站转出 $2$ 人至第 $2$ 号站，人数变为 $[3, 6, 1, 3, 2]$；\n- 第 $4$ 分钟：第 $2$ 号站转出 $2$ 人至第 $3$ 号站，人数变为 $[3, 4, 3, 3, 2]$，疏导结束。\n- 五段区间累计分流量依次为 $[6, 2, 0, 2, 7]$，故 $W = 17$，$M = 7$，$K = 5$。\n\n## 数据范围\n\n对于全部测试数据，保证 $\\sum_{i=1}^{N} a_i \\le \\sum_{i=1}^{N} c_i$。\n\n| 子任务 | 分值 | 数据范围 | 特殊性质 |\n| :---: | :---: | :--- | :--- |\n| Subtask 1 | $30$ | $1 \\le N \\le 1000$，$0 \\le a_i \\le 10^4$，$1 \\le c_i \\le 10^4$ | 无 |\n| Subtask 2 | $30$ | $1 \\le N \\le 8 \\times 10^4$，$0 \\le a_i \\le 10^6$，$1 \\le c_i \\le 10^6$ | 满足 $\\sum_{i=1}^{N} a_i = \\sum_{i=1}^{N} c_i$ |\n| Subtask 3 | $40$ | $1 \\le N \\le 2 \\times 10^5$，$0 \\le a_i \\le 10^7$，$1 \\le c_i \\le 10^7$ | 无 |\n\n注意：答案 $W$ 和 $M$ 可能超出 32 位有符号整数范围，请使用 64 位整数类型（如 C++ 中的 `long long`）。\n",
+    "samples": [
+      {
+        "input": "4\n5 1 6 0\n3 4 2 5\n",
+        "output": "6 4 2\n"
+      },
+      {
+        "input": "5\n2 0 1 5 7\n3 4 3 3 2\n",
+        "output": "17 7 5\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "前缀和定位零流断点与破环成链单遍扫描",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_05_simulation",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    if (!(std::cin >> n)) {\n        return 0;\n    }\n\n    std::vector<long long> a(n), c(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> a[i];\n    }\n    for (int i = 0; i < n; ++i) {\n        std::cin >> c[i];\n    }\n\n    // 计算净盈余前缀和，最小值所在位置 m 的顺时针出边分流量必为 0\n    long long pref = 0;\n    long long min_pref = a[0] - c[0];\n    int cut_pos = 0;\n    for (int i = 0; i < n; ++i) {\n        pref += a[i] - c[i];\n        if (pref < min_pref) {\n            min_pref = pref;\n            cut_pos = i;\n        }\n    }\n\n    // 从断点下一站出发，沿顺时针破环成链做单遍线性模拟\n    long long total_hops = 0;\n    long long max_edge = 0;\n    long long full_cnt = 0;\n    long long carry = 0;\n    int pos = (cut_pos + 1 == n) ? 0 : (cut_pos + 1);\n\n    for (int step = 0; step < n; ++step) {\n        long long arrived = a[pos] + carry;\n        long long overflow = (arrived > c[pos]) ? (arrived - c[pos]) : 0LL;\n        long long final_load = arrived - overflow;\n\n        total_hops += overflow;\n        if (overflow > max_edge) {\n            max_edge = overflow;\n        }\n        if (final_load == c[pos]) {\n            ++full_cnt;\n        }\n\n        carry = overflow;\n        ++pos;\n        if (pos == n) {\n            pos = 0;\n        }\n    }\n\n    std::cout << total_hops << ' ' << max_edge << ' ' << full_cnt << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在长度为 N 的顺时针环上，每个站点 i 初始有 a_i 名乘客、容量上限为 c_i，且总人数不超过总容量。超载站点每分钟同步将多余人数顺时针推给下一站，要求计算结束后的总分流站次 W、单段最大累计分流量 M 和最终满载站点数 K。",
+          "brute_force_bottleneck": "按题意逐分钟对全部 N 个站点同步扫描更新，若大量乘客从同一处出发沿环推进近 N 站，则需要 O(N) 分钟，每分钟扫描 O(N) 个站点，最坏时间复杂度 O(N^2)，当 N = 2e5 时远超 1 秒时限。",
+          "core_insight_walkthrough": "记最终从站点 i 流出到下一站的累计人数为 x_i。因为每站净盈余 d_i = a_i - c_i 满足总和 <= 0，计算前缀和 P_k = sum_{j=1..k} d_j 并取其全局最小值所在下标 m，则任何以 m 结尾的顺时针弧段净盈余之和都不超过 0，这说明绝对不会有超载乘客跨越边 m -> m+1，即必然满足 x_m = 0。于是可在站点 m 之后把环直接剪断成链，从 m+1 出发顺时针单遍线性递推 carry = max(0, a[pos] + carry - c[pos])，即可在 O(N) 时间内一次性算出所有边的精确分流量和每站最终人数。",
+          "pitfalls": [
+            "总分流站次 W 最高可达约 1e17，单段最大分流量 M 可达约 1e12，必须全程使用 long long，不能用 int。",
+            "前缀和最小值 min_pref 的初值应设为首项 a[0]-c[0] 或直接追踪下标 0..n-1，注意判断起点 pos = (cut_pos + 1) % n 时不要越界。",
+            "题目保证总人数 <= 总容量，当 N = 1 时不会产生任何分流，但仍需正确判断 a[0] == c[0] 是否计入满载站点数 K。"
+          ],
+          "annotated_code_notes": "先读入数组 a 与 c，第一遍循环维护前缀和 pref 并记录最小前缀和下标 cut_pos；第二遍循环从 (cut_pos + 1) % n 出发共走 n 步，利用单一变量 carry 记录上一站流入量，逐站计算 arrived、overflow 与 final_load，同步累加 total_hops、更新 max_edge 并统计 full_cnt。",
+          "pattern_mantra": "环上溢出看净余，最小前缀必断流；剪环成链一遍扫，六四位整防溢出。"
+        }
+      },
+      {
+        "approach_name": "顺时针两圈原位推进模拟（阿贝尔不变性）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    if (!(std::cin >> n)) {\n        return 0;\n    }\n\n    std::vector<long long> cur(n), cap(n), edge_flow(n, 0);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> cur[i];\n    }\n    for (int i = 0; i < n; ++i) {\n        std::cin >> cap[i];\n    }\n\n    // 利用阿贝尔分流次序无关性：顺时针顺序原地推进两圈即可到达唯一终态\n    for (int lap = 0; lap < 2; ++lap) {\n        bool moved = false;\n        for (int i = 0; i < n; ++i) {\n            if (cur[i] > cap[i]) {\n                long long extra = cur[i] - cap[i];\n                cur[i] = cap[i];\n                int nxt = (i + 1 == n) ? 0 : (i + 1);\n                cur[nxt] += extra;\n                edge_flow[i] += extra;\n                moved = true;\n            }\n        }\n        if (!moved) {\n            break;\n        }\n    }\n\n    long long sum_flow = 0;\n    long long peak_flow = 0;\n    int saturated = 0;\n    for (int i = 0; i < n; ++i) {\n        sum_flow += edge_flow[i];\n        peak_flow = std::max<long long>(peak_flow, edge_flow[i]);\n        if (cur[i] == cap[i]) {\n            ++saturated;\n        }\n    }\n\n    std::cout << sum_flow << ' ' << peak_flow << ' ' << saturated << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "需要求出环线分流最终每段区间的累计流量 x_i 及各站最终载客数，但按分钟同步推进会产生大量无效轮次，能否改变调度推进顺序以加速收敛？",
+          "brute_force_bottleneck": "同步模拟中，一波客流每分钟只能向前移动 1 站，跨越 N-1 站就需要 N-1 轮全表扫描，造成 O(N^2) 的时间浪费。",
+          "core_insight_walkthrough": "该环线溢出模型具有阿贝尔性质（次序无关性）：无论以何种合法顺序把超载站点的多余人数推向下一站，只要过程终止，每段区间的累计分流量 x_i 与各站终态人数都唯一不变。又因为环上至少存在一个永不向外溢出的站点 m（x_m = 0），当我们改用顺时针顺序原地推进（边扫边把当前站多余人数立刻并入下一站）并连续执行 2 圈时，第 1 圈的 (m+1..N) 与第 2 圈的 (1..m) 恰好构成一条从零流断点出发的完整单向链，因此至多 2 圈必定完全清零所有超载站点！",
+          "pitfalls": [
+            "只跑 1 圈会漏掉站点 N 跨过环尾流回站点 1 后引发的连锁溢出，必须跑满 2 圈（或在某圈无移动时提前退出）。",
+            "同一段区间可能在两圈中各触发一次溢出，edge_flow[i] 必须用 += 累加而不能覆盖赋值。",
+            "使用 std::max 时显式指定 <long long> 或统一类型，防止跨平台编译器类型不匹配。"
+          ],
+          "annotated_code_notes": "维护当前人数 cur、上限 cap 和累计区间分流量 edge_flow；外层循环最多执行 2 圈，内层按 0..n-1 顺序实时将 cur[i] 超出 cap[i] 的部分转给 (i+1)%n 并累加到 edge_flow[i]；两圈结束后单遍统计三项答案。",
+          "pattern_mantra": "溢出分流序无关，顺序顺推破逐轮；跨尾接力只需两圈，原地累加一遍清。"
+        }
+      },
+      {
+        "approach_name": "逐分钟全站同步模拟暴力解",
+        "time_complexity": "O(N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 基础",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0;\n    if (!(std::cin >> n)) {\n        return 0;\n    }\n\n    std::vector<long long> people(n), limit(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> people[i];\n    }\n    for (int i = 0; i < n; ++i) {\n        std::cin >> limit[i];\n    }\n\n    std::vector<long long> send_buf(n, 0);\n    std::vector<long long> seg_acc(n, 0);\n\n    // 严格按题意逐分钟全站同步模拟\n    while (true) {\n        bool has_over = false;\n        for (int i = 0; i < n; ++i) {\n            if (people[i] > limit[i]) {\n                send_buf[i] = people[i] - limit[i];\n                has_over = true;\n            } else {\n                send_buf[i] = 0;\n            }\n        }\n        if (!has_over) {\n            break;\n        }\n        for (int i = 0; i < n; ++i) {\n            if (send_buf[i] > 0) {\n                people[i] -= send_buf[i];\n                int nxt = (i + 1) % n;\n                people[nxt] += send_buf[i];\n                seg_acc[i] += send_buf[i];\n            }\n        }\n    }\n\n    long long total_w = 0;\n    long long max_m = 0;\n    int full_k = 0;\n    for (int i = 0; i < n; ++i) {\n        total_w += seg_acc[i];\n        if (seg_acc[i] > max_m) {\n            max_m = seg_acc[i];\n        }\n        if (people[i] == limit[i]) {\n            ++full_k;\n        }\n    }\n\n    std::cout << total_w << ' ' << max_m << ' ' << full_k << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "直接按照题目描述的同步规则还原每一分钟的站台变化，适合作为小规模子任务的稳妥拿分方案以及大数据的对拍基准程序。",
+          "brute_force_bottleneck": "每次同步转移最多只把客流波前推进 1 站。当全部乘客集中在单一站点且其余站点容量为 1 时，需耗时 N-1 分钟、每分钟遍历 N 站，总操作次数达 O(N^2)，因此只能通过 N <= 1000 的 Subtask 1，在 N >= 80000 的 Subtask 2/3 会超时。",
+          "core_insight_walkthrough": "为严格满足“同一分钟内所有超载站同时转出”的语义，必须使用临时缓冲数组 send_buf：每分钟第一遍扫描算出各站本分钟应转出的人数 send_buf[i] 并判断是否全部平衡；若仍存在超载，第二遍再统一扣除 send_buf[i]、加到 (i+1)%n 并累加到区间流量 seg_acc[i]，避免边改边读串扰分钟边界。",
+          "pitfalls": [
+            "不能在同一循环里直接修改 people[(i+1)%n]，否则下一站会在同一分钟内错误地立刻再转出（虽然总分流量恰好不变，但会破坏逐分钟同步的语义）。",
+            "即使暴力做法也要使用 long long 存 people 和 seg_acc，避免单点客流集中时溢出。"
+          ],
+          "annotated_code_notes": "外层 while 循环模拟每一分钟，内部采用“先快照计算 send_buf，再统一回写 people 与 seg_acc”的两阶段结构；当整轮无任何超载站点时跳出并汇总 W、M、K。",
+          "pattern_mantra": "同步模拟开缓冲，先算转出再回写；小点稳拿基础分，大点对拍验正解。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(a, c):\n    n = len(a)\n    assert len(c) == n and n >= 1\n    assert sum(a) <= sum(c)\n    out = [str(n), \" \".join(map(str, a)), \" \".join(map(str, c))]\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(105000 + cid)\n\n    # Subtask 1: 1 <= N <= 1000, 0 <= a_i <= 1e4, 1 <= c_i <= 1e4\n    if cid == 1:\n        emit([7], [7])\n    elif cid == 2:\n        emit([0, 3, 2, 5, 1], [10, 4, 8, 6, 3])\n    elif cid == 3:\n        n = 200\n        c = [rng.randint(1, 500) for _ in range(n)]\n        tot = sum(c)\n        a = [0] * n\n        # Place heavy surges near ring tail to force wrap-around with exact sum(a) == sum(c)\n        rem = tot\n        spots = [170, 185, 195, 199, 0, 5, 60, 120]\n        for idx, s in enumerate(spots):\n            if idx == len(spots) - 1:\n                take = min(rem, 10000)\n            else:\n                take = min(rem, rng.randint(2000, 9000))\n            a[s] += take\n            rem -= take\n        i = 0\n        while rem > 0:\n            add = min(rem, 10000 - a[i])\n            a[i] += add\n            rem -= add\n            i = (i + 1) % n\n        emit(a, c)\n    elif cid == 4:\n        # Adversarial single-source ring push within Subtask 1\n        n = 1000\n        c = [1] * n\n        c[n - 1] = 10000\n        a = [0] * n\n        a[0] = 10000\n        a[1] = 999\n        emit(a, c)\n\n    # Subtask 2: 1 <= N <= 80000, 0 <= a_i <= 1e6, 1 <= c_i <= 1e6, sum(a) == sum(c)\n    elif cid == 5:\n        n = 5000\n        c = [rng.randint(1, 400) for _ in range(n)]\n        tot = sum(c)\n        a = [0] * n\n        # Concentrate into 200 random stations up to 1e6\n        chosen = rng.sample(range(n), 200)\n        rem = tot\n        for idx, pos in enumerate(chosen):\n            if idx == len(chosen) - 1:\n                add = min(rem, 1000000)\n            else:\n                hi = min(rem, 30000)\n                add = rng.randint(0, hi)\n            a[pos] = add\n            rem -= add\n        p = 0\n        while rem > 0:\n            room = 1000000 - a[p]\n            if room > 0:\n                add = min(rem, room)\n                a[p] += add\n                rem -= add\n            p += 1\n        emit(a, c)\n    elif cid == 6:\n        # Kills O(N^2) synchronous simulation: 79999 minutes x 80000 stations\n        n = 80000\n        a = [0] * n\n        a[0] = n\n        c = [1] * n\n        emit(a, c)\n    elif cid == 7:\n        # Wrap-around full-ring saturation starting at index 55000\n        n = 80000\n        a = [0] * n\n        c = [1] * n\n        a[55000] = 80000\n        # Add structured surges preserving sum(a) == sum(c)\n        for k in range(10):\n            s = (55000 + k * 7000) % n\n            t = (s + 3500) % n\n            a[s] += 50000\n            c[t] += 50000\n        emit(a, c)\n    elif cid == 8:\n        # 160 alternating blocks of 500 with exact saturation & multiple min prefix ties\n        n = 80000\n        a = [0] * n\n        c = [1] * n\n        for b in range(160):\n            base = b * 500\n            amp = 10000 + (b % 7) * 5000\n            for j in range(250):\n                a[base + j] = amp\n                c[base + j] = 10\n            for j in range(250, 500):\n                a[base + j] = 0\n                c[base + j] = amp - 10\n        emit(a, c)\n\n    # Subtask 3: 1 <= N <= 200000, 0 <= a_i <= 1e7, 1 <= c_i <= 1e7, sum(a) <= sum(c)\n    elif cid == 9:\n        # 64-bit long long stress: W ~ 1e17, M ~ 1e12\n        n = 200000\n        half = n // 2\n        a = [10000000] * half + [0] * half\n        c = [1] * half + [10000000] * half\n        emit(a, c)\n    elif cid == 10:\n        # 199999-hop wrap-around across N -> 1 (kills 1-lap bug & O(N^2))\n        n = 200000\n        a = [0] * n\n        c = [1] * n\n        a[120000] = 10000000\n        c[119999] = 10000000\n        emit(a, c)\n    elif cid == 11:\n        # Dense multi-wave with strict inequality sum(a) < sum(c) and varied block lengths\n        n = 200000\n        a = [0] * n\n        c = [1] * n\n        pos = 0\n        blk = 0\n        while pos < n:\n            L = min(n - pos, 400 + (blk * 73) % 300)\n            half = L // 2\n            hi = 200000 + (blk % 11) * 800000\n            slack = 1000 if (blk % 5 == 0) else 0\n            for j in range(half):\n                a[pos + j] = hi\n                c[pos + j] = 50 + (blk % 7) * 10\n            for j in range(half, L):\n                a[pos + j] = 0\n                c[pos + j] = min(10000000, hi + slack)\n            pos += L\n            blk += 1\n        emit(a, c)\n    elif cid == 12:\n        # Exact saturation with 4 tied global minimum prefix sums rotated to non-zero offset\n        n = 200000\n        quarter = n // 4\n        a = [0] * n\n        c = [1] * n\n        shift = 37123\n        for q in range(4):\n            base = q * quarter\n            for j in range(quarter):\n                idx = (base + j + shift) % n\n                if j < quarter // 3:\n                    a[idx] = 6000000\n                    c[idx] = 2000000\n                elif j < 2 * (quarter // 3):\n                    a[idx] = 1000000\n                    c[idx] = 3000000\n                else:\n                    a[idx] = 1000000\n                    c[idx] = 3000000\n        # Balance exact sum(a) == sum(c) on tail slots\n        diff = sum(c) - sum(a)\n        if diff > 0:\n            i = shift\n            while diff > 0:\n                add = min(diff, 10000000 - a[i])\n                a[i] += add\n                diff -= add\n                i = (i + 1) % n\n        elif diff < 0:\n            diff = -diff\n            i = shift\n            while diff > 0:\n                add = min(diff, 10000000 - c[i])\n                c[i] += add\n                diff -= add\n                i = (i + 1) % n\n        emit(a, c)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "code": "USACO_DEC23_B1_1347",
+    "pid": "USACO_DEC23_B1_1347",
+    "slug": "usaco-dec23-b1-1347",
+    "source_uid": "usaco:1347",
+    "source": "international_oi_usaco",
+    "sub_source": "usaco_bronze",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 1,
+    "node_code": "p1_04_enum_optimize",
+    "secondary_node_codes": [
+      "p1_05_simulation",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 990,
+    "title": "拐杖糖盛宴",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "枚举优化",
+      "暴力剪枝",
+      "模拟",
+      "复杂度分析"
+    ],
+    "content_md": "## 题目描述\n\n农场主约翰有 $N$ 头爱吃甜食的奶牛，编号依次为 $1, 2, \\dots, N$，第 $i$ 头奶牛的初始身高为 $h_i$。他准备了 $M$ 根拐杖糖，按顺序编号为 $1, 2, \\dots, M$，第 $j$ 根拐杖糖的高度为 $c_j$。\n\n约翰会按输入顺序逐一喂给奶牛们这 $M$ 根拐杖糖。每当拿出一根高度为 $c_j$ 的拐杖糖时，他会将其竖直悬挂，使糖果底端恰好接触地面（即最初占据高度区间 $[0, c_j]$）。接着，所有奶牛按编号 $1, 2, \\dots, N$ 的顺序依次上前啃食这根拐杖糖：\n\n- 当第 $i$ 头奶牛上前时，如果这根拐杖糖的剩余部分最低端已经达到或高于它当前的身高 $h_i$，则它够不到任何糖果，什么也吃不到；\n- 否则，它会吃掉从当前剩余糖果最低端一直到其身高 $h_i$ 为止的所有部分（当然不能超过拐杖糖顶端 $c_j$）。\n- 被吃掉底部后，剩余的拐杖糖会**保持悬挂在原位，不会落回地面**。\n\n在一根拐杖糖让所有 $N$ 头奶牛依次轮完之后，**每头奶牛的身高都会增加自己在本轮中吃掉的拐杖糖长度**。随后约翰挂出下一根拐杖糖，所有奶牛再次从 $1$ 号奶牛开始重复上述过程。\n\n请你计算当全部 $M$ 根拐杖糖都喂完后，每头奶牛的最终身高。\n\n## 输入格式\n\n第一行包含两个正整数 $N$ 和 $M$，分别表示奶牛数量和拐杖糖数量。\n\n第二行包含 $N$ 个正整数 $h_1, h_2, \\dots, h_N$，表示每头奶牛的初始身高。\n\n第三行包含 $M$ 个正整数 $c_1, c_2, \\dots, c_M$，表示每根拐杖糖的高度。\n\n## 输出格式\n\n输出共 $N$ 行，第 $i$ 行包含一个整数，表示全部喂食结束后第 $i$ 头奶牛的最终身高。\n\n## 样例说明\n\n**样例 1 解释**：\n\n第一根拐杖糖高度为 $6$：\n- 第 $1$ 头奶牛身高为 $3$，吃掉 $[0, 3]$ 共 $3$ 单位，糖果剩余 $[3, 6]$；\n- 第 $2$ 头奶牛身高为 $2 < 3$，吃不到任何部分；\n- 第 $3$ 头奶牛身高为 $5$，吃掉 $[3, 5]$ 共 $2$ 单位，糖果剩余 $[5, 6]$ 未被吃完。\n本轮结束后，三头奶牛长高为 $[3+3, 2+0, 5+2] = [6, 2, 7]$。\n\n第二根拐杖糖高度为 $1$，第 $1$ 头奶牛直接吃掉全部 $[0, 1]$，最终身高变为 $[7, 2, 7]$。\n\n**样例 2 解释**：\n\n初始身高 $[3, 2, 5, 4]$：\n- 第 $1$ 根糖（高 $4$）：第 $1$ 头吃 $[0, 3]$ 得 $3$，第 $3$ 头吃 $[3, 4]$ 得 $1$，本轮结束后身高变为 $[6, 2, 6, 4]$（注意本轮内第 $1$ 头尚未长高，故第 $3$ 头仍可吃到 $[3, 4]$）；\n- 第 $2$ 根糖（高 $8$）：第 $1$ 头吃 $[0, 6]$ 得 $6$，此后糖底已升至 $6$，第 $3$ 头（高 $6$）与其余奶牛都吃不到，身高变为 $[12, 2, 6, 4]$；\n- 第 $3$ 根糖（高 $2$）：第 $1$ 头吃完整个 $[0, 2]$ 得 $2$，最终身高为 $[14, 2, 6, 4]$。\n\n## 数据范围\n\n对于全部测试数据，满足 $1 \\le h_i, c_j \\le 10^9$。\n\n| 子任务 | 分值 | 数据范围 |\n| :---: | :---: | :--- |\n| Subtask 1 | $40$ | $1 \\le N, M \\le 10^3$ |\n| Subtask 2 | $60$ | $1 \\le N, M \\le 2 \\times 10^5$ |\n\n注意：奶牛的最终身高可能超过 32 位有符号整数上限，请务必使用 64 位整数类型（如 C++ 中的 `long long`）。\n",
+    "samples": [
+      {
+        "input": "3 2\n3 2 5\n6 1\n",
+        "output": "7\n2\n7\n"
+      },
+      {
+        "input": "4 3\n3 2 5 4\n4 8 2\n",
+        "output": "14\n2\n6\n4\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "早停剪枝模拟与倍增复杂度分析",
+        "time_complexity": "O(N log V + M)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p1_05_simulation",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0, m = 0;\n    if (!(std::cin >> n >> m)) {\n        return 0;\n    }\n\n    std::vector<long long> cow(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> cow[i];\n    }\n\n    // 逐根喂食并在糖果被彻底吃完时立刻 break 早停\n    for (int j = 0; j < m; ++j) {\n        long long cane = 0;\n        std::cin >> cane;\n        long long floor_h = 0;\n\n        for (int i = 0; i < n; ++i) {\n            if (cow[i] > floor_h) {\n                long long reach = (cow[i] < cane) ? cow[i] : cane;\n                cow[i] += reach - floor_h;\n                floor_h = reach;\n                if (floor_h >= cane) {\n                    break;\n                }\n            }\n        }\n    }\n\n    for (int i = 0; i < n; ++i) {\n        std::cout << cow[i] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "共 M 根高度为 c_j 的拐杖糖依次悬挂于 [0, c_j]，N 头奶牛按固定顺序 1..N 吃掉高度不高于自身身高的剩余底部糖果；每根糖轮完后奶牛按各自所吃长度增高，求最终身高数组。",
+          "brute_force_bottleneck": "如果不做任何剪枝，每根拐杖糖都遍历全部 N 头奶牛，时间复杂度为 O(NM)。当 N = M = 2e5 时计算量高达 4e10，必然超时。",
+          "core_insight_walkthrough": "只需在糖果被吃完（当前剩余底端 floor_h >= cane）时立即 break 退出内层循环！看起来只是加了一行剪枝，为何复杂度骤降至 O(N log V + M)？关键在于观察第 1 头奶牛 cow[0]：只要某根糖没有被第 1 头奶牛独自吃完（即内层循环会继续往后扫描），就必然满足 cow[0] < cane，从而第 1 头奶牛吃掉了完整的 [0, cow[0]]，本轮结束后其身高直接翻倍为 2 * cow[0]！因为初始 cow[0] >= 1 而任何糖果高度不超过 V = 10^9，第 1 头奶牛至多翻倍 ceil(log2(10^9)) = 30 次后身高就会超过 10^9，此后所有剩余糖果都会在第 1 头奶牛处 O(1) 吃完并立刻 break。此外，原地更新 cow[i] 不会影响本轮后续奶牛，因为后续奶牛只与 floor_h（由旧身高决定）比较。",
+          "pitfalls": [
+            "第 1 头奶牛在吃下大量高度为 10^9 的糖果后，身高可达 2e14，必须用 64 位整数 long long 存储 cow[i]。",
+            "floor_h 必须使用更新前的旧身高 reach = min(cow[i], cane) 来推进，不能误用长高后的新身高覆盖 floor_h。",
+            "忘记加 if (floor_h >= cane) break 会直接退化为 O(NM) 超时。"
+          ],
+          "annotated_code_notes": "读入奶牛初始身高数组 cow，随后边读入每根糖果高度 cane 边模拟；维护剩余底端 floor_h，若 cow[i] > floor_h 则计算本次可吃上界 reach 并原地加上增量，一旦 floor_h >= cane 立即 break。",
+          "pattern_mantra": "吃完立刻早停跳，首牛未饱必翻倍；三十轮后破十亿，朴素剪枝即正解。"
+        }
+      },
+      {
+        "approach_name": "静态链表维护严格前缀递增活跃奶牛（惰性淘汰）",
+        "time_complexity": "O(N + M + K log V)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 1 进阶",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p1_04_enum_optimize",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 2,
+        "std_code": "#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0, m = 0;\n    if (!(std::cin >> n >> m)) {\n        return 0;\n    }\n\n    std::vector<long long> h(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> h[i];\n    }\n\n    // 预处理构建严格前缀递增奶牛的静态单向链表，过滤掉永远吃不到的奶牛\n    std::vector<int> nxt(n, -1);\n    int head = 0;\n    int tail = 0;\n    long long init_max = h[0];\n    for (int i = 1; i < n; ++i) {\n        if (h[i] > init_max) {\n            nxt[tail] = i;\n            tail = i;\n            init_max = h[i];\n        }\n    }\n\n    // 流式读入每根拐杖糖，仅遍历活跃链表，并在长高后被前牛超越时 O(1) 惰性摘链\n    for (int j = 0; j < m; ++j) {\n        long long c = 0;\n        std::cin >> c;\n        long long eaten = 0;\n        long long pre_max = 0;\n        long long post_max = 0;\n        int prev = -1;\n        int cur = head;\n\n        while (cur != -1 && eaten < c) {\n            if (h[cur] <= pre_max) {\n                nxt[prev] = nxt[cur];\n                cur = nxt[cur];\n                continue;\n            }\n            long long old_h = h[cur];\n            pre_max = old_h;\n            long long top = (old_h < c) ? old_h : c;\n            if (top > eaten) {\n                h[cur] += top - eaten;\n                eaten = top;\n            }\n            if (h[cur] <= post_max) {\n                nxt[prev] = nxt[cur];\n                cur = nxt[cur];\n            } else {\n                post_max = h[cur];\n                prev = cur;\n                cur = nxt[cur];\n            }\n        }\n    }\n\n    for (int i = 0; i < n; ++i) {\n        std::cout << h[i] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在拐杖糖喂食过程中，如果某头奶牛前面存在一头不比它矮的奶牛，那么它永远不可能吃到任何糖果。能否直接跳过这些“被遮挡”的无效奶牛？",
+          "brute_force_bottleneck": "即便使用早停剪枝，若前 30 轮里第 1 头奶牛都很矮而后面夹杂着十几万头同样矮的奶牛，每轮仍需把十几万头奶牛白白扫一遍，常数仍受 N 支配。",
+          "core_insight_walkthrough": "如果存在下标 i < t 且 h[i] >= h[t]，则任意时刻轮到第 t 头奶牛之前，第 i 头奶牛已经把糖果底端吃到了至少 min(h[i], c) >= min(h[t], c)，故第 t 头奶牛永远吃不到糖；且由于 h[i] 只增不减，这一支配关系永久成立。记 K 为初始满足严格前缀递增的活跃奶牛数（1 <= K <= N），V = max(c_j) <= 10^9 为拐杖糖高度上界。我们先用一次 O(N) 预处理筛选出这 K 头活跃奶牛并用静态单向链表 nxt[] 串联；随后流式读入每根糖果高度 c，仅沿链表遍历，并同步维护本轮长高前的前缀最大值 pre_max 与长高后的前缀最大值 post_max：若当前奶牛旧身高 <= pre_max（已被前几轮长高的前牛超越），直接 O(1) 摘链跳过；否则先按旧身高吃糖长高，若长高后新身高 <= post_max，说明从下一轮起它也永久被前牛支配，立刻 O(1) 摘链淘汰。复杂度分析：预处理建链 O(N)；每根糖果在头节点 O(1) 判停共 O(M)；每个活跃节点至多被摘链淘汰一次共 O(K)；凡是未在头节点吃完而继续向后遍历的轮次，必有头节点吃满自身身高并在本轮翻倍，因初始身高 >= 1 且 c_j <= V，此类向后穿透轮次至多发生 ceil(log2 V) <= 30 次，每次至多扫描当前存活的不超过 K 个节点，共 O(K log V)。综合总时间复杂度为 O(N + M + K log V)；且由于拐杖糖采用流式读入，仅需长度 N 的 h 与 nxt 数组，空间复杂度严格为 O(N)。",
+          "pitfalls": [
+            "绝不能用同一轮中前牛“长高后”的身高 post_max 去阻挡本轮后牛吃糖，因为题目规定整轮结束后才统一长高；本轮能否吃糖必须只看 pre_max 与 eaten。",
+            "由于第 1 头奶牛（head）永远不会被淘汰，任何摘链操作发生时前驱 prev 必然有效（prev >= 0），不会出现空指针越界。",
+            "不要用 std::vector::erase 代替静态链表摘链，否则在大 K 严格递增场景下会退化为 O(K^2)；同时务必全程使用 long long 存储身高、eaten、pre_max 与 post_max。"
+          ],
+          "annotated_code_notes": "先用 O(N) 扫描构造严格递增前缀最大值静态链表 nxt（无需存储全部 M 根糖果）；主循环流式读入每根糖果高度 c，从 head 出发在 eaten < c 条件下遍历链表，分别利用 pre_max（本轮前已淘汰）和 post_max（本轮后被超越）以 O(1) 摘除永久失效节点。",
+          "pattern_mantra": "前高遮后永无份，静态链表留精英；前后双最严区分，被超即摘快如风。"
+        }
+      },
+      {
+        "approach_name": "无剪枝两阶段全量扫描暴力解",
+        "time_complexity": "O(NM)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 1 基础",
+        "required_node_codes": [
+          "p0_09_nested_control",
+          "p1_03_array_string",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::ios::sync_with_stdio(false);\n    std::cin.tie(nullptr);\n\n    int n = 0, m = 0;\n    if (!(std::cin >> n >> m)) {\n        return 0;\n    }\n\n    std::vector<long long> height(n);\n    for (int i = 0; i < n; ++i) {\n        std::cin >> height[i];\n    }\n    std::vector<long long> candy(m);\n    for (int j = 0; j < m; ++j) {\n        std::cin >> candy[j];\n    }\n\n    // 朴素全量两阶段模拟：不剪枝扫遍全部奶牛，先记录增量再统一长高\n    std::vector<long long> gain(n, 0);\n    for (int j = 0; j < m; ++j) {\n        long long bottom = 0;\n        long long top_limit = candy[j];\n        for (int i = 0; i < n; ++i) {\n            if (height[i] > bottom && bottom < top_limit) {\n                long long upper = std::min<long long>(height[i], top_limit);\n                gain[i] = upper - bottom;\n                bottom = upper;\n            } else {\n                gain[i] = 0;\n            }\n        }\n        for (int i = 0; i < n; ++i) {\n            height[i] += gain[i];\n        }\n    }\n\n    for (int i = 0; i < n; ++i) {\n        std::cout << height[i] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "忠实还原“每头奶牛依次尝试吃糖，记录每头牛本轮吃掉的长度，整轮全部结束后再统一长高”的原始过程，稳拿小规模子任务分数。",
+          "brute_force_bottleneck": "内层循环对每根拐杖糖都无条件扫描全部 N 头奶牛，且每轮执行两次 O(N) 循环（一次算 gain，一次回写 height），总复杂度严格为 O(NM)。在 N, M <= 1000 时仅约 2e6 次运算可秒过 Subtask 1，但在 N, M = 2e5 时达 8e10 次运算必然超时。",
+          "core_insight_walkthrough": "用独立数组 gain[i] 保存本轮第 i 头奶牛吃到的糖果长度，第一重内循环维护当前剩余底部高度 bottom，只读取旧身高 height[i] 计算 gain[i]；全部 N 头奶牛结算完毕后再执行第二重内循环统一令 height[i] += gain[i]，语义绝对清晰无误。",
+          "pitfalls": [
+            "每轮开始时若某头奶牛没吃到糖，必须将 gain[i] 清零，防止残留上一根糖果的增量。",
+            "调用 std::min 时显式使用 std::min<long long> 并保证 height 与 candy 均为 long long。"
+          ],
+          "annotated_code_notes": "读入 height 和 candy 数组并预分配复用数组 gain；外层遍历 m 根拐杖糖，内层第一遍按旧身高计算各牛增量并推进 bottom，第二遍统一回写 height[i] += gain[i]。",
+          "pattern_mantra": "逐糖扫牛存增量，轮末统一加身高；语义直白零差错，小档稳过当标尺。"
+        }
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(h, c):\n    assert 1 <= len(h) <= 200000 and 1 <= len(c) <= 200000\n    sys.stdout.write(f\"{len(h)} {len(c)}\\n\")\n    sys.stdout.write(\" \".join(map(str, h)) + \"\\n\")\n    sys.stdout.write(\" \".join(map(str, c)) + \"\\n\")\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(134700 + cid)\n\n    # Subtask 1: 1 <= N, M <= 1000\n    if cid == 1:\n        emit([1], [1000000000])\n    elif cid == 2:\n        emit([1000000000], [5, 10, 100, 1000000000, 1])\n    elif cid == 3:\n        h = [100, 90, 80, 70, 60, 50, 40, 30, 20, 10]\n        c = [50, 150, 300, 10, 500, 1000, 7, 999999999, 1, 200]\n        emit(h, c)\n    elif cid == 4:\n        n, m = 200, 200\n        h = [rng.randint(1, 50000) for _ in range(n)]\n        c = [rng.randint(1, 100000) for _ in range(m)]\n        emit(h, c)\n    elif cid == 5:\n        # Subtask 1 boundary N=M=1000 with exponential doubling + overtaking\n        n, m = 1000, 1000\n        h = [1] * n\n        h[0] = 2\n        for k in range(1, 29):\n            h[k * 30] = min(1000000000, (1 << k) + 1)\n        h[n - 1] = 1000000000\n        c = [rng.randint(1, 20000) if i < 80 else (1000000000 if i % 2 == 0 else 100000) for i in range(m)]\n        emit(h, c)\n\n    # Subtask 2: 1 <= N, M <= 200000\n    elif cid == 6:\n        # Exact 30-step doubling + 64-bit overflow stress + kills O(NM)\n        n, m = 200000, 200000\n        h = [1] * n\n        h[n - 1] = 1000000000\n        c = []\n        cur = 1\n        for _ in range(30):\n            c.append(min(1000000000, cur + 1))\n            cur = min(1000000000, cur * 2)\n        while len(c) < m:\n            c.append(1000000000)\n        emit(h, c)\n    elif cid == 7:\n        # Dominated herd: cow 0 huge, rest strictly smaller; kills O(NM)\n        n, m = 200000, 200000\n        h = [1000000000] + [999999990 if (i % 2 == 0) else 999999989 for i in range(1, n)]\n        c = [1000000000 if (i % 3 != 0) else 500000000 for i in range(m)]\n        emit(h, c)\n    elif cid == 8:\n        # Staircase of 30 active cows interleaved with 6000 dominated cows each\n        n, m = 200000, 200000\n        h = [1] * n\n        for k in range(30):\n            idx = k * 6500\n            if idx < n:\n                h[idx] = min(1000000000, (1 << k))\n        h[n - 1] = 1000000000\n        c = [min(1000000000, (1 << (i % 30)) + 3) if i < 60 else 1000000000 for i in range(m)]\n        emit(h, c)\n    elif cid == 9:\n        # All cows equal height 1 initially -> tests equality dominance & 64-bit growth\n        n, m = 150000, 150000\n        h = [1] * n\n        c = [1000000000 if (i < 40 or i % 2 == 0) else 1 for i in range(m)]\n        emit(h, c)\n    elif cid == 10:\n        # Irregular random Subtask 2 fuzz case (N, M > 1000)\n        n, m = 1050, 1050\n        h = [rng.randint(1, 10000) for _ in range(n)]\n        c = [rng.randint(1, 10000) for _ in range(m)]\n        emit(h, c)\n    elif cid == 11:\n        # Single gigantic cane with 100-step ascending ramp across N=200000\n        n, m = 200000, 1\n        h = [1 + (i // 2000) * 8000000 for i in range(n)]\n        c = [1000000000]\n        emit(h, c)\n    elif cid == 12:\n        # Large-K + Large-M Hack case: N=200000, M=200000, K=40000 strictly increasing active cows\n        # strided across the full array (h[5*i] = i+1) so O(K*M) = 8e9 cache-thrashing ops TLEs\n        # and multi-round lazy unlinking is stressed within the 250KB DEFLATE ZIP cap\n        n, m = 200000, 200000\n        k_active = 40000\n        h = [1] * n\n        for i in range(k_active):\n            h[i * 5] = i + 1\n        c = [1000000000] * m\n        emit(h, c)\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 60,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]
