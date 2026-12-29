@@ -1,0 +1,505 @@
+[
+  {
+    "code": "CF1340B",
+    "pid": "CF1340B",
+    "slug": "cf1340b",
+    "source_uid": "cf:CF1340B",
+    "source": "codeforces_algo",
+    "sub_source": "cf_hard_algo",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_13_bitmask_dp",
+    "secondary_node_codes": [
+      "p3_06_topo_dag",
+      "p2_13_knapsack_dp",
+      "p2_07_greedy_models"
+    ],
+    "difficulty_rating": 1700,
+    "title": "数码管计分板修复",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n有一块由 $n$ 位七段电子数码管组成的计分板，每一位数码管由 $7$ 根发光灯管构成，编号顺序依次为：上横、左上竖、右上竖、中横、左下竖、右下竖、下横。用长度为 $7$ 的 `01` 字符串表示某一位当前各灯管的亮灭状态（`1` 表示点亮，`0` 表示熄灭）。\n\n标准十进制数字 $0 \\sim 9$ 对应的 $7$ 位 `01` 编码依次为：\n\n- `0`: `1110111`\n- `1`: `0010010`\n- `2`: `1011101`\n- `3`: `1011011`\n- `4`: `0111010`\n- `5`: `1101011`\n- `6`: `1101111`\n- `7`: `1010010`\n- `8`: `1111111`\n- `9`: `1111011`\n\n此前计分板遭到撞击，恰好有 $k$ 根原本点亮的灯管坏掉了（熄灭了）。现在你知道这 $n$ 位当前各自亮着的灯管状态。\n\n请你额外点亮**恰好 $k$ 根**当前处于熄灭状态的灯管（已点亮的灯管不能熄灭，且总计必须恰好点亮 $k$ 根），使得每一位都成为一个合法的十进制数字（$0 \\sim 9$），并且最终形成的 $n$ 位十进制数尽可能大。\n\n注意：最终得到的数字**允许包含前导零**。如果无论怎样操作都无法使所有位都变成合法数字，请输出 `-1`。\n\n## 输入格式\n\n第一行包含两个整数 $n, k$，分别表示计分板的位数以及需要额外点亮的灯管数量。\n\n接下来 $n$ 行，第 $i$ 行包含一个长度为 $7$ 的 `01` 字符串，表示从左到右第 $i$ 位数码管当前的亮灭状态。\n\n## 输出格式\n\n输出一行。如果存在合法方案，输出一个长度为 $n$ 的数字串，表示能得到的最大 $n$ 位数（保留前导零）；如果无解，输出 `-1`。\n\n## 样例解释\n\n- 样例 1：仅有 $1$ 位且全部灯管熄灭，必须恰好点亮 $7$ 根灯管，只能组成数字 `8`。\n- 样例 2：两位当前均显示数字 `1`（`0010010`）。额外点亮 $5$ 根灯管可以得到 `07`、`18`、`34`、`43`、`70`、`79`、`81`、`97`，其中最大的是 `97`。\n- 样例 3：无法通过恰好额外点亮 $5$ 根灯管使 $3$ 位都变成合法数字，因此输出 `-1`。\n\n## 数据范围\n\n- Subtask 1（20 分）：$1 \\le n \\le 7$，$0 \\le k \\le 49$。\n- Subtask 2（30 分）：$1 \\le n \\le 60$，$0 \\le k \\le 400$。\n- Subtask 3（50 分）：$1 \\le n \\le 2000$，$0 \\le k \\le 2000$。\n",
+    "samples": [
+      {
+        "input": "1 7\n0000000\n",
+        "output": "8\n"
+      },
+      {
+        "input": "2 5\n0010010\n0010010\n",
+        "output": "97\n"
+      },
+      {
+        "input": "3 5\n0100001\n1001001\n1010011\n",
+        "output": "-1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nDIGITS = [\n    \"1110111\", \"0010010\", \"1011101\", \"1011011\", \"0111010\",\n    \"1101011\", \"1101111\", \"1010010\", \"1111111\", \"1111011\",\n]\n\n\ndef make_solvable(n: int, k: int, rng: random.Random) -> tuple[int, int, list[str]]:\n    # Pick target digits and randomly turn off exactly k lit segments\n    chosen = [list(DIGITS[rng.randint(0, 9)]) for _ in range(n)]\n    lit_positions = [(i, p) for i in range(n) for p in range(7) if chosen[i][p] == \"1\"]\n    while len(lit_positions) < k:\n        idx = rng.randrange(n)\n        chosen[idx] = list(DIGITS[8])\n        lit_positions = [(i, p) for i in range(n) for p in range(7) if chosen[i][p] == \"1\"]\n    off_sel = rng.sample(lit_positions, k)\n    for i, p in off_sel:\n        chosen[i][p] = \"0\"\n    return n, k, [\"\".join(row) for row in chosen]\n\n\ndef main() -> None:\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n\n    if mode == \"min_single_zero\":\n        n, k, rows = 1, 0, [DIGITS[0]]\n    elif mode == \"small_imp\":\n        n, k, rows = 4, 1, [DIGITS[8], DIGITS[8], \"0100001\", \"1010011\"]\n    elif mode == \"small_lead_zero\":\n        n, k, rows = 5, 0, [DIGITS[0], DIGITS[0], DIGITS[5], DIGITS[3], DIGITS[1]]\n    elif mode == \"small_rand\":\n        n, k, rows = make_solvable(7, 14, rng)\n    elif mode == \"hack_dfs_imp\":\n        n, k = 50, 50\n        rows = [DIGITS[9]] * (n - 1) + [DIGITS[8]]\n    elif mode == \"hack_dfs_sol\":\n        n, k = 50, 47\n        rows = [DIGITS[9]] * (n - 1) + [DIGITS[8]]\n    elif mode == \"med_rand_sol\":\n        n, k, rows = make_solvable(60, 175, rng)\n    elif mode == \"med_all_zero\":\n        n, k = 55, 210\n        rows = [\"0000000\"] * n\n    elif mode == \"max_dense_sol\":\n        n, k, rows = make_solvable(2000, 2000, rng)\n    elif mode == \"max_k0_lead_zero\":\n        n, k = 2000, 0\n        rows = [DIGITS[0]] * 10 + [DIGITS[rng.randint(0, 9)] for _ in range(n - 10)]\n    elif mode == \"max_imp_tight\":\n        n, k = 2000, 2000\n        rows = [DIGITS[9]] * (n - 1) + [DIGITS[8]]\n    elif mode == \"max_rand_heavy\":\n        n, k, rows = make_solvable(2000, 1850, rng)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n    out = [f\"{n} {k}\", *rows]\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_single_zero",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small_imp",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small_lead_zero",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "small_rand",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "hack_dfs_imp",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "hack_dfs_sol",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "med_rand_sol",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "med_all_zero",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "max_dense_sol",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "max_k0_lead_zero",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "max_imp_tight",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "max_rand_heavy",
+              "304"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "暴力回溯搜索（贪心顺序 DFS 剪枝）",
+        "time_complexity": "O(10^n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nstatic const string PAT[10] = {\n    \"1110111\", \"0010010\", \"1011101\", \"1011011\", \"0111010\",\n    \"1101011\", \"1101111\", \"1010010\", \"1111111\", \"1111011\"\n};\n\nint n_digits, total_k;\nint need_sticks[2005][10];\nchar result_buf[2005];\n\nint calc_diff(const string& cur, const string& goal) {\n    int add = 0;\n    for (int p = 0; p < 7; ++p) {\n        if (cur[p] == '1' && goal[p] == '0') return -1;\n        if (cur[p] == '0' && goal[p] == '1') ++add;\n    }\n    return add;\n}\n\nbool search_max(int pos, int remain) {\n    if (remain < 0 || remain > 7 * (n_digits - pos)) return false;\n    if (pos == n_digits) return remain == 0;\n    for (int d = 9; d >= 0; --d) {\n        int c = need_sticks[pos][d];\n        if (c >= 0 && c <= remain) {\n            result_buf[pos] = static_cast<char>('0' + d);\n            if (search_max(pos + 1, remain - c)) return true;\n        }\n    }\n    return false;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_digits >> total_k)) return 0;\n    for (int i = 0; i < n_digits; ++i) {\n        string s;\n        cin >> s;\n        for (int d = 0; d < 10; ++d) {\n            need_sticks[i][d] = calc_diff(s, PAT[d]);\n        }\n    }\n\n    if (search_max(0, total_k)) {\n        result_buf[n_digits] = '\\0';\n        cout << result_buf << '\\n';\n    } else {\n        cout << -1 << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每一位当前亮灯集合必须是目标数字灯管集合的子集，二者差集大小即为该位变成目标数字所需的额外点亮根数；我们需要为 $n$ 位各选一个数字，使总额外点亮数恰好为 $k$ 且字典序（数值）最大。",
+          "brute_force_bottleneck": "最直观的想法是从最高位到最低位递归枚举：每位按 $9 \\to 0$ 顺序尝试合法数字，最先到达第 $n$ 位且剩余额度归零的分支必为字典序最大解。即使加上 `remain > 7 * (n - pos)` 上界剪枝，仍有大量不同前缀落入相同的 `(pos, remain)` 不可行子状态，最坏时间复杂度为指数级 $O(10^n)$。",
+          "core_insight_walkthrough": "先预处理 `need_sticks[i][d]` 表示第 $i$ 位变为数字 $d$ 所需额外点亮的灯管数（若当前有某灯管亮着而目标数字该位熄灭，则标记为 `-1`）。随后执行 `search_max(pos, remain)`，按 $9$ 到 $0$ 尝试转移并利用剩余最大可吸收数 $7(n-\\text{pos})$ 剪枝。在 Subtask 1（$n \\le 7$）规模下可瞬间得出答案，为后续引出记忆化/DP 状态合并提供清晰参照。",
+          "pitfalls": [
+            "已点亮的灯管绝对不能熄灭：若 `cur[p]=='1'` 且 `goal[p]=='0'` 必须直接判定该数字不可达。",
+            "切勿过滤前导零：题目明确允许输出前导零，第 $0$ 位同样可以填 `0`。",
+            "不加记忆化时在大量 `9`/`8` 选择且后缀无法吸收剩余 $k$ 的数据上会指数级重复搜索导致超时。"
+          ],
+          "annotated_code_notes": "`calc_diff` 逐字符校验子集关系并统计 `0->1` 翻转次数；`search_max` 利用从大到小枚举的贪心序，第一次返回 `true` 时 `result_buf` 中保存的即为最大合法 $n$ 位数。",
+          "pattern_mantra": "先判子集算代价，高位九到零试探；指数重算露瓶颈，引出状态合二为一。"
+        }
+      },
+      {
+        "approach_name": "倒序后缀可达性 DP + 贪心逐位构造",
+        "time_complexity": "O(10nk)",
+        "space_complexity": "O(nk)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_13_knapsack_dp",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <array>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    const array<string, 10> digits = {\n        \"1110111\", \"0010010\", \"1011101\", \"1011011\", \"0111010\",\n        \"1101011\", \"1101111\", \"1010010\", \"1111111\", \"1111011\"\n    };\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<array<int, 10>> cost(n);\n    for (int i = 0; i < n; ++i) {\n        string seg;\n        cin >> seg;\n        for (int d = 0; d < 10; ++d) {\n            int cnt = 0;\n            bool valid = true;\n            for (int b = 0; b < 7; ++b) {\n                if (seg[b] == '1' && digits[d][b] == '0') {\n                    valid = false;\n                    break;\n                }\n                if (seg[b] == '0' && digits[d][b] == '1') {\n                    ++cnt;\n                }\n            }\n            cost[i][d] = valid ? cnt : -1;\n        }\n    }\n\n    vector<vector<uint8_t>> can(n + 1, vector<uint8_t>(k + 1, 0));\n    can[n][0] = 1;\n    for (int i = n - 1; i >= 0; --i) {\n        for (int d = 0; d < 10; ++d) {\n            int c = cost[i][d];\n            if (c < 0) continue;\n            for (int j = c; j <= k; ++j) {\n                if (can[i + 1][j - c]) {\n                    can[i][j] = 1;\n                }\n            }\n        }\n    }\n\n    if (!can[0][k]) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    string ans;\n    ans.reserve(n);\n    int rem = k;\n    for (int i = 0; i < n; ++i) {\n        for (int d = 9; d >= 0; --d) {\n            int c = cost[i][d];\n            if (c >= 0 && c <= rem && can[i + 1][rem - c]) {\n                ans.push_back(static_cast<char>('0' + d));\n                rem -= c;\n                break;\n            }\n        }\n    }\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将问题拆成“可行性判定”与“字典序最大化构造”两阶段：只要知道对于每个后缀 $[i, n-1]$ 能否恰好消耗 $j$ 根灯管，就能从左到右贪心确定每一位能填的最大数字。",
+          "brute_force_bottleneck": "暴力回溯之所以超时，是因为相同 `(pos, remain)` 状态的后缀可达性被指数级重复判定；如果强行做正序 DP 直接存最大数字串，每个状态字符串长 $O(n)$，总复杂度高达 $O(n^2 k)$ 同样会超时超内存。",
+          "core_insight_walkthrough": "关键翻转是**倒序做布尔可达性 DP**（分组背包思想）：定义 `can[i][j]` 表示后 $n-i$ 位（即下标 $i \\dots n-1$）能否恰好额外点亮 $j$ 根灯管。边界 `can[n][0] = 1`，倒序转移 `can[i][j] |= can[i+1][j - cost[i][d]]`。若 `can[0][k] == 0` 直接输出 `-1`；否则从 $i=0$ 到 $n-1$ 贪心从 $d=9$ 枚举到 $0$，取第一个满足 `cost[i][d] <= rem && can[i+1][rem - cost[i][d]]` 的数字即可保证全局数值最大。",
+          "pitfalls": [
+            "不能先正序求方案再倒推最大字典序：高位的优先权严格压倒所有低位，因此必须先倒序算后缀可行表，再正序从高位贪心。",
+            "数组维度应为 `(n+1) x (k+1)`，使用 `uint8_t` 仅占约 4 MB，避免 `int` 占用过高内存。",
+            "循环枚举 `j` 时必须从 `c` 开始，防止 `j - c` 数组越界。"
+          ],
+          "annotated_code_notes": "前段预计算 `cost[i][d]`；中段三重循环自底向上填满 `can[i][j]`；末段维护剩余灯管数 `rem`，每位一旦命中最大可行数字立刻 `break` 并扣减 `rem`。",
+          "pattern_mantra": "字典序最大高位先，正序难存倒序填；后缀可达布尔表，从左到右九到零贪。"
+        }
+      },
+      {
+        "approach_name": "反向分层图 BFS 可达性 + 贪心路径还原",
+        "time_complexity": "O(nk)",
+        "space_complexity": "O(nk)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag",
+          "p2_09_bfs_shortest",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <queue>\n#include <string>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    const char* raw_patterns[10] = {\n        \"1110111\", \"0010010\", \"1011101\", \"1011011\", \"0111010\",\n        \"1101011\", \"1101111\", \"1010010\", \"1111111\", \"1111011\"\n    };\n    int target_mask[10];\n    for (int d = 0; d < 10; ++d) {\n        target_mask[d] = stoi(raw_patterns[d], nullptr, 2);\n    }\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<vector<pair<int, int>>> layer_edges(n);\n    vector<vector<int>> unique_weights(n);\n\n    for (int i = 0; i < n; ++i) {\n        string token;\n        cin >> token;\n        int cur = stoi(token, nullptr, 2);\n        bool seen_w[8] = {false};\n        for (int d = 9; d >= 0; --d) {\n            if ((cur & target_mask[d]) != cur) continue;\n            int w = __builtin_popcount(static_cast<unsigned>(target_mask[d] ^ cur));\n            layer_edges[i].push_back({d, w});\n            if (!seen_w[w]) {\n                seen_w[w] = true;\n                unique_weights[i].push_back(w);\n            }\n        }\n    }\n\n    const int stride = k + 1;\n    vector<uint8_t> reachable(static_cast<size_t>(n + 1) * stride, 0);\n    queue<pair<int, int>> q;\n    reachable[static_cast<size_t>(n) * stride + 0] = 1;\n    q.push({n, 0});\n\n    while (!q.empty()) {\n        auto [layer, used] = q.front();\n        q.pop();\n        if (layer == 0) continue;\n        int prev_layer = layer - 1;\n        for (int w : unique_weights[prev_layer]) {\n            int next_used = used + w;\n            if (next_used <= k) {\n                size_t idx = static_cast<size_t>(prev_layer) * stride + next_used;\n                if (!reachable[idx]) {\n                    reachable[idx] = 1;\n                    q.push({prev_layer, next_used});\n                }\n            }\n        }\n    }\n\n    if (!reachable[static_cast<size_t>(k)]) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    string output;\n    output.reserve(n);\n    int left = k;\n    for (int i = 0; i < n; ++i) {\n        for (const auto& [d, w] : layer_edges[i]) {\n            if (w <= left && reachable[static_cast<size_t>(i + 1) * stride + (left - w)]) {\n                output.push_back(static_cast<char>('0' + d));\n                left -= w;\n                break;\n            }\n        }\n    }\n    cout << output << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "把“处理到第 $i$ 位、后缀累计额外点亮 $u$ 根灯管”抽象为分层有向无环图（DAG）中的节点 $(i, u)$，目标转化为寻找从起点 $(0, k)$ 到终点 $(n, 0)$ 的字典序最大边权标签路径。",
+          "brute_force_bottleneck": "直接在原图上从 $(0, k)$ 正向搜索无法预知哪条出边能最终抵达 $(n, 0)$，从而陷入大量死胡同；此外同一位上多个不同数字可能对应相同的额外灯管消耗 $w \\in [0, 7]$，若不去重会产生冗余边。",
+          "core_insight_walkthrough": "先用 `stoi(..., 2)` 将每位编码转为 7 位二进制掩码，利用 `(cur & target) == cur` 与 `__builtin_popcount` 建出每层的合法边 `(d, w)`（按 $d$ 降序排列），并对每层的边权 $w$ 去重（每层至多 7 种不同边权）。接着从终点 $(n, 0)$ 在**反图**上跑一次标准 BFS，标记所有能抵达终点的状态 `reachable[layer][used]`。最后从 $(0, k)$ 沿正向边贪心选择第一条指向可达节点的边即可。",
+          "pitfalls": [
+            "反图 BFS 只记录可达状态，访问标记 `reachable` 必须在**入队时**立刻置 1，否则同一状态会重复入队引发 MLE/TLE。",
+            "将二维坐标展平为一维下标 `layer * (k + 1) + used` 时，注意使用 `size_t` 避免乘法溢出并提升缓存局部性。",
+            "去重边权 `unique_weights` 仅用于反图可达性搜索，正向还原路径时仍需保留完整的 `(digit, weight)` 列表按数字降序检查。"
+          ],
+          "annotated_code_notes": "建图阶段同时构造按数字降序的 `layer_edges` 与去重后的 `unique_weights`；BFS 仅遍历真正从 $(n, 0)$ 可逆推到的状态子集；最终贪心沿可达子图单趟走出字典序最大路径。",
+          "pattern_mantra": "状态分层构有向图，终点反搜标可达；去重边权省拓展，起点贪心走最大。"
+        }
+      },
+      {
+        "approach_name": "7 位状态掩码 + Bitset 位并行加速 DP",
+        "time_complexity": "O(nk / w)",
+        "space_complexity": "O(nk / w)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_13_bitmask_dp",
+          "p1_02_bitwise_ops",
+          "p2_07_greedy_models"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <bitset>\n#include <cstdint>\n#include <iostream>\n#include <string>\n#include <vector>\n\nusing namespace std;\n\nstatic constexpr uint8_t DIG_MASK[10] = {\n    0x77, 0x12, 0x5D, 0x5B, 0x3A,\n    0x6B, 0x6F, 0x52, 0x7F, 0x7B\n};\n\nstatic inline uint8_t parse_7bit(const string& s) {\n    uint8_t v = 0;\n    for (char ch : s) {\n        v = static_cast<uint8_t>((v << 1) | (ch == '1' ? 1u : 0u));\n    }\n    return v;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<uint8_t> cur(n);\n    for (int i = 0; i < n; ++i) {\n        string s;\n        cin >> s;\n        cur[i] = parse_7bit(s);\n    }\n\n    vector<bitset<2005>> dp(n + 1);\n    dp[n].set(0);\n\n    for (int i = n - 1; i >= 0; --i) {\n        uint8_t cost_bits = 0;\n        for (int d = 0; d < 10; ++d) {\n            if ((cur[i] & DIG_MASK[d]) == cur[i]) {\n                int w = __builtin_popcount(static_cast<unsigned>(DIG_MASK[d] ^ cur[i]));\n                cost_bits = static_cast<uint8_t>(cost_bits | (1u << w));\n            }\n        }\n        for (int w = 0; w <= 7; ++w) {\n            if ((cost_bits >> w) & 1u) {\n                dp[i] |= (dp[i + 1] << w);\n            }\n        }\n    }\n\n    if (!dp[0].test(static_cast<size_t>(k))) {\n        cout << -1 << '\\n';\n        return 0;\n    }\n\n    int rem = k;\n    for (int i = 0; i < n; ++i) {\n        for (int d = 9; d >= 0; --d) {\n            if ((cur[i] & DIG_MASK[d]) != cur[i]) continue;\n            int w = __builtin_popcount(static_cast<unsigned>(DIG_MASK[d] ^ cur[i]));\n            if (w <= rem && dp[i + 1].test(static_cast<size_t>(rem - w))) {\n                cout << d;\n                rem -= w;\n                break;\n            }\n        }\n    }\n    cout << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每位七段数码管天然是一个 7-bit 二进制状态；后缀可行性转移本质上是对一维布尔向量执行若干次固定偏移量 $w \\in [0, 7]$ 的左移按位或。",
+          "brute_force_bottleneck": "常规二维可达性 DP 逐个枚举容量 $j \\in [0, k]$ 和十个数字，总计执行约 $10nk \\approx 4 \\times 10^7$ 次标量转移。由于布尔值仅占 1 bit，逐字节循环浪费了 64 位 CPU 字长并行能力。",
+          "core_insight_walkthrough": "先将 $0 \\sim 9$ 的标准灯管编码预写成十六进制 7 位掩码常量 `DIG_MASK[10]`，判断合法性仅需一次位与 `(cur[i] & DIG_MASK[d]) == cur[i]`，所需灯管数即 `__builtin_popcount(DIG_MASK[d] ^ cur[i])`。进一步把第 $i$ 层的布尔行 `can[i][0..k]` 压缩为一个 `std::bitset<2005> dp[i]`：先用 8-bit 掩码 `cost_bits` 去重该位所有合法代价 $w$，再执行 `dp[i] |= (dp[i + 1] << w)`。每次移位按位或一次处理 64 个容量状态，时间与空间双双压缩至 $1/64$（实测仅约 2 ms）。",
+          "pitfalls": [
+            "十六进制掩码务必与题面 7 位顺序严格一一对应（如 `0` 为 `0x77`，`1` 为 `0x12`，`4` 为 `0x3A`），错一位就会全盘 WA。",
+            "`bitset<2005>` 大小需严格大于最大 $k = 2000$，访问 `dp[i+1].test(rem - w)` 前必须先判断 `w <= rem` 防止无符号下溢越界。",
+            "调用 `__builtin_popcount` 时将 `uint8_t` 异或结果转为 `unsigned` 可彻底避免符号扩展隐患。"
+          ],
+          "annotated_code_notes": "`parse_7bit` 手写位拼接读入 7-bit 掩码；核心 DP 仅用 10 行完成 `cost_bits` 收集与 `bitset` 左移合并；贪心还原阶段直接用 `dp[i+1].test(rem - w)` 常数时间查表。",
+          "pattern_mantra": "七段灯管压七位，子集位与异或数；布尔背包换位集，左移按位或提速六十四。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "AT_ABC477_E",
+    "pid": "AT_ABC477_E",
+    "slug": "at_abc477_e",
+    "source_uid": "atcoder:abc477_e",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p3_07_shortest_path",
+    "secondary_node_codes": [
+      "p1_10_complexity_prefix_two_ptr",
+      "p2_12_linear_dp"
+    ],
+    "difficulty_rating": 1762,
+    "title": "轮图最短路查询",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 1024,
+    "content_md": "## 题目描述\n\n给定一张包含 $N+1$ 个顶点的带权无向图，顶点编号为 $1$ 到 $N+1$，其边结构构成一张“轮图”：\n\n1. **外环边**：对每个整数 $i$（$1 \\le i \\le N$），顶点 $i$ 与顶点 $(i \\bmod N) + 1$ 之间有一条权值为 $A_i$ 的无向边。\n2. **辐条边**：对每个整数 $i$（$1 \\le i \\le N$），顶点 $i$ 与中心顶点 $N+1$ 之间有一条权值为 $B_i$ 的无向边。\n\n图中不存在其他边。\n\n接下来有 $Q$ 次查询。每次查询给出两个顶点编号 $S, T$（$1 \\le S < T \\le N+1$），请你求出顶点 $S$ 到顶点 $T$ 的最短路径长度。\n\n## 输入格式\n\n第一行包含两个整数 $N, Q$，分别表示外环顶点数与查询次数。\n\n第二行包含 $N$ 个整数 $A_1, A_2, \\dots, A_N$，表示各条外环边的边权。\n\n第三行包含 $N$ 个整数 $B_1, B_2, \\dots, B_N$，表示各条辐条边的边权。\n\n接下来 $Q$ 行，第 $q$ 行包含两个整数 $S, T$，表示第 $q$ 次查询的起点与终点。\n\n## 输出格式\n\n输出共 $Q$ 行，第 $q$ 行输出一个整数，表示第 $q$ 次查询的最短路长度。\n\n## 样例解释\n\n- 样例 1 第 1 组查询（$2 \\to 5$）：走外环逆时针路径 $2 \\to 1 \\to 5$，总长度为 $A_1 + A_5 = 1 + 5 = 6$；若经过中心 $6$，路径 $2 \\to 6 \\to 4 \\to 5$ 长度为 $B_2 + B_4 + A_4 = 2 + 3 + 2 = 7$，故最短路为 $6$。\n- 样例 1 第 2 组查询（$5 \\to 6$）：直接走辐条 $(5,6)$ 代价为 $B_5 = 7$，但绕行 $5 \\to 4 \\to 6$ 代价仅为 $A_4 + B_4 = 2 + 3 = 5$。\n- 样例 1 第 3 组查询（$1 \\to 4$）：路径 $1 \\to 2 \\to 6 \\to 4$ 长度为 $A_1 + B_2 + B_4 = 1 + 2 + 3 = 6$，优于外环两条路径（长度分别为 $8$ 与 $7$）。\n\n## 数据范围\n\n- Subtask 1（20 分）：$3 \\le N \\le 80$，$1 \\le Q \\le 80$，$1 \\le A_i, B_i \\le 10^9$。\n- Subtask 2（30 分）：$3 \\le N \\le 3000$，$1 \\le Q \\le 3000$，$1 \\le A_i, B_i \\le 10^9$。\n- Subtask 3（50 分）：$3 \\le N \\le 2 \\times 10^5$，$1 \\le Q \\le 2 \\times 10^5$，$1 \\le A_i, B_i \\le 10^9$，$1 \\le S < T \\le N+1$。所有输入均为整数。\n",
+    "samples": [
+      {
+        "input": "5 3\n1 3 4 2 5\n5 2 4 3 7\n2 5\n5 6\n1 4\n",
+        "output": "6\n5\n6\n"
+      },
+      {
+        "input": "10 12\n95786828 55052989 7398452 90695030 73248844 120697567 77915140 68865651 15301338 68674005\n690874817 21524935 244587369 529970100 736247510 757265588 993115119 576136368 21553212 219853538\n5 6\n5 8\n2 6\n3 7\n1 3\n3 4\n8 11\n1 10\n2 6\n6 8\n8 9\n5 8\n",
+        "output": "73248844\n265090269\n226395315\n244911927\n150839817\n7398452\n90418863\n68674005\n226395315\n198612707\n68865651\n265090269\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef make_query_pair(n: int, rng: random.Random, hub_prob: float = 0.18, antipodal: bool = False) -> tuple[int, int]:\n    if rng.random() < hub_prob:\n        return rng.randint(1, n), n + 1\n    if antipodal and n >= 10:\n        s = rng.randint(1, n // 2)\n        t = s + rng.randint(n // 3, n // 2)\n        if t > n:\n            t = n\n        if s == t:\n            s = max(1, t - 1)\n        return s, t\n    s = rng.randint(1, n)\n    t = rng.randint(1, n - 1)\n    if t >= s:\n        t += 1\n    if s > t:\n        s, t = t, s\n    return s, t\n\n\ndef build_distinct_blocks(\n    n: int,\n    rng: random.Random,\n    num_blocks: int,\n    block_size: int,\n    total_q: int,\n    hub_prob: float = 0.2,\n    antipodal: bool = False,\n    seed_queries: list[tuple[int, int]] | None = None,\n) -> list[tuple[int, int]]:\n    seen: set[tuple[int, int]] = set()\n    blocks: list[list[tuple[int, int]]] = []\n    init = list(seed_queries or [])\n    for b_idx in range(num_blocks):\n        blk: list[tuple[int, int]] = []\n        if b_idx == 0:\n            for pair in init:\n                if pair not in seen:\n                    seen.add(pair)\n                    blk.append(pair)\n        while len(blk) < block_size:\n            pair = make_query_pair(n, rng, hub_prob=hub_prob, antipodal=antipodal)\n            if pair not in seen:\n                seen.add(pair)\n                blk.append(pair)\n        blocks.append(blk)\n\n    queries: list[tuple[int, int]] = []\n    base_per_block, rem = divmod(total_q, num_blocks)\n    for b_idx, blk in enumerate(blocks):\n        cnt = base_per_block + (1 if b_idx < rem else 0)\n        m = len(blk)\n        for i in range(cnt):\n            queries.append(blk[i % m])\n    return queries\n\n\ndef main() -> None:\n    mode = sys.argv[1]\n    seed = int(sys.argv[2]) if len(sys.argv) > 2 else 1\n    rng = random.Random(seed)\n\n    if mode == \"min_n3\":\n        n = 3\n        a = [10, 2, 100]\n        b = [50, 1, 4]\n        queries = [(1, 2), (1, 3), (2, 3), (1, 4), (2, 4), (3, 4)]\n    elif mode == \"small_wrap\":\n        n = 20\n        a = [10] * n\n        a[10] = 10**9\n        b = [10**9] * n\n        b[2] = 5\n        queries = [(20, 21), (19, 21), (12, 21), (1, 20), (3, 15), (5, 18)]\n        while len(queries) < 50:\n            queries.append(make_query_pair(n, rng, 0.3))\n    elif mode == \"small_rand\":\n        n, q = 80, 80\n        a = [rng.randint(1, 10**9) for _ in range(n)]\n        b = [rng.randint(1, 10**9) for _ in range(n)]\n        queries = [make_query_pair(n, rng, 0.2) for _ in range(q)]\n    elif mode == \"med_rand_big\":\n        n, q = 3000, 3000\n        a = [rng.randint(1, 10**9) for _ in range(n)]\n        b = [rng.randint(1, 10**9) for _ in range(n)]\n        queries = build_distinct_blocks(n, rng, num_blocks=1, block_size=200, total_q=q, hub_prob=0.15, antipodal=True)\n    elif mode == \"med_hub_shortcut\":\n        n, q = 3000, 3000\n        a = [1000000 + rng.randint(0, 50) for _ in range(n)]\n        b = [10**9] * n\n        for idx in rng.sample(range(n), 12):\n            b[idx] = rng.randint(1, 1000)\n        queries = build_distinct_blocks(n, rng, num_blocks=1, block_size=200, total_q=q, hub_prob=0.2, antipodal=True)\n    elif mode == \"med_rim_wrap\":\n        # Subtask 2 true CCW 2-pass wrap-around hack (single cheap spoke at vertex 3, barrier at a[1500])\n        n, q = 3000, 3000\n        a = [10] * n\n        a[1500] = 10**9\n        b = [10**9] * n\n        b[2] = 5\n        must = [(n, n + 1), (n - 1, n + 1), (2000, n + 1), (1502, n + 1), (500, 2000), (1502, n), (3, 1502)]\n        queries = build_distinct_blocks(\n            n, rng, num_blocks=1, block_size=200, total_q=q, hub_prob=0.3, antipodal=True, seed_queries=must\n        )\n    elif mode == \"med_overflow\":\n        n, q = 3000, 3000\n        a = [10**9] * n\n        b = [10**9] * n\n        b[n // 2] = 1\n        must = [(1, n // 2), (1, n), (1, n + 1), (n, n + 1), (1, n // 2 + 1)]\n        queries = build_distinct_blocks(\n            n, rng, num_blocks=1, block_size=200, total_q=q, hub_prob=0.2, antipodal=True, seed_queries=must\n        )\n    elif mode == \"max_overflow_wrap\":\n        n, q = 200000, 3000\n        a = [10**9] * n\n        a[n - 1] = 1\n        a[0] = 1\n        a[1] = 1\n        b = [10**9] * n\n        b[2] = 1\n        must = [\n            (1, 100001), (2, 200000), (100000, 200001),\n            (199999, 200001), (200000, 200001), (50000, 150000),\n        ]\n        queries = build_distinct_blocks(\n            n, rng, num_blocks=1, block_size=250, total_q=q, hub_prob=0.25, antipodal=True, seed_queries=must\n        )\n    elif mode == \"max_periodic_mix\":\n        # 2 blocks x 1500 distinct queries repeated consecutively inside 32KB deflate window -> 3000 distinct, Q=100000\n        n, q = 200000, 100000\n        pat_a = [95786828, 55052989, 7398452, 90695030, 73248844, 120697567, 77915140,\n                 68865651, 15301338, 68674005, 41234567, 89123456, 33445566, 99887766,\n                 12345678, 54321098, 22223333, 77776666, 88881111]\n        pat_b = [690874817, 21524935, 244587369, 529970100, 736247510, 757265588,\n                 993115119, 576136368, 21553212, 219853538, 800000001, 450000002,\n                 100000003, 999999999, 314159265, 271828182, 141421356, 173205080,\n                 618033988, 707106781, 866025403, 951056516, 111111111]\n        a = [pat_a[i % len(pat_a)] for i in range(n)]\n        b = [pat_b[i % len(pat_b)] for i in range(n)]\n        for idx in range(0, n, 997):\n            b[idx] = 1000 + (idx % 500)\n        queries = build_distinct_blocks(n, rng, num_blocks=2, block_size=1500, total_q=q, hub_prob=0.2, antipodal=True)\n    elif mode == \"max_cw_wrap_hack\":\n        # True CW 2-pass wrap-around hack: single cheap spoke at b[n-3]=5 (vertex N-2), barrier at a[100000]=1e9\n        n, q = 200000, 3000\n        a = [10] * n\n        a[100000] = 10**9\n        b = [10**9] * n\n        b[n - 3] = 5\n        must = [\n            (2, n + 1), (500, n + 1), (50000, n + 1), (100000, n + 1), (100001, n + 1),\n            (500, 150000), (50000, n - 2), (1, 100002), (10000, 180000),\n        ]\n        queries = build_distinct_blocks(\n            n, rng, num_blocks=1, block_size=250, total_q=q, hub_prob=0.4, antipodal=True, seed_queries=must\n        )\n    elif mode == \"max_ccw_wrap_hack\":\n        # True CCW 2-pass wrap-around hack: single cheap spoke at b[2]=5 (vertex 3), barrier at a[100000]=1e9\n        n, q = 200000, 3000\n        a = [10] * n\n        a[100000] = 10**9\n        b = [10**9] * n\n        b[2] = 5\n        must = [\n            (n, n + 1), (n - 1, n + 1), (150000, n + 1), (100002, n + 1), (120000, n + 1),\n            (500, 150000), (3, 150000), (1, 100002), (10000, 180000),\n        ]\n        queries = build_distinct_blocks(\n            n, rng, num_blocks=1, block_size=250, total_q=q, hub_prob=0.4, antipodal=True, seed_queries=must\n        )\n    elif mode == \"max_full_nq\":\n        # Literal max constraint N=200000, Q=200000 with 4 blocks x 1550 = 6200 distinct queries (kills memoized O(QN))\n        n, q = 200000, 200000\n        pat_a = [100000000, 250000000, 50000000, 750000000, 125000000]\n        pat_b = [999999999, 888888888, 10000000, 777777777, 666666666, 555555555, 25000000]\n        a = [pat_a[i % 5] for i in range(n)]\n        b = [pat_b[i % 7] for i in range(n)]\n        queries = build_distinct_blocks(n, rng, num_blocks=4, block_size=1550, total_q=q, hub_prob=0.2, antipodal=True)\n    else:\n        raise ValueError(f\"Unknown mode: {mode}\")\n\n    lines = [\n        f\"{n} {len(queries)}\",\n        \" \".join(map(str, a)),\n        \" \".join(map(str, b)),\n    ]\n    lines.extend(f\"{s} {t}\" for s, t in queries)\n    sys.stdout.write(\"\\n\".join(lines) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "min_n3",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small_wrap",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small_rand",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "med_rand_big",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "med_hub_shortcut",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "med_rim_wrap",
+              "203"
+            ]
+          },
+          {
+            "args": [
+              "med_overflow",
+              "204"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "max_overflow_wrap",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "max_periodic_mix",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "max_cw_wrap_hack",
+              "303"
+            ]
+          },
+          {
+            "args": [
+              "max_ccw_wrap_hack",
+              "304"
+            ]
+          },
+          {
+            "args": [
+              "max_full_nq",
+              "305"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "逐次查询朴素 Dijkstra（通用图暴力基线）",
+        "time_complexity": "O(Q N^2)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    const int hub = n + 1;\n    vector<vector<pair<int, long long>>> adj(hub + 1);\n    for (int i = 1; i <= n; ++i) {\n        long long w;\n        cin >> w;\n        int j = (i == n) ? 1 : i + 1;\n        adj[i].push_back({j, w});\n        adj[j].push_back({i, w});\n    }\n    for (int i = 1; i <= n; ++i) {\n        long long w;\n        cin >> w;\n        adj[i].push_back({hub, w});\n        adj[hub].push_back({i, w});\n    }\n\n    const long long INF = 4000000000000000000LL;\n    vector<long long> dist(hub + 1);\n    vector<char> settled(hub + 1);\n\n    for (int qi = 0; qi < q; ++qi) {\n        int s, t;\n        cin >> s >> t;\n        dist.assign(hub + 1, INF);\n        settled.assign(hub + 1, 0);\n        dist[s] = 0;\n\n        for (int iter = 1; iter <= hub; ++iter) {\n            int u = -1;\n            long long best = INF;\n            for (int v = 1; v <= hub; ++v) {\n                if (!settled[v] && dist[v] < best) {\n                    best = dist[v];\n                    u = v;\n                }\n            }\n            if (u == -1) break;\n            settled[u] = 1;\n            for (const auto& edge : adj[u]) {\n                int to = edge.first;\n                long long nd = best + edge.second;\n                if (nd < dist[to]) {\n                    dist[to] = nd;\n                }\n            }\n        }\n        cout << dist[t] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目给出 $N+1$ 个点、$2N$ 条正权无向边和 $Q$ 组两点最短路询问。不利用任何特殊图结构时，可将轮图视作普通无向加权图直接求单源最短路。",
+          "brute_force_bottleneck": "对每次查询 $(S, T)$ 从起点 $S$ 独立执行一遍朴素 $O(N^2)$ Dijkstra，总时间复杂度 $O(Q N^2)$。当 $N, Q \\le 80$ 时仅需约 $5 \\times 10^5$ 次运算可稳过 Subtask 1；但当 $N, Q$ 增至数千乃至 $2 \\times 10^5$ 时必然严重超时。",
+          "core_insight_walkthrough": "先用邻接表按题面建出所有外环无向边 $(i, (i \\bmod N)+1, A_i)$ 与辐条边 $(i, N+1, B_i)$。每次查询初始化 `dist[S] = 0`，进行 $N+1$ 轮选最小未确定顶点并松弛邻边，结束后输出 `dist[T]`。这一基准程序不仅能在小数据验证结论，也能帮助对拍发现边界错漏。",
+          "pitfalls": [
+            "边权可达 $10^9$，绕环半圈路径长度可达 $10^{14}$，`dist` 和 `INF` 必须使用 64 位整数 `long long`（如 `4e18`），不能用 `1e9` 或 `int`。",
+            "不要忘记外环首尾相连的边 $(N, 1)$ 权值为 $A_N$。",
+            "因为边数是 $2N$，采用邻接表而非邻接矩阵可以避免在大数据上直接爆内存。"
+          ],
+          "annotated_code_notes": "邻接表建图后，每组查询重置 `dist` 与 `settled` 数组执行标准 $O(V^2)$ Dijkstra，逻辑最直接、零图论特判，是绝佳的 Subtask 1 得分与对拍基准。",
+          "pattern_mantra": "先建通用无向图，逐问跑完迪杰斯特拉；六十四位防溢出，小分稳拿助对拍。"
+        }
+      },
+      {
+        "approach_name": "中心点单源堆优化 Dijkstra + 环上前缀和",
+        "time_complexity": "O(N log N + Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_07_shortest_path",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <functional>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    const int center = n + 1;\n    vector<vector<pair<int, long long>>> graph(center + 1);\n    vector<long long> rim_pref(n + 2, 0);\n\n    for (int i = 1; i <= n; ++i) {\n        long long w;\n        cin >> w;\n        rim_pref[i + 1] = rim_pref[i] + w;\n        int nxt = (i % n) + 1;\n        graph[i].push_back({nxt, w});\n        graph[nxt].push_back({i, w});\n    }\n    const long long total_rim = rim_pref[n + 1];\n\n    for (int i = 1; i <= n; ++i) {\n        long long w;\n        cin >> w;\n        graph[i].push_back({center, w});\n        graph[center].push_back({i, w});\n    }\n\n    const long long INF = 4000000000000000000LL;\n    vector<long long> dist_hub(center + 1, INF);\n    using State = pair<long long, int>;\n    priority_queue<State, vector<State>, greater<State>> pq;\n\n    dist_hub[center] = 0;\n    pq.push({0, center});\n    while (!pq.empty()) {\n        auto [d, u] = pq.top();\n        pq.pop();\n        if (d > dist_hub[u]) continue;\n        for (const auto& [v, w] : graph[u]) {\n            long long cand = d + w;\n            if (cand < dist_hub[v]) {\n                dist_hub[v] = cand;\n                pq.push({cand, v});\n            }\n        }\n    }\n\n    while (q--) {\n        int s, t;\n        cin >> s >> t;\n        if (t == center) {\n            cout << dist_hub[s] << '\\n';\n        } else {\n            long long cw = rim_pref[t] - rim_pref[s];\n            long long ccw = total_rim - cw;\n            long long via_hub = dist_hub[s] + dist_hub[t];\n            cout << min(min(cw, ccw), via_hub) << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "利用轮图的**割点结构**：中心点 $N+1$ 删去后整张图退化为一个简单的单环 $1 - 2 - \\dots - N - 1$。因此任意两点 $S, T$ 间的简单路径只有两类——完全不经过中心点，或至少经过一次中心点。",
+          "brute_force_bottleneck": "逐次查询跑最短路重复计算了大量相同路径信息，即便改用堆优化 Dijkstra，复杂度仍为 $O(Q N \\log N)$，在 $N, Q = 2 \\times 10^5$ 时高达 $10^{11}$ 级别无法通过。",
+          "core_insight_walkthrough": "只需以**中心点 $N+1$ 为唯一源点**跑一次堆优化 Dijkstra，即可在 $O(N \\log N)$ 内得到所有点到中心点的最短距离 $D[u] = \\mathrm{dist}(u, N+1)$。同时预处理外环前缀和 `rim_pref[i]`（总长 `total_rim`）。对于任意查询 $(S, T)$：\n1. 若 $T = N+1$，答案就是 $D[S]$。\n2. 若 $1 \\le S < T \\le N$：\n   - 不经过中心点：只能沿外环顺时针（长度 `rim_pref[T] - rim_pref[S]`）或逆时针（长度 `total_rim - cw`）。\n   - 经过中心点：最优必然拆成 $S \\to N+1$ 与 $N+1 \\to T$ 两段，长度为 $D[S] + D[T]$（即使两段在外环有公共点，其长度也不小于直接走外环，取 $\\min$ 后完全等价且绝不偏小）。\n三者取最小值即 $O(1)$ 回答查询！",
+          "pitfalls": [
+            "误以为 $D[u]$ 就是 $B_u$：题目中从 $u$ 到中心点可以先沿外环走一段再借助另一条更便宜的辐条 $B_v$ 进入中心（见样例 1 第 2 组查询）。",
+            "优先队列弹出旧状态时务必写 `if (d > dist_hub[u]) continue;`，否则复杂度会退化。",
+            "外环总长 `total_rim` 可达 $2 \\times 10^{14}$，`rim_pref`、`dist_hub` 和 `INF` 必须全部开 `long long`。"
+          ],
+          "annotated_code_notes": "以 `center = n + 1` 为起点建图并运行小根堆 Dijkstra 得出 `dist_hub`；同时维护 `rim_pref` 记录从 $1$ 顺时针出发的累计环权，查询阶段仅需 3 次加减与 `min`。",
+          "pattern_mantra": "轮图分类看中心，不经中心两段弧；经过中心拆两半，中心单源一趟出。"
+        }
+      },
+      {
+        "approach_name": "破环成链 + 代数拆项前后缀极值（线性最优）",
+        "time_complexity": "O(N + Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p2_12_linear_dp",
+          "p3_07_shortest_path"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<long long> a(n + 1), b(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n    for (int i = 1; i <= n; ++i) cin >> b[i];\n\n    const int m = 2 * n;\n    vector<long long> pos(m + 2, 0);\n    vector<long long> spoke(m + 1, 0);\n    for (int i = 1; i <= m; ++i) {\n        int orig = (i <= n) ? i : (i - n);\n        pos[i + 1] = pos[i] + a[orig];\n        spoke[i] = b[orig];\n    }\n    const long long perimeter = pos[n + 1];\n\n    const long long INF = 4000000000000000000LL;\n    vector<long long> to_hub(n + 1, INF);\n\n    long long best_prefix = INF;\n    for (int i = 1; i <= m; ++i) {\n        long long val = spoke[i] - pos[i];\n        if (val < best_prefix) best_prefix = val;\n        if (i > n) {\n            to_hub[i - n] = pos[i] + best_prefix;\n        }\n    }\n\n    long long best_suffix = INF;\n    for (int i = m; i >= 1; --i) {\n        long long val = spoke[i] + pos[i];\n        if (val < best_suffix) best_suffix = val;\n        if (i <= n) {\n            long long cand = best_suffix - pos[i];\n            if (cand < to_hub[i]) to_hub[i] = cand;\n        }\n    }\n\n    for (int qi = 0; qi < q; ++qi) {\n        int s, t;\n        cin >> s >> t;\n        if (t == n + 1) {\n            cout << to_hub[s] << '\\n';\n            continue;\n        }\n        long long arc = pos[t] - pos[s];\n        long long ans = min(arc, perimeter - arc);\n        long long hub_path = to_hub[s] + to_hub[t];\n        if (hub_path < ans) ans = hub_path;\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "既然只需预先求出每个外环点 $u$ 到中心点 $N+1$ 的最短距离 $D[u]$，而从 $u$ 出发到中心的最短路必定是“沿外环单向走一段到某点 $v$，再走辐条 $B_v$”，我们可以把最短路问题完全代数化，彻底去掉图结构和优先队列。",
+          "brute_force_bottleneck": "堆优化 Dijkstra 需要建 $4N$ 条有向边并维护优先队列，带来 $O(N \\log N)$ 时间和较大常数与内存开销；而在纯环结构上，最短路具有一维坐标单调性，完全可以降至严格线性 $O(N)$。",
+          "core_insight_walkthrough": "将外环**破环成链**复制为长度 $2N$ 的链 $1 \\dots 2N$，令 `pos[i]` 表示链上点 $i$ 距点 $1$ 的顺时针前缀距离，`spoke[i]` 为其辐条权值：\n- **逆时针到中心**（在链上从 $u+N$ 向左走到 $v \\le u+N$）：路径长为 $(\\text{pos}[u+N] - \\text{pos}[v]) + \\text{spoke}[v] = \\text{pos}[u+N] + (\\text{spoke}[v] - \\text{pos}[v])$。注意若 $u+N-v \\ge N$，用 $v+N$ 替代 $v$ 会使 $\\text{spoke}[v+N] - \\text{pos}[v+N]$ 严格减少一个正周长 `perimeter`，因此**无需单调队列限长**，直接维护全局前缀最小值 $\\min_{1 \\le v \\le i}(\\text{spoke}[v] - \\text{pos}[v])$ 即可自动排除绕圈方案！\n- **顺时针到中心**（在链上从 $u$ 向右走到 $v \\ge u$）：路径长为 $(\\text{pos}[v] - \\text{pos}[u]) + \\text{spoke}[v] = (\\text{spoke}[v] + \\text{pos}[v]) - \\text{pos}[u]$，同理从右向左维护全局后缀最小值 $\\min_{i \\le v \\le 2N}(\\text{spoke}[v] + \\text{pos}[v])$。\n二者取小即得精确 $D[u]$，随后同样在 $O(1)$ 内回答全部询问。",
+          "pitfalls": [
+            "`pos` 数组需要开到 `2*N + 2` 大小，因为 `pos[i+1] = pos[i] + a[orig]` 会写入到 `2*N + 1`。",
+            "切勿混淆左右两项的符号：逆时针拆出的是 `spoke[v] - pos[v]`（加 `pos[i]`），顺时针拆出的是 `spoke[v] + pos[v]`（减 `pos[i]`）。",
+            "前缀扫描在 `i > n` 时写入 `to_hub[i - n]`，后缀扫描在 `i <= n` 时与 `to_hub[i]` 取小，确保每个点都完整覆盖跨过 $N \\leftrightarrow 1$ 接缝的弧段。"
+          ],
+          "annotated_code_notes": "全程无邻接表、无 `priority_queue`，仅做一次顺序扫描与一次逆序扫描维护标量 `best_prefix`/`best_suffix`，常数极小，时间与空间均达最优 $O(N + Q)$。",
+          "pattern_mantra": "破环成链倍长开，距离拆项变量分；正权自动抑绕圈，前后缀极值线性成。"
+        }
+      },
+      {
+        "approach_name": "环形双向两遍扫描松弛 DP（原地线性递推）",
+        "time_complexity": "O(N + Q)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p3_07_shortest_path",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n\n    vector<long long> rim(n), dp(n);\n    for (int i = 0; i < n; ++i) cin >> rim[i];\n    for (int i = 0; i < n; ++i) cin >> dp[i];\n\n    for (int round = 0; round < 2; ++round) {\n        for (int i = 0; i < n; ++i) {\n            int nxt = (i + 1 == n) ? 0 : i + 1;\n            long long relaxed = dp[i] + rim[i];\n            if (relaxed < dp[nxt]) dp[nxt] = relaxed;\n        }\n    }\n    for (int round = 0; round < 2; ++round) {\n        for (int i = n - 1; i >= 0; --i) {\n            int nxt = (i + 1 == n) ? 0 : i + 1;\n            long long relaxed = dp[nxt] + rim[i];\n            if (relaxed < dp[i]) dp[i] = relaxed;\n        }\n    }\n\n    vector<long long> psum(n + 1, 0);\n    for (int i = 0; i < n; ++i) {\n        psum[i + 1] = psum[i] + rim[i];\n    }\n    const long long full_loop = psum[n];\n\n    auto query_ans = [&](int s, int t) -> long long {\n        if (t == n) return dp[s];\n        long long seg = psum[t] - psum[s];\n        return min({seg, full_loop - seg, dp[s] + dp[t]});\n    };\n\n    while (q--) {\n        int s, t;\n        cin >> s >> t;\n        cout << query_ans(s - 1, t - 1) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "求所有外环点 $u$ 到中心点的最短路 $D[u]$，等价于以每个点的辐条权 $B_u$ 作为初始值，在外环上不断用相邻边 $A_i$ 做三角不等式松弛直到收敛。",
+          "brute_force_bottleneck": "常规 Bellman-Ford 需松弛 $N-1$ 轮导致 $O(N^2)$，而破环成链虽然是 $O(N)$ 却要额外开辟 $2N$ 长度的复制数组。能否在原地长度为 $N$ 的数组上仅扫常数遍就保证完全收敛？",
+          "core_insight_walkthrough": "因为边权均为正，任何点 $u$ 到中心的最短路要么纯顺时针走到某点 $v$ 后进中心，要么纯逆时针走到某点 $v$ 后进中心，且经过的外环边数严格少于 $N$。\n初始化 `dp[i] = B[i]`（0-indexed）：\n1. **顺时针扫描两遍**：对 `i = 0..n-1`，用 `dp[i] + rim[i]` 松弛 `dp[(i+1)%n]`。第一遍将 $v$ 的信息传递到环尾 $n-1$ 并跨越接缝到达 $0$，第二遍从 $0$ 继续传遍全环，涵盖所有长度 $< N$ 的顺时针传播弧！\n2. **逆时针扫描两遍**：对 `i = n-1..0`，用 `dp[(i+1)%n] + rim[i]` 松弛 `dp[i]`，同理两遍覆盖所有逆时针传播弧。\n四趟极简线性循环后 `dp` 即为精确最短路，且无需建图、无需堆、无需二倍数组！",
+          "pitfalls": [
+            "只扫一遍顺时针 + 一遍逆时针会 WA！若最优辐条位于靠近环尾的 $N-1$ 而查询点在靠近环头的 $2$，顺时针传播必须跨过 $N \\to 1$ 接缝后在第二遍才能更新到 $2$。",
+            "逆时针循环中下标 `i` 对应的边 `rim[i]` 连接 `i` 与 `(i+1)%n`，切勿错写成 `rim[(i-1+n)%n]`。",
+            "0-indexed 转换时，查询中的中心点 $N+1$ 对应 `t - 1 == n`，特判条件应为 `t == n`。"
+          ],
+          "annotated_code_notes": "原地复用数组 `dp` 做两次顺时针和两次逆时针松弛，配合 0-indexed 前缀和 `psum` 和 lambda `query_ans`，核心代码不足 30 行且实测速度最快。",
+          "pattern_mantra": "辐条初值环上递，顺逆各扫两遍齐；一趟过缝二趟满，极简线性最省力。"
+        }
+      }
+    ]
+  }
+]

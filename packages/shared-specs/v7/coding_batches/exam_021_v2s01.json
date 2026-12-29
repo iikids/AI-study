@@ -1,0 +1,439 @@
+[
+  {
+    "queue_id": "EXAM-0401",
+    "batch_id": "exam_021",
+    "code": "USACO_FEB22_S2_1207",
+    "pid": "USACO_FEB22_S2_1207",
+    "slug": "usaco-feb22-s2-1207",
+    "source_uid": "usaco:1207",
+    "source": "international_oi_usaco",
+    "sub_source": "usaco_silver",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 2,
+    "node_code": "p3_14_advanced_search",
+    "secondary_node_codes": [
+      "p2_01_struct_custom_sort",
+      "p2_06_divide_merge",
+      "p2_08_dfs_backtrack",
+      "p1_10_complexity_prefix_two_ptr"
+    ],
+    "difficulty_rating": 1590,
+    "difficulty_tier": "S",
+    "title": "机器人指令组合",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 512,
+    "tags": [
+      "折半搜索",
+      "双指针",
+      "哈希表",
+      "分治归并"
+    ],
+    "content_md": "## 题目描述\n\n小贝正在调试一台平面移动机器人。机器人初始位于二维直角坐标系的原点 $(0, 0)$，小贝希望通过执行若干条移动指令，使机器人最终停在目标点 $(x_g, y_g)$。\n\n小贝手头共有 $N$ 条候选指令，编号为 $1$ 到 $N$。第 $i$ 条指令由二维向量 $(x_i, y_i)$ 描述：执行该指令会使机器人的横坐标增加 $x_i$、纵坐标增加 $y_i$（若坐标增量为负，则分别表示向左或向下移动）。每条指令至多只能被选择一次；由于向量加法满足交换律，所选指令的执行顺序不影响最终位置。\n\n请你对每一个 $K = 1, 2, \\dots, N$，分别计算从这 $N$ 条指令中恰好选出 $K$ 条不同编号的指令，使得机器人执行完后恰好到达 $(x_g, y_g)$ 的方案数。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示候选指令的总数。\n\n第二行包含两个整数 $x_g, y_g$，表示目标点的坐标。\n\n接下来 $N$ 行，第 $i$ 行包含两个整数 $x_i, y_i$，表示第 $i$ 条指令的位移向量。\n\n## 输出格式\n\n输出共 $N$ 行。第 $K$ 行输出一个整数，表示恰好选择 $K$ 条指令并能到达 $(x_g, y_g)$ 的方案数。\n\n## 样例说明\n\n对于样例 1，共有 $6$ 种合法选择方案（括号内为指令编号集合）：\n\n- 选择 $2$ 条指令：$\\{4, 5\\}$、$\\{4, 7\\}$，共 $2$ 种；\n- 选择 $4$ 条指令：$\\{1, 2, 3, 5\\}$、$\\{1, 2, 3, 7\\}$、$\\{4, 5, 6, 7\\}$，共 $3$ 种；\n- 选择 $6$ 条指令：$\\{1, 2, 3, 5, 6, 7\\}$，共 $1$ 种；\n- 其余 $K \\in \\{1, 3, 5, 7\\}$ 均无合法方案。\n\n对于样例 2，目标为 $(-3, 4)$：选 $1$ 条有 $\\{3\\}$；选 $2$ 条有 $\\{1, 2\\}$；选 $3$ 条有 $\\{1, 3, 4\\}$；选 $4$ 条无合法方案。\n\n## 数据范围\n\n- $1 \\le N \\le 40$；\n- $-10^9 \\le x_g, y_g, x_i, y_i \\le 10^9$；\n- 保证 $(x_g, y_g) \\neq (0, 0)$，且对所有 $1 \\le i \\le N$ 均有 $(x_i, y_i) \\neq (0, 0)$。\n\n子任务划分：\n\n- Subtask 1（30 分）：$1 \\le N \\le 20$；\n- Subtask 2（30 分）：$1 \\le N \\le 34$；\n- Subtask 3（40 分）：$1 \\le N \\le 40$，无特殊限制。",
+    "samples": [
+      {
+        "input": "7\n5 10\n-2 0\n3 0\n4 0\n5 0\n0 10\n0 -10\n0 10\n",
+        "output": "0\n2\n0\n3\n0\n1\n0\n"
+      },
+      {
+        "input": "4\n-3 4\n-1 2\n-2 2\n-3 4\n1 -2\n",
+        "output": "1\n1\n1\n0\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "折半归并有序生成与双指针分组统计",
+        "time_complexity": "O(N * 2^(N/2))",
+        "space_complexity": "O(2^(N/2))",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p2_01_struct_custom_sort",
+          "p2_06_divide_merge",
+          "p1_10_complexity_prefix_two_ptr"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nstruct VecState {\n    long long x;\n    long long y;\n    int cnt;\n};\n\nstatic inline bool state_less(const VecState& a, const VecState& b) {\n    if (a.x != b.x) return a.x < b.x;\n    if (a.y != b.y) return a.y < b.y;\n    return a.cnt < b.cnt;\n}\n\nstatic vector<VecState> build_sorted_states(\n    const vector<pair<long long, long long>>& vecs,\n    long long init_x,\n    long long init_y,\n    long long sign\n) {\n    vector<VecState> cur;\n    vector<VecState> nxt;\n    cur.reserve(static_cast<size_t>(1) << vecs.size());\n    nxt.reserve(static_cast<size_t>(1) << vecs.size());\n    cur.push_back({init_x, init_y, 0});\n\n    for (const auto& item : vecs) {\n        long long dx = item.first * sign;\n        long long dy = item.second * sign;\n        size_t m = cur.size();\n        nxt.resize(m * 2);\n\n        size_t i = 0;\n        size_t j = 0;\n        size_t k = 0;\n        while (i < m && j < m) {\n            VecState shifted{cur[j].x + dx, cur[j].y + dy, cur[j].cnt + 1};\n            if (state_less(cur[i], shifted)) {\n                nxt[k++] = cur[i++];\n            } else {\n                nxt[k++] = shifted;\n                ++j;\n            }\n        }\n        while (i < m) {\n            nxt[k++] = cur[i++];\n        }\n        while (j < m) {\n            nxt[k++] = {cur[j].x + dx, cur[j].y + dy, cur[j].cnt + 1};\n            ++j;\n        }\n        cur.swap(nxt);\n    }\n    return cur;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0;\n    if (!(cin >> n)) return 0;\n    long long xg = 0, yg = 0;\n    cin >> xg >> yg;\n\n    int n1 = n / 2;\n    int n2 = n - n1;\n    vector<pair<long long, long long>> left_vecs(n1), right_vecs(n2);\n    for (int i = 0; i < n1; ++i) {\n        cin >> left_vecs[i].first >> left_vecs[i].second;\n    }\n    for (int i = 0; i < n2; ++i) {\n        cin >> right_vecs[i].first >> right_vecs[i].second;\n    }\n\n    vector<VecState> left_states = build_sorted_states(left_vecs, 0, 0, 1);\n    vector<VecState> right_needs = build_sorted_states(right_vecs, xg, yg, -1);\n\n    vector<long long> ans(n + 1, 0);\n    size_t i = 0;\n    size_t j = 0;\n    size_t ls = left_states.size();\n    size_t rs = right_needs.size();\n\n    int lc[21], lw[21], rc[21], rw[21];\n\n    while (i < ls && j < rs) {\n        long long lx = left_states[i].x;\n        long long ly = left_states[i].y;\n        long long rx = right_needs[j].x;\n        long long ry = right_needs[j].y;\n\n        if (lx != rx) {\n            if (lx < rx) {\n                ++i;\n            } else {\n                ++j;\n            }\n            continue;\n        }\n        if (ly != ry) {\n            if (ly < ry) {\n                ++i;\n            } else {\n                ++j;\n            }\n            continue;\n        }\n\n        int l_sz = 0;\n        while (i < ls && left_states[i].x == lx && left_states[i].y == ly) {\n            int c = left_states[i].cnt;\n            int w = 0;\n            while (i < ls && left_states[i].x == lx && left_states[i].y == ly && left_states[i].cnt == c) {\n                ++w;\n                ++i;\n            }\n            lc[l_sz] = c;\n            lw[l_sz] = w;\n            ++l_sz;\n        }\n\n        int r_sz = 0;\n        while (j < rs && right_needs[j].x == rx && right_needs[j].y == ry) {\n            int c = right_needs[j].cnt;\n            int w = 0;\n            while (j < rs && right_needs[j].x == rx && right_needs[j].y == ry && right_needs[j].cnt == c) {\n                ++w;\n                ++j;\n            }\n            rc[r_sz] = c;\n            rw[r_sz] = w;\n            ++r_sz;\n        }\n\n        for (int a = 0; a < l_sz; ++a) {\n            for (int b = 0; b < r_sz; ++b) {\n                ans[lc[a] + rc[b]] += static_cast<long long>(lw[a]) * static_cast<long long>(rw[b]);\n            }\n        }\n    }\n\n    for (int k = 1; k <= n; ++k) {\n        cout << ans[k] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从 N 条二维位移向量中选出恰好 K 条（不计顺序，按编号区分），使它们的向量和恰好等于目标坐标 (x_g, y_g)，需要一次性输出 K=1..N 的全部方案数。",
+          "brute_force_bottleneck": "直接枚举全部 2^N 个子集需要约 10^12 次操作，必然超时；且坐标绝对值高达 10^9，二维背包状态空间完全无法存下。",
+          "core_insight_walkthrough": "将 N 条指令平分为左半部分 n1=floor(N/2) 与右半部分 n2=N-n1（每半至多 20 条，子集数不超过 2^20）。左半生成所有子集状态 (lx, ly, lc)，右半以 (x_g, y_g) 为起点反向减去所选向量，生成补集需求状态 (x_g-rx, y_g-ry, rc)。由于给有序数组整体加上常数位移 (dx, dy, +1) 仍保持字典序单调，每加入一条指令只需做一次线性归并即可在 O(2^(N/2)) 时间内直接得到完全有序的状态表，无需调用 O(M log M) 排序。最后用双指针同步扫描两张有序表，对相同坐标 (x, y) 的连续段按已选条数压缩计数后两两相乘，累加至 ans[lc + rc]。",
+          "pitfalls": [
+            "位移坐标之和最大可达 40 * 10^9，答案最大可达 C(40, 20) ≈ 1.38 * 10^11，坐标和与答案数组均必须使用 64 位 long long。",
+            "相同坐标 (x, y) 可能出现大量重复子集（如多对相反向量抵消），双指针匹配时不能暴力两两遍历原元素，必须先按 cnt 压缩频次再做至多 21*21 次乘法。",
+            "注意 N=1 时左半长度为 0，初始状态 {(0, 0, 0)} 必须保留，保证只选右半指令的方案也能正确匹配。"
+          ],
+          "annotated_code_notes": "build_sorted_states 通过 sign=+1 生成左半前缀和表、sign=-1 且起点 (x_g, y_g) 生成右半补集需求表，均严格按 (x, y, cnt) 升序；主函数双指针遇到相等 (x, y) 时，利用 cnt 已连续有序的特性直接压缩到固定长度 21 的栈数组 lc/lw 与 rc/rw 中完成卷积累加。",
+          "pattern_mantra": "四十折半变二十，平移归并省排序；双针同点压频次，条数相加乘方案。"
+        }
+      },
+      {
+        "approach_name": "折半深搜与自定义开放寻址哈希表",
+        "time_complexity": "O(N * 2^(N/2)) 期望",
+        "space_complexity": "O(2^(N/2))",
+        "target_stage": "P3",
+        "required_node_codes": [
+          "p3_14_advanced_search",
+          "p2_08_dfs_backtrack",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstatic inline uint64_t splitmix64(uint64_t z) {\n    z += 0x9e3779b97f4a7c15ULL;\n    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;\n    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;\n    return z ^ (z >> 31);\n}\n\nstatic inline uint64_t hash_pair(long long x, long long y) {\n    uint64_t ux = static_cast<uint64_t>(x);\n    uint64_t uy = static_cast<uint64_t>(y);\n    return splitmix64(ux ^ splitmix64(uy + 0x517cc1b727220a95ULL));\n}\n\nstruct CountNode {\n    int used;\n    int freq;\n    int next;\n};\n\nclass CoordHashTable {\npublic:\n    explicit CoordHashTable(size_t max_items) {\n        size_t cap = 16;\n        while (cap < max_items * 2) {\n            cap <<= 1;\n        }\n        mask_ = cap - 1;\n        key_x_.assign(cap, 0);\n        key_y_.assign(cap, 0);\n        head_.assign(cap, -1);\n        nodes_.reserve(max_items + 1);\n    }\n\n    void insert(long long x, long long y, int used) {\n        size_t pos = static_cast<size_t>(hash_pair(x, y)) & mask_;\n        while (head_[pos] != -1) {\n            if (key_x_[pos] == x && key_y_[pos] == y) {\n                for (int e = head_[pos]; e != -1; e = nodes_[e].next) {\n                    if (nodes_[e].used == used) {\n                        ++nodes_[e].freq;\n                        return;\n                    }\n                }\n                int id = static_cast<int>(nodes_.size());\n                nodes_.push_back({used, 1, head_[pos]});\n                head_[pos] = id;\n                return;\n            }\n            pos = (pos + 1) & mask_;\n        }\n        key_x_[pos] = x;\n        key_y_[pos] = y;\n        int id = static_cast<int>(nodes_.size());\n        nodes_.push_back({used, 1, -1});\n        head_[pos] = id;\n    }\n\n    void accumulate(long long tx, long long ty, int right_used, vector<long long>& ans) const {\n        size_t pos = static_cast<size_t>(hash_pair(tx, ty)) & mask_;\n        while (head_[pos] != -1) {\n            if (key_x_[pos] == tx && key_y_[pos] == ty) {\n                for (int e = head_[pos]; e != -1; e = nodes_[e].next) {\n                    ans[nodes_[e].used + right_used] += nodes_[e].freq;\n                }\n                return;\n            }\n            pos = (pos + 1) & mask_;\n        }\n    }\n\nprivate:\n    size_t mask_ = 0;\n    vector<long long> key_x_;\n    vector<long long> key_y_;\n    vector<int> head_;\n    vector<CountNode> nodes_;\n};\n\nint n_total = 0;\nint mid_idx = 0;\nlong long goal_x = 0;\nlong long goal_y = 0;\nvector<long long> vx;\nvector<long long> vy;\nvector<long long> answer_cnt;\n\nstatic void dfs_left(int idx, int picked, long long sx, long long sy, CoordHashTable& table) {\n    if (idx == mid_idx) {\n        table.insert(sx, sy, picked);\n        return;\n    }\n    dfs_left(idx + 1, picked, sx, sy, table);\n    dfs_left(idx + 1, picked + 1, sx + vx[idx], sy + vy[idx], table);\n}\n\nstatic void dfs_right(int idx, int picked, long long sx, long long sy, const CoordHashTable& table) {\n    if (idx == n_total) {\n        table.accumulate(goal_x - sx, goal_y - sy, picked, answer_cnt);\n        return;\n    }\n    dfs_right(idx + 1, picked, sx, sy, table);\n    dfs_right(idx + 1, picked + 1, sx + vx[idx], sy + vy[idx], table);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_total)) return 0;\n    cin >> goal_x >> goal_y;\n    vx.resize(n_total);\n    vy.resize(n_total);\n    for (int i = 0; i < n_total; ++i) {\n        cin >> vx[i] >> vy[i];\n    }\n\n    mid_idx = n_total / 2;\n    answer_cnt.assign(n_total + 1, 0);\n\n    size_t left_states_max = static_cast<size_t>(1) << mid_idx;\n    CoordHashTable table(left_states_max);\n    dfs_left(0, 0, 0, 0, table);\n    dfs_right(mid_idx, 0, 0, 0, table);\n\n    for (int k = 1; k <= n_total; ++k) {\n        cout << answer_cnt[k] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将总位移方程 sum(L) + sum(R) = (x_g, y_g) 转化为查表问题：对每个右半子集 (rx, ry, rc)，查询左半中有多少子集满足 (lx, ly) = (x_g - rx, y_g - ry) 并按左半条数 lc 分别累加。",
+          "brute_force_bottleneck": "若直接使用 std::unordered_map<pair, vector<int>>，在 2^20 规模下节点堆分配与哈希冲突会造成严重超时和超内存；而朴素 2^N 搜索在 N>24 后即无法通过。",
+          "core_insight_walkthrough": "先对左半部分递归深搜枚举全部 2^n1 个状态，并插入手写开放寻址哈希表：以坐标 (x, y) 作为键，采用 splitmix64 双重混淆抗卡哈希，槽位中用紧凑数组池链表维护该坐标下每个已选条数 used 对应的出现次数 freq（同一坐标下链长不超过 21）。随后递归深搜右半部分，对每个状态 (sx, sy, picked) 直接在哈希表中 O(1) 均摊查询补坐标 (x_g - sx, y_g - sy)，遍历其短链表将 freq 累加到 ans[used + picked]。",
+          "pitfalls": [
+            "开放寻址哈希表容量必须取不小于 2 * 2^n1 的 2 的幂次，保证负载因子不超过 0.5 且按位与取模高效不死循环。",
+            "不要直接用 x ^ y 做哈希函数，否则面对对称或等差向量会产生大面积冲突；必须经过 splitmix64 混淆。",
+            "在 64 位 Linux 下混合无符号整数运算时务必显式统一使用 uint64_t 与 ULL 后缀，避免类型不匹配。"
+          ],
+          "annotated_code_notes": "CoordHashTable 将键数组 key_x_/key_y_/head_ 与扁平节点池 nodes_ 分离存储，总内存仅约 52 MB；dfs_left 建表后 dfs_right 即搜即查，无需额外存储右半全部 2^20 个状态。",
+          "pattern_mantra": "左半深搜建扁表，混淆散列挂短链；右半边搜边查补，免排免存稳满分。"
+        }
+      },
+      {
+        "approach_name": "朴素深搜回溯枚举子集（部分分）",
+        "time_complexity": "O(2^N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint n_cnt = 0;\nlong long target_x = 0;\nlong long target_y = 0;\nvector<long long> dx_arr;\nvector<long long> dy_arr;\nvector<long long> ways;\n\nstatic void brute_dfs(int idx, int chosen, long long cur_x, long long cur_y) {\n    if (idx == n_cnt) {\n        if (chosen > 0 && cur_x == target_x && cur_y == target_y) {\n            ++ways[chosen];\n        }\n        return;\n    }\n    brute_dfs(idx + 1, chosen, cur_x, cur_y);\n    brute_dfs(idx + 1, chosen + 1, cur_x + dx_arr[idx], cur_y + dy_arr[idx]);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_cnt)) return 0;\n    cin >> target_x >> target_y;\n    dx_arr.resize(n_cnt);\n    dy_arr.resize(n_cnt);\n    for (int i = 0; i < n_cnt; ++i) {\n        cin >> dx_arr[i] >> dy_arr[i];\n    }\n\n    ways.assign(n_cnt + 1, 0);\n    brute_dfs(0, 0, 0, 0);\n\n    for (int k = 1; k <= n_cnt; ++k) {\n        cout << ways[k] << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "每条指令只有选或不选两种决策，递归遍历所有决策组合，并在到达叶子时判断累计位移是否等于目标坐标。",
+          "brute_force_bottleneck": "搜索树共有 2^N 个叶子节点，当 N <= 20 时至多约 10^6 次递归调用可在数十毫秒内通过 Subtask 1；但当 N >= 32 时操作数超过 4 * 10^9，会在 Subtask 2 和 Subtask 3 必然超时。",
+          "core_insight_walkthrough": "定义状态 brute_dfs(idx, chosen, cur_x, cur_y) 表示正在决策第 idx 条指令，此前已选 chosen 条且当前坐标为 (cur_x, cur_y)。每次分别递归进入不选与选两个分支，边界 idx == n 时若 chosen > 0 且坐标与目标重合则 ways[chosen] 加 1。该方法代码简短清晰，适合考场保底拿稳 Subtask 1 的 30 分并用于小数据对拍。",
+          "pitfalls": [
+            "即使在 N <= 20 的子任务中，坐标值仍可达 ±10^9，累计坐标 cur_x 和 cur_y 必须开 long long 防止溢出。",
+            "虽然题目保证目标不是 (0, 0)，仍建议显式判断 chosen > 0，养成严谨边界习惯。"
+          ],
+          "annotated_code_notes": "brute_dfs 仅使用 O(N) 递归栈空间，无任何额外数据结构，实现不到 30 行，是验证折半搜索正确性的理想对拍暴力程序。",
+          "pattern_mantra": "逐条决策选不选，叶子核对累加和；二十以内稳拿分，考场对拍好帮手。"
+        }
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nLIM = 10**9\n\ndef clamp_nonzero(rng, lo, hi):\n    while True:\n        x = rng.randint(lo, hi)\n        y = rng.randint(lo, hi)\n        if x != 0 or y != 0:\n            return x, y\n\ndef emit(xg, yg, vecs):\n    assert -LIM <= xg <= LIM and -LIM <= yg <= LIM and (xg != 0 or yg != 0)\n    assert 1 <= len(vecs) <= 40\n    for x, y in vecs:\n        assert -LIM <= x <= LIM and -LIM <= y <= LIM and (x != 0 or y != 0)\n    out = [str(len(vecs)), f\"{xg} {yg}\"]\n    out.extend(f\"{x} {y}\" for x, y in vecs)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef make_planted(rng, n, coord_lim, plant_sizes):\n    vecs = [clamp_nonzero(rng, -coord_lim, coord_lim) for _ in range(n)]\n    # Pick one primary subset to define target within [-LIM, LIM]\n    for _ in range(200):\n        k = rng.choice(plant_sizes)\n        idx = rng.sample(range(n), k)\n        tx = sum(vecs[i][0] for i in idx)\n        ty = sum(vecs[i][1] for i in idx)\n        if -LIM <= tx <= LIM and -LIM <= ty <= LIM and (tx != 0 or ty != 0):\n            return tx, ty, vecs\n    return 1, 1, vecs\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(20220207 * 131 + cid * 997)\n\n    if cid == 1:\n        # Subtask 1: Minimal N=1 exact match with extreme +/-1e9\n        emit(-LIM, LIM, [(-LIM, LIM)])\n    elif cid == 2:\n        # Subtask 1: Minimal N=2 unreachable target\n        emit(1000000000, -1000000000, [(1, 2), (-1, -2)])\n    elif cid == 3:\n        # Subtask 1: N=16 dense opposite pairs & small values (many solutions)\n        base = [(1, 0), (-1, 0), (0, 2), (0, -2), (1, 2), (-1, -2), (2, -1), (-2, 1)]\n        vecs = base + [(x, y) for x, y in base]\n        rng.shuffle(vecs)\n        emit(2, 2, vecs)\n    elif cid == 4:\n        # Subtask 1: N=20 max subtask 1 with large coordinates +/- 1e9\n        vecs = []\n        # Plant a clean large-coordinate subset of size 10 + cancellation pairs\n        core = [clamp_nonzero(rng, -10**8, 10**8) for _ in range(10)]\n        xg = sum(x for x, _ in core)\n        yg = sum(y for _, y in core)\n        vecs.extend(core)\n        for _ in range(3):\n            x, y = clamp_nonzero(rng, -LIM, LIM)\n            vecs.append((x, y))\n            vecs.append((-x, -y))\n        while len(vecs) < 20:\n            vecs.append(clamp_nonzero(rng, -LIM, LIM))\n        rng.shuffle(vecs)\n        emit(xg, yg, vecs)\n    elif cid == 5:\n        # Subtask 2: N=32 planted + cancellation pairs\n        vecs = []\n        for _ in range(8):\n            x, y = clamp_nonzero(rng, -50, 50)\n            vecs.append((x, y))\n            vecs.append((-x, -y))\n        for _ in range(16):\n            vecs.append(clamp_nonzero(rng, -20, 20))\n        rng.shuffle(vecs)\n        idx = rng.sample(range(32), 14)\n        xg = sum(vecs[i][0] for i in idx)\n        yg = sum(vecs[i][1] for i in idx)\n        if xg == 0 and yg == 0:\n            xg = 7\n        emit(xg, yg, vecs)\n    elif cid == 6:\n        # Subtask 2: N=33 odd N with large +/-1e9 coordinates\n        core = [clamp_nonzero(rng, -10**8, 10**8) for _ in range(9)]\n        xg = sum(x for x, _ in core)\n        yg = sum(y for _, y in core)\n        vecs = list(core)\n        for _ in range(6):\n            x, y = clamp_nonzero(rng, -LIM, LIM)\n            vecs.append((x, y))\n            vecs.append((-x, -y))\n        while len(vecs) < 33:\n            vecs.append(clamp_nonzero(rng, -LIM, LIM))\n        rng.shuffle(vecs)\n        emit(xg, yg, vecs)\n    elif cid == 7:\n        # Subtask 2: N=34 heavy duplicates (tests large equal-(x,y) blocks)\n        palette = [(3, -2), (-3, 2), (5, 7), (-5, -7), (2, 5)]\n        vecs = [rng.choice(palette) for _ in range(34)]\n        emit(10, 14, vecs)\n    elif cid == 8:\n        # Subtask 3: N=39 odd N extreme +/-1e9 + planted solutions\n        core = [clamp_nonzero(rng, -8 * 10**7, 8 * 10**7) for _ in range(11)]\n        xg = sum(x for x, _ in core)\n        yg = sum(y for _, y in core)\n        vecs = list(core)\n        for _ in range(7):\n            x, y = clamp_nonzero(rng, -LIM, LIM)\n            vecs.append((x, y))\n            vecs.append((-x, -y))\n        while len(vecs) < 39:\n            vecs.append(clamp_nonzero(rng, -LIM, LIM))\n        rng.shuffle(vecs)\n        emit(xg, yg, vecs)\n    elif cid == 9:\n        # Subtask 3: N=40 32-bit int answer overflow hack (> 2.8e10 ways for K=20)\n        vecs = [(1, 0)] * 20 + [(-1, 0)] * 20\n        rng.shuffle(vecs)\n        emit(2, 0, vecs)\n    elif cid == 10:\n        # Subtask 3: N=40 small coordinate range -> high cross-half collision density\n        vecs = [clamp_nonzero(rng, -6, 6) for _ in range(40)]\n        idx = rng.sample(range(40), 19)\n        xg = sum(vecs[i][0] for i in idx)\n        yg = sum(vecs[i][1] for i in idx)\n        if xg == 0 and yg == 0:\n            xg, yg = 3, -2\n        emit(xg, yg, vecs)\n    elif cid == 11:\n        # Subtask 3: N=40 unreachable target (all-zero answer) with max coords\n        vecs = [(2 * rng.randint(-4 * 10**8, 4 * 10**8) + 0, 2 * rng.randint(-4 * 10**8, 4 * 10**8)) for _ in range(40)]\n        vecs = [(x if x != 0 else 2, y) for x, y in vecs]\n        emit(1, 0, vecs)\n    else:\n        # Subtask 3: N=40 maximal distinct sums (2^20 distinct keys stress test)\n        # First 20 and last 20 have wide pseudorandom vectors so almost all 2^20 sums are distinct\n        vecs = [clamp_nonzero(rng, -2 * 10**7, 2 * 10**7) for _ in range(40)]\n        # Plant 3 exact matches across both halves by picking subsets\n        s_idx = rng.sample(range(40), 20)\n        xg = sum(vecs[i][0] for i in s_idx)\n        yg = sum(vecs[i][1] for i in s_idx)\n        # Also force one cancellation pair to get multiple K answers\n        vecs[0] = (12345678, -87654321)\n        vecs[39] = (-12345678, 87654321)\n        s_idx = list(range(1, 10)) + list(range(21, 30))\n        xg = sum(vecs[i][0] for i in s_idx)\n        yg = sum(vecs[i][1] for i in s_idx)\n        emit(xg, yg, vecs)\n\nif __name__ == \"__main__\":\n    main()"
+  },
+  {
+    "queue_id": "EXAM-0402",
+    "batch_id": "exam_021",
+    "code": "AT_ABC490_D",
+    "pid": "AT_ABC490_D",
+    "slug": "at-abc490-d",
+    "source_uid": "atcoder:abc490_d",
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 2,
+    "node_code": "p2_09_bfs_shortest",
+    "secondary_node_codes": [
+      "p2_08_dfs_backtrack",
+      "p1_02_bitwise_ops",
+      "p2_11_graph_storage_traversal"
+    ],
+    "difficulty_rating": 1470,
+    "difficulty_tier": "S",
+    "title": "彩色通道贴纸",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "广度优先搜索",
+      "图论",
+      "子集枚举",
+      "位运算"
+    ],
+    "content_md": "## 题目描述\n\n某科技展馆内共有 $N$ 个展区（编号 $1$ 到 $N$）和 $M$ 条双向通道。小高初始位于编号为 $1$ 的展馆入口，他希望前往编号为 $N$ 的中心展台。\n\n第 $i$ 条双向通道连接展区 $U_i$ 和 $V_i$，并带有颜色标记 $C_i \\in \\{1, 2, \\dots, 8\\}$。若要通过颜色为 $c$ 的通道，参观者必须持有颜色为 $c$ 的通行贴纸。每种颜色 $c$ 的通行贴纸仅可在入口处购买，价格为 $P_c$ 元；一旦购得该颜色的贴纸，在馆内可以不限次数地通过所有对应颜色的通道。进入展馆后无法再补购贴纸。\n\n小高最多只能花费 $Y$ 元在入口处购买任意种类的通行贴纸（也可以不买任何贴纸）。每经过一条通道耗时 $1$ 分钟。请你计算在合理购买贴纸的前提下，小高从展区 $1$ 到达展区 $N$ 所需的最短时间（单位：分钟）；若无论如何购买贴纸都无法到达展区 $N$，则输出 `-1`。\n\n## 输入格式\n\n第一行包含三个整数 $N, M, Y$，分别表示展区数量、通道数量与预算上限。\n\n第二行包含 $8$ 个正整数 $P_1, P_2, \\dots, P_8$，分别表示颜色 $1$ 到颜色 $8$ 的通行贴纸价格。\n\n接下来 $M$ 行，每行包含三个整数 $U_i, V_i, C_i$，描述一条连接展区 $U_i$ 与 $V_i$、颜色为 $C_i$ 的双向通道。\n\n## 输出格式\n\n输出一行一个整数，表示从展区 $1$ 到达展区 $N$ 的最短时间；若无法到达，输出 `-1`。\n\n## 样例说明\n\n- 样例 1：购买颜色 $3$ 的贴纸花费 $4 \\le 5$ 元，可直接经通道 $(1, 4)$ 在 $1$ 分钟内到达展区 $4$。\n- 样例 2：颜色 $1$ 的贴纸价格为 $3 > 2$，预算不足以购买，无法到达展区 $3$，输出 `-1`。\n- 样例 3：购买颜色 $1$（$2$ 元）与颜色 $2$（$3$ 元）的贴纸共花费 $5 \\le 9$ 元，沿 $1 \\to 4 \\to 8$ 仅需 $2$ 分钟即可到达。\n\n## 数据范围\n\n- $2 \\le N \\le 5000$；\n- $1 \\le M \\le 5000$；\n- $1 \\le U_i, V_i \\le N$ 且 $U_i \\neq V_i$（不保证无重边）；\n- $1 \\le C_i \\le 8$；\n- $1 \\le P_c \\le 10^8$；\n- $0 \\le Y \\le 10^9$；\n- 所有输入均为整数。\n\n子任务划分：\n\n- Subtask 1（30 分）：$N \\le 12, M \\le 18$；\n- Subtask 2（30 分）：$N \\le 500, M \\le 1000$；\n- Subtask 3（40 分）：$N \\le 5000, M \\le 5000$，无特殊限制。",
+    "samples": [
+      {
+        "input": "4 4 5\n3 2 4 1 1 1 1 1\n1 2 1\n2 4 1\n1 3 2\n1 4 3\n",
+        "output": "1\n"
+      },
+      {
+        "input": "3 2 2\n3 1 1 1 1 1 1 1\n1 2 1\n2 3 1\n",
+        "output": "-1\n"
+      },
+      {
+        "input": "8 11 9\n2 3 5 4 6 1 7 3\n1 2 6\n2 3 6\n3 8 6\n1 4 1\n4 8 2\n1 5 3\n5 6 4\n6 8 4\n2 7 8\n7 8 5\n4 6 6\n",
+        "output": "2\n"
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "极大可行颜色子集回溯与早停广搜",
+        "time_complexity": "O(C(8, 4) * (N + M))",
+        "space_complexity": "O(N + M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p2_08_dfs_backtrack",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Edge {\n    int to;\n    int col;\n};\n\nint n_nodes = 0;\nint m_edges = 0;\nlong long budget = 0;\nlong long price[8];\nvector<vector<Edge>> adj;\nvector<int> vis_stamp;\nvector<int> dist_arr;\nvector<int> bfs_q;\nint cur_stamp = 0;\nint best_ans = 0;\n\nstatic void run_bfs(int mask) {\n    if (best_ans == 1) return;\n    ++cur_stamp;\n    int head = 0;\n    int tail = 0;\n    bfs_q[tail++] = 1;\n    vis_stamp[1] = cur_stamp;\n    dist_arr[1] = 0;\n\n    while (head < tail) {\n        int u = bfs_q[head++];\n        int d = dist_arr[u];\n        if (d + 1 >= best_ans) {\n            break;\n        }\n        for (const Edge& e : adj[u]) {\n            if (((mask >> e.col) & 1) == 0) continue;\n            if (vis_stamp[e.to] == cur_stamp) continue;\n            if (e.to == n_nodes) {\n                best_ans = d + 1;\n                return;\n            }\n            vis_stamp[e.to] = cur_stamp;\n            dist_arr[e.to] = d + 1;\n            bfs_q[tail++] = e.to;\n        }\n    }\n}\n\nstatic void dfs_maximal_subset(int col_idx, int mask, long long spent) {\n    if (best_ans == 1) return;\n    if (col_idx == 8) {\n        for (int c = 0; c < 8; ++c) {\n            if (((mask >> c) & 1) == 0 && spent + price[c] <= budget) {\n                return;\n            }\n        }\n        if (mask != 0) {\n            run_bfs(mask);\n        }\n        return;\n    }\n    if (spent + price[col_idx] <= budget) {\n        dfs_maximal_subset(col_idx + 1, mask | (1 << col_idx), spent + price[col_idx]);\n    }\n    dfs_maximal_subset(col_idx + 1, mask, spent);\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_nodes >> m_edges >> budget)) return 0;\n    for (int c = 0; c < 8; ++c) {\n        cin >> price[c];\n    }\n\n    adj.assign(n_nodes + 1, {});\n    for (int i = 0; i < m_edges; ++i) {\n        int u = 0, v = 0, c = 0;\n        cin >> u >> v >> c;\n        adj[u].push_back({v, c - 1});\n        adj[v].push_back({u, c - 1});\n    }\n\n    vis_stamp.assign(n_nodes + 1, 0);\n    dist_arr.assign(n_nodes + 1, 0);\n    bfs_q.assign(n_nodes + 1, 0);\n    best_ans = n_nodes + 1;\n\n    dfs_maximal_subset(0, 0, 0);\n\n    if (best_ans > n_nodes) {\n        cout << -1 << '\\n';\n    } else {\n        cout << best_ans << '\\n';\n    }\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "在无权无向图中求 1 到 N 的最短路，但只能经过颜色属于已购贴纸集合 S 的边，且集合 S 的贴纸总价不得超过预算 Y；颜色种类固定只有 8 种。",
+          "brute_force_bottleneck": "若直接在图上按路径做深搜回溯，遇到连续环或菱形结构时简单路径数呈指数级增长；且每次搜索都盲目枚举全部 256 个子集还包含大量明显劣于超集的冗余子集。",
+          "core_insight_walkthrough": "关键单调性观察：若两个可行颜色子集满足 S1 ⊆ S2 且总花费都不超预算 Y，则 S2 可通行的边集严格包含 S1，其最短路一定不长于 S1。因此只需对极大可行子集（无法再添加任何一种未选颜色而不超预算的集合）执行无权图 BFS！由 Sperner 定理，8 元集合中互不包含的极大子集至多 C(8, 4) = 70 个。回溯枚举时优先尝试选中当前颜色，并利用时间戳数组避免重复清空 vis，BFS 过程中一旦当前层步数加 1 已不小于历史最优解 best_ans 立即早停。",
+          "pitfalls": [
+            "贴纸价格总和可达 8 * 10^8，虽然接近 int 上限，但预算 Y 可达 10^9，累加花费 spent + price[c] 时务必使用 long long 杜绝溢出。",
+            "预算 Y 可能为 0，此时唯一极大子集为空集 mask=0，不可进入 BFS 或进入后无法经过任何边，必须正确输出 -1。",
+            "题目允许两点之间存在不同颜色的重边，邻接表需全部保留而不能覆盖。"
+          ],
+          "annotated_code_notes": "dfs_maximal_subset 在 col_idx==8 时检查是否还能补买任一未选颜色，若不能则判定为极大可行子集并调用 run_bfs；run_bfs 用 cur_stamp 递增实现 O(1) 重置访问标记，并在 d + 1 >= best_ans 时剪枝退出。",
+          "pattern_mantra": "颜色仅八种，子集有单调；只搜极大集，广搜早停快。"
+        }
+      },
+      {
+        "approach_name": "点与颜色集合二元组状态图分层广搜",
+        "time_complexity": "O(2^8 * (N + M))",
+        "space_complexity": "O(2^8 * N + M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_09_bfs_shortest",
+          "p1_02_bitwise_ops",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cstdint>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct BitEdge {\n    int to;\n    int bit;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n = 0, m = 0;\n    long long y_lim = 0;\n    if (!(cin >> n >> m >> y_lim)) return 0;\n\n    long long cost_c[8];\n    for (int c = 0; c < 8; ++c) {\n        cin >> cost_c[c];\n    }\n\n    long long mask_cost[256];\n    for (int mask = 0; mask < 256; ++mask) {\n        long long total = 0;\n        for (int b = 0; b < 8; ++b) {\n            if ((mask >> b) & 1) {\n                total += cost_c[b];\n            }\n        }\n        mask_cost[mask] = total;\n    }\n\n    vector<vector<BitEdge>> graph(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u = 0, v = 0, c = 0;\n        cin >> u >> v >> c;\n        int bit = 1 << (c - 1);\n        graph[u].push_back({v, bit});\n        graph[v].push_back({u, bit});\n    }\n\n    vector<uint8_t> visited(static_cast<size_t>(n + 1) << 8, 0);\n    vector<int> cur_layer;\n    vector<int> next_layer;\n    cur_layer.reserve(4096);\n    next_layer.reserve(4096);\n\n    int start_state = 1 << 8;\n    visited[start_state] = 1;\n    cur_layer.push_back(start_state);\n\n    int steps = 0;\n    while (!cur_layer.empty()) {\n        ++steps;\n        next_layer.clear();\n        for (int st : cur_layer) {\n            int u = st >> 8;\n            int mask = st & 255;\n            for (const BitEdge& e : graph[u]) {\n                int nmask = mask | e.bit;\n                if (mask_cost[nmask] > y_lim) continue;\n                if (e.to == n) {\n                    cout << steps << '\\n';\n                    return 0;\n                }\n                int nstate = (e.to << 8) | nmask;\n                if (!visited[nstate]) {\n                    visited[nstate] = 1;\n                    next_layer.push_back(nstate);\n                }\n            }\n        }\n        cur_layer.swap(next_layer);\n    }\n\n    cout << -1 << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "将路径已用过的颜色集合用 8 位二进制掩码 mask 表示，每条边耗时均为 1 分钟，问题等价于在状态节点 (u, mask) 构成的无权状态图上寻找最短路。",
+          "brute_force_bottleneck": "普通单点 BFS 无法区分到达同一展区 u 时各自消耗了哪些颜色的贴纸（较早到达的路线可能占用了高价贴纸导致后续预算不足），直接给点打 visited 标记会漏掉最优解。",
+          "core_insight_walkthrough": "先预处理所有 256 个颜色掩码的总花费 mask_cost[mask]。把每个展区 u 拆分为至多 256 个状态 (u, mask)，打包为整数 (u << 8) | mask。从起点状态 (1, 0) 出发执行单次按层扩展的 BFS：沿颜色位为 bit 的通道 (u, v) 转移至 (v, mask | bit) 时，只需检查 mask_cost[mask | bit] <= Y 且该状态未访问过即可入队。由于每条边权重恒为 1，首次到达任意 (N, nmask) 时的层数 steps 必然就是全局最短时间。",
+          "pitfalls": [
+            "总状态数为 (N+1) * 256 ≈ 1.28 * 10^6，访问数组建议用 uint8_t 一维扁平数组仅占约 1.3 MB，避免使用嵌套 vector<vector<int>> 带来过高常数。",
+            "切勿误将本解法当作图上单点访问；同一展区 u 携带不同 mask 属于不同状态，必须按 (u, mask) 二元组判重。",
+            "起点为 (1, 0) 且 N >= 2，当某层扩展到 e.to == n 时即可立刻输出 steps 并结束程序，无需遍历后续层。"
+          ],
+          "annotated_code_notes": "采用 cur_layer 与 next_layer 双滚动数组按层推进，省去额外存储 dist 数组的内存开销；mask_cost[256] 一次预处理后每次转移仅需 O(1) 查表判断预算。",
+          "pattern_mantra": "颜色压八位，点集扩成图；预算表先算，首达即最优。"
+        }
+      },
+      {
+        "approach_name": "朴素简单路径深搜回溯（部分分）",
+        "time_complexity": "O(N!)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 3,
+        "std_code": "#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Passage {\n    int v;\n    int color;\n};\n\nint n_v = 0;\nint m_e = 0;\nlong long max_y = 0;\nlong long p_cost[8];\nvector<vector<Passage>> g;\nvector<char> in_path;\nint ans_min = 0;\n\nstatic void dfs_path(int u, int steps, int mask, long long spent) {\n    if (steps >= ans_min) return;\n    if (u == n_v) {\n        ans_min = steps;\n        return;\n    }\n    for (const Passage& e : g[u]) {\n        if (in_path[e.v]) continue;\n        long long extra = ((mask >> e.color) & 1) ? 0LL : p_cost[e.color];\n        if (spent + extra > max_y) continue;\n        in_path[e.v] = 1;\n        dfs_path(e.v, steps + 1, mask | (1 << e.color), spent + extra);\n        in_path[e.v] = 0;\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n_v >> m_e >> max_y)) return 0;\n    for (int i = 0; i < 8; ++i) {\n        cin >> p_cost[i];\n    }\n\n    g.assign(n_v + 1, {});\n    for (int i = 0; i < m_e; ++i) {\n        int u = 0, v = 0, c = 0;\n        cin >> u >> v >> c;\n        g[u].push_back({v, c - 1});\n        g[v].push_back({u, c - 1});\n    }\n\n    in_path.assign(n_v + 1, 0);\n    ans_min = n_v + 1;\n    in_path[1] = 1;\n    dfs_path(1, 0, 0, 0);\n\n    cout << (ans_min > n_v ? -1 : ans_min) << '\\n';\n    return 0;\n}",
+        "six_part_analysis": {
+          "problem_breakdown": "从展区 1 出发，每次任选一条相邻通道走向未走过的展区，同时累计已使用颜色集合的花费，搜索到达展区 N 的最短简单路径。",
+          "brute_force_bottleneck": "虽然最优路线一定可以是不重复经过展区的简单路径，但在一般无向图中简单路径总数可随顶点数呈指数甚至阶乘级爆炸；当图含连续菱形子图时，N >= 100 即会严重超时，仅能通过 N <= 12 的 Subtask 1。",
+          "core_insight_walkthrough": "维护当前所在展区 u、已走步数 steps、已使用颜色掩码 mask 及对应总花费 spent，并用 in_path 数组防止绕环。每次尝试一条出边时，若该颜色尚未包含在 mask 中则增加对应贴纸价格，仅在不超过预算 Y 且 steps < ans_min 时继续深搜；到达 N 时更新全局最小值 ans_min。该方法无需构造子集或状态图，最贴合直觉，适合小规模对拍与考场保底。",
+          "pitfalls": [
+            "同一种颜色的贴纸只需在首次经过该颜色通道时计费一次，不可每次经过都重复累加价格。",
+            "回溯退出时必须及时恢复 in_path[e.v] = 0，否则会阻断其他路径对展区 e.v 的访问。"
+          ],
+          "annotated_code_notes": "dfs_path 结合了预算越界剪枝与最优化剪枝 steps >= ans_min，在 N <= 12, M <= 18 的 Subtask 1 上运行极快，但面对 Subtask 2/3 的大规模菱形路径图必然 TLE。",
+          "pattern_mantra": "路径深搜防绕环，新色计费旧色免；剪枝保底小数据，大图须换广搜解。"
+        }
+      }
+    ],
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(n, y, prices, edges):\n    m = len(edges)\n    assert 2 <= n <= 5000\n    assert 1 <= m <= 5000\n    assert 0 <= y <= 10**9\n    assert len(prices) == 8 and all(1 <= p <= 10**8 for p in prices)\n    for u, v, c in edges:\n        assert 1 <= u <= n and 1 <= v <= n and u != v and 1 <= c <= 8\n    out = [f\"{n} {m} {y}\", \" \".join(str(p) for p in prices)]\n    out.extend(f\"{u} {v} {c}\" for u, v, c in edges)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef add_diamond_chain(edges, start_node, next_free, num_diamonds, color):\n    # Each diamond adds 3 nodes and 4 edges -> 2^num_diamonds simple paths!\n    cur = start_node\n    for _ in range(num_diamonds):\n        a = next_free\n        b = next_free + 1\n        end = next_free + 2\n        next_free += 3\n        edges.append((cur, a, color))\n        edges.append((cur, b, color))\n        edges.append((a, end, color))\n        edges.append((b, end, color))\n        cur = end\n    return cur, next_free\n\ndef add_reachable_dead_end(edges, root, start_free, end_free_excl, edge_budget, colors, max_depth, rng):\n    # Attach shallow monochrome dead-end components (one per color in colors)\n    # directly to root using only isolated vertex IDs in [start_free, end_free_excl).\n    # Never touches N or any planted path node, so shortest paths and diamond traps\n    # cannot be bypassed while every feasible color subset reaches Theta(N+M) nodes.\n    free_nodes = list(range(start_free, end_free_excl))\n    if not free_nodes or edge_budget <= 0 or not colors:\n        return\n    usable = free_nodes[:min(len(free_nodes), edge_budget)]\n    k = len(colors)\n    buckets = [[] for _ in range(k)]\n    for idx, node in enumerate(usable):\n        buckets[idx % k].append(node)\n\n    # First build a shallow monochrome tree of depth <= max_depth per color bucket\n    for bi, col in enumerate(colors):\n        nodes = buckets[bi]\n        if not nodes:\n            continue\n        width = max(1, (len(nodes) + max_depth - 1) // max_depth)\n        for idx, u in enumerate(nodes):\n            parent = root if idx < width else nodes[idx - width]\n            edges.append((parent, u, col))\n\n    # Spend any remaining edge budget as monochrome intra-bucket chords (never touching root/N/paths)\n    rem = edge_budget - len(usable)\n    bi = 0\n    while rem > 0:\n        nodes = buckets[bi % k]\n        col = colors[bi % k]\n        bi += 1\n        if len(nodes) < 2:\n            if all(len(b) < 2 for b in buckets):\n                break\n            continue\n        u = rng.choice(nodes)\n        v = rng.choice(nodes)\n        if u != v:\n            edges.append((u, v, col))\n            rem -= 1\n\ndef main():\n    cid = int(sys.argv[1])\n    rng = random.Random(49004 * 137 + cid * 1009)\n\n    if cid == 1:\n        # Subtask 1: Minimal N=2, M=1, Y=0 -> -1\n        emit(2, 0, [1, 1, 1, 1, 1, 1, 1, 1], [(1, 2, 1)])\n    elif cid == 2:\n        # Subtask 1: Parallel edges & unaffordable shortcut vs cheap detour\n        prices = [50, 4, 5, 6, 100, 100, 100, 100]\n        edges = [\n            (1, 6, 1), (1, 2, 2), (1, 2, 1), (2, 3, 2), (3, 4, 3),\n            (4, 6, 3), (2, 5, 4), (5, 6, 4), (1, 3, 5)\n        ]\n        emit(6, 10, prices, edges)\n    elif cid == 3:\n        # Subtask 1: Disconnected N=10, M=14 with huge budget Y=1e9 -> -1\n        prices = [10**8] * 8\n        edges = [\n            (1, 2, 1), (2, 3, 2), (3, 4, 3), (4, 5, 4), (1, 5, 5), (2, 4, 6), (3, 5, 7),\n            (6, 7, 8), (7, 8, 1), (8, 9, 2), (9, 10, 3), (6, 10, 4), (7, 9, 5), (6, 8, 6)\n        ]\n        emit(10, 10**9, prices, edges)\n    elif cid == 4:\n        # Subtask 1: N=12, M=18 tight multi-color trade-off\n        prices = [7, 5, 6, 4, 8, 3, 9, 2]\n        edges = [\n            (1, 2, 1), (2, 12, 7),          # len 2, cost 16 (>11)\n            (1, 3, 2), (3, 4, 4), (4, 12, 8),  # len 3, cost 5+4+2=11 (valid!)\n            (1, 5, 6), (5, 6, 8), (6, 7, 6), (7, 12, 8),  # len 4, cost 5\n            (1, 8, 3), (8, 9, 3), (9, 10, 3), (10, 11, 3), (11, 12, 3),  # len 5, cost 6\n            (2, 5, 5), (3, 8, 1), (4, 9, 7), (6, 11, 2)\n        ]\n        emit(12, 11, prices, edges)\n    elif cid == 5:\n        # Subtask 2: N=200, M=320 diamond trap + unreachable N (-1) + reachable dead-end\n        n = 200\n        prices = [10, 500, 100, 100, 100, 100, 100, 100]\n        y = 499\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 30, 1)  # 91 nodes, 120 edges, depth 60\n        edges.append((end, n, 2))  # color 2 costs 500 > 499 -> unreachable\n        add_reachable_dead_end(edges, 1, nxt, n, 320 - len(edges), [1, 3, 4, 5, 6, 7, 8], 12, rng)\n        emit(n, y, prices, edges)\n    elif cid == 6:\n        # Subtask 2: N=350, M=700 C(8,4)=70 maximal subsets + diamond trap + reachable dead-end\n        n = 350\n        prices = [10**8] * 8\n        y = 4 * 10**8\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 32, 1)  # 97 nodes, 128 edges, depth 64\n        # Planted optimal 4-color path of length 70 (> diamond depth 64) using {2, 3, 4, 5}\n        cur = 1\n        for k in range(69):\n            edges.append((cur, nxt, 2 + (k % 4)))\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 5))\n        # Unaffordable 5-color shortcut of length 5 using {2, 3, 4, 5, 6} (cost 5e8 > 4e8)\n        p_nodes = [1, nxt, nxt + 1, nxt + 2, nxt + 3, n]\n        nxt += 4\n        for idx, col in enumerate([2, 3, 4, 5, 6]):\n            edges.append((p_nodes[idx], p_nodes[idx + 1], col))\n        # Shallow dead-end components across all 8 colors attached only to vertex 1\n        add_reachable_dead_end(edges, 1, nxt, n, 700 - len(edges), [1, 2, 3, 4, 5, 6, 7, 8], 12, rng)\n        emit(n, y, prices, edges)\n    elif cid == 7:\n        # Subtask 2: N=480, M=950 diamond trap + length-80 path + reachable dead-end\n        n = 480\n        prices = [12, 19, 25, 31, 40, 55, 70, 95]\n        y = 110\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 35, 1)  # depth 70, 2^35 paths\n        # Planted optimal path of length 80 (> 70) using colors {2, 3, 4} (cost 75 <= 110)\n        cur = 1\n        for k in range(79):\n            edges.append((cur, nxt, 2 + (k % 3)))\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 2))\n        # Unaffordable shortcut of length 10 using colors {7, 8} (cost 165 > 110)\n        cur = 1\n        for k in range(9):\n            edges.append((cur, nxt, 7 + (k % 2)))\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 8))\n        add_reachable_dead_end(edges, 1, nxt, n, 950 - len(edges), [1, 2, 3, 4, 5, 6, 7, 8], 15, rng)\n        emit(n, y, prices, edges)\n    elif cid == 8:\n        # Subtask 2: N=500, M=1000 max budget Y=1e9 + diamond trap + reachable dead-end\n        n = 500\n        prices = [10**8, 99999999, 88888888, 77777777, 66666666, 55555555, 44444444, 33333333]\n        y = 10**9\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 35, 1)  # depth 70\n        # Extend from end to N by 20 steps -> shortest path is 90 (> 70)\n        cur = end\n        for _ in range(19):\n            edges.append((cur, nxt, rng.randint(2, 8)))\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 8))\n        add_reachable_dead_end(edges, 1, nxt, n, 1000 - len(edges), [1, 2, 3, 4, 5, 6, 7, 8], 15, rng)\n        emit(n, y, prices, edges)\n    elif cid == 9:\n        # Subtask 3: N=5000, M=5000 full-scale C(8,4)=70 maximal subsets + diamond trap\n        n = 5000\n        prices = [10**8] * 8\n        y = 4 * 10**8\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 40, 1)  # 121 nodes, 160 edges, depth 80\n        # Competing planted paths (strictly isolated from dead-end component)\n        combos = [\n            ([1, 2, 3, 4], 140),\n            ([2, 4, 6, 8], 115),\n            ([3, 5, 7, 8], 95),   # optimal valid answer = 95 (> diamond depth 80)\n            ([1, 2, 3, 4, 5], 20),  # unaffordable 5-color shortcut (cost 5e8 > 4e8)\n        ]\n        for cols, length in combos:\n            cur = 1\n            for step in range(length - 1):\n                edges.append((cur, nxt, cols[step % len(cols)]))\n                cur = nxt\n                nxt += 1\n            edges.append((cur, n, cols[(length - 1) % len(cols)]))\n        # Attach ~4470 shallow dead-end nodes across all 8 colors to vertex 1 (depth <= 30 < 95)\n        add_reachable_dead_end(edges, 1, nxt, n, 5000 - len(edges), [1, 2, 3, 4, 5, 6, 7, 8], 30, rng)\n        emit(n, y, prices, edges)\n    elif cid == 10:\n        # Subtask 3: N=5000, M=4999 maximum distance N-1=4999 chain using all 8 colors\n        n = 5000\n        prices = [10**8, 9 * 10**7, 8 * 10**7, 7 * 10**7, 6 * 10**7, 5 * 10**7, 4 * 10**7, 3 * 10**7]\n        y = sum(prices)\n        edges = [(i, i + 1, (i % 8) + 1) for i in range(1, n)]\n        emit(n, y, prices, edges)\n    elif cid == 11:\n        # Subtask 3: N=5000, M=5000 asymmetric prices + parallel edges + full-scale reachable dead-end\n        n = 5000\n        unit = 500000\n        prices = [2 * unit, 5 * unit, 11 * unit, 23 * unit, 47 * unit, 79 * unit, 113 * unit, 149 * unit]\n        y = 200 * unit\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 42, 1)  # 127 nodes, 168 edges, depth 84\n        # Planted optimal path of length 120 (> 84) using {2, 4, 5, 7} (cost 5+23+47+113=188 <= 200)\n        cols_ok = [2, 4, 5, 7]\n        cur = 1\n        for step in range(119):\n            edges.append((cur, nxt, cols_ok[step % 4]))\n            if step % 10 == 0:\n                edges.append((cur, nxt, 8))  # parallel expensive edge\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 7))\n        # Longer cheap path of length 150 using {1, 2, 3, 4} (cost 41 <= 200)\n        cur = 1\n        for step in range(149):\n            edges.append((cur, nxt, 1 + (step % 4)))\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 4))\n        # Unaffordable shortcut of length 30 using {6, 7, 8} (cost 79+113+149=341 > 200)\n        cur = 1\n        for step in range(29):\n            edges.append((cur, nxt, [6, 7, 8][step % 3]))\n            cur = nxt\n            nxt += 1\n        edges.append((cur, n, 8))\n        # Attach ~4500 shallow dead-end nodes across all 8 colors to vertex 1 (depth <= 30 < 120)\n        add_reachable_dead_end(edges, 1, nxt, n, 5000 - len(edges), [1, 2, 3, 4, 5, 6, 7, 8], 30, rng)\n        emit(n, y, prices, edges)\n    else:\n        # Subtask 3: N=5000, M=5000 off-by-one budget hack (-1, no early stop) + C(8,3)=56 maximal subsets\n        n = 5000\n        prices = [25000001] * 8\n        y = 100000003  # 4 * 25000001 - 1: any 3 colors fit, any 4 colors exceed Y by 1!\n        edges = []\n        end, nxt = add_diamond_chain(edges, 1, 2, 40, 1)  # 121 nodes, 160 edges, depth 80\n        # Barrier 1: requires {1, 2, 3, 4} (cost Y+1)\n        a, b, c_node = nxt, nxt + 1, nxt + 2\n        nxt += 3\n        edges.append((end, a, 2))\n        edges.append((a, b, 3))\n        edges.append((b, c_node, 4))\n        edges.append((c_node, n, 1))\n        # Barrier 2: requires {5, 6, 7, 8} (cost Y+1)\n        d, e, f = nxt, nxt + 1, nxt + 2\n        nxt += 3\n        edges.append((1, d, 5))\n        edges.append((d, e, 6))\n        edges.append((e, f, 7))\n        edges.append((f, n, 8))\n        # Attach ~4832 shallow dead-end nodes across all 8 colors to vertex 1 (depth <= 30)\n        add_reachable_dead_end(edges, 1, nxt, n, 5000 - len(edges), [1, 2, 3, 4, 5, 6, 7, 8], 30, rng)\n        emit(n, y, prices, edges)\n\nif __name__ == \"__main__\":\n    main()"
+  }
+]

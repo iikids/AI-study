@@ -1,0 +1,523 @@
+[
+  {
+    "queue_id": "PUB-0409",
+    "batch_id": "pub_021",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "atcoder",
+    "sub_source": "atcoder_abc",
+    "source_uid": "atcoder:abc195_d",
+    "code": "AT_ABC195_D",
+    "pid": "AT_ABC195_D",
+    "slug": "at_abc195_d",
+    "target_phase": 3,
+    "node_code": "p2_07_greedy_models",
+    "secondary_node_codes": [
+      "p2_02_stl_containers",
+      "p2_04_binary_search",
+      "p3_01_dsu",
+      "p2_11_graph_storage_traversal"
+    ],
+    "difficulty_rating": 1554,
+    "difficulty_tier": "A",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 1024,
+    "tags": [
+      "贪心",
+      "优先队列",
+      "并查集",
+      "二分图匹配",
+      "AtCoder",
+      "ABC"
+    ],
+    "title": "物流分拣中心",
+    "content_md": "## 题目描述\n\n物流中心里有 $N$ 件待寄送的行李（编号为 $1 \\sim N$）和 $M$ 个包装箱（编号为 $1 \\sim M$）。\n\n第 $i$ 件行李的体积为 $W_i$，价值为 $V_i$。第 $j$ 个箱子的容积为 $X_j$，它可以装下至多 **1 件** 体积不超过 $X_j$ 的行李（即满足 $W_i \\le X_j$），不能同时装入两件或更多行李。\n\n现在依次给出 $Q$ 次相互独立的询问。每次询问给定两个整数 $L, R$，表示编号在区间 $[L, R]$ 内的箱子（即箱子 $L, L+1, \\dots, R$）暂时不可用。请你计算：仅使用剩余可用箱子时，能同时装入箱中的行李最大总价值是多少。\n\n## 输入格式\n\n第一行包含三个整数 $N, M, Q$，分别表示行李数量、箱子数量与询问次数。\n\n接下来 $N$ 行，第 $i$ 行包含两个整数 $W_i, V_i$，表示第 $i$ 件行李的体积和价值。\n\n接下来一行包含 $M$ 个整数 $X_1, X_2, \\dots, X_M$，表示每个箱子的容积。\n\n接下来 $Q$ 行，每行包含两个整数 $L, R$，描述一次询问中不可用的箱子编号区间。\n\n## 输出格式\n\n输出共 $Q$ 行，第 $i$ 行输出一个整数，表示第 $i$ 次询问的答案。如果没有任何行李能装入剩余箱子，输出 `0`。\n\n## 样例解释\n\n- 对于样例 1：\n  - 第 1 次询问禁用箱子 $4$，剩余箱子容积为 $1, 8, 6$。将行李 $1$（体积 $1$，价值 $9$）放入箱子 $1$，行李 $3$（体积 $7$，价值 $8$）放入箱子 $2$，行李 $2$（体积 $5$，价值 $3$）放入箱子 $3$，总价值为 $9 + 8 + 3 = 20$。\n  - 第 2 次询问禁用所有箱子 $1 \\sim 4$，无法装入任何行李，答案为 $0$。\n  - 第 3 次询问仅剩箱子 $4$（容积 $9$），放入价值最高的行李 $1$，最大总价值为 $9$。\n\n## 数据范围\n\n- $1 \\le N, M, Q \\le 50$\n- $1 \\le W_i, V_i, X_j \\le 10^6$\n- $1 \\le L \\le R \\le M$\n- 所有输入均为整数。\n\n### 子任务说明\n\n- **Subtask 1（20 分）**：$N, M \\le 7$，$Q \\le 6$。\n- **Subtask 2（30 分）**：$N, M, Q \\le 25$。\n- **Subtask 3（50 分）**：无特殊限制。\n",
+    "samples": [
+      {
+        "input": "3 4 3\n1 9\n5 3\n7 8\n1 8 6 9\n4 4\n1 4\n1 3\n",
+        "output": "20\n0\n9\n"
+      },
+      {
+        "input": "4 5 3\n4 10\n4 12\n7 20\n2 5\n3 4 7 4 1\n1 2\n3 3\n2 4\n",
+        "output": "32\n27\n5\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(bags, boxes, queries):\n    out = [f\"{len(bags)} {len(boxes)} {len(queries)}\"]\n    for w, v in bags:\n        out.append(f\"{w} {v}\")\n    out.append(\" \".join(str(x) for x in boxes))\n    for l, r in queries:\n        out.append(f\"{l} {r}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\ndef make_queries(rng, m, q, include_extremes=True):\n    qs = []\n    if include_extremes and q >= 3:\n        qs.append((1, m))\n        qs.append((1, 1))\n        qs.append((m, m))\n    while len(qs) < q:\n        a = rng.randint(1, m)\n        b = rng.randint(1, m)\n        if a > b:\n            a, b = b, a\n        qs.append((a, b))\n    return qs[:q]\n\ndef main():\n    tag = sys.argv[1]\n    rng = random.Random(\"ABC195D_\" + tag)\n\n    if tag == \"s1_min\":\n        emit([(500000, 1000000)], [500000], [(1, 1)])\n    elif tag == \"s1_tiny_fit\":\n        bags = [(3, 10), (3, 15), (6, 25), (1, 4), (6, 12)]\n        boxes = [1, 3, 6, 3, 7, 2]\n        queries = [(1, 1), (6, 6), (1, 6), (2, 4), (3, 5)]\n        emit(bags, boxes, queries)\n    elif tag == \"s1_greedy_trap\":\n        # Breaks value/weight ratio greedy, largest-box-first greedy, and smallest-weight greedy\n        bags = [(1, 5), (5, 9), (2, 100), (10, 95), (4, 80), (10, 85)]\n        boxes = [2, 10, 5, 10, 4, 1]\n        queries = [(1, 2), (2, 4), (5, 6), (3, 3), (4, 5), (1, 5)]\n        emit(bags, boxes, queries)\n    elif tag == \"s1_rand_7\":\n        n, m, q = 7, 7, 6\n        bags = [(rng.randint(1, 50), rng.randint(1, 1000)) for _ in range(n)]\n        boxes = [rng.randint(1, 55) for _ in range(m)]\n        queries = make_queries(rng, m, q, include_extremes=False)\n        emit(bags, boxes, queries)\n    elif tag == \"s2_dfs_kill\":\n        # Every baggage fits in every box -> guarantees exponential blowup for DFS\n        n, m, q = 18, 20, 15\n        bags = [(rng.randint(1, 100), rng.randint(1, 1000000)) for _ in range(n)]\n        boxes = [rng.randint(100, 200) for _ in range(m)]\n        queries = [(1, 1), (2, 3), (m, m)] + make_queries(rng, m, q - 3, include_extremes=False)\n        emit(bags, boxes, queries)\n    elif tag == \"s2_equal_all\":\n        n, m, q = 20, 22, 20\n        ws = [10, 20, 50, 100]\n        bags = [(rng.choice(ws), rng.randint(1, 1000000)) for _ in range(n)]\n        boxes = [rng.choice(ws) for _ in range(m)]\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s2_none_fit\":\n        # Big boxes grouped contiguously at [6..15]; disabling [6..15] leaves 10 available small boxes with 0 legal matches\n        n, m, q = 22, 20, 20\n        bags = [(rng.randint(500000, 600000), rng.randint(1, 1000000)) for _ in range(n)]\n        boxes = (\n            [rng.randint(1, 100000) for _ in range(5)]\n            + [rng.randint(600000, 900000) for _ in range(10)]\n            + [rng.randint(1, 100000) for _ in range(5)]\n        )\n        queries = [(6, 15), (5, 16), (6, 16), (1, 1)] + make_queries(rng, m, q - 4)\n        emit(bags, boxes, queries)\n    elif tag == \"s2_rand_25\":\n        n, m, q = 25, 25, 25\n        bags = [(rng.randint(1, 1000000), rng.randint(1, 1000000)) for _ in range(n)]\n        boxes = [rng.randint(1, 1000000) for _ in range(m)]\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s3_max_rand\":\n        n, m, q = 50, 50, 50\n        bags = [(rng.randint(1, 1000000), rng.randint(1, 1000000)) for _ in range(n)]\n        boxes = [rng.randint(1, 1000000) for _ in range(m)]\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s3_max_value_sum\":\n        n, m, q = 50, 50, 50\n        bags = [(rng.randint(1, 500000), rng.randint(999900, 1000000)) for _ in range(n)]\n        boxes = [rng.randint(500000, 1000000) for _ in range(m)]\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s3_hack_anti_ratio\":\n        n, m, q = 50, 50, 50\n        bags = []\n        for i in range(25):\n            bags.append((1 + i, 500000 + i * 100))\n        for i in range(25):\n            bags.append((900000 + i * 1000, 950000 + i * 500))\n        rng.shuffle(bags)\n        boxes = [25 + i for i in range(25)] + [900000 + i * 1000 for i in range(25)]\n        rng.shuffle(boxes)\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s3_staircase\":\n        n, m, q = 50, 50, 50\n        bags = [(i * 20000, rng.randint(1, 1000000)) for i in range(1, n + 1)]\n        boxes = [i * 20000 for i in range(1, m + 1)]\n        rng.shuffle(bags)\n        rng.shuffle(boxes)\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s3_chain_dsu\":\n        n, m, q = 50, 50, 50\n        bags = [(1000, rng.randint(1, 1000000)) for _ in range(30)] + [\n            (1000 + i, rng.randint(1, 1000000)) for i in range(1, 21)\n        ]\n        boxes = [1000 + i for i in range(50)]\n        rng.shuffle(bags)\n        rng.shuffle(boxes)\n        queries = make_queries(rng, m, q)\n        emit(bags, boxes, queries)\n    elif tag == \"s3_extreme_queries\":\n        n, m, q = 50, 50, 50\n        bags = [(rng.randint(1, 1000000), rng.randint(1, 1000000)) for _ in range(n)]\n        boxes = [rng.randint(1, 1000000) for _ in range(m)]\n        queries = [(1, 50), (1, 49), (2, 50)]\n        for i in range(1, 48):\n            queries.append((i, i))\n        emit(bags, boxes, queries[:q])\n    else:\n        raise ValueError(f\"Unknown tag: {tag}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min"
+            ]
+          },
+          {
+            "args": [
+              "s1_tiny_fit"
+            ]
+          },
+          {
+            "args": [
+              "s1_greedy_trap"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand_7"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_dfs_kill"
+            ]
+          },
+          {
+            "args": [
+              "s2_equal_all"
+            ]
+          },
+          {
+            "args": [
+              "s2_none_fit"
+            ]
+          },
+          {
+            "args": [
+              "s2_rand_25"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_max_rand"
+            ]
+          },
+          {
+            "args": [
+              "s3_max_value_sum"
+            ]
+          },
+          {
+            "args": [
+              "s3_hack_anti_ratio"
+            ]
+          },
+          {
+            "args": [
+              "s3_staircase"
+            ]
+          },
+          {
+            "args": [
+              "s3_chain_dsu"
+            ]
+          },
+          {
+            "args": [
+              "s3_extreme_queries"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "DFS 回溯枚举装箱方案（部分分基准）",
+        "time_complexity": "O(Q * M * sum_{d=0}^{N-1} sum_{r=0}^{min(d, M)} C(d, r) * P(M, r))",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Baggage {\n    int w;\n    long long v;\n};\n\nint n, m, q;\nvector<Baggage> items;\nvector<int> cap_all;\n\nlong long best_val;\nvector<int> avail;\nvector<char> box_used;\n\nvoid dfs(int idx, long long cur_val) {\n    if (idx == n) {\n        if (cur_val > best_val) best_val = cur_val;\n        return;\n    }\n    // 选择一：放弃第 idx 件行李\n    dfs(idx + 1, cur_val);\n    // 选择二：枚举一个尚未占用的合法箱子装入该行李\n    int k = static_cast<int>(avail.size());\n    for (int j = 0; j < k; ++j) {\n        if (!box_used[j] && avail[j] >= items[idx].w) {\n            box_used[j] = 1;\n            dfs(idx + 1, cur_val + items[idx].v);\n            box_used[j] = 0;\n        }\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n >> m >> q)) return 0;\n    items.resize(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> items[i].w >> items[i].v;\n    }\n    cap_all.resize(m + 1);\n    for (int j = 1; j <= m; ++j) {\n        cin >> cap_all[j];\n    }\n\n    while (q--) {\n        int l, r;\n        cin >> l >> r;\n        avail.clear();\n        for (int j = 1; j <= m; ++j) {\n            if (j < l || j > r) avail.push_back(cap_all[j]);\n        }\n        box_used.assign(avail.size(), 0);\n        best_val = 0;\n        dfs(0, 0);\n        cout << best_val << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "每次询问禁用箱子区间 [L, R] 后，问题转化为在剩余 K 个箱子与 N 件行李之间寻找一个“一对一合法匹配”（满足 W_i <= X_j），使匹配到的行李总价值最大。",
+          "brute_force_bottleneck": "最直接的想法是按行李编号依次决策：要么不装，要么扫描全部 K <= M 个可用箱子尝试装入。在递归深度 d 时已有 r 件行李入箱的内部状态有 C(d, r) * P(K, r) 个，每个内部节点还需 O(M) 循环扫描可用箱子（箱满后仍沿放弃分支递归至深度 N）。当 N, M <= 7 时叶子数至多 130922、总内层扫描约 3e5 次，可在毫秒级得出精确解；但一旦 N, M >= 18 且箱子普遍偏大，分支数呈阶乘级爆炸，必然超时。",
+          "core_insight_walkthrough": "先筛出每次询问的可用箱子数组 avail，用布尔标记数组 box_used 记录箱子占用情况。递归函数 dfs(idx, cur_val) 处理第 idx 件行李，回溯时撤销 box_used[j] 标记，遍历完所有行李后更新全局最优值 best_val。在考场上可用此暴力稳拿 Subtask 1，并作为后续贪心/匹配算法对拍的绝对真值。",
+          "pitfalls": [
+            "每次询问相互独立，必须清空 avail、重置 box_used 与 best_val，避免上一次询问污染结果。",
+            "不要忘记“第 idx 件行李不装入任何箱子”这一分支，否则当箱子数少于行李数或部分行李无法装入时将遗漏合法方案。",
+            "箱子输入按 1-indexed 给定，过滤条件 j < l || j > r 须与下标体系严格一致。"
+          ],
+          "annotated_code_notes": "dfs 内部先走放弃分支，再扫描 avail 中满足 !box_used[j] && avail[j] >= items[idx].w 的箱子进行递归并恢复现场；总价值用 long long 累加防止极端放大场景溢出。",
+          "pattern_mantra": "逐物选箱记占用，放弃分支不可漏；小点稳拿暴力分，对拍验证最靠谱。"
+        }
+      },
+      {
+        "approach_name": "按箱容积升序 + 大根堆（优先队列）离线贪心",
+        "time_complexity": "O(N log N + Q(M log M + N log N))",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_02_stl_containers"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <queue>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, q;\n    if (!(cin >> n >> m >> q)) return 0;\n\n    vector<pair<int, int>> bags(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> bags[i].first >> bags[i].second;  // (W_i, V_i)\n    }\n    // 预处理：按行李体积 W 升序排序一次\n    sort(bags.begin(), bags.end());\n\n    vector<int> box_cap(m + 1);\n    for (int j = 1; j <= m; ++j) {\n        cin >> box_cap[j];\n    }\n\n    while (q--) {\n        int l, r;\n        cin >> l >> r;\n        vector<int> free_boxes;\n        free_boxes.reserve(m);\n        for (int j = 1; j <= m; ++j) {\n            if (j < l || j > r) free_boxes.push_back(box_cap[j]);\n        }\n        sort(free_boxes.begin(), free_boxes.end());\n\n        priority_queue<int> max_heap;\n        int ptr = 0;\n        long long total_val = 0;\n        for (int cap : free_boxes) {\n            while (ptr < n && bags[ptr].first <= cap) {\n                max_heap.push(bags[ptr].second);\n                ++ptr;\n            }\n            if (!max_heap.empty()) {\n                total_val += max_heap.top();\n                max_heap.pop();\n            }\n        }\n        cout << total_val << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每次询问独立求解：只关注剩余可用箱子的容积多重集，箱子原始编号在过滤后不再影响装箱决策，核心是如何为每个箱子分配收益最高的合法行李。",
+          "brute_force_bottleneck": "直接暴力枚举箱子与行李的配对是指数级复杂度。若错误地按价值体积比 V_i/W_i 排序，或按行李体积从小到大盲目配对，都会在“大箱子放了低价值小物而挤掉高价值大物”的反例上出错。",
+          "core_insight_walkthrough": "采用“从小箱到大箱扫描 + 大根堆维护候选集”策略：先把行李按体积 W 升序排列，把本次可用箱子按容积 X 升序排列。因为容积更大的箱子能装的行李集合严格包含小箱子的候选集合，当处理当前最小箱子 cap 时，所有尚未被选且满足 W_i <= cap 的行李中，选择价值 V_i 最大者一定不劣（反证/交换论证：若最优解给该小箱放了价值更小的行李或空置，而把最高价值行李留给了更大的箱子，交换两者后依然满足容量约束且总价值不减）。用双指针将满足 W_i <= cap 的行李批量推入大根堆，每次弹出堆顶即为当前箱子的最优选择。",
+          "pitfalls": [
+            "行李只需在读入后按体积 W 全局排序一次，不必在每次询问内重复排序；但每次询问必须新建空的 priority_queue 与重置指针 ptr = 0。",
+            "切勿用 if 代替 while 入堆，否则同一容积阈值下有多件新解锁行李时只会入堆一件。",
+            "当某个箱子对应的堆为空时表示当前没有合法行李可装，必须判空后再访问 top()/pop()。"
+          ],
+          "annotated_code_notes": "bags 存储 (W_i, V_i) 按第一关键字升序排序；每次询问收集可用箱子排序后，用单调递增指针 ptr 将所有 bags[ptr].first <= cap 的价值压入 max_heap，随后堆非空则累加堆顶并弹出。",
+          "pattern_mantra": "箱按容积从小扫，物按体积双指针入堆；小箱专挑当前贵，单调包含贪心稳。"
+        }
+      },
+      {
+        "approach_name": "按价值降序 + 二分查找与并查集（DSU）动态匹配最小适配箱",
+        "time_complexity": "O(N log N + Q(M log M + N log M))",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_04_binary_search",
+          "p3_01_dsu"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <numeric>\n#include <vector>\n\nusing namespace std;\n\nstruct Luggage {\n    int size;\n    int value;\n};\n\nstruct NextSlotDSU {\n    vector<int> parent;\n    vector<int> comp_size;\n    vector<int> rightmost;\n\n    explicit NextSlotDSU(int k) : parent(k + 1), comp_size(k + 1, 1), rightmost(k + 1) {\n        iota(parent.begin(), parent.end(), 0);\n        iota(rightmost.begin(), rightmost.end(), 0);\n    }\n\n    int find_root(int x) {\n        int r = x;\n        while (parent[r] != r) r = parent[r];\n        while (parent[x] != r) {\n            int nxt = parent[x];\n            parent[x] = r;\n            x = nxt;\n        }\n        return r;\n    }\n\n    int find_free(int x) {\n        return rightmost[find_root(x)];\n    }\n\n    void occupy(int slot) {\n        int rx = find_root(slot);\n        int ry = find_root(slot + 1);\n        if (rx == ry) return;\n        int new_right = max(rightmost[rx], rightmost[ry]);\n        if (comp_size[rx] < comp_size[ry]) swap(rx, ry);\n        parent[ry] = rx;\n        comp_size[rx] += comp_size[ry];\n        rightmost[rx] = new_right;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, q;\n    if (!(cin >> n >> m >> q)) return 0;\n\n    vector<Luggage> arr(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> arr[i].size >> arr[i].value;\n    }\n    sort(arr.begin(), arr.end(), [](const Luggage& a, const Luggage& b) {\n        if (a.value != b.value) return a.value > b.value;\n        return a.size < b.size;\n    });\n\n    vector<int> boxes(m);\n    for (int j = 0; j < m; ++j) {\n        cin >> boxes[j];\n    }\n\n    while (q--) {\n        int l, r;\n        cin >> l >> r;\n        --l;\n        --r;\n        vector<int> sorted_cap;\n        sorted_cap.reserve(m);\n        for (int j = 0; j < m; ++j) {\n            if (j < l || j > r) sorted_cap.push_back(boxes[j]);\n        }\n        sort(sorted_cap.begin(), sorted_cap.end());\n        int k = static_cast<int>(sorted_cap.size());\n\n        NextSlotDSU dsu(k);\n        long long ans = 0;\n        for (const auto& item : arr) {\n            int pos = static_cast<int>(\n                lower_bound(sorted_cap.begin(), sorted_cap.end(), item.size) - sorted_cap.begin()\n            );\n            int slot = dsu.find_free(pos);\n            if (slot < k) {\n                ans += item.value;\n                dsu.occupy(slot);\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "换一个对称视角：以行李为主角、箱子为资源。我们希望优先把高价值行李装进箱子，同时尽量给后续行李留下更宽裕的箱子容积。",
+          "brute_force_bottleneck": "按价值降序扫描行李时，如果每次线性扫描找最小可用箱子，查询复杂度为 O(NM)（虽能通过 N,M<=50，但难以迁移至大规模数据）；若随手选“当前最大的箱子”则会浪费大容积导致后续大件行李无处安放。",
+          "core_insight_walkthrough": "核心双结论：（1）拟阵/交换论证：将行李按价值 V 降序考虑，凡是能合法放入剩余箱子的高价值行李都应立即纳入；（2）最小适配原则：为当前行李 W_i 分配容积不小于 W_i 的**最小可用箱子**，因为把更大箱子留给后面只会让剩余箱子容积逐位大于等于其他分配方案，绝不恶化后续可行性。将可用箱子按容积排序后，用 lower_bound 以 O(log M) 定位首个 >= W_i 的下标 pos，再借助“路径压缩 + 按大小合并 + rightmost 数组维护连通段最右空槽”的并查集，以真正均摊 O(alpha(M)) 找到右侧第一个尚未占用的箱子；占用 slot 后将 slot 与 slot + 1 合并，并在下标 k 处设哨兵节点表示无箱可用（受二分主导，单次询问总复杂度为 O(M log M + N log M)）。",
+          "pitfalls": [
+            "并查集数组长度必须是 k + 1（下标 0..k），其中 k 作为“已越界无可用箱子”的哨兵，否则当 slot = k - 1 调用 occupy 时访问 slot + 1 会越界。",
+            "若只做路径压缩/路径减半而省去按大小合并，直接写 parent[x] = find_free(x + 1)，最坏仍可构造出深度 log2(M) 的二项树，并查集部分将退化至均摊 Theta(log M)；补充 comp_size 与 rightmost[] 即可严格保证均摊 O(alpha(M))。",
+            "当可用箱子数量 k = 0（全部被禁用）时，lower_bound 返回 0，find_free(0) 返回 0，判断 slot < k 为假即可安全跳过。",
+            "按价值降序排序时，相同价值之间的次序不影响最优总价值（横截拟阵性质），但按体积升序打破平局更利于调试观察。"
+          ],
+          "annotated_code_notes": "NextSlotDSU 同时维护 parent、comp_size 与 rightmost（记录每个已占连续段右侧唯一空槽），实现严格均摊 O(alpha(M)) 的查询与占槽；每次询问对可用箱子排序后，依次二分定位 pos 并经 find_free(pos) 跳转至首个空箱 slot。",
+          "pattern_mantra": "高值优先选小箱，二分定位并查跳；末尾哨兵防越界，占坑右指常数低。"
+        }
+      },
+      {
+        "approach_name": "拟阵贪心 + 二分图增广路匹配（匈牙利算法）",
+        "time_complexity": "O(N log N + Q * N * M^2)",
+        "space_complexity": "O(N + M)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_07_greedy_models",
+          "p2_11_graph_storage_traversal"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nstruct Cargo {\n    int weight;\n    int worth;\n};\n\nclass BipartiteMatcher {\npublic:\n    BipartiteMatcher(const vector<Cargo>& cargos, const vector<int>& caps)\n        : cargos_(cargos), caps_(caps), match_right_(caps.size(), -1), stamp_(caps.size(), 0), timer_(0) {}\n\n    bool try_match(int left_id) {\n        ++timer_;\n        return augment(left_id);\n    }\n\nprivate:\n    const vector<Cargo>& cargos_;\n    const vector<int>& caps_;\n    vector<int> match_right_;\n    vector<int> stamp_;\n    int timer_;\n\n    bool augment(int u) {\n        int m_cnt = static_cast<int>(caps_.size());\n        for (int v = 0; v < m_cnt; ++v) {\n            if (stamp_[v] == timer_ || cargos_[u].weight > caps_[v]) continue;\n            stamp_[v] = timer_;\n            if (match_right_[v] == -1 || augment(match_right_[v])) {\n                match_right_[v] = u;\n                return true;\n            }\n        }\n        return false;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m, q;\n    if (!(cin >> n >> m >> q)) return 0;\n\n    vector<Cargo> cargos(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> cargos[i].weight >> cargos[i].worth;\n    }\n    sort(cargos.begin(), cargos.end(), [](const Cargo& x, const Cargo& y) {\n        return x.worth > y.worth;\n    });\n\n    vector<int> orig_caps(m);\n    for (int j = 0; j < m; ++j) cin >> orig_caps[j];\n\n    for (int qi = 0; qi < q; ++qi) {\n        int l, r;\n        cin >> l >> r;\n        vector<int> active;\n        for (int j = 0; j < m; ++j) {\n            if (j + 1 < l || j + 1 > r) active.push_back(orig_caps[j]);\n        }\n        BipartiteMatcher matcher(cargos, active);\n        long long best = 0;\n        for (int i = 0; i < n; ++i) {\n            if (matcher.try_match(i)) {\n                best += cargos[i].worth;\n            }\n        }\n        cout << best << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将行李视为左部点、可用箱子视为右部点，若 W_i <= X_j 则连一条无向边。题目要求在二分图中找到一个匹配，使左部被匹配点的点权和最大。",
+          "brute_force_bottleneck": "一般二分图最大权匹配通常需要费用流或 KM 算法，但本题只对左部点带权（右部箱子无额外权重差异），且在 Phase 3 阶段不应超纲动用网络流。",
+          "core_insight_walkthrough": "利用组合优化中的**横截拟阵（Transversal Matroid）定理**：任意二分图中，所有“存在匹配将其全部覆盖”的左部点子集构成一个拟阵。拟阵上的最大权独立集可以通过最朴素的贪心得到——只需把左部行李按价值 V 降序（非递增）排序，依次尝试将第 i 件行李加入已选集合。判断加入后是否仍存在覆盖全部已选点的匹配，等价于在当前匹配上从左部点 i 出发寻找一条匈牙利增广路：增广路只会把新点 i 纳入匹配，而不会让任何先前已匹配的高价值行李失配！这一解法甚至无需对箱子排序，且能无缝推广到任意复杂兼容约束的二分图单侧带权匹配问题。",
+          "pitfalls": [
+            "必须按左部行李价值降序（非递增）依次调用增广函数（相同价值之间顺序任意），若未按价值降序排列则无法保证高价值点优先进入最大权基。",
+            "每次 try_match 必须重置右部访问标记（推荐使用时间戳 stamp_ + ++timer_，避免反复 fill 数组的开销与遗漏）。",
+            "注意本题只需要找任意增广路而非全局最大流，预处理排序 O(N log N)，每个左部点至多启动一次 DFS，单次增广复杂度 O(M^2)，在 N, M, Q <= 50 下总运算量仅约 6e6，远低于时限。"
+          ],
+          "annotated_code_notes": "BipartiteMatcher 封装了时间戳版匈牙利增广 augment(u)；主程序将 cargos 按 worth 降序排序一次，每次询问直接构造可用箱子列表 active，顺序尝试匹配每件行李，返回 true 即累加其价值。",
+          "pattern_mantra": "左部带权成拟阵，按值降序逐个增；匈牙利路保前人，无须排序通用强。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0410",
+    "batch_id": "pub_021",
+    "pool": "public",
+    "exam_reserved": false,
+    "source": "international_oi_usaco",
+    "sub_source": "usaco_gold",
+    "source_uid": "usaco:945",
+    "code": "USACO_OPEN19_G1_945",
+    "pid": "USACO_OPEN19_G1_945",
+    "slug": "usaco_open19_g1_945",
+    "target_phase": 3,
+    "node_code": "p2_12_linear_dp",
+    "secondary_node_codes": [
+      "p3_06_topo_dag",
+      "p2_04_binary_search",
+      "p2_08_dfs_backtrack"
+    ],
+    "difficulty_rating": 1760,
+    "difficulty_tier": "S",
+    "time_limit_ms": 2000,
+    "memory_limit_mb": 256,
+    "tags": [
+      "动态规划",
+      "线性DP",
+      "序列划分",
+      "状态机DP",
+      "DAG最短路",
+      "矩阵快速幂",
+      "USACO",
+      "USACO-Gold"
+    ],
+    "title": "捕蛇网的最小浪费",
+    "content_md": "## 题目描述\n\n草地上沿直线排布着 $N$ 群蛇，第 $i$ 群蛇包含 $a_i$ 条蛇。贝西需要按从第 $1$ 群到第 $N$ 群的**固定顺序**依次捕捉全部蛇群。每捕捉完一群蛇后，贝西会将它们放进笼子，再拿着空网前往下一群。\n\n一只容量为 $s$ 的捕蛇网可以捕捉任意蛇数 $g \\le s$ 的蛇群，并且捕捉该蛇群会产生 $s - g$ 的**浪费空间**。\n\n贝西在开始时可以选择任意初始网容量，且在捕捉过程中至多可以调整（更换）网容量 $K$ 次。请你帮助贝西计算：捕捉完所有 $N$ 群蛇后，累积产生的最小总浪费空间是多少。\n\n## 输入格式\n\n第一行包含两个整数 $N, K$，分别表示蛇群数量与最多允许更换网容量的次数。\n\n第二行包含 $N$ 个非负整数 $a_1, a_2, \\dots, a_N$，依次表示每群蛇的数量。\n\n## 输出格式\n\n输出一行一个整数，表示捕捉完所有蛇群的最小总浪费空间。\n\n## 样例解释\n\n- 对于样例 1（$N = 6, K = 2$，$a = [7, 9, 8, 2, 3, 2]$）：\n  - 初始选择网容量 $7$ 捕捉第 $1$ 群（浪费 $7 - 7 = 0$）；\n  - 第 1 次换网，将容量改为 $9$，依次捕捉第 $2, 3$ 群（浪费 $(9 - 9) + (9 - 8) = 1$）；\n  - 第 2 次换网，将容量改为 $3$，依次捕捉第 $4, 5, 6$ 群（浪费 $(3 - 2) + (3 - 3) + (3 - 2) = 2$）；\n  - 总浪费空间为 $0 + 1 + 2 = 3$，可以证明不存在更优方案。\n- 对于样例 2（$N = 5, K = 1$，$a = [0, 5, 0, 10, 10]$）：\n  - 将序列划分为 $[0, 5, 0]$（网容量 $5$，浪费 $10$）与 $[10, 10]$（网容量 $10$，浪费 $0$），总浪费空间为 $10$。\n\n## 数据范围\n\n- $1 \\le N \\le 400$\n- $1 \\le K < N$\n- $0 \\le a_i \\le 10^6$\n\n### 子任务说明\n\n- **Subtask 1（20 分）**：$2 \\le N \\le 15$。\n- **Subtask 2（30 分）**：$N \\le 100$。\n- **Subtask 3（50 分）**：无特殊限制。\n",
+    "samples": [
+      {
+        "input": "6 2\n7 9 8 2 3 2\n",
+        "output": "3\n"
+      },
+      {
+        "input": "5 1\n0 5 0 10 10\n",
+        "output": "10\n"
+      },
+      {
+        "input": "4 3\n100 1 50 2\n",
+        "output": "0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\ndef emit(k, arr):\n    sys.stdout.write(f\"{len(arr)} {k}\\n\" + \" \".join(str(x) for x in arr) + \"\\n\")\n\ndef main():\n    tag = sys.argv[1]\n    rng = random.Random(\"USACO945_\" + tag)\n\n    if tag == \"s1_min\":\n        emit(1, [0, 1000000])\n    elif tag == \"s1_no_zero\":\n        emit(1, [3, 5, 4, 2, 100, 98, 99, 100, 95, 97])\n    elif tag == \"s1_equal\":\n        emit(5, [500000] * 12)\n    elif tag == \"s1_rand_15\":\n        emit(7, [rng.randint(0, 1000000) for _ in range(15)])\n    elif tag == \"s2_dfs_kill\":\n        emit(25, [rng.randint(0, 1000000) for _ in range(60)])\n    elif tag == \"s2_few_distinct\":\n        pool = [0, 17, 1024, 50000, 333333, 1000000]\n        emit(20, [rng.choice(pool) for _ in range(80)])\n    elif tag == \"s2_inc_dec\":\n        arr = [i * 20000 + rng.randint(0, 500) for i in range(45)] + [\n            (45 - i) * 20000 + rng.randint(0, 500) for i in range(45)\n        ]\n        emit(30, arr)\n    elif tag == \"s2_rand_100\":\n        emit(40, [rng.randint(0, 1000000) for _ in range(100)])\n    elif tag == \"s3_max_distinct\":\n        arr = rng.sample(range(0, 1000001), 400)\n        emit(200, arr)\n    elif tag == \"s3_k_eq_1\":\n        arr = [rng.randint(0, 100000) for _ in range(200)] + [rng.randint(0, 1000000) for _ in range(200)]\n        emit(1, arr)\n    elif tag == \"s3_k_max\":\n        emit(399, [rng.randint(0, 1000000) for _ in range(400)])\n    elif tag == \"s3_sawtooth\":\n        arr = [1000000 - (i % 7) * 100 if i % 2 == 0 else rng.randint(0, 50) for i in range(400)]\n        emit(120, arr)\n    elif tag == \"s3_decreasing\":\n        arr = [1000000 - i * 2500 for i in range(400)]\n        emit(180, arr)\n    elif tag == \"s3_clustered_zero\":\n        spikes = [1000, 25000, 80000, 150000, 300000, 450000, 600000, 750000, 900000, 1000000]\n        arr = [0 if rng.random() < 0.55 else rng.choice(spikes) for _ in range(400)]\n        emit(60, arr)\n    else:\n        raise ValueError(f\"Unknown tag: {tag}\")\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s1_min"
+            ]
+          },
+          {
+            "args": [
+              "s1_no_zero"
+            ]
+          },
+          {
+            "args": [
+              "s1_equal"
+            ]
+          },
+          {
+            "args": [
+              "s1_rand_15"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s2_dfs_kill"
+            ]
+          },
+          {
+            "args": [
+              "s2_few_distinct"
+            ]
+          },
+          {
+            "args": [
+              "s2_inc_dec"
+            ]
+          },
+          {
+            "args": [
+              "s2_rand_100"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 50,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "s3_max_distinct"
+            ]
+          },
+          {
+            "args": [
+              "s3_k_eq_1"
+            ]
+          },
+          {
+            "args": [
+              "s3_k_max"
+            ]
+          },
+          {
+            "args": [
+              "s3_sawtooth"
+            ]
+          },
+          {
+            "args": [
+              "s3_decreasing"
+            ]
+          },
+          {
+            "args": [
+              "s3_clustered_zero"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "DFS 回溯枚举换网断点（部分分基准）",
+        "time_complexity": "O(sum_{j=0}^{K} C(N, j + 1))",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_08_dfs_backtrack"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint n, k_limit;\nvector<long long> a;\nlong long best_waste;\n\nvoid backtrack(int idx, int rem_switches, long long cur_max, int seg_len, long long waste) {\n    if (idx == n) {\n        if (waste < best_waste) best_waste = waste;\n        return;\n    }\n    // 选择一：不换网，继续沿用当前段（若新组更大则需将本段网容量整体抬升至 a[idx]）\n    long long keep_waste = waste;\n    long long next_max = cur_max;\n    if (a[idx] > cur_max) {\n        keep_waste += static_cast<long long>(seg_len) * (a[idx] - cur_max);\n        next_max = a[idx];\n    } else {\n        keep_waste += cur_max - a[idx];\n    }\n    backtrack(idx + 1, rem_switches, next_max, seg_len + 1, keep_waste);\n\n    // 选择二：在此处更换新网，开启新一段（新段首组浪费为 0）\n    if (rem_switches > 0) {\n        backtrack(idx + 1, rem_switches - 1, a[idx], 1, waste);\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n >> k_limit)) return 0;\n    a.resize(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n\n    best_waste = 1LL << 60;\n    backtrack(1, k_limit, a[0], 1, 0);\n    cout << best_waste << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "至多换网 K 次等价于在相邻蛇群之间的 N-1 个间隔中选出不超过 K 个切分点，把序列拆成若干连续段；每一段最优网容量必等于该段最大值。",
+          "brute_force_bottleneck": "直接在每个位置枚举“延续当前段”还是“换网开启新段”，即使剩余换网次数耗尽也会沿不换网分支逐位递归到 idx == n，由曲棍球恒等式可得总递归调用数为 sum_{j=0}^{K} C(N, j + 1)（如 K = 1 时为 Theta(N^2)，最坏可达 2^N - 1）。当 N <= 15 时叶子方案至多 2^{14} = 16384 条（约 1.6e4，总递归调用至多 2^{15} - 1 = 32767 次），可瞬间求出答案；但 N >= 45 且 K 较大时呈指数级爆炸必然超时。",
+          "core_insight_walkthrough": "搜索状态记录当前下标 idx、剩余换网次数 rem_switches、当前段最大值 cur_max、当前段长度 seg_len 与累计浪费 waste。若延续当前段且 a[idx] > cur_max，则之前 seg_len 个蛇群的网容量都需要同步抬高 (a[idx] - cur_max)，故增量浪费为 seg_len * (a[idx] - cur_max)；否则增量浪费为 cur_max - a[idx]。若选择换网开启新段，则新段首元素自带精确网容量，本步增量浪费为 0。",
+          "pitfalls": [
+            "抬高当前段网容量时容易忘记把历史 seg_len 组的差额全部补齐，只加一次 (a[idx] - cur_max) 会导致严重低估。",
+            "乘法 seg_len * (a[idx] - cur_max) 与累计浪费均需使用 long long，防止大值测试点溢出 32 位整型。",
+            "初始调用须从 idx = 1 起步（第 0 组开启首段，cur_max = a[0], seg_len = 1, waste = 0），否则会在第 0 组前多消耗一次换网机会。"
+          ],
+          "annotated_code_notes": "backtrack 函数只有两个对称分支：不换网更新 (next_max, seg_len + 1, keep_waste)，与 rem_switches > 0 时的换网重置 (a[idx], 1, waste)，到达 idx == n 更新最小答案。",
+          "pattern_mantra": "逐位决策留或换，抬高段顶补前账；小点枚举拿稳分，指数爆炸待动规。"
+        }
+      },
+      {
+        "approach_name": "序列划分型二维 DP + 滚动数组优化",
+        "time_complexity": "O(N^2 K)",
+        "space_complexity": "O(N)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<long long> a(n + 1, 0);\n    long long total_snakes = 0;\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n        total_snakes += a[i];\n    }\n\n    const long long INF = 1LL << 60;\n    // prev_dp[i] 表示前 i 组在当前换网次数上限下的最小“网容量总和”\n    vector<long long> prev_dp(n + 1, INF);\n    long long pref_max = 0;\n    for (int i = 1; i <= n; ++i) {\n        pref_max = max<long long>(pref_max, a[i]);\n        prev_dp[i] = pref_max * i;\n    }\n\n    vector<long long> cur_dp(n + 1, INF);\n    for (int step = 1; step <= k; ++step) {\n        fill(cur_dp.begin(), cur_dp.end(), INF);\n        for (int i = 1; i <= n; ++i) {\n            long long best = prev_dp[i];\n            long long seg_max = 0;\n            for (int p = i - 1; p >= 1; --p) {\n                seg_max = max<long long>(seg_max, a[p + 1]);\n                long long cand = prev_dp[p] + seg_max * (i - p);\n                if (cand < best) best = cand;\n            }\n            cur_dp[i] = best;\n        }\n        prev_dp.swap(cur_dp);\n    }\n\n    cout << prev_dp[n] - total_snakes << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "总浪费空间等于“所有组所用网容量之和”减去固定常数 sum(a_i)。换网至多 K 次，即把 a[1..N] 划分为至多 K+1 个连续非空段，使每段“长度乘以段内最大值”的总和最小。",
+          "brute_force_bottleneck": "暴搜重复计算了大量相同前缀与相同剩余换网次数的子问题；而如果误以为该代价函数满足四边形不等式并强行套用分治决策单调性，会在 [10, 1, 10] 这类凹谷结构上直接 WA（因为 w(1,2)+w(2,3)=40 > 31=w(1,3)+w(2,2)）。",
+          "core_insight_walkthrough": "设 dp[step][i] 表示前 i 组蛇在至多换网 step 次时的最小网容量总和。边界 step = 0 时整段不换网，dp[0][i] = i * max(a[1..i])。转移时枚举最后一段的起点为 p + 1（即前 p 组用了 step - 1 次换网，最后一段为 [p+1..i]）：dp[step][i] = min(dp[step-1][i], min_{1<=p<i} (dp[step-1][p] + (i - p) * max(a[p+1..i])))。倒序扫描 p = i-1 -> 1 即可在 O(1) 时间内顺手维护 seg_max = max(a[p+1..i])，免去任何区间查询开销；由于每层只依赖上一层，可用两个长度 N+1 的数组滚动把空间压到 O(N)。最终答案减去 sum(a_i)。",
+          "pitfalls": [
+            "最坏网容量总和可达 400 * 10^6 = 4e8，虽未超 int，但若在 INF 处加常数极易溢出，必须统一使用 long long 且设 INF = 1LL << 60。",
+            "不要遗漏“少于 K 次换网”的继承项 best = prev_dp[i]，或在循环中允许 step 次内不新增段。",
+            "倒序维护 seg_max 时更新的是 a[p + 1] 而非 a[p]，因为最后一段是闭区间 [p+1, i]。"
+          ],
+          "annotated_code_notes": "先用 pref_max 初始化 0 次换网的 prev_dp，再外层枚举换网次数 step = 1..k，内层对每个 i 倒推断点 p，滚动交换 prev_dp 与 cur_dp，输出 prev_dp[n] - total_snakes。",
+          "pattern_mantra": "扣掉定和转面积，前缀划段二维推；断点倒扫顺求大，双行滚动空间省。"
+        }
+      },
+      {
+        "approach_name": "离散化值域状态机 DP（在线追踪当前网容量）",
+        "time_complexity": "O(N log N + N * K * U)（U 为不同 a_i 的个数，U <= N）",
+        "space_complexity": "O(N + K * U)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p2_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<long long> arr(n);\n    long long sum_a = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> arr[i];\n        sum_a += arr[i];\n    }\n\n    // 关键性质：最优方案中用到的每个网容量必然取自原数组元素集合\n    vector<long long> vals = arr;\n    sort(vals.begin(), vals.end());\n    vals.erase(unique(vals.begin(), vals.end()), vals.end());\n    int u_cnt = static_cast<int>(vals.size());\n\n    const long long INF = 1LL << 60;\n    // dp[j][u]：处理到当前组、已换网 j 次且当前网容量为 vals[u] 的最小总网容量\n    vector<vector<long long>> dp(k + 1, vector<long long>(u_cnt, INF));\n    vector<long long> best_by_j(k + 1, INF);\n\n    int first_pos = static_cast<int>(lower_bound(vals.begin(), vals.end(), arr[0]) - vals.begin());\n    for (int u = first_pos; u < u_cnt; ++u) {\n        dp[0][u] = vals[u];\n        if (vals[u] < best_by_j[0]) best_by_j[0] = vals[u];\n    }\n\n    for (int i = 1; i < n; ++i) {\n        int lim = min(i, k);\n        int pos = static_cast<int>(lower_bound(vals.begin(), vals.end(), arr[i]) - vals.begin());\n\n        // 倒序遍历换网次数 j，直接复用上一组算出的 best_by_j[j - 1]\n        for (int j = lim; j >= 0; --j) {\n            long long switch_base = (j > 0) ? best_by_j[j - 1] : INF;\n            long long row_min = INF;\n            auto& row = dp[j];\n            for (int u = 0; u < pos; ++u) {\n                row[u] = INF;\n            }\n            for (int u = pos; u < u_cnt; ++u) {\n                long long base = row[u] < switch_base ? row[u] : switch_base;\n                if (base < INF) {\n                    long long val = base + vals[u];\n                    row[u] = val;\n                    if (val < row_min) row_min = val;\n                } else {\n                    row[u] = INF;\n                }\n            }\n            best_by_j[j] = row_min;\n        }\n    }\n\n    long long ans = INF;\n    for (int j = 0; j <= k; ++j) {\n        if (best_by_j[j] < ans) ans = best_by_j[j];\n    }\n    cout << ans - sum_a << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "不从“切分连续段”出发，而是顺着贝西行走的时间轴模拟：每走到第 i 群蛇时，只要知道“此前换了几次网”和“手里现在拿着多大的网”，就能决定继续用旧网还是换一张新网。",
+          "brute_force_bottleneck": "原始网容量值域高达 10^6，直接把网容量放入状态维度会彻底爆时空；如果逐对枚举“旧网大小 -> 新网大小”，转移又是 O(U^2)，总复杂度 O(NKU^2) 依然超时。",
+          "core_insight_walkthrough": "核心双优化：（1）值域离散化——最优方案中任意时刻使用的网容量一定等于某个 a_t（否则把网缩小到该段最大蛇数只会严格减少浪费），因此合法网大小至多只有 U <= N 种；（2）消除旧网枚举——决定换网时，新网容量与上一组用的是哪张旧网完全无关，只需从上一组“换网 j-1 次的全局最小值 best_by_j[j-1]”一步转移！于是对每个合法网 vals[u] >= a_i，新状态只需 O(1) 比较“保留旧网 dp[j][u]”与“换网 best_by_j[j-1]”取小再加 vals[u]。倒序遍历 j 还可原地滚动，当不同蛇群规模 U 远小于 N 时，运行速度大幅超越传统 O(N^2 K) 划分 DP。",
+          "pitfalls": [
+            "对当前组 a_i，所有满足 vals[u] < a_i 的状态在新一轮必须显式清零为 INF，绝不能保留上一组遗留的旧值，否则会非法用小网捕大群蛇。",
+            "原地更新 dp[j] 时必须**倒序**遍历换网次数 j（从 min(i, k) 到 0），确保读取的 best_by_j[j - 1] 仍是第 i - 1 组的结果。",
+            "不要忘记用 lower_bound 精确找到第一个 >= a_i 的离散下标 pos，并处理好 a_i = 0 的情况。"
+          ],
+          "annotated_code_notes": "vals 排序去重得到 U 个候选网容量；dp[j][u] 原地滚动维护当前组状态，best_by_j[j] 同步缓存每行最小值；内层循环对 u < pos 置 INF，对 u >= pos 做 O(1) 保留/换网二选一转移。",
+          "pattern_mantra": "网容必取原值集，离散压缩到 U 维；换网只接全局优，倒序滚动一步推。"
+        }
+      },
+      {
+        "approach_name": "DAG 边权建模 + (min, +) 广义矩阵快速幂（倍增步数）",
+        "time_complexity": "O(N^3 log(K + 1))",
+        "space_complexity": "O(N^2)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag",
+          "p2_12_linear_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nnamespace {\n\nconst long long INF = 1LL << 60;\n\n// 上三角 (min, +) 广义矩阵乘法：C = A (min,+) B\nvoid min_plus_mul(int sz, const vector<long long>& a, const vector<long long>& b, vector<long long>& c) {\n    fill(c.begin(), c.end(), INF);\n    const long long* ap = a.data();\n    const long long* bp = b.data();\n    long long* cp = c.data();\n\n    for (int i = 0; i < sz; ++i) {\n        const long long* a_row = ap + static_cast<size_t>(i) * sz;\n        long long* c_row = cp + static_cast<size_t>(i) * sz;\n        for (int k = i; k < sz; ++k) {\n            long long aik = a_row[k];\n            if (aik >= INF) continue;\n            const long long* b_row = bp + static_cast<size_t>(k) * sz;\n            for (int j = k; j < sz; ++j) {\n                long long cand = aik + b_row[j];\n                if (cand < c_row[j]) c_row[j] = cand;\n            }\n        }\n    }\n}\n\n// 行向量右乘上三角 (min, +) 矩阵：nxt = cur (min,+) M\nvector<long long> apply_step(int sz, const vector<long long>& cur, const vector<long long>& mat) {\n    vector<long long> nxt(sz, INF);\n    const long long* mp = mat.data();\n    for (int i = 0; i < sz; ++i) {\n        long long di = cur[i];\n        if (di >= INF) continue;\n        const long long* m_row = mp + static_cast<size_t>(i) * sz;\n        for (int j = i; j < sz; ++j) {\n            long long cand = di + m_row[j];\n            if (cand < nxt[j]) nxt[j] = cand;\n        }\n    }\n    return nxt;\n}\n\n}  // namespace\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, k;\n    if (!(cin >> n >> k)) return 0;\n\n    vector<long long> a(n + 1, 0);\n    long long total_snakes = 0;\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n        total_snakes += a[i];\n    }\n\n    int sz = n + 1;\n    // 构造上三角有向图邻接权阵 W：\n    // W[l][r] = (r - l) * max(a[l+1..r]) 表示用同一张网覆盖区间 (l, r] 的总网容量；\n    // W[i][i] = 0 允许原地停留，从而“恰好走 K + 1 条边”等价于“至多划分 K + 1 段”。\n    vector<long long> base(static_cast<size_t>(sz) * sz, INF);\n    for (int l = 0; l < sz; ++l) {\n        base[static_cast<size_t>(l) * sz + l] = 0;\n        long long seg_max = 0;\n        for (int r = l + 1; r < sz; ++r) {\n            if (a[r] > seg_max) seg_max = a[r];\n            base[static_cast<size_t>(l) * sz + r] = seg_max * (r - l);\n        }\n    }\n\n    vector<long long> dist(sz, INF);\n    dist[0] = 0;\n    vector<long long> buf(static_cast<size_t>(sz) * sz, INF);\n\n    int steps = k + 1;\n    while (steps > 0) {\n        if (steps & 1) {\n            dist = apply_step(sz, dist, base);\n        }\n        steps >>= 1;\n        if (steps > 0) {\n            min_plus_mul(sz, base, base, buf);\n            base.swap(buf);\n        }\n    }\n\n    cout << dist[n] - total_snakes << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "建立含 N + 1 个顶点 0..N 的有向无环图（加零权自环）：顶点 i 表示已处理完前 i 群蛇，每条有向边 l -> r（0 <= l < r <= N）表示用同一张捕蛇网一次性覆盖区间 (l, r]，其边权为网容量总和 W[l][r] = (r - l) * max(a[l+1..r])，而自环 W[i][i] = 0 允许原地停留以消化多余换网次数。于是原问题等价于：求从顶点 0 到顶点 N 恰好经过 K + 1 条边的最短路，再减去固定常数 sum(a_i)。",
+          "brute_force_bottleneck": "常规 Bellman-Ford / 按边数逐层松弛需要一步步推进 K + 1 层，当图上边数固定而步数上限很大时，逐层转移的时间与步数 K 呈线性关系 O(N^2 K)；若将图转移抽象为广义矩阵幂，则可借助二进制倍增把步数维度压缩至对数级 O(log(K + 1))。",
+          "core_insight_walkthrough": "把最短路松弛写成半环上的 **(min, +) 广义矩阵乘法**：(A ⊗ B)[i][j] = min_k (A[i][k] + B[k][j])。由于 (min, +) 乘法满足结合律，从起点 0 出发走恰好 K + 1 步的最短路向量就是初始行向量 dist_0 = [0, INF, ..., INF] 右乘 W^{K+1}。更妙的是，因为本题所有有效边均满足 l <= r，权阵 W 是**上三角矩阵**，且两个上三角矩阵的 (min, +) 乘积仍保持上三角！因此在矩阵平方时仅需枚举满足 0 <= i <= k <= j <= N 的三元组，运算量严格带有 1/6 的上三角常数因子（N = 400、K = 399 时仅约 8 次平方共 ~8.6e7 次连续内存扫描），配合一维展开数组与 i-k-j 缓存友好行指针遍历，在 2 秒时限内可极速通过，同时也是学习图上定长最短路矩阵倍增的典范建模。",
+          "pitfalls": [
+            "务必添加自环 W[i][i] = 0，否则 W^{K+1} 只统计“严格划分成 K + 1 个非空段”的方案；当最优解使用更少段时（或存在零权优化边界）会遗漏或偏离题意。",
+            "无穷大 INF 应设为 1LL << 60（约 1.15e18）而非 LLONG_MAX，确保松弛判断 aik + b_row[j] 即使遇到 INF 相加也绝不触发有符号整数溢出。",
+            "二进制快速幂中仅当 steps 右移后仍 > 0 时才执行一次矩阵平方，可省去最后一次无用的 O(N^3) 乘法，显著压缩常数。",
+            "务必将二维矩阵展平为一维数组并采用 i -> k -> j 循环顺序（避免 i -> j -> k 的跨步访存），否则缓存失效会导致运行时间膨胀数倍。"
+          ],
+          "annotated_code_notes": "先以 O(N^2) 构造上三角邻接权阵 base（对角线置 0，向右推进顺手维护段最大值 seg_max）；主循环对 steps = k + 1 做二进制倍增，二进制位为 1 时调用 apply_step 做 O(N^2) 向量-矩阵乘，剩余步数非零时调用上三角 min_plus_mul 对 base 平方并用 buf.swap 复用内存。",
+          "pattern_mantra": "前缀作点段作边，零权自环补余步；上三角阵半环乘，倍增步数最短路。"
+        }
+      }
+    ]
+  }
+]

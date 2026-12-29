@@ -1,0 +1,452 @@
+[
+  {
+    "queue_id": "PUB-0433",
+    "batch_id": "pub_022",
+    "code": "AT_ARC036_B",
+    "pid": "AT_ARC036_B",
+    "slug": "at_arc036_b",
+    "source_uid": "atcoder:arc036_b",
+    "source": "atcoder",
+    "sub_source": "atcoder_arc",
+    "url": "https://atcoder.jp/contests/arc036/tasks/arc036_b",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p2_12_linear_dp",
+    "secondary_node_codes": [
+      "p1_10_complexity_prefix_two_ptr",
+      "p1_05_simulation"
+    ],
+    "difficulty_rating": 1500,
+    "tags": [
+      "动态规划",
+      "线性DP",
+      "双指针",
+      "单调性",
+      "状态机",
+      "游程编码"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "山峰数据",
+    "content_md": "## 题目描述\n\n高桥君整理了一份沿东西方向排成一排的 $N$ 个观测点的海拔高度数据。从西向东第 $i$（$1 \\le i \\le N$）个地点的海拔高度为 $h_i$，且任意两个地点的海拔高度均互不相同。\n\n高桥君在数据中定义了“山”以及“山的大小”：对于满足 $1 \\le s \\le t \\le u \\le N$ 的整数三元组 $(s, t, u)$，如果同时满足以下两条性质，则称 $(s, t, u)$ 构成一座“山”：\n\n- **西坡严格上升**：对所有满足 $s \\le i \\le t - 1$ 的整数 $i$，均有 $h_i < h_{i+1}$（当 $s = t$ 时天然满足）；\n- **东坡严格下降**：对所有满足 $t \\le i \\le u - 1$ 的整数 $i$，均有 $h_i > h_{i+1}$（当 $t = u$ 时天然满足）。\n\n这座“山”的大小定义为它覆盖的地点总数，即 $u - s + 1$。\n\n请你编写程序，求出数据中所有合法的“山”中，大小的最大值。\n\n## 输入格式\n\n第一行包含一个正整数 $N$，表示地点的数量。\n\n接下来 $N$ 行，第 $i$ 行包含一个正整数 $h_i$，表示从西向东第 $i$ 个地点的海拔高度。\n\n## 输出格式\n\n输出一行一个整数，表示所有“山”中大小的最大值。\n\n## 样例说明\n\n- **样例 1**：高度序列为 $[4, 5, 1, 6, 9, 7]$。取三元组 $(s, t, u) = (3, 5, 6)$，对应区间 $[1, 6, 9, 7]$：西坡 $h_3 = 1 < h_4 = 6 < h_5 = 9$ 严格上升，东坡 $h_5 = 9 > h_6 = 7$ 严格下降，大小为 $6 - 3 + 1 = 4$。不存在大小为 $5$ 或更大的山，因此答案为 $4$。\n- **样例 2**：整个序列 $90 > 70 > 50 > 30 > 20 > 10 > 5$ 严格递减。取三元组 $(1, 1, 7)$，西坡为空、东坡严格递减，整段序列构成一座大小为 $7$ 的山。\n\n## 数据范围\n\n- 对于全部测试数据，保证 $1 \\le N \\le 3 \\times 10^5$，$1 \\le h_i \\le 10^9$，且对任意 $1 \\le i < j \\le N$ 有 $h_i \\neq h_j$。\n- **Subtask 1（30 分）**：$1 \\le N \\le 20$。\n- **Subtask 2（30 分）**：$1 \\le N \\le 2000$。\n- **Subtask 3（40 分）**：无特殊限制，$1 \\le N \\le 3 \\times 10^5$。",
+    "samples": [
+      {
+        "input": "6\n4\n5\n1\n6\n9\n7\n",
+        "output": "4\n"
+      },
+      {
+        "input": "7\n90\n70\n50\n30\n20\n10\n5\n",
+        "output": "7\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(arr: list[int]) -> None:\n    out = [str(len(arr))]\n    out.extend(str(x) for x in arr)\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main() -> None:\n    cid = int(sys.argv[1])\n    rng = random.Random(202603600 + cid * 97)\n\n    if cid == 1:\n        # Subtask 1: Minimal boundary N=1\n        emit([1000000000])\n    elif cid == 2:\n        # Subtask 1: N=20 multi-peak random distinct\n        arr = rng.sample(range(1, 200), 20)\n        emit(arr)\n    elif cid == 3:\n        # Subtask 1: N=20 strictly decreasing (tests s=t boundary)\n        emit([100 - 4 * i for i in range(20)])\n    elif cid == 4:\n        # Subtask 2: N=1000 strictly increasing (kills O(N^4) & tests t=u boundary)\n        emit([i + 1 for i in range(1000)])\n    elif cid == 5:\n        # Subtask 2: N=1000 alternating zig-zag with one embedded mountain of exact size 301\n        # Left zig-zag ends at i=349 (odd) with valley value 50000 - 700 = 49300 < 200002;\n        # embedded block adds 150 rising + 150 falling elements ending at 200001 < 900001,\n        # so the maximal mountain spans [valley 49300] + 150 rising + 150 falling = 301 points.\n        arr = []\n        base = 50000\n        for i in range(350):\n            arr.append(base + (2 * i + 1 if i % 2 == 0 else -2 * i - 2))\n        for k in range(1, 151):\n            arr.append(200000 + k * 2)\n        for k in range(150, 0, -1):\n            arr.append(200000 + k * 2 - 1)\n        for i in range(350):\n            arr.append(900000 + (2 * i + 1 if i % 2 == 0 else -2 * i - 2))\n        emit(arr)\n    elif cid == 6:\n        # Subtask 2: N=1000 V-shape (valley at center, tests valley splitting)\n        left = [1000000000 - 3 * i for i in range(500)]\n        right = [10 + 3 * i for i in range(500)]\n        emit(left + right)\n    elif cid == 7:\n        # Subtask 3: N=1200 random distinct near 10^9 (compact high-entropy test)\n        pool = list(range(999000001, 999000001 + 1200 * 7, 7))\n        rng.shuffle(pool)\n        emit(pool)\n    elif cid == 8:\n        # Subtask 3: N=2000 single giant asymmetric mountain (distinct via parity)\n        up_cnt = 1250\n        dn_cnt = 750\n        arr = [2 * i + 1 for i in range(up_cnt)]\n        top = 2 * up_cnt + 2\n        arr.extend(top - 2 * j for j in range(1, dn_cnt + 1))\n        emit(arr)\n    elif cid == 9:\n        # Subtask 3: N=105000 strictly increasing (forces ~5.51e9 comparisons on O(N^2) -> guaranteed TLE > 1s)\n        emit([i + 1 for i in range(105000)])\n    elif cid == 10:\n        # Subtask 3: N=2000 strictly decreasing\n        emit([2000 - i for i in range(2000)])\n    elif cid == 11:\n        # Subtask 3: N=2000 multi-mountain sawtooth with varying mountain widths\n        widths = [200, 450, 150, 620, 280, 300]\n        arr = []\n        for idx, w in enumerate(widths):\n            up_len = w // 2 + (idx % 3) * 20\n            dn_len = w - up_len\n            band = (idx + 1) * 10000\n            for k in range(up_len):\n                arr.append(band + 2 * k + 1)\n            for k in range(dn_len):\n                arr.append(band + 2 * up_len - 2 * k)\n        emit(arr)\n    else:\n        raise ValueError(f\"Unknown case id: {cid}\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          },
+          {
+            "args": [
+              "6"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：暴力枚举三元组 (s, t, u) 按定义校验（Subtask 1 部分分）",
+        "time_complexity": "O(N^4)",
+        "space_complexity": "O(N)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_04_enum_optimize",
+          "p0_09_nested_control"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) {\n        return 0;\n    }\n    vector<int> h(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> h[i];\n    }\n\n    int best = 1;\n    for (int s = 0; s < n; ++s) {\n        for (int t = s; t < n; ++t) {\n            for (int u = t; u < n; ++u) {\n                bool valid = true;\n                for (int i = s; i < t; ++i) {\n                    if (h[i] >= h[i + 1]) {\n                        valid = false;\n                        break;\n                    }\n                }\n                if (!valid) {\n                    continue;\n                }\n                for (int i = t; i < u; ++i) {\n                    if (h[i] <= h[i + 1]) {\n                        valid = false;\n                        break;\n                    }\n                }\n                if (valid) {\n                    best = max(best, u - s + 1);\n                }\n            }\n        }\n    }\n\n    cout << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目直接给出了“山”的数学定义：在长度为 N 的互异序列 h 中寻找三元组 (s, t, u)（1 <= s <= t <= u <= N），使得 [s, t] 严格递增、[t, u] 严格递减，目标是最大化区间长度 u - s + 1。允许 s = t（纯下坡）或 t = u（纯上坡），单个点自身也构成大小为 1 的山。",
+          "brute_force_bottleneck": "最直接的思路是按定义三层循环枚举所有合法三元组 (s, t, u)，再用第四层循环分别检查西坡 [s, t] 是否严格递增、东坡 [t, u] 是否严格递减。时间复杂度为 O(N^4)，对 Subtask 1（N <= 20）运算量不足 2×10^4 次，可在 1ms 内稳拿 30 分；但在 Subtask 2（N = 1000）时运算量高达 4×10^10 级，必然超时。",
+          "core_insight_walkthrough": "考场拿部分分与对拍打表的标准范式：完全忠实于原始数学定义写出零思维负担的暴力验证器。外层枚举起点 s、峰顶 t、终点 u（满足 0 <= s <= t <= u < n），若西坡存在 h[i] >= h[i+1] 或东坡存在 h[i] <= h[i+1] 则判非法，否则用 u - s + 1 更新答案。它既是 Subtask 1 的稳妥保底代码，也是后续设计 O(N) 正解时的黄金对拍标尺。",
+          "pitfalls": [
+            "忽略 s = t 或 t = u 的单侧山坡情况：必须允许循环从 t = s 和 u = t 开始，不能强制要求 s < t < u。",
+            "答案初值错设为 0：当 N = 1 时不存在相邻元素对，但单个点本身是大小为 1 的合法山，初值必须设为 1。",
+            "在单调递增数据下西坡循环会完整遍历 [s, t]，切勿误以为 break 剪枝能让 O(N^4) 通过 N = 1000 的测试点。"
+          ],
+          "annotated_code_notes": "三层循环枚举 (s, t, u) 对应 0-indexed 的 [s, t] 与 [t, u]；内层两个 for 循环分别校验严格递增与严格递减，当 s == t 或 t == u 时对应内层循环执行 0 次，天然兼容单侧斜坡和 N = 1。",
+          "pattern_mantra": "先照定义写暴力，保底对拍两不误；三元边界允许等，单点成山初值一。"
+        }
+      },
+      {
+        "approach_name": "解法二：前后缀单调线性 DP（以峰顶为中心拼合东西两坡）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_12_linear_dp",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 2,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) {\n        return 0;\n    }\n    vector<int> h(n);\n    for (int i = 0; i < n; ++i) {\n        cin >> h[i];\n    }\n\n    vector<int> west(n, 1);\n    for (int i = 1; i < n; ++i) {\n        if (h[i - 1] < h[i]) {\n            west[i] = west[i - 1] + 1;\n        }\n    }\n\n    vector<int> east(n, 1);\n    for (int i = n - 2; i >= 0; --i) {\n        if (h[i] > h[i + 1]) {\n            east[i] = east[i + 1] + 1;\n        }\n    }\n\n    int ans = 1;\n    for (int peak = 0; peak < n; ++peak) {\n        int span = west[peak] + east[peak] - 1;\n        if (span > ans) {\n            ans = span;\n        }\n    }\n\n    cout << ans << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "任何一座合法的“山”都可以由其唯一的峰顶位置 t 拆分为两部分：以 t 为右端点的最长严格递增连续段（西坡），以及以 t 为左端点的最长严格递减连续段（东坡）。两段在峰顶 t 处恰重合 1 个元素。",
+          "brute_force_bottleneck": "暴力枚举 (s, t, u) 重复检验了大量重叠区间的单调性。即使只枚举峰顶 t 再向左右双指针扩展，在单调递增数组上每个 t 仍需向左退回起点，退化为 O(N^2)（在 N = 10^5 级别时比较次数达 5×10^9 次），在 1000ms 时限下依然超时。",
+          "core_insight_walkthrough": "引入两个线性 DP 数组消除重复扫描：设 west[i] 表示以位置 i 结尾的最长严格递增连续子段长度，从左向右递推：若 h[i-1] < h[i]，则 west[i] = west[i-1] + 1，否则为 1；同理设 east[i] 表示以位置 i 开头的最长严格递减连续子段长度，从右向左递推：若 h[i] > h[i+1]，则 east[i] = east[i+1] + 1，否则为 1。最终枚举峰顶 peak，以 peak 为顶点的最大山大小为 west[peak] + east[peak] - 1，取最大值即为全局最优解。",
+          "pitfalls": [
+            "峰顶被 west[peak] 与 east[peak] 重复计数了两次，合并时务必减去 1。",
+            "east 数组必须从右向左（n - 2 递减到 0）递推；若从左向右递推会导致状态未计算。",
+            "虽然 h_i 最大可达 10^9，但仅做大小比较不涉及求和，使用 32 位 int 存储即可；若需防溢出习惯可统一使用 int 或 long long。"
+          ],
+          "annotated_code_notes": "west 与 east 均初始化为全 1（对应只含自身的单点山）。第一趟正序扫描完成西坡 DP，第二趟倒序扫描完成东坡 DP，第三趟 O(N) 枚举峰顶拼合答案，逻辑对称、极易排查。",
+          "pattern_mantra": "双向山坡拆峰顶，左递推增右推减；峰顶重算须减一，线性两趟过全场。"
+        }
+      },
+      {
+        "approach_name": "解法三：谷底断点状态机（O(1) 额外空间单趟流式扫描）",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_05_simulation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdio>\n\nint main() {\n    int n = 0;\n    if (std::scanf(\"%d\", &n) != 1 || n <= 0) {\n        return 0;\n    }\n\n    int prev = 0;\n    if (std::scanf(\"%d\", &prev) != 1) {\n        return 0;\n    }\n\n    int best_size = 1;\n    int cur_size = 1;\n    bool descending = false;\n\n    for (int idx = 1; idx < n; ++idx) {\n        int cur = 0;\n        if (std::scanf(\"%d\", &cur) != 1) {\n            break;\n        }\n        if (cur > prev) {\n            if (descending) {\n                cur_size = 2;\n                descending = false;\n            } else {\n                ++cur_size;\n            }\n        } else {\n            descending = true;\n            ++cur_size;\n        }\n        if (cur_size > best_size) {\n            best_size = cur_size;\n        }\n        prev = cur;\n    }\n\n    std::printf(\"%d\\n\", best_size);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由于题目保证任意两处高度互不相同，相邻两个地点之间必定不是严格上升就是严格下降。因此一座“山”的本质是不包含任何“先降后升”局部极小值（谷底）的极大连续子段。",
+          "brute_force_bottleneck": "解法二虽然达到了 O(N) 时间，但仍需存储整个 h 数组以及 west、east 两个 DP 数组（3N 空间）。如果我们希望在线流式处理超大数据流并实现 O(1) 额外内存，就必须挖掘序列中“山与山如何衔接”的几何结构。",
+          "core_insight_walkthrough": "考察任意极大山区间：它从左到右先经历一段（可为空的）上升阶段（descending = false），再经历一段（可为空的）下降阶段（descending = true）。只要当前未从下降切回上升，新读入的元素都能直接并入当前山，长度 cur_size 加 1；一旦在下降阶段遇到 cur > prev，说明上一个位置 prev 恰好是一个严格谷底（h_{k-1} > h_k < h_{k+1}）！当前山在此终结，而新山必须从谷底 prev 重新起算，包含 prev 和 cur 共 2 个地点（cur_size = 2，descending = false）。单趟扫描并实时维护最大 cur_size 即可得解。",
+          "pitfalls": [
+            "在谷底重启新山时，容易错误地把 cur_size 重置为 1（忘记谷底元素 prev 本身既属于前一座山的东坡终点，也属于下一座山的西坡起点，新山此时已包含 prev 与 cur 两个元素，故应置为 2）。",
+            "当序列严格递减时，首次比较即进入 descending = true 且后续一直满足 cur < prev，cur_size 持续递增至 N，无需特判。",
+            "注意 N = 1 时循环不执行，best_size 必须初始化为 1。"
+          ],
+          "annotated_code_notes": "全程使用 scanf 流式读入，仅维护 prev、cur_size、best_size 与布尔状态 descending 四个标量变量。遇到下降转上升立即在谷底重置 cur_size = 2 并切回上升态，兼具极致速度与 O(1) 空间复杂度。",
+          "pattern_mantra": "互异数列无平坡，唯独谷底断山脉；降转升时重计二，流式单趟零数组。"
+        }
+      },
+      {
+        "approach_name": "解法四：相邻差分符号游程编码（RLE）合并法",
+        "time_complexity": "O(N)",
+        "space_complexity": "O(N)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p1_10_complexity_prefix_two_ptr",
+          "p1_03_array_string"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 4,
+        "std_code": "#include <algorithm>\n#include <iostream>\n#include <utility>\n#include <vector>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n;\n    if (!(cin >> n)) {\n        return 0;\n    }\n    vector<int> height(n);\n    for (int &val : height) {\n        cin >> val;\n    }\n\n    vector<pair<int, int>> slope_runs;\n    slope_runs.reserve(static_cast<size_t>(n));\n    for (int i = 0; i + 1 < n; ++i) {\n        int dir = (height[i] < height[i + 1]) ? 1 : -1;\n        if (!slope_runs.empty() && slope_runs.back().first == dir) {\n            ++slope_runs.back().second;\n        } else {\n            slope_runs.emplace_back(dir, 1);\n        }\n    }\n\n    int max_mountain = 1;\n    const size_t m = slope_runs.size();\n    for (size_t k = 0; k < m; ++k) {\n        max_mountain = max(max_mountain, slope_runs[k].second + 1);\n        if (slope_runs[k].first == 1 && k + 1 < m && slope_runs[k + 1].first == -1) {\n            int combined = slope_runs[k].second + slope_runs[k + 1].second + 1;\n            max_mountain = max(max_mountain, combined);\n        }\n    }\n\n    cout << max_mountain << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将长度为 N 的海拔序列转换为长度为 N - 1 的相邻差分符号序列 d_i = sign(h_{i+1} - h_i) ∈ {+1, -1}。于是“山”的定义等价于：在符号序列中寻找一段最长的形如“若干个连续 +1 后紧跟若干个连续 -1”（两段中任一段可为空）的子段，其对应原序列的点数为子段边数加 1。",
+          "brute_force_bottleneck": "直接在原始高度数组上反复比对相邻大小关系容易混淆边界下标（尤其是单调边数与点数的 +1 换算）。通过差分符号压缩把问题规约为极简的块合并问题，能大幅降低复杂变式题的思维负担。",
+          "core_insight_walkthrough": "对差分符号序列执行游程编码（Run-Length Encoding），将连续相同的方向压缩为若干二元组 (dir, len)，存入 slope_runs（此时相邻两段的方向必然正负交替）。在此表示下，任何极大合法山只可能对应两种形态：① 任意单一游程段 (dir, len)，覆盖点数为 len + 1；② 某段正游程 (+1, len_1) 与紧随其后的负游程 (-1, len_2) 拼接，覆盖点数为 len_1 + len_2 + 1。线性遍历所有游程块取最大值即可。",
+          "pitfalls": [
+            "边数与点数的转换：长度为 L 的差分符号段对应原序列中 L + 1 个地点，千万不要忘记加 1。",
+            "注意拼接方向不可逆：只能是 (+1) 后接 (-1) 构成山峰，(-1) 后接 (+1) 是山谷，绝不能合并。",
+            "当 N = 1 时差分符号数组为空（m = 0），必须将答案 max_mountain 初始化为 1。"
+          ],
+          "annotated_code_notes": "第一趟将相邻高度比较结果压缩到 slope_runs；第二趟扫描每个游程，先用单段 len + 1 更新（覆盖纯上坡与纯下坡），再对满足 (+1, -1) 相邻关系的块对计算 len1 + len2 + 1。思路高度模块化，便于扩展到带相等高度（dir = 0）的进阶变式。",
+          "pattern_mantra": "相邻作差定正负，同向压缩游程块；单块加一防纯坡，正接负时再加一。"
+        }
+      }
+    ]
+  },
+  {
+    "queue_id": "PUB-0434",
+    "batch_id": "pub_022",
+    "code": "LEG_J0008",
+    "pid": "LEG_J0008",
+    "slug": "leg_j0008",
+    "source_uid": "leg:truing:LUOGU:J0008",
+    "source": "cses_classic",
+    "sub_source": "legacy_luogu_classic",
+    "url": "",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 3,
+    "node_code": "p0_04_operators",
+    "secondary_node_codes": [
+      "p0_03_seq_io",
+      "p0_10_math_funcs",
+      "p1_03_array_string",
+      "p2_05_binary_answer"
+    ],
+    "difficulty_rating": 800,
+    "tags": [
+      "顺序结构",
+      "和倍问题",
+      "算术运算",
+      "浮点精度",
+      "二分答案"
+    ],
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "title": "竞赛得分",
+    "content_md": "## 题目描述\n\n小 A 和 Uim 一起参加了一场程序设计竞赛。已知两人本次竞赛的得分之和恰好为 $S$，并且 Uim 的得分恰好是小 A 得分的 $k$ 倍。\n\n本题源自《深入浅出程序设计竞赛（基础篇）》经典习题【深基1.习3】竞赛得分（原题数据为两人总分 $S = 480$，Uim 得分是小 A 的 $k = 1.4$ 倍，对应答案 `200 280`），现将总分 $S$ 与倍数 $k$ 参数化为标准输入。\n\n请你编写程序，根据输入的 $S$ 与 $k$，分别求出小 A 与 Uim 在这场竞赛中的得分。\n\n## 输入格式\n\n输入仅一行，包含一个正整数 $S$ 和一个至多包含 $1$ 位小数的正实数 $k$（以十进制数形式给出，如 `1.4`、`1.2`、`2.0`，满足 $10k$ 为正整数），两者之间用单个空格分隔。\n\n## 输出格式\n\n输出一行，包含两个用单个空格分隔的正整数，依次表示小 A 的得分与 Uim 的得分。\n\n## 样例说明\n\n- **样例 1（原题经典数据）**：输入 `480 1.4`。设小 A 得分为 $x$，则 Uim 得分为 $1.4x$，由 $x + 1.4x = 480$ 得 $2.4x = 480$，解得小 A 得分 $x = 200$，Uim 得分 $480 - 200 = 280$。\n- **样例 2（IEEE 754 浮点截断陷阱）**：输入 `220 1.2`。精确解为 $x = 220 / 2.2 = 100$、$y = 120$；但在 IEEE 754 `double` 运算下，`1.0 + 1.2` 的二进制表示略大于 $2.2$，`220.0 / (1.0 + 1.2)` 的实际结果约为 $99.999999999999986$，若直接强转为整数会误得 `99`。\n\n## 数据范围\n\n- 对于全部测试数据，保证 $1 \\le S \\le 10^9$，$0.1 \\le k \\le 100.0$，$10k$ 为正整数，且保证在给定的 $S$ 与 $k$ 下，小 A 的得分 $x = \\dfrac{S}{1 + k}$ 与 Uim 的得分 $y = S - x$ 均为正整数。\n- **Subtask 1（40 分）**：$1 \\le S \\le 5000$，包含原题数据与基础边界测试点。\n- **Subtask 2（60 分）**：$1 \\le S \\le 10^9$，包含大数规模与 IEEE 754 浮点向下偏差截断陷阱测试点。",
+    "samples": [
+      {
+        "input": "480 1.4\n",
+        "output": "200 280\n"
+      },
+      {
+        "input": "220 1.2\n",
+        "output": "100 120\n"
+      }
+    ],
+    "testdata_generator": "import sys\n\n\nCASES = {\n    # Subtask 1: Original book case + basic boundaries (S <= 5000)\n    1: (480, \"1.4\"),      # Original B2611 / 深基1.习3 -> 200 280\n    2: (2, \"1.0\"),        # Minimal boundary, equal split -> 1 1\n    3: (15, \"0.5\"),       # k < 1 -> 10 5\n    4: (350, \"2.5\"),      # k > 2 -> 100 250\n    5: (1010, \"100.0\"),   # Max k = 100.0 -> 10 1000\n    # Subtask 2: Verified IEEE 754 double downward-truncation traps & large S <= 10^9\n    6: (220, \"1.2\"),           # 220.0/(1.0+1.2) = 99.999999999999986 -> 100 120\n    7: (550, \"0.1\"),           # 550.0/(1.0+0.1) = 499.99999999999994 -> 500 50\n    8: (1100, \"1.2\"),          # 1100.0/(1.0+1.2) = 499.99999999999994 -> 500 600\n    9: (135795, \"0.1\"),        # 135795.0/(1.0+0.1) = 123449.99999999999 -> 123450 12345\n    10: (110000000, \"0.1\"),    # 110000000.0/(1.0+0.1) = 99999999.99999999 -> 100000000 10000000\n    11: (220000000, \"1.2\"),    # 220000000.0/(1.0+1.2) = 99999999.999999985 -> 100000000 120000000\n    12: (999999990, \"1.2\"),    # Near 10^9 boundary + IEEE 754 trap -> 454545450 545454540\n}\n\n\ndef main() -> None:\n    cid = int(sys.argv[1])\n    if cid not in CASES:\n        raise ValueError(f\"Unknown case id: {cid}\")\n    s, k_str = CASES[cid]\n    sys.stdout.write(f\"{s} {k_str}\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "1"
+            ]
+          },
+          {
+            "args": [
+              "2"
+            ]
+          },
+          {
+            "args": [
+              "3"
+            ]
+          },
+          {
+            "args": [
+              "4"
+            ]
+          },
+          {
+            "args": [
+              "5"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 60,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "6"
+            ]
+          },
+          {
+            "args": [
+              "7"
+            ]
+          },
+          {
+            "args": [
+              "8"
+            ]
+          },
+          {
+            "args": [
+              "9"
+            ]
+          },
+          {
+            "args": [
+              "10"
+            ]
+          },
+          {
+            "args": [
+              "11"
+            ]
+          },
+          {
+            "args": [
+              "12"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：字符串解析放大十倍 + 纯整型和倍公式精确求解",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "P1",
+        "required_node_codes": [
+          "p1_03_array_string",
+          "p0_04_operators"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <string>\n\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    long long total = 0;\n    string k_text;\n    if (!(cin >> total >> k_text)) {\n        return 0;\n    }\n\n    long long whole = 0;\n    long long frac = 0;\n    bool after_dot = false;\n    for (char ch : k_text) {\n        if (ch == '.') {\n            after_dot = true;\n        } else if (ch >= '0' && ch <= '9') {\n            if (!after_dot) {\n                whole = whole * 10 + (ch - '0');\n            } else {\n                frac = ch - '0';\n            }\n        }\n    }\n\n    long long k10 = whole * 10 + frac;\n    long long score_a = (total * 10) / (10 + k10);\n    long long score_uim = total - score_a;\n\n    cout << score_a << ' ' << score_uim << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "设小 A 的得分为 x，则 Uim 的得分为 k·x，两人得分之和满足一元一次和倍方程 x + k·x = S，即 (1 + k)·x = S。由于 k 至多有 1 位小数，记整数 k10 = 10k，两边同乘 10 即可将原方程等价转化为纯整数方程 (10 + k10)·x = 10·S。",
+          "brute_force_bottleneck": "如果直接用 double 读入 k 并计算 (long long)(S / (1.0 + k))，在 IEEE 754 binary64 下 0.1、1.2 等十进制小数无法被二进制精确表示，例如当 S = 220, k = 1.2 时，1.0 + 1.2 实算为 2.2000000000000001776...，导致 220.0 / (1.0 + 1.2) = 99.999999999999986，直接强转整型会向零截断成 99 而 WA；同样地，S = 550, k = 0.1 时实算为 499.99999999999994，直接强转会错得 499。",
+          "core_insight_walkthrough": "用 std::string 读入十进制小数 k，手写确定性逐字符解析器分别累加小数点前的整数部分 whole 与小数点后的十分位数字 frac，从而无损得到精确整数 k10 = whole * 10 + frac。代回整数化简式直接计算 score_a = (total * 10) / (10 + k10) 与 score_uim = total - score_a。全程不涉及任何浮点运算，彻底免疫所有 IEEE 754 舍入误差，且对 S <= 10^9，total * 10 <= 10^10 远小于 64 位有符号整型上限。",
+          "pitfalls": [
+            "中间量 total * 10 在 S = 10^9 时达到 10^10，超出 32 位 int 上限（约 2.14×10^9），必须使用 long long。",
+            "不要假设输入一定带有小数点：当 k 为整数形式（如 2）时 after_dot 保持 false、frac 保持 0，k10 = whole * 10 依然完全正确。",
+            "先算 Uim 得分再做减法不如先算精确整数 score_a 再令 score_uim = total - score_a 简洁且不易溢出。"
+          ],
+          "annotated_code_notes": "逐字符扫描 k_text，遇到 '.' 切换至小数位读取；随后通过纯整数除法 (total * 10) / (10 + k10) 一步解出小 A 得分，再以总分相减得到 Uim 得分。零浮点依赖，天然契合高精度工程思维。",
+          "pattern_mantra": "和倍方程先去小，字符解析乘十整；六十位长防溢出，总分相减最稳妥。"
+        }
+      },
+      {
+        "approach_name": "解法二：浮点和倍公式 + std::llround 安全舍入法",
+        "time_complexity": "O(1)",
+        "space_complexity": "O(1)",
+        "target_stage": "P0",
+        "required_node_codes": [
+          "p0_04_operators",
+          "p0_10_math_funcs"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 2,
+        "std_code": "#include <cmath>\n#include <cstdio>\n\nint main() {\n    long long sum_score = 0;\n    double ratio = 0.0;\n    if (std::scanf(\"%lld %lf\", &sum_score, &ratio) != 2) {\n        return 0;\n    }\n\n    double exact_a = static_cast<double>(sum_score) / (1.0 + ratio);\n    long long a = std::llround(exact_a);\n    long long uim = sum_score - a;\n\n    std::printf(\"%lld %lld\\n\", a, uim);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "由和倍关系 x + k·x = S 直接移项可得闭式解 x = S / (1 + k) 与 y = S - x。本题保证 x、y 均为正整数，因此只需要将浮点计算得到的近似值安全还原为对应的精确整数。",
+          "brute_force_bottleneck": "入门选手在套用浮点公式时往往直接写 (long long)(s / (1.0 + k))。经 IEEE 754 binary64 实测，当 S = 220, k = 1.2 时 220.0 / (1.0 + 1.2) = 99.999999999999986，当 S = 1100, k = 1.2 或 S = 550, k = 0.1 时商为 499.99999999999994，当 S = 110000000, k = 0.1 时商为 99999999.99999999，向零截断全部少 1。",
+          "core_insight_walkthrough": "IEEE 754 double 拥有 53 位有效二进制尾数（约 15~17 位十进制有效数字），对于 S <= 10^9 的正整数解，static_cast<double>(s) / (1.0 + k) 的绝对误差量级严格小于 10^-6，远远小于 0.5。因此只需调用 <cmath> 标准库函数 std::llround 对商进行就近四舍五入，即可 100% 精准消除正负双向的微小浮点扰动并直接得到 64 位整数 a，最后用 sum_score - a 算出 uim。",
+          "pitfalls": [
+            "严禁使用单精度 float：float 仅有 24 位有效尾数（约 7 位十进制数字），当 S 接近 10^9 时连整数本身都无法精确表示，必须使用 double。",
+            "切勿用 static_cast<long long>(exact_a) 代替 std::llround(exact_a)，否则在 220 1.2、550 0.1 等 Subtask 2 测点上必然少 1 导致 WA。",
+            "计算 Uim 得分推荐用 sum_score - a 而非再次做浮点乘法 a * ratio，避免二次舍入误差。"
+          ],
+          "annotated_code_notes": "用 scanf(\"%lld %lf\") 读取总分与倍数，以 double 求出 exact_a 后交由 std::llround 安全落地为 long long，再以整数减法求出另一人的得分。代码极其精炼，是 P0 阶段理解浮点误差与安全舍入的绝佳范例。",
+          "pattern_mantra": "和倍公式除以一加倍，单精不够双精配；切忌强转遭截断，llround 舍入稳满分。"
+        }
+      },
+      {
+        "approach_name": "解法三：最简分数化简 + 整数单调性二分答案法",
+        "time_complexity": "O(log S)",
+        "space_complexity": "O(1)",
+        "target_stage": "P2",
+        "required_node_codes": [
+          "p2_05_binary_answer",
+          "p2_03_elem_number_theory"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 3,
+        "std_code": "#include <cstdio>\n#include <numeric>\n\nstruct Rational {\n    long long p;\n    long long q;\n};\n\nstatic Rational parse_ratio_from_stdin() {\n    long long integer_part = 0;\n    long long tenth_part = 0;\n    int ch = std::getchar();\n    while (ch != EOF && (ch < '0' || ch > '9')) {\n        ch = std::getchar();\n    }\n    while (ch >= '0' && ch <= '9') {\n        integer_part = integer_part * 10 + (ch - '0');\n        ch = std::getchar();\n    }\n    if (ch == '.') {\n        ch = std::getchar();\n        if (ch >= '0' && ch <= '9') {\n            tenth_part = ch - '0';\n        }\n    }\n    long long num = integer_part * 10 + tenth_part;\n    long long den = 10;\n    long long g = std::gcd(num, den);\n    return {num / g, den / g};\n}\n\nint main() {\n    long long s = 0;\n    if (std::scanf(\"%lld\", &s) != 1) {\n        return 0;\n    }\n\n    Rational r = parse_ratio_from_stdin();\n    long long coeff = r.p + r.q;\n    long long target = r.q * s;\n\n    long long lo = 1;\n    long long hi = s;\n    while (lo < hi) {\n        long long mid = lo + (hi - lo) / 2;\n        if (coeff * mid < target) {\n            lo = mid + 1;\n        } else {\n            hi = mid;\n        }\n    }\n\n    long long score_a = lo;\n    long long score_uim = s - score_a;\n    std::printf(\"%lld %lld\\n\", score_a, score_uim);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将一位小数 k 化为最简真/假分数 p / q（利用 std::gcd(10k, 10) 约分），于是原方程 x + (p/q)·x = S 等价于整系数线性方程 (p + q)·x = q·S。构造检验函数 f(x) = (p + q)·x，由于 p + q > 0，f(x) 关于正整数 x 严格单调递增。",
+          "brute_force_bottleneck": "若不知道除法公式或面对更复杂的非线性单调得分方程，逐个枚举 x ∈ [1, S] 的 O(S) 线性试探在 S = 10^9 时会超时。如何在完全不使用任何浮点运算和整数除法的前提下高效定位方程的唯一整数根？",
+          "core_insight_walkthrough": "基于 f(x) = (p + q)·x 的严格单调性，在整数区间 [1, S] 上执行二分答案：取中点 mid = lo + (hi - lo) / 2，若 (p + q) * mid < q * S 说明 mid 偏小，将左边界提升至 mid + 1；否则说明真实解在 [lo, mid] 内，将右边界收缩为 mid。经过至多 ceil(log2(10^9)) <= 30 次纯整型乘法与比较后，lo == hi 即为唯一精确解 score_a。最简分数约分保证 q <= 10、p + q <= 1010，故 (p + q) * mid <= 1.01×10^12 绝不溢出 64 位 long long。",
+          "pitfalls": [
+            "二分中点请写作 lo + (hi - lo) / 2 避免极端范围内 (lo + hi) 潜在溢出习惯问题。",
+            "乘积 coeff * mid 与 target = r.q * s 最高可达 10^12 量级，所有系数与边界均必须使用 long long。",
+            "自定义字符流读取倍数 k 时需先跳过 S 与 k 之间的空白字符，并正确处理不带小数点的整数输入。"
+          ],
+          "annotated_code_notes": "parse_ratio_from_stdin() 通过 getchar 状态机读入 k 并调用 C++17 std::gcd 约分为最简分数 Rational{p, q}；主函数在 [1, s] 上用经典红蓝边界二分定位满足 coeff * x >= target 的最小整数，以零浮点、零除法求解方程，展示了将方程求根抽象为单调性二分答案的通用竞赛思维。",
+          "pattern_mantra": "小数约分最简比，单调递增二分找；纯整乘比零误差，三十步内锁真解。"
+        }
+      }
+    ]
+  }
+]
