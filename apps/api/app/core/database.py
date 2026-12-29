@@ -106,6 +106,14 @@ async def ensure_v7_schema_columns(engine: AsyncEngine | None = None) -> None:
                     "CREATE INDEX IF NOT EXISTS ix_problems_audit_status ON problems (audit_status)"
                 )
             )
+            await conn.execute(
+                text(
+                    "ALTER TABLE problem_solutions "
+                    "ALTER COLUMN approach_name TYPE VARCHAR(256), "
+                    "ALTER COLUMN time_complexity TYPE VARCHAR(256), "
+                    "ALTER COLUMN space_complexity TYPE VARCHAR(256)"
+                )
+            )
         elif dialect == "sqlite":
             cols = {
                 row[1]
