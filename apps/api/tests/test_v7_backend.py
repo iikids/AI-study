@@ -179,6 +179,7 @@ async def test_v7_ai_truncation_retry_and_auto_router(client: httpx.AsyncClient)
         )
         assert "完整讲解" in text
         assert len(captured_payloads) == 2
+        assert captured_payloads[0].get("thinking") == {"type": "disabled"}
         assert captured_payloads[1]["max_tokens"] >= 4096
 
         # 1b. Auto-router + Highlight-to-Ask + 10-turn memory via HTTP API

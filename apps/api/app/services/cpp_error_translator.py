@@ -433,7 +433,7 @@ async def generate_targeted_example_hint(
                 ],
                 temperature=0.2,
                 max_tokens=1200,
-                timeout=20.0,
+                timeout=30.0,
             )
             db.add(
                 AIUsageLog(

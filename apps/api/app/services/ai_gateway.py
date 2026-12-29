@@ -169,8 +169,9 @@ async def call_openai_compatible(
     messages: list[dict[str, str]],
     temperature: float = 0.3,
     max_tokens: int = 2048,
-    timeout: float = 35.0,
+    timeout: float = 40.0,
     retry_on_truncate: bool = True,
+    disable_thinking: bool | None = None,
 ) -> tuple[str, int, int]:
     """Call any OpenAI-compatible /chat/completions endpoint via pooled AsyncClient (reasoning-model safe + auto-retry on length truncation)."""
     url = base_url.rstrip("/")
@@ -181,20 +182,39 @@ async def call_openai_compatible(
         headers["Authorization"] = f"Bearer {api_key}"
 
     client = _get_ai_http_client()
+    # V7.0.1: DeepSeek-V4.1-Flash defaults to effort="high" (>45s ReadTimeout on interactive tutor);
+    # disable thinking automatically for deepseek-flash (with graceful 400 fallback if gateway rejects param).
+    m_low = (model_name or "").lower()
+    should_disable_thinking = (
+        disable_thinking
+        if disable_thinking is not None
+        else ("deepseek" in m_low and "flash" in m_low)
+    )
 
     async def _post_once(msgs: list[dict[str, str]], mt: int) -> tuple[str, int, int, str]:
-        body = {
+        body: dict[str, Any] = {
             "model": model_name,
             "messages": msgs,
             "temperature": temperature,
             "max_tokens": mt,
         }
+        if should_disable_thinking:
+            body["thinking"] = {"type": "disabled"}
         resp = await client.post(
             url,
             headers=headers,
             json=body,
-            timeout=httpx.Timeout(timeout, connect=3.0),
+            timeout=httpx.Timeout(timeout, connect=4.0),
         )
+        if resp.status_code in (400, 422) and "thinking" in body:
+            # Graceful fallback for OpenAI-compatible gateways that reject unknown `thinking` param
+            body.pop("thinking", None)
+            resp = await client.post(
+                url,
+                headers=headers,
+                json=body,
+                timeout=httpx.Timeout(timeout, connect=4.0),
+            )
         resp.raise_for_status()
         data = resp.json()
         choices = data.get("choices") or []
@@ -839,7 +859,7 @@ async def run_socratic_tutor(
                 messages=llm_messages,
                 temperature=0.3,
                 max_tokens=4096,
-                timeout=45.0,
+                timeout=55.0,
                 retry_on_truncate=True,
             )
             model_used = eff_model
@@ -1047,7 +1067,7 @@ async def test_provider_connection(provider: AIProvider) -> dict[str, Any]:
             messages=[{"role": "user", "content": "Reply with OK only."}],
             temperature=0.0,
             max_tokens=128,
-            timeout=15.0,
+            timeout=20.0,
             retry_on_truncate=False,
         )
         ms = int((time.perf_counter() - t0) * 1000)

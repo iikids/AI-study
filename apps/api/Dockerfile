@@ -34,6 +34,12 @@ RUN if python -c "import socket; s=socket.create_connection(('mirrors.cloud.aliy
         python -c "import PIL" 2>/dev/null || pip install --no-cache-dir --prefer-binary "Pillow>=10.0.0"; \
     fi
 
+# V7 Stage 2/3 real-machine C++17 verification toolchain (g++ + ASan/UBSan) for batch auditor/importer
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends g++ && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
 COPY apps/api /app
 COPY scripts/audit_prerequisite_alignment.py /app/scripts/audit_prerequisite_alignment.py
 COPY scripts/clean_v6_problems_db.py /app/scripts/clean_v6_problems_db.py
