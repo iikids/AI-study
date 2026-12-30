@@ -1,0 +1,427 @@
+[
+  {
+    "code": "V7EXM_GAP_P3_011",
+    "pid": "V7EXM_GAP_P3_011",
+    "slug": "v7exm-gap-p3-011",
+    "source_uid": "v7_gap:v7exm_gap_p3_011",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p3",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 3,
+    "node_code": "p3_06_topo_dag",
+    "secondary_node_codes": [
+      "p3_05_dag_dp",
+      "p3_04_topo_sort"
+    ],
+    "difficulty_rating": 1920,
+    "difficulty_tier": "A",
+    "tags": [
+      "拓扑排序",
+      "DAG动态规划",
+      "路径计数",
+      "次长路径"
+    ],
+    "title": "分层有向图的最长与次长路径计数",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个由 $n$ 个结点、$m$ 条有向边组成的有向无环图（DAG），结点编号为 $1$ 到 $n$。每条边 $u \\to v$ 有一个正整数权值 $w$。\n\n我们定义一条从结点 $1$ 出发、到结点 $n$ 结束的**路径**为一条结点序列 $v_0, v_1, \\dots, v_k$，满足 $v_0 = 1$，$v_k = n$，且对每个 $0 \\le i < k$，图中存在一条从 $v_i$ 指向 $v_{i+1}$ 的有向边。路径的**长度**定义为这条路径上所有边的权值之和。特别地，当 $n = 1$ 时，认为存在一条从 $1$ 到 $1$ 的空路径，其长度为 $0$，条数为 $1$。\n\n请你求出：\n\n1. 从结点 $1$ 到结点 $n$ 的**最长路径长度** $L_1$，以及达到该长度的路径条数 $C_1$；\n2. 从结点 $1$ 到结点 $n$ 的**次长路径长度** $L_2$（即严格小于 $L_1$ 的最大路径长度），以及达到该长度的路径条数 $C_2$。\n\n两条路径只要经过的结点序列不同，就视为两条不同的路径。路径条数可能很大，请对 $10^9 + 7$ 取模后输出。\n\n若不存在从结点 $1$ 到结点 $n$ 的路径，输出 `-1`。\n\n若存在路径但所有路径的长度都相同（即不存在严格次长路径），则输出最长路径的长度与条数，再输出一行 `-1`。\n\n## 输入格式\n\n第一行包含两个非负整数 $n, m$，表示结点数与边数。\n\n接下来 $m$ 行，每行包含三个正整数 $u, v, w$，表示一条从 $u$ 指向 $v$、权值为 $w$ 的有向边。\n\n保证图中不存在自环，也不存在起点与终点都相同的重边，且给定的图是一个有向无环图。\n\n## 输出格式\n\n若不存在从 $1$ 到 $n$ 的路径，输出一行 `-1`。\n\n否则输出两行：\n\n- 第一行两个整数 $L_1, C_1$，表示最长路径的长度与条数；\n- 第二行两个整数 $L_2, C_2$，表示次长路径的长度与条数；若不存在次长路径，则输出 `-1`。\n\n## 数据范围\n\n对于全部数据，$1 \\le n \\le 2 \\times 10^5$，$0 \\le m \\le 4 \\times 10^5$，$1 \\le w \\le 10^9$。保证图为有向无环图。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n \\le 12$，$m \\le 30$ |\n| 2 | 25 | $n \\le 1000$，$m \\le 3000$ |\n| 3 | 25 | 每个结点的入度与出度均不超过 $1$（即图由若干条链组成） |\n| 4 | 30 | 无特殊限制 |",
+    "samples": [
+      {
+        "input": "4 4\n1 2 3\n1 3 5\n2 4 2\n3 4 1\n",
+        "output": "6 1\n5 1\n"
+      },
+      {
+        "input": "3 2\n1 2 4\n2 3 4\n",
+        "output": "8 1\n-1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef backbone(n, rnd, wmax=9, fixed_w=None):\n    edges = []\n    for i in range(1, n):\n        if fixed_w is not None:\n            w = fixed_w\n        else:\n            w = rnd.randint(1, wmax)\n        edges.append((i, i + 1, w))\n    return edges\n\n\ndef extend(edges, n, target, rnd, wmax=9):\n    seen = set()\n    for u, v, w in edges:\n        seen.add((u, v))\n    need = target - len(edges)\n    if need <= 0 or n <= 1:\n        return edges\n    limit = need * 12 + 2000\n    tried = 0\n    while need > 0 and tried < limit:\n        tried += 1\n        u = rnd.randint(1, n - 1)\n        v = rnd.randint(u + 1, n)\n        if (u, v) in seen:\n            continue\n        seen.add((u, v))\n        edges.append((u, v, rnd.randint(1, wmax)))\n        need -= 1\n    return edges\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rnd = random.Random(seed)\n\n    if mode == \"edge_min\":\n        n = 1\n        edges = []\n    elif mode == \"edge_nopath\":\n        n = 5\n        edges = [(1, 2, 3), (2, 3, 4), (4, 5, 1)]\n    elif mode == \"edge_same_len\":\n        n = 6\n        edges = [(1, 2, 5), (1, 3, 5), (2, 4, 5), (3, 4, 5), (4, 5, 5), (5, 6, 5)]\n    elif mode == \"small_dag\":\n        n = rnd.randint(6, 11)\n        cap = n * (n - 1) // 2\n        target = rnd.randint(n, min(30, cap))\n        edges = backbone(n, rnd)\n        edges = extend(edges, n, target, rnd)\n    elif mode == \"mid_dag\":\n        if seed % 2 == 0:\n            n, target = 800, 2000\n        else:\n            n, target = 1000, 2600\n        edges = backbone(n, rnd)\n        edges = extend(edges, n, target, rnd)\n    elif mode == \"chain_big\":\n        n = 7000\n        edges = backbone(n, rnd, fixed_w=1)\n    elif mode == \"layered_big\":\n        width = 15\n        layers = 160\n        n = width * layers\n        edges = []\n        for l in range(layers - 1):\n            a = l * width\n            b = (l + 1) * width\n            for i in range(width):\n                for k in range(3):\n                    v = b + (i + k) % width\n                    edges.append((a + i + 1, v + 1, rnd.randint(1, 3)))\n    elif mode == \"big_dag\":\n        n = 6000\n        target = 8500\n        fixed = 1000000000 if (seed % 2 == 0) else None\n        edges = backbone(n, rnd, fixed_w=fixed)\n        edges = extend(edges, n, target, rnd)\n    else:\n        raise ValueError(\"unknown mode: \" + mode)\n\n    out = [str(n) + \" \" + str(len(edges))]\n    for u, v, w in edges:\n        out.append(str(u) + \" \" + str(v) + \" \" + str(w))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nmain()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "edge_nopath",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "edge_same_len",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "small_dag",
+              "104"
+            ]
+          },
+          {
+            "args": [
+              "small_dag",
+              "105"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "mid_dag",
+              "202"
+            ]
+          },
+          {
+            "args": [
+              "mid_dag",
+              "203"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "chain_big",
+              "301"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "layered_big",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "big_dag",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "big_dag",
+              "403"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：Kahn 拓扑排序 + 双状态前向 DP（最优正解）",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstatic const long long MOD = 1000000007LL;\nstatic const long long NEG = -(1LL << 60);\n\nstruct Edge {\n    int to;\n    long long w;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    vector<vector<Edge>> g(n + 1);\n    vector<int> indeg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        long long w;\n        cin >> u >> v >> w;\n        g[u].push_back({v, w});\n        indeg[v]++;\n    }\n\n    // 1. Kahn 拓扑排序\n    queue<int> q;\n    for (int i = 1; i <= n; ++i) {\n        if (indeg[i] == 0) q.push(i);\n    }\n    vector<int> topo;\n    topo.reserve(n);\n    while (!q.empty()) {\n        int u = q.front();\n        q.pop();\n        topo.push_back(u);\n        for (const auto &e : g[u]) {\n            if (--indeg[e.to] == 0) q.push(e.to);\n        }\n    }\n\n    // dp1[u]: 1 -> u 的最长路径长度, cnt1[u]: 对应条数\n    // dp2[u]: 1 -> u 的次长路径长度, cnt2[u]: 对应条数\n    vector<long long> dp1(n + 1, NEG), dp2(n + 1, NEG);\n    vector<long long> cnt1(n + 1, 0), cnt2(n + 1, 0);\n    dp1[1] = 0;\n    cnt1[1] = 1;\n\n    auto relax = [&](int v, long long len, long long ways) {\n        if (len > dp1[v]) {\n            dp2[v] = dp1[v];\n            cnt2[v] = cnt1[v];\n            dp1[v] = len;\n            cnt1[v] = ways % MOD;\n        } else if (len == dp1[v]) {\n            cnt1[v] = (cnt1[v] + ways) % MOD;\n        } else if (len > dp2[v]) {\n            dp2[v] = len;\n            cnt2[v] = ways % MOD;\n        } else if (len == dp2[v]) {\n            cnt2[v] = (cnt2[v] + ways) % MOD;\n        }\n    };\n\n    // 2. 按拓扑序做前向 DP\n    for (int u : topo) {\n        if (dp1[u] == NEG && dp2[u] == NEG) continue;\n        for (const auto &e : g[u]) {\n            int v = e.to;\n            long long w = e.w;\n            if (dp1[u] != NEG) relax(v, dp1[u] + w, cnt1[u]);\n            if (dp2[u] != NEG) relax(v, dp2[u] + w, cnt2[u]);\n        }\n    }\n\n    if (dp1[n] == NEG) {\n        cout << -1 << \"\\n\";\n        return 0;\n    }\n    cout << dp1[n] << \" \" << cnt1[n] % MOD << \"\\n\";\n    if (dp2[n] == NEG) {\n        cout << -1 << \"\\n\";\n    } else {\n        cout << dp2[n] << \" \" << cnt2[n] % MOD << \"\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定 DAG，求 1 号点到 n 号点的最长路径长度及条数，再求严格次长路径长度及条数；条数对 1e9+7 取模；无路径输出 -1，无次长路径时第二行输出 -1。",
+          "brute_force_bottleneck": "枚举所有 1 到 n 的路径在路径条数指数级增长时必然超时；即使把「上一个结点的等价类」压缩，也需要在 DAG 上按拓扑序做状态合并。",
+          "core_insight_walkthrough": "DAG 上以拓扑序推进，状态定义为「到达结点 u 的最长路径长度与条数」和「到达 u 的次长路径长度与条数」。因为边权为正，所有路径长度互不相同的计数只需按值归并：每个入边把 dp1[u]+w 和 dp2[u]+w 两个候选送去更新目标结点 v 的双状态。更新规则：若新值 > dp1[v]，则旧 dp1[v] 整体降级为 dp2[v]；若等于 dp1[v] 则累加最长条数；否则若 > dp2[v] 则替换次长；若等于则累加次长条数。由于只保留「最长 + 次长」两种长度，转移的候选数恒为 2，故整体线性。",
+          "pitfalls": [
+            "当新长度严格大于当前最长时，必须把原来的 dp1[v] 与 cnt1[v] 整体降级到 dp2[v] 与 cnt2[v]，漏掉这一步会丢掉次长路径。",
+            "初始化只用 dp1[1]=0, cnt1[1]=1，不要把 dp2[1] 设成 0，否则会把空路径重复计入次长路径。",
+            "不可达状态的哨兵值要用 -(1LL<<60)，且路径长度要用 long long：n=6e3、w=1e9 时长度可达 6e12，int 会溢出。",
+            "只有 n==1 时才允许空路径长度为 0；n>1 时不连通就应直接输出 -1。"
+          ],
+          "annotated_code_notes": "先读入图并统计入度；用 Kahn 队列得到拓扑序；初始化 dp1[1]=0、cnt1[1]=1；按拓扑序扫描每个 u 的出边，用 relax 把 dp1[u]+w 与 dp2[u]+w 两个候选推到 v 上；最后按 dp1[n]、dp2[n] 是否为哨兵决定输出内容。",
+          "pattern_mantra": "DAG 上先拓扑，状态只留前两名；新长压旧长要降级，等长就把条数加。"
+        }
+      },
+      {
+        "approach_name": "解法二：从终点倒推的记忆化 DFS（迭代栈）+ 反向 DP（最优正解）",
+        "time_complexity": "O(n + m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MODV = 1000000007LL;\nconst long long NIL = -(1LL << 62);\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n\n    // 链式前向星存图\n    vector<int> head(n + 1, 0), nxt(m + 1, 0), to(m + 1, 0);\n    vector<long long> wt(m + 1, 0);\n    int ec = 0;\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        long long w;\n        cin >> u >> v >> w;\n        ++ec;\n        to[ec] = v;\n        wt[ec] = w;\n        nxt[ec] = head[u];\n        head[u] = ec;\n    }\n\n    // 反向定义：b1[u] 为 u -> n 的最长长度，b2[u] 为 u -> n 的次长长度\n    vector<long long> b1(n + 1, NIL), b2(n + 1, NIL);\n    vector<long long> c1(n + 1, 0), c2(n + 1, 0);\n    vector<char> pushed(n + 1, 0);\n    vector<int> cur(n + 1, 0);\n    vector<int> stk;\n    stk.reserve(n + 1);\n\n    pushed[1] = 1;\n    cur[1] = head[1];\n    stk.push_back(1);\n\n    while (!stk.empty()) {\n        int u = stk.back();\n        int e = cur[u];\n        if (e != 0) {\n            cur[u] = nxt[e];\n            int v = to[e];\n            if (!pushed[v]) {\n                pushed[v] = 1;\n                cur[v] = head[v];\n                stk.push_back(v);\n            }\n            continue;\n        }\n        // u 的所有后继都已完成，开始汇合 u 的答案\n        stk.pop_back();\n        if (u == n) {\n            b1[u] = 0;\n            c1[u] = 1;\n            continue;\n        }\n        for (int e2 = head[u]; e2 != 0; e2 = nxt[e2]) {\n            int v = to[e2];\n            long long w = wt[e2];\n            long long cand[2];\n            long long ways[2];\n            cand[0] = b1[v];\n            ways[0] = c1[v];\n            cand[1] = b2[v];\n            ways[1] = c2[v];\n            for (int k = 0; k < 2; ++k) {\n                if (cand[k] == NIL) continue;\n                long long len = cand[k] + w;\n                long long cnt = ways[k];\n                if (len > b1[u]) {\n                    b2[u] = b1[u];\n                    c2[u] = c1[u];\n                    b1[u] = len;\n                    c1[u] = cnt;\n                } else if (len == b1[u]) {\n                    c1[u] = (c1[u] + cnt) % MODV;\n                } else if (len > b2[u]) {\n                    b2[u] = len;\n                    c2[u] = cnt;\n                } else if (len == b2[u]) {\n                    c2[u] = (c2[u] + cnt) % MODV;\n                }\n            }\n        }\n    }\n\n    if (b1[1] == NIL) {\n        cout << -1 << \"\\n\";\n        return 0;\n    }\n    cout << b1[1] << \" \" << c1[1] % MODV << \"\\n\";\n    if (b2[1] == NIL) {\n        cout << -1 << \"\\n\";\n    } else {\n        cout << b2[1] << \" \" << c2[1] % MODV << \"\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "与其维护「从 1 到 u」的状态，不如等价地维护「从 u 到 n」的状态：只要 u 的所有后继都算完了，就能汇合 u 的最长/次长路径。",
+          "brute_force_bottleneck": "直接递归搜索会重复展开同一条后缀；必须做记忆化。而 DAG 上记忆化的天然序就是拓扑序。",
+          "core_insight_walkthrough": "由于图是 DAG，从 1 出发做一次深度优先遍历，每个结点被压入栈一次、弹出时其全部后继都已经算完（DAG 中不存在指向栈内祖先的边，否则成环）。弹出时按 u 的所有出边汇合：候选为 b1[v]+w 与 b2[v]+w，用与解法一相同的四分支归并规则更新 b1[u]/b2[u]。这样不需要显式拓扑排序，只用一次迭代 DFS；同时只访问从 1 可达的结点，常数更小。用显式栈而非递归，可避免 n=2e5 链导致栈溢出。",
+          "pitfalls": [
+            "必须用显式栈迭代：在长链上递归深度可达 n，容易栈溢出导致运行错误。",
+            "结点 n 要单独赋值 b1[n]=0, c1[n]=1，且不能再用它的出边更新自己，否则会把绕回来的长度算进去。",
+            "只在 pushed[v] == 0 时入栈，可保证每个结点只入栈一次，避免重复计算。",
+            "长度累计 6e12 级别，必须用 long long；哨兵用 -(1LL<<62)，不要用 -1。"
+          ],
+          "annotated_code_notes": "用链式前向星存图；pushed 标记是否入栈，cur[u] 记录当前扫描到哪条出边；当 cur[u]==0 时说明 u 的所有后继都已完成，弹出 u 并汇合 b1/b2；最终输出 b1[1] 与 b2[1]。",
+          "pattern_mantra": "反向定状态，后继全算完才汇合；显式栈代替递归，DAG 上自然成序。"
+        }
+      },
+      {
+        "approach_name": "解法三：暴力枚举所有路径（仅过第一子任务）",
+        "time_complexity": "O(路径总数)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_dfs"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst long long MOD = 1000000007LL;\n\nint n, m;\nvector<vector<pair<int, long long>>> g;\nlong long best1 = -1, cnt1 = 0;\nlong long best2 = -1, cnt2 = 0;\n\nvoid dfs(int u, long long len) {\n    if (u == n) {\n        if (len > best1) {\n            best2 = best1;\n            cnt2 = cnt1;\n            best1 = len;\n            cnt1 = 1;\n        } else if (len == best1) {\n            cnt1 = (cnt1 + 1) % MOD;\n        } else if (len > best2) {\n            best2 = len;\n            cnt2 = 1;\n        } else if (len == best2) {\n            cnt2 = (cnt2 + 1) % MOD;\n        }\n        return;\n    }\n    for (size_t i = 0; i < g[u].size(); ++i) {\n        int v = g[u][i].first;\n        long long w = g[u][i].second;\n        dfs(v, len + w);\n    }\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    if (!(cin >> n >> m)) return 0;\n    g.assign(n + 1, {});\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        long long w;\n        cin >> u >> v >> w;\n        g[u].push_back(make_pair(v, w));\n    }\n\n    dfs(1, 0);\n\n    if (best1 < 0) {\n        cout << -1 << \"\\n\";\n    } else {\n        cout << best1 << \" \" << cnt1 % MOD << \"\\n\";\n        if (best2 < 0) {\n            cout << -1 << \"\\n\";\n        } else {\n            cout << best2 << \" \" << cnt2 % MOD << \"\\n\";\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "在小规模数据下，直接 DFS 从 1 号点走到 n 号点，把每条路径的长度记下来，维护最大、次大值及各自条数即可。",
+          "brute_force_bottleneck": "路径条数随结点数指数级增长；当 n 达到上千、边数达到几千时，DFS 会枚举出天文数字条路径，必然超时。",
+          "core_insight_walkthrough": "枚举所有从 1 出发到 n 结束的路径：递归时携带当前累计长度，抵达 n 时用四分支规则更新全局的 (最大长度, 条数) 与 (次大长度, 条数)。由于 n ≤ 12、m ≤ 30，最坏情况下路径条数不超过 2^(n-1)，可以暴力通过第一子任务。注意 n==1 时空路径长度为 0、条数为 1，DFS 在起点即抵达终点，天然正确。",
+          "pitfalls": [
+            "best1/best2 初始化为 -1，而真实路径长度均非负，因此可将 -1 当作「不存在」的标记。",
+            "当新长度超过当前最大时，要把旧的 best1 与 cnt1 整体搬到 best2/cnt2，否则次长路径会丢失。",
+            "路径长度累计需要 long long，边权最大 1e9 且路径很长时 int 会溢出。",
+            "该做法在第二子任务及之后的数据上会指数级超时，只适合作为小数据对拍或部分分写法。"
+          ],
+          "annotated_code_notes": "用递归函数 dfs(u, len) 遍历所有出边；只有当 u == n 时才结算答案；最后根据 best1、best2 是否为 -1 决定输出格式。",
+          "pattern_mantra": "小数据直接搜，抵达终点才结算；新长压旧长，旧长降次长。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_GAP_P3_012",
+    "pid": "V7EXM_GAP_P3_012",
+    "slug": "v7exm-gap-p3-012",
+    "source_uid": "v7_gap:v7exm_gap_p3_012",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p3",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 3,
+    "node_code": "p3_06_topo_dag",
+    "secondary_node_codes": [
+      "p3_01_graph_basic",
+      "p3_02_bfs_dfs"
+    ],
+    "difficulty_rating": 1980,
+    "difficulty_tier": "A",
+    "tags": [
+      "拓扑排序",
+      "DAG动态规划",
+      "关键路径"
+    ],
+    "title": "任务依赖图的最短完工时间与关键任务",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n有 $n$ 个任务，编号 $1 \\sim n$，第 $i$ 个任务需要连续执行 $t_i$ 个时间单位（一旦开始则不可中断）。任务之间存在 $m$ 条依赖关系，每条依赖关系 $(u, v)$ 表示任务 $v$ 必须在任务 $u$ **完全结束之后**才能开始。\n\n同一时刻可以并行执行任意多个互不依赖的任务。依赖关系保证不会形成环。\n\n请你求出：\n\n1. 所有任务全部完成所需的最短总时间 $T$（从时刻 $0$ 开始计时）；\n2. 有多少个任务属于**关键任务**——即该任务的执行时间一旦增加 $1$ 个时间单位（其余任务时间不变），全部任务的最短总时间 $T$ 就会严格变大。\n\n## 输入格式\n\n第一行两个整数 $n, m$。\n\n第二行 $n$ 个正整数 $t_1, t_2, \\dots, t_n$，表示每个任务的执行时间。\n\n接下来 $m$ 行，每行两个整数 $u, v$，表示任务 $v$ 依赖任务 $u$。\n\n## 输出格式\n\n输出一行两个整数，依次为最短总时间 $T$ 与关键任务的个数，用一个空格隔开。\n\n## 数据范围\n\n对于全部数据：$1 \\le n \\le 2 \\times 10^5$，$0 \\le m \\le 3 \\times 10^5$，$1 \\le t_i \\le 10^9$，$1 \\le u, v \\le n$，$u \\ne v$，输入保证依赖关系无环，且不存在重复的依赖关系。\n\n| Subtask | 分值 | 限制条件 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n \\le 10$，$m \\le 20$ |\n| 2 | 20 | $n \\le 2000$，$m \\le 5000$ |\n| 3 | 20 | 依赖关系由若干条互不相交的链构成（每个任务至多有一个前驱、至多有一个后继） |\n| 4 | 40 | 无特殊限制 |\n\n各 Subtask 分值之和为 $100$。",
+    "samples": [
+      {
+        "input": "3 2\n2 3 4\n1 2\n2 3\n",
+        "output": "9 3\n"
+      },
+      {
+        "input": "4 2\n5 3 2 4\n1 2\n1 3\n",
+        "output": "8 2\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef emit(n, t, edges):\n    out = [f\"{n} {len(edges)}\", \" \".join(map(str, t))]\n    for u, v in edges:\n        out.append(f\"{u} {v}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rnd = random.Random(seed)\n\n    if mode == \"edge_min\":\n        emit(1, [rnd.randint(1, 9)], [])\n    elif mode == \"edge_iso\":\n        n = 8\n        t = [rnd.randint(1, 20) for _ in range(n)]\n        emit(n, t, [(1, 2), (2, 3), (4, 5)])\n    elif mode == \"small\":\n        n = rnd.randint(2, 10)\n        m = rnd.randint(0, min(20, n * (n - 1) // 2))\n        perm = list(range(1, n + 1))\n        rnd.shuffle(perm)\n        edges = set()\n        for i in range(1, n):\n            j = rnd.randint(0, i - 1)\n            edges.add((perm[j], perm[i]))\n        tries = 0\n        while len(edges) < m and tries < m * 20 + 50:\n            tries += 1\n            a = rnd.randint(0, n - 2)\n            b = rnd.randint(a + 1, n - 1)\n            edges.add((perm[a], perm[b]))\n        edges = list(edges)\n        rnd.shuffle(edges)\n        t = [rnd.randint(1, 20) for _ in range(n)]\n        emit(n, t, edges)\n    elif mode == \"small_chain\":\n        n = rnd.randint(2, 10)\n        t = [rnd.randint(1, 20) for _ in range(n)]\n        emit(n, t, [(i, i + 1) for i in range(1, n)])\n    elif mode == \"mid\":\n        n = 2000\n        m = 5000\n        perm = list(range(1, n + 1))\n        rnd.shuffle(perm)\n        edges = set()\n        for i in range(1, n):\n            j = rnd.randint(0, i - 1)\n            edges.add((perm[j], perm[i]))\n        tries = 0\n        while len(edges) < m and tries < m * 20 + 500:\n            tries += 1\n            a = rnd.randint(0, n - 2)\n            b = rnd.randint(a + 1, n - 1)\n            edges.add((perm[a], perm[b]))\n        edges = list(edges)\n        rnd.shuffle(edges)\n        t = [(i % 9) + 1 for i in range(1, n + 1)]\n        emit(n, t, edges)\n    elif mode == \"mid_chain\":\n        n = 2000\n        t = [(i % 9) + 1 for i in range(1, n + 1)]\n        emit(n, t, [(i, i + 1) for i in range(1, n)])\n    elif mode == \"big_chain_a\":\n        n = 200000\n        L = 4500 + (seed % 500)\n        t = [(i % 9) + 1 for i in range(1, n + 1)]\n        emit(n, t, [(i, i + 1) for i in range(1, L)])\n    elif mode == \"big_chain_b\":\n        n = 200000\n        L = 4500 + (seed % 500)\n        t = [1000000000] * n\n        emit(n, t, [(i, i + 1) for i in range(1, L)])\n    elif mode == \"big_dag\":\n        n = 200000\n        nodes = 4500 + (seed % 500)\n        edges = []\n        for i in range(1, nodes):\n            edges.append((i, i + 1))\n        for i in range(1, nodes - 2, 2):\n            edges.append((i, i + 3))\n        t = [(i % 7) + 1 for i in range(1, n + 1)]\n        emit(n, t, edges)\n    elif mode == \"big_layered\":\n        n = 200000\n        layer_size = 200\n        num_layers = 35 + (seed % 10)\n        edges = []\n        for k in range(num_layers - 1):\n            base = k * layer_size\n            next_base = (k + 1) * layer_size\n            for j in range(layer_size):\n                edges.append((base + j + 1, next_base + j + 1))\n            for j in range(0, layer_size, 4):\n                edges.append((base + j + 1, next_base + min(j + 2, layer_size - 1) + 1))\n        t = [(i % 5) + 1 for i in range(1, n + 1)]\n        emit(n, t, edges)\n    elif mode == \"big_sparse\":\n        n = 200000\n        L = 1800 + (seed % 400)\n        edges = [(i, i + 1) for i in range(1, L)]\n        t = [(i % 3) + 1 for i in range(1, n + 1)]\n        emit(n, t, edges)\n    else:\n        raise ValueError(\"unknown mode: \" + mode)\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "edge_iso",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "small_chain",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "mid",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "mid_chain",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "big_chain_a",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "big_chain_b",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 40,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "big_dag",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "big_layered",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "big_sparse",
+              "403"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：逐点重算最长路（教学暴力部分分）",
+        "time_complexity": "O(n(n+m))",
+        "space_complexity": "O(n+m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, m;\n    scanf(\"%d %d\", &n, &m);\n    vector<long long> t(n + 1);\n    for (int i = 1; i <= n; ++i) scanf(\"%lld\", &t[i]);\n    vector<vector<int>> g(n + 1);\n    vector<int> indeg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        g[u].push_back(v);\n        ++indeg[v];\n    }\n    vector<int> topo;\n    topo.reserve(n);\n    queue<int> q;\n    for (int i = 1; i <= n; ++i)\n        if (indeg[i] == 0) q.push(i);\n    while (!q.empty()) {\n        int u = q.front();\n        q.pop();\n        topo.push_back(u);\n        for (int v : g[u]) {\n            if (--indeg[v] == 0) q.push(v);\n        }\n    }\n\n    auto calc = [&](int extra) -> long long {\n        vector<long long> f(n + 1, 0);\n        for (int u : topo) {\n            long long eu = t[u] + (u == extra ? 1 : 0);\n            for (int v : g[u]) {\n                long long cand = f[u] + eu;\n                if (cand > f[v]) f[v] = cand;\n            }\n        }\n        long long T = 0;\n        for (int i = 1; i <= n; ++i) {\n            long long cur = f[i] + t[i] + (i == extra ? 1 : 0);\n            if (cur > T) T = cur;\n        }\n        return T;\n    };\n\n    long long T0 = calc(0);\n    int cnt = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (calc(i) > T0) ++cnt;\n    }\n    printf(\"%lld %d\\n\", T0, cnt);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定带点权的 DAG，最短完工时间 T 是所有任务路径中权值和的最大值（关键路径长度）；关键任务是那些时间加 1 会让 T 严格增大的任务。",
+          "brute_force_bottleneck": "直接对每个任务 i 单独把 t_i 加 1 后重新跑一遍最长路 DP，复杂度 O(n(n+m))，小数据可过，n=2×10^5 时必超时。",
+          "core_insight_walkthrough": "先做一次拓扑排序得到拓扑序。对“任务 i 加 1”的情形，在正向 DP 时把节点 i 的权重看作 t_i+1，最后取 max(f[x]+w_x) 作为新 T。若新 T > 原 T，则 i 为关键任务。本解法虽朴素，但完全正确，适合作为教学暴力。",
+          "pitfalls": [
+            "每次重算时只需重跑 DP，不需要重新拓扑排序或重建图，否则会白白多出一层复杂度。",
+            "extra=0 代表“不修改任何任务”，注意节点编号从 1 开始，不会有节点等于 0。",
+            "权值和需要 long long 存储，否则当 t_i 达 10^9 且路径较长时 int 会溢出 2.1e9。"
+          ],
+          "annotated_code_notes": "代码先读入数据、建邻接表、做一次拓扑排序并保存拓扑序；calc(extra) 对指定节点加权 +1 后跑正向 DP，返回新的 T；主循环对每个 i 调 calc(i) 与原 T 比较，统计关键任务数。",
+          "pattern_mantra": "逐个改造重算最长路，小图可通大图必炸。"
+        }
+      },
+      {
+        "approach_name": "解法二：正向+反向关键路径 DP（正解）",
+        "time_complexity": "O(n+m)",
+        "space_complexity": "O(n+m)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_06_topo_dag"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    int n, m;\n    if (scanf(\"%d %d\", &n, &m) != 2) return 0;\n    vector<long long> t(n + 1);\n    for (int i = 1; i <= n; ++i) scanf(\"%lld\", &t[i]);\n\n    vector<vector<int>> g(n + 1);\n    vector<int> indeg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        scanf(\"%d %d\", &u, &v);\n        g[u].push_back(v);\n        ++indeg[v];\n    }\n\n    vector<int> order;\n    order.reserve(n);\n    queue<int> q;\n    for (int i = 1; i <= n; ++i)\n        if (indeg[i] == 0) q.push(i);\n    while (!q.empty()) {\n        int u = q.front();\n        q.pop();\n        order.push_back(u);\n        for (int v : g[u]) {\n            if (--indeg[v] == 0) q.push(v);\n        }\n    }\n\n    vector<long long> f(n + 1, 0);\n    for (int u : order) {\n        for (int v : g[u]) {\n            long long cand = f[u] + t[u];\n            if (cand > f[v]) f[v] = cand;\n        }\n    }\n\n    long long T = 0;\n    for (int i = 1; i <= n; ++i) {\n        long long cur = f[i] + t[i];\n        if (cur > T) T = cur;\n    }\n\n    vector<long long> b(n + 1, 0);\n    for (int idx = (int)order.size() - 1; idx >= 0; --idx) {\n        int u = order[idx];\n        long long best = 0;\n        for (int v : g[u]) {\n            if (b[v] > best) best = b[v];\n        }\n        b[u] = best + t[u];\n    }\n\n    int cnt = 0;\n    for (int i = 1; i <= n; ++i) {\n        if (f[i] + b[i] == T) ++cnt;\n    }\n\n    printf(\"%lld %d\\n\", T, cnt);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "最短总时间 T 是 DAG 上以点权 t_i 计算的最长路径长度。任务 u 是关键任务，当且仅当存在一条经过 u 的最长路径，即“u 的最早开始时间 + 从 u 出发到汇点的最长路径长度”等于 T。",
+          "brute_force_bottleneck": "对每个任务单独改动并重算最长路需要 O(n(n+m))；而 DAG 的最长路径可以用一次正向 DP 加一次反向 DP 在 O(n+m) 内求出，且能一次性判定所有关键任务。",
+          "core_insight_walkthrough": "记 f[u] 为任务 u 的最早开始时间（= 所有前驱结束时刻的最大值，不含 t_u），则 T = max_i (f[i]+t_i)。记 b[u] 为从 u 出发到某汇点的最长路径长度（含 t_u），在逆拓扑序上递推 b[u] = t_u + max_{u->v} b[v]。若存在一条最长路径经过 u，则 f[u]+b[u] == T。此时把 t_u 加 1 会让这条路径长度变为 T+1，而所有路径至多变长 1，故新 T = T+1 严格变大；反之若 f[u]+b[u] < T，则经过 u 的最长路径在 t_u+1 后长度仍 < T（最多 = T），新 T 仍为 T。于是 u 关键 ⟺ f[u]+b[u] == T。",
+          "pitfalls": [
+            "b[u] 必须包含 t_u 自身；若误定义成不含 u 的形式，判定式会变成 f[u]+b[u]+t[u]，容易漏判或重复计算。",
+            "t_i 可达 10^9，n 达 2×10^5，路径累加和可达 2×10^14，必须使用 long long，禁止用 int 存 f/b/T。",
+            "逆拓扑序递推时循环上界应使用 order.size()，防止在极端样本（如漏判环）时越界；同时拓扑排序后要保证 order 长度为 n（题目保证无环）。"
+          ],
+          "annotated_code_notes": "读入建图并做一次拓扑排序得到 order；正扫 order 维护 f[v] = max(f[v], f[u]+t[u])；扫一遍求 T；逆序遍历 order，对每个 u 用所有后继更新 b[u] = t[u] + max b[v]；最后统计 f[i]+b[i]==T 的节点个数并输出 T 与 cnt。",
+          "pattern_mantra": "正反两扫 DAG，f 加 g 判关键，与 T 相等即瓶颈。"
+        }
+      }
+    ]
+  }
+]

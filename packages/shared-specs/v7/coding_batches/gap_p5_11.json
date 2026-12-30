@@ -1,0 +1,445 @@
+[
+  {
+    "code": "V7EXM_GAP_P5_021",
+    "pid": "V7EXM_GAP_P5_021",
+    "slug": "v7exm-gap-p5-021",
+    "source_uid": "v7_gap:v7exm_gap_p5_021",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p5",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 5,
+    "node_code": "p5_05_sam_suffix",
+    "secondary_node_codes": [],
+    "difficulty_rating": 2320,
+    "difficulty_tier": "S",
+    "tags": [
+      "字符串",
+      "后缀自动机",
+      "后缀数组",
+      "单调栈"
+    ],
+    "title": "重复子串的频次与长度之积",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个仅由小写英文字母组成的字符串 $S$，长度为 $n$。\n\n我们称 $S$ 的一个子串为**重复子串**，当且仅当它在 $S$ 中至少出现了 $2$ 次（两次出现允许重叠）。\n\n请你求出：\n\n1. $S$ 中**本质不同**的子串总数；\n2. 在所有重复子串中，**出现次数 $\\times$ 子串长度** 的最大值。\n\n注意：第 2 问中的“出现次数”指该子串在 $S$ 中所有出现位置的总数（重叠出现分别计数）；第 2 问中的“子串长度”指该子串本身的长度。\n\n## 输入格式\n\n输入共一行，包含一个仅由小写英文字母组成的字符串 $S$。\n\n## 输出格式\n\n输出共一行，包含两个整数，依次为本质不同子串总数与重复子串的“出现次数 $\\times$ 长度”最大值，两数之间用一个空格隔开。\n\n## 数据范围\n\n设 $n = |S|$。\n\n| 子任务 | 分值 | 约束 |\n| :---: | :---: | :--- |\n| 1 | 20 | $1 \\le n \\le 200$ |\n| 2 | 25 | $1 \\le n \\le 2000$ |\n| 3 | 25 | $1 \\le n \\le 10^5$，且 $S$ 中至多含 $2$ 种不同字符 |\n| 4 | 30 | $1 \\le n \\le 10^5$ |\n\n对于所有数据，保证 $1 \\le n \\le 10^5$，$S$ 仅含小写英文字母。\n\n**提示**：当不存在任何重复子串时，第 2 问的答案规定为 $0$。",
+    "samples": [
+      {
+        "input": "ababa\n",
+        "output": "9 6\n"
+      },
+      {
+        "input": "aaaa\n",
+        "output": "4 6\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen_edge_min(mode, seed):\n    rnd = random.Random(seed)\n    c = chr(ord('a') + rnd.randrange(26))\n    return c\n\n\ndef gen_edge_all_same(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(2, 12)\n    c = chr(ord('a') + rnd.randrange(26))\n    return c * n\n\n\ndef gen_small(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(2, 60)\n    k = rnd.randint(1, 3)\n    alpha = [chr(ord('a') + i) for i in range(k)]\n    return ''.join(rnd.choice(alpha) for _ in range(n))\n\n\ndef gen_medium(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(1500, 2000)\n    k = rnd.randint(2, 26)\n    alpha = [chr(ord('a') + i) for i in range(k)]\n    return ''.join(rnd.choice(alpha) for _ in range(n))\n\n\ndef gen_binary_big(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    return ''.join(rnd.choice('ab') for _ in range(n))\n\n\ndef gen_binary_periodic(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    p = rnd.randint(2, 7)\n    pat = ''.join(rnd.choice('ab') for _ in range(p))\n    return (pat * (n // p + 1))[:n]\n\n\ndef gen_big_random(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    k = rnd.randint(2, 26)\n    alpha = [chr(ord('a') + i) for i in range(k)]\n    return ''.join(rnd.choice(alpha) for _ in range(n))\n\n\ndef gen_big_periodic(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    p = rnd.randint(2, 40)\n    alpha = [chr(ord('a') + i) for i in range(rnd.randint(2, 26))]\n    pat = ''.join(rnd.choice(alpha) for _ in range(p))\n    return (pat * (n // p + 1))[:n]\n\n\ndef gen_big_fib(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    a, b = 'a', 'ab'\n    while len(b) < n:\n        a, b = b, b + a\n    s = b[:n]\n    if rnd.random() < 0.5:\n        s = s[::-1]\n    return s\n\n\ndef gen_big_blocks(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    alpha = [chr(ord('a') + i) for i in range(rnd.randint(2, 26))]\n    parts = []\n    total = 0\n    while total < n:\n        c = rnd.choice(alpha)\n        ln = rnd.randint(1, 50)\n        parts.append(c * ln)\n        total += ln\n    return ''.join(parts)[:n]\n\n\ndef gen_big_sorted(mode, seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(60000, 100000)\n    alpha = [chr(ord('a') + i) for i in range(rnd.randint(2, 26))]\n    s = ''.join(rnd.choice(alpha) for _ in range(n))\n    return ''.join(sorted(s))\n\n\nMODES = {\n    'edge_min': gen_edge_min,\n    'edge_all_same': gen_edge_all_same,\n    'small': gen_small,\n    'medium': gen_medium,\n    'binary_big': gen_binary_big,\n    'binary_periodic': gen_binary_periodic,\n    'big_random': gen_big_random,\n    'big_periodic': gen_big_periodic,\n    'big_fib': gen_big_fib,\n    'big_blocks': gen_big_blocks,\n    'big_sorted': gen_big_sorted,\n}\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    s = MODES[mode](mode, seed)\n    sys.stdout.write(s + '\\n')\n\n\nif __name__ == '__main__':\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "edge_all_same",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "small",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "medium",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "binary_big",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "binary_periodic",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "big_random",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "big_periodic",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "big_fib",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "big_blocks",
+              "404"
+            ]
+          },
+          {
+            "args": [
+              "big_sorted",
+              "405"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：后缀自动机（SAM）统计出现次数",
+        "time_complexity": "O(n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p5_05_sam_suffix"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct State {\n    int next[26];\n    int link;\n    int len;\n    int occ;\n    State() : link(-1), len(0), occ(0) {\n        memset(next, -1, sizeof(next));\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    string s;\n    if (!(cin >> s)) return 0;\n    int n = (int)s.size();\n\n    vector<State> st(2 * n + 5);\n    int sz = 1, last = 0;\n    st[0].len = 0;\n    st[0].link = -1;\n\n    for (int i = 0; i < n; ++i) {\n        int c = s[i] - 'a';\n        int cur = sz++;\n        st[cur] = State();\n        st[cur].len = st[last].len + 1;\n        st[cur].occ = 1;\n        int p = last;\n        while (p != -1 && st[p].next[c] == -1) {\n            st[p].next[c] = cur;\n            p = st[p].link;\n        }\n        if (p == -1) {\n            st[cur].link = 0;\n        } else {\n            int q = st[p].next[c];\n            if (st[p].len + 1 == st[q].len) {\n                st[cur].link = q;\n            } else {\n                int clone = sz++;\n                st[clone] = st[q];\n                st[clone].len = st[p].len + 1;\n                st[clone].occ = 0;\n                while (p != -1 && st[p].next[c] == q) {\n                    st[p].next[c] = clone;\n                    p = st[p].link;\n                }\n                st[q].link = clone;\n                st[cur].link = clone;\n            }\n        }\n        last = cur;\n    }\n\n    vector<int> cnt(n + 1, 0);\n    for (int i = 0; i < sz; ++i) cnt[st[i].len]++;\n    for (int i = 1; i <= n; ++i) cnt[i] += cnt[i - 1];\n    vector<int> order(sz);\n    for (int i = sz - 1; i >= 0; --i) order[--cnt[st[i].len]] = i;\n\n    for (int i = sz - 1; i > 0; --i) {\n        int v = order[i];\n        int p = st[v].link;\n        if (p >= 0) st[p].occ += st[v].occ;\n    }\n\n    long long distinct = 0;\n    long long best = 0;\n    for (int i = 1; i < sz; ++i) {\n        distinct += (long long)(st[i].len - st[st[i].link].len);\n        if (st[i].occ >= 2) {\n            long long val = (long long)st[i].len * st[i].occ;\n            if (val > best) best = val;\n        }\n    }\n\n    cout << distinct << ' ' << best << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求两件事：一是统计字符串 S 的本质不同子串总数；二是在所有出现次数 >= 2 的子串中，最大化「出现次数 × 子串长度」。本质不同子串总数是 SAM 的经典应用；第二问需要知道每个等价类（状态）对应的子串出现次数，并取该状态中最长串的长度与出现次数之积。",
+          "brute_force_bottleneck": "直接枚举所有子串并用哈希表统计出现次数，需要枚举 O(n^2) 个子串，n = 10^5 时不可行。即使使用后缀数组，也需要额外的 LCP 与单调栈。SAM 可以在 O(n) 时间内给出所有等价类的出现次数信息。",
+          "core_insight_walkthrough": "SAM 中每个状态 i 代表一个 endpos 等价类，它对应长度在 (len[link[i]], len[i]] 之间的所有子串，这些子串的出现次数完全相同，都等于该状态 endpos 集合的大小 occ[i]。于是：（1）本质不同子串总数为 Σ (len[i] - len[link[i]])；（2）对每个 occ[i] >= 2 的状态，类内最长子串长度 len[i] 给出该类的最大 product，答案取 max{ len[i] * occ[i] }。occ 的求法是：插入时给每个非克隆状态打 1 的标记，然后按 len 从大到小沿后缀链接累加到父状态。",
+          "pitfalls": [
+            "克隆节点的 occ 必须初始化为 0，否则会把出现次数重复累加，导致第 2 问答案偏大。",
+            "累加 occ 必须严格按 len 从大到小进行（用计数排序得到拓扑序），不能按建树顺序累加，否则长链上的贡献来不及传上去。",
+            "状态数最多 2n-1，数组需要开到 2n，n = 1 时也要正确处理（答案为 1 0）。",
+            "len 与 occ 都是 int，乘积最大约 10^10，必须用 long long 存储。"
+          ],
+          "annotated_code_notes": "先建 SAM：每个非克隆状态 occ=1，克隆状态 occ=0；建完后用计数排序按 len 得到拓扑序，倒序把 occ 加到后缀链接上；最后遍历所有状态，累加 len[i]-len[link[i]] 得到本质不同子串数，并对 occ>=2 的状态用 len[i]*occ[i] 更新最大值。",
+          "pattern_mantra": "SAM 建树看等价类：不同子串数按 len 差求和，出现次数沿后缀链接倒序累加，频次乘长度取最大。"
+        }
+      },
+      {
+        "approach_name": "解法二：后缀数组 + 单调栈求最大矩形",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p5_05_sam_suffix"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXN = 100005;\nchar str[MAXN];\n\nint main() {\n    if (scanf(\"%s\", str) != 1) return 0;\n    int n = (int)strlen(str);\n\n    // ---- 后缀数组：倍增 + 基数排序 ----\n    vector<int> sa(n), rank1(n), rank2(n), bucket(max(n, 256) + 1, 0);\n    int kind = 256;\n    for (int i = 0; i < n; ++i) bucket[rank1[i] = (unsigned char)str[i]]++;\n    for (int i = 1; i < kind; ++i) bucket[i] += bucket[i - 1];\n    for (int i = n - 1; i >= 0; --i) sa[--bucket[rank1[i]]] = i;\n\n    for (int step = 1; step < n; step <<= 1) {\n        int p = 0;\n        for (int i = n - step; i < n; ++i) rank2[p++] = i;\n        for (int i = 0; i < n; ++i) if (sa[i] >= step) rank2[p++] = sa[i] - step;\n\n        fill(bucket.begin(), bucket.begin() + kind, 0);\n        for (int i = 0; i < n; ++i) bucket[rank1[rank2[i]]]++;\n        for (int i = 1; i < kind; ++i) bucket[i] += bucket[i - 1];\n        for (int i = n - 1; i >= 0; --i) sa[--bucket[rank1[rank2[i]]]] = rank2[i];\n\n        rank1.swap(rank2);\n        rank1[sa[0]] = 0;\n        p = 1;\n        for (int i = 1; i < n; ++i) {\n            int u = sa[i - 1], v = sa[i];\n            int u2 = (u + step < n) ? rank2[u + step] : -1;\n            int v2 = (v + step < n) ? rank2[v + step] : -1;\n            rank1[v] = (rank2[u] == rank2[v] && u2 == v2) ? p - 1 : p++;\n        }\n        kind = p;\n        if (p >= n) break;\n    }\n\n    // ---- height 数组（Kasai） ----\n    vector<int> pos(n), height(n, 0);\n    for (int i = 0; i < n; ++i) pos[sa[i]] = i;\n    int common = 0;\n    for (int i = 0; i < n; ++i) {\n        int r = pos[i];\n        if (r == 0) { common = 0; continue; }\n        int j = sa[r - 1];\n        while (i + common < n && j + common < n && str[i + common] == str[j + common]) ++common;\n        height[r] = common;\n        if (common > 0) --common;\n    }\n\n    // ---- 本质不同子串数 ----\n    long long distinct = (long long)n * (n + 1) / 2;\n    for (int i = 1; i < n; ++i) distinct -= height[i];\n\n    // ---- 单调栈：最大 高度 * 后缀数 ----\n    long long best = 0;\n    if (n >= 2) {\n        vector<int> leftB(n, 0), rightB(n, n), stk;\n        stk.reserve(n);\n        for (int i = 1; i < n; ++i) {\n            while (!stk.empty() && height[stk.back()] >= height[i]) stk.pop_back();\n            leftB[i] = stk.empty() ? 0 : stk.back();\n            stk.push_back(i);\n        }\n        stk.clear();\n        for (int i = n - 1; i >= 1; --i) {\n            while (!stk.empty() && height[stk.back()] >= height[i]) stk.pop_back();\n            rightB[i] = stk.empty() ? n : stk.back();\n            stk.push_back(i);\n        }\n        for (int i = 1; i < n; ++i) {\n            if (height[i] == 0) continue;\n            long long cur = (long long)height[i] * (rightB[i] - leftB[i]);\n            if (cur > best) best = cur;\n        }\n    }\n\n    printf(\"%lld %lld\\n\", distinct, best);\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "用后缀数组的观点看：任意子串都是某个后缀的前缀。若一个子串 t 出现 k 次，则以 t 为前缀的后缀在 SA 中必然构成一个连续区间，且这个区间内相邻后缀的 LCP 的最小值 >= |t|。于是第 2 问转化为：在 height 数组中取一个区间，用「区间最小值 ×（区间长度 + 1）」更新最大值。第 1 问则由标准公式 n(n+1)/2 - Σ height[i] 给出。",
+          "brute_force_bottleneck": "若对每个 height 值都暴力向两侧扩展求区间，最坏是 O(n^2)（例如全 a 串的 height 单调递增，暴力扩展代价退化为二次）。用单调栈可以 O(n) 求出每个位置的极大区间，配合 O(n log n) 的后缀数组构造，总体 O(n log n)。",
+          "core_insight_walkthrough": "第一步：倍增 + 基数排序建 SA，复杂度 O(n log n)。第二步：用 Kasai 算法 O(n) 求 height[i] = lcp(sa[i-1], sa[i])。第三步：本质不同子串数 = n(n+1)/2 - Σ_{i=1}^{n-1} height[i]，因为排序后第 i 个后缀贡献了 n - sa[i] - height[i] 个新子串。第四步：对每个 i，用单调栈求出左边第一个严格小于 height[i] 的位置 L[i] 和右边第一个严格小于 height[i] 的位置 R[i]，那么区间 (L[i], R[i]) 内的柱子高度都 >= height[i]，对应的后缀数量为 (R[i] - L[i] - 1) + 1 = R[i] - L[i]，于是候选值为 height[i] * (R[i] - L[i])。所有候选值取最大即为第 2 问答案。注意后缀数量 = 柱子数 + 1，这是本题最容易写错的地方。",
+          "pitfalls": [
+            "区间内共 R-L-1 根柱子，对应的后缀数量是柱子数 + 1，即 (R-L-1)+1 = R-L，少加 1 会得到错误答案（样例 ababa 会算出 3 而不是 6）。",
+            "height[i] 定义为 lcp(sa[i-1], sa[i])（i 从 1 开始），下标 0 处 height[0]=0 不参与单调栈，注意数组越界与初值。",
+            "单调栈必须取「严格小于」作为边界；若写成 <= 的边界，重复高度的柱子会被提前截断，从而在等值区间上少算宽度。",
+            "统计本质不同子串数与乘积最大值都要用 long long，n = 10^5 时 n(n+1)/2 约 5×10^9 会溢出 int。",
+            "当 n = 1 时不存在任何 height，循环次数为 0，第二问答案应为 0，注意特判避免访问 height[0]。"
+          ],
+          "annotated_code_notes": "先建 SA（倍增 + 两次计数排序），再 Kasai 求 height，然后用 n(n+1)/2 减去 height 之和得到本质不同子串数；最后对 height[1..n-1] 做两遍单调栈求出每个位置的极大区间，取 height[i]*(R[i]-L[i]) 的最大值作为第二问答案。",
+          "pattern_mantra": "后缀数组一张表：不同子串总数剖去 height 之和，出现次数看 height 区间的宽，单调栈求最大矩形记得后缀数加一。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_GAP_P5_022",
+    "pid": "V7EXM_GAP_P5_022",
+    "slug": "v7exm-gap-p5-022",
+    "source_uid": "v7_gap:v7exm_gap_p5_022",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p5",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 5,
+    "node_code": "p5_05_sam_suffix",
+    "secondary_node_codes": [],
+    "difficulty_rating": 2420,
+    "difficulty_tier": "S",
+    "tags": [
+      "字符串",
+      "后缀自动机",
+      "后缀数组",
+      "字典序",
+      "计数DP"
+    ],
+    "title": "字典序第 K 小本质不同子串",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个只由小写英文字母组成的字符串 $S$，以及一个正整数 $K$。\n\n请你求出 $S$ 的所有**本质不同**的非空子串中，按字典序从小到大排序后的第 $K$ 个。若本质不同的非空子串总数不足 $K$ 个，输出 `-1`。\n\n这里「本质不同」指两个子串作为字符串内容不相同（出现位置不同但内容相同只算一次）。字典序按通常的字符串比较规则：先比较第一个字符，若相同则比较第二个字符，依此类推；若一个串是另一个串的前缀，则较短的串更小。\n\n## 输入格式\n\n第一行一个字符串 $S$。\n\n第二行一个正整数 $K$。\n\n## 输出格式\n\n输出一行，表示字典序第 $K$ 小的本质不同非空子串；若不存在则输出 `-1`。\n\n## 数据范围\n\n设 $n = |S|$。\n\n- 对于全部数据：$1 \\le n \\le 2 \\times 10^5$，$S$ 仅含小写英文字母，$1 \\le K \\le 10^{18}$。\n\n| Subtask | 分值 | 约束 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n \\le 200$ |\n| 2 | 20 | $n \\le 3000$ |\n| 3 | 30 | $n \\le 2 \\times 10^5$，$S$ 中字符种类不超过 $2$ 种 |\n| 4 | 30 | $n \\le 2 \\times 10^5$，无特殊限制 |\n\n注意：本质不同子串总数可能达到 $\\Theta(n^2)$，计数时需注意防止溢出。",
+    "samples": [
+      {
+        "input": "ababa\n3\n",
+        "output": "aba\n"
+      },
+      {
+        "input": "aaa\n2\n",
+        "output": "aa\n"
+      },
+      {
+        "input": "abc\n10\n",
+        "output": "-1\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen(mode, seed):\n    rnd = random.Random(seed)\n    if mode == \"tiny\":\n        n = rnd.randint(1, 6)\n        s = \"\".join(rnd.choice(\"abc\") for _ in range(n))\n        k = rnd.randint(1, 20)\n        return s, k\n    if mode == \"small\":\n        n = rnd.randint(50, 200)\n        alpha = \"abcdefghijklmnopqrstuvwxyz\"[: rnd.randint(2, 26)]\n        s = \"\".join(rnd.choice(alpha) for _ in range(n))\n        k = rnd.randint(1, n * (n + 1) // 2)\n        return s, k\n    if mode == \"medium\":\n        n = rnd.randint(1500, 3000)\n        alpha = \"abcdefghijklmnopqrstuvwxyz\"[: rnd.randint(2, 26)]\n        s = \"\".join(rnd.choice(alpha) for _ in range(n))\n        k = rnd.randint(1, n * (n + 1) // 2)\n        return s, k\n    if mode == \"bin\":\n        n = 100000\n        s = \"\".join(rnd.choice(\"ab\") for _ in range(n))\n        k = rnd.randint(1, 10 ** 7)\n        return s, k\n    if mode == \"bin_small_k\":\n        n = 100000\n        s = \"\".join(rnd.choice(\"ab\") for _ in range(n))\n        k = rnd.randint(1, 1000)\n        return s, k\n    if mode == \"bin_alt\":\n        n = 100000\n        s = \"\".join(\"ab\"[i & 1] for i in range(n))\n        k = rnd.randint(1, 50000)\n        return s, k\n    if mode == \"large\":\n        n = 100000\n        s = \"\".join(rnd.choice(\"abc\") for _ in range(n))\n        k = rnd.randint(1, 10 ** 7)\n        return s, k\n    if mode == \"large_small_k\":\n        n = 100000\n        s = \"\".join(rnd.choice(\"ab\") for _ in range(n))\n        k = rnd.randint(1, 1000)\n        return s, k\n    if mode == \"large_perm\":\n        n = 20000\n        alpha = \"abcdefghijklmnopqrstuvwxyz\"\n        s = \"\".join(rnd.choice(alpha) for _ in range(n))\n        k = rnd.randint(1, 10 ** 7)\n        return s, k\n    if mode == \"edge_one\":\n        s = \"a\"\n        k = rnd.choice([1, 2, 10 ** 18])\n        return s, k\n    if mode == \"edge_same\":\n        n = 100000\n        s = \"a\" * n\n        k = rnd.randint(1, n)\n        return s, k\n    raise ValueError(\"unknown mode: \" + mode)\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    s, k = gen(mode, seed)\n    sys.stdout.write(s + \"\\n\" + str(k) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "tiny",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "edge_one",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "medium",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "medium",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "bin",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "bin_small_k",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "bin_alt",
+              "303"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "large",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "large_small_k",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "large_perm",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "edge_same",
+              "404"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：后缀自动机 + 状态拓扑 DP（正解）",
+        "time_complexity": "O(n · |Σ|)",
+        "space_complexity": "O(n · |Σ|)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p5_05_sam_suffix"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXS = 400005;\nconst long long CAP = 1000000000000000000LL;\n\nint go[MAXS][26];\nint fail_[MAXS];\nint mlen[MAXS];\nlong long f[MAXS];\nint bucket[MAXS];\nint seq[MAXS];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string str;\n    if (!(cin >> str)) return 0;\n    long long k;\n    cin >> k;\n    int n = (int)str.size();\n\n    // 建立后缀自动机\n    int tot = 1, last = 0;\n    mlen[0] = 0;\n    fail_[0] = -1;\n    for (int i = 0; i < n; ++i) {\n        int ch = str[i] - 'a';\n        int cur = tot++;\n        mlen[cur] = mlen[last] + 1;\n        int p = last;\n        while (p != -1 && go[p][ch] == 0) {\n            go[p][ch] = cur;\n            p = fail_[p];\n        }\n        if (p == -1) {\n            fail_[cur] = 0;\n        } else {\n            int q = go[p][ch];\n            if (mlen[p] + 1 == mlen[q]) {\n                fail_[cur] = q;\n            } else {\n                int cl = tot++;\n                mlen[cl] = mlen[p] + 1;\n                fail_[cl] = fail_[q];\n                memcpy(go[cl], go[q], sizeof(go[q]));\n                while (p != -1 && go[p][ch] == q) {\n                    go[p][ch] = cl;\n                    p = fail_[p];\n                }\n                fail_[q] = cl;\n                fail_[cur] = cl;\n            }\n        }\n        last = cur;\n    }\n\n    // 按 len 基数排序得到拓扑序\n    int ml = 0;\n    for (int i = 0; i < tot; ++i) {\n        ++bucket[mlen[i]];\n        if (mlen[i] > ml) ml = mlen[i];\n    }\n    for (int i = 1; i <= ml; ++i) bucket[i] += bucket[i - 1];\n    for (int i = tot - 1; i >= 0; --i) seq[--bucket[mlen[i]]] = i;\n\n    // 逆向 DP：f[u] = 从 u 出发能拼出的本质不同后缀串个数\n    for (int i = tot - 1; i >= 0; --i) {\n        int u = seq[i];\n        long long acc = 0;\n        for (int c = 0; c < 26; ++c) {\n            int v = go[u][c];\n            if (v) {\n                acc += f[v] + 1;\n                if (acc > CAP) acc = CAP;\n            }\n        }\n        f[u] = acc;\n    }\n\n    if (f[0] < k) {\n        cout << -1 << \"\\n\";\n        return 0;\n    }\n\n    string res;\n    int u = 0;\n    while (true) {\n        int c = 0;\n        for (; c < 26; ++c) {\n            int v = go[u][c];\n            if (!v) continue;\n            long long block = f[v] + 1;\n            if (k > block) {\n                k -= block;\n            } else {\n                res.push_back((char)('a' + c));\n                if (k == 1) {\n                    cout << res << \"\\n\";\n                    return 0;\n                }\n                --k;\n                u = v;\n                break;\n            }\n        }\n        if (c == 26) {\n            cout << -1 << \"\\n\";\n            return 0;\n        }\n    }\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定字符串 S 与正整数 K，求所有本质不同非空子串按字典序排序后的第 K 个，不存在输出 -1。n 可达 2e5，K 可达 1e18，而本质不同子串总数可达 Θ(n²)，因此既不能枚举子串，也不能指望总数落在 int 范围内。",
+          "brute_force_bottleneck": "最直观的做法是把所有 O(n²) 个子串塞进 set<string> 去重再排序：每个子串的构造与比较还要乘上长度，整体达到 O(n³ log n) 级别，n=200 尚可通过，n=2e5 时既超时又爆内存。即便是「哈希去重 + 排序」也要存 O(n²) 个元素，同样不可行。",
+          "core_insight_walkthrough": "后缀自动机的本质是：从根出发沿转移边走出的每一条非空路径，与 S 的本质不同子串一一对应，且同一个串只会被走出一次。于是「按字典序第 K 小」就变成了在自动机这张 DAG 上做「按字符顺序走位」。先做计数 DP：令 f[u] 表示从状态 u 出发（不计 u 已经代表的前缀）能构成的本质不同后续串个数，则 f[u] = Σ_c (1 + f[go[u][c]])，其中 1 代表「走到 go[u][c] 就停」得到的那个串本身。由于转移总是走向 len 更大的状态，按 len 从大到小处理即为拓扑逆序，用基数排序得到顺序即可。定位答案时从根出发，按 c 从 a 到 z 依次看转移 v = go[u][c]，这棵分支下恰有 1 + f[v] 个串；若 K 大于该分支大小就整块跳过，否则选中该字符：若此时 K == 1 说明答案正是当前拼出的前缀，输出；否则 K 减去 1（扣掉这个前缀本身），沿 v 继续走。",
+          "pitfalls": [
+            "计数必须封顶：虽然 Θ(n²) ≤ 1e11 在 long long 内，但累加时若不做截断，配合 K ≤ 1e18 的场景容易在别处溢出；统一把 f 截断到 1e18 最安全。",
+            "SAM 状态数最多 2n，数组必须开到 2n+5，否则 n=2e5 时越界。",
+            "克隆节点时必须用 memcpy 整表复制转移，并且 while 循环要沿 fail 链把 go[p][c] == q 的转移全部改成克隆节点。",
+            "当 f[0] < K 时必须直接输出 -1，不能进入走位循环，否则可能死循环或访问空转移。"
+          ],
+          "annotated_code_notes": "代码分四段：第一段是标准 SAM 建树（含 clone 处理）；第二段用 len 做基数排序得到拓扑序 seq[]；第三段倒序扫 seq[] 计算 f[]，对每个状态枚举 26 个转移累加并截断；第四段从根走位，按字符从小到大整块跳过分支。走位循环里用 c == 26 判断「没走成」，兜底输出 -1。",
+          "pattern_mantra": "后缀自动机上数路径，按 len 逆序算 f；从根按字符走位，分支大小是 1 + f[子]，K 逐层剥离。"
+        }
+      },
+      {
+        "approach_name": "解法二：后缀数组 + LCP 按 SA 顺序分块（正解）",
+        "time_complexity": "O(n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 5",
+        "required_node_codes": [
+          "p5_05_sam_suffix"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string s;\n    if (!(cin >> s)) return 0;\n    long long k;\n    cin >> k;\n    int n = (int)s.size();\n\n    vector<int> sa(n), rk(n), tmp(n), cnt(max(n, 256) + 2, 0);\n\n    for (int i = 0; i < n; ++i) ++cnt[rk[i] = (unsigned char)s[i]];\n    for (int i = 1; i < 256; ++i) cnt[i] += cnt[i - 1];\n    for (int i = n - 1; i >= 0; --i) sa[--cnt[rk[i]]] = i;\n\n    int m = 256;\n    for (int step = 1;; step <<= 1) {\n        int p = 0;\n        if (step < n) {\n            for (int i = n - step; i < n; ++i) tmp[p++] = i;\n        } else {\n            for (int i = 0; i < n; ++i) tmp[p++] = i;\n        }\n        for (int i = 0; i < n; ++i) {\n            if (sa[i] >= step) tmp[p++] = sa[i] - step;\n        }\n\n        fill(cnt.begin(), cnt.begin() + m, 0);\n        for (int i = 0; i < n; ++i) ++cnt[rk[tmp[i]]];\n        for (int i = 1; i < m; ++i) cnt[i] += cnt[i - 1];\n        for (int i = n - 1; i >= 0; --i) sa[--cnt[rk[tmp[i]]]] = tmp[i];\n\n        rk.swap(tmp);\n        rk[sa[0]] = 0;\n        p = 1;\n        for (int i = 1; i < n; ++i) {\n            int a = sa[i - 1], b = sa[i];\n            bool same = (tmp[a] == tmp[b]);\n            if (same) {\n                int ta = (a + step < n) ? tmp[a + step] : -1;\n                int tb = (b + step < n) ? tmp[b + step] : -1;\n                same = (ta == tb);\n            }\n            rk[b] = same ? (p - 1) : (p++);\n        }\n        m = p;\n        if (p >= n) break;\n    }\n\n    vector<int> pos(n), lcp(n, 0);\n    for (int i = 0; i < n; ++i) pos[sa[i]] = i;\n    int h = 0;\n    for (int i = 0; i < n; ++i) {\n        if (pos[i] > 0) {\n            int j = sa[pos[i] - 1];\n            while (i + h < n && j + h < n && s[i + h] == s[j + h]) ++h;\n            lcp[pos[i]] = h;\n            if (h > 0) --h;\n        }\n    }\n\n    long long rem = k;\n    for (int i = 0; i < n; ++i) {\n        long long block = (long long)(n - sa[i] - lcp[i]);\n        if (rem > block) {\n            rem -= block;\n        } else {\n            cout << s.substr(sa[i], lcp[i] + (int)rem) << \"\\n\";\n            return 0;\n        }\n    }\n    cout << -1 << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "同样是求字典序第 K 小的本质不同子串，但换一个视角看「排序」这件事：任何本质不同子串都是某个后缀的前缀，因此只要把后缀按字典序排好（后缀数组），再处理「同一个串被多个后缀重复贡献」的问题即可。",
+          "brute_force_bottleneck": "直接枚举子串去重是 O(n²) 起，不可行；而若把后缀排序但用朴素比较排序，最坏 O(n² log n) 会超时。需要 O(n log n) 的倍增法建 SA，并配合 O(n) 的 Kasai 求 LCP。",
+          "core_insight_walkthrough": "关键引理：把后缀按字典序排成 sa[0..n-1]，记 lcp[i] = LCP(sa[i-1], sa[i])（lcp[0]=0）。那么按 i 从小到大依次输出「后缀 sa[i] 的长度为 lcp[i]+1, lcp[i]+2, ..., n-sa[i] 的前缀」，得到的序列恰好就是全部本质不同子串的字典序排列。直觉：lcp[i] 以内的前缀一定在前面某个后缀里出现过（已经被输出过），而更长的前缀既不会与前面重复（因为与前面任一后缀的公共前缀长度都不超过 lcp[i]，这是相邻 LCP 的性质），按长度递增输出正好符合「前缀更短更小」的字典序规则。于是每个后缀 i 贡献一块大小 block_i = n - sa[i] - lcp[i]，逐块扣减 K，落在块内时答案就是后缀 sa[i] 的长度为 lcp[i] + K' 的前缀（K' 为块内 1-indexed 偏移）。",
+          "pitfalls": [
+            "倍增建 SA 时，第二关键字越界的部分要当作 -1（比任何真实排名都小），否则短后缀会被排到错误位置。",
+            "当 step ≥ n 时要单独处理 y 数组的初始化，不能直接写 for(i = n - step; i < n; i++)（下标会变负）。",
+            "Kasai 求 LCP 时 h 要在处理完后减 1，否则复杂度退化；lcp[0] 必须保持为 0。",
+            "K 可达 1e18，扣减过程必须用 long long；answer 长度 = lcp[i] + K'，注意 K' 转换成 int 时不能溢出（它一定 ≤ n）。"
+          ],
+          "annotated_code_notes": "建 SA 用「第二关键字排序 + 第一关键字计数排序」的倍增法，基数排序每轮 O(n)，总共 O(n log n)；随后 Kasai 线性求 LCP；最后一段扫描块、定位答案，把 s.substr(sa[i], lcp[i] + rem) 输出。",
+          "pattern_mantra": "后缀数组排好队，相邻 LCP 去重复；每个后缀贡献「长于 LCP 的那些前缀」，按块扣 K 直接定位。"
+        }
+      },
+      {
+        "approach_name": "解法三：朴素后缀排序 + 暴力 LCP（部分分）",
+        "time_complexity": "O(n²)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p5_05_sam_suffix"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string s;\n    if (!(cin >> s)) return 0;\n    long long k;\n    cin >> k;\n    int n = (int)s.size();\n\n    vector<int> sa(n);\n    for (int i = 0; i < n; ++i) sa[i] = i;\n    // 插入排序排后缀：比较次数保证是 O(n^2)\n    for (int i = 1; i < n; ++i) {\n        int cur = sa[i];\n        int j = i - 1;\n        while (j >= 0 && s.compare(sa[j], n - sa[j], s, cur, n - cur) > 0) {\n            sa[j + 1] = sa[j];\n            --j;\n        }\n        sa[j + 1] = cur;\n    }\n\n    vector<int> lcp(n, 0);\n    for (int i = 1; i < n; ++i) {\n        int a = sa[i - 1], b = sa[i], h = 0;\n        while (a + h < n && b + h < n && s[a + h] == s[b + h]) ++h;\n        lcp[i] = h;\n    }\n\n    long long seen = 0;\n    for (int i = 0; i < n; ++i) {\n        long long add = (long long)(n - sa[i] - lcp[i]);\n        if (seen + add >= k) {\n            long long take = k - seen;\n            cout << s.substr(sa[i], (size_t)(lcp[i] + take)) << \"\\n\";\n            return 0;\n        }\n        seen += add;\n    }\n    cout << -1 << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目本质是「本质不同子串的字典序排名」，小规模时完全可以用最朴素的方式处理：把后缀排好序，用相邻后缀的公共前缀去掉重复，再依次输出新增的前缀。",
+          "brute_force_bottleneck": "瓶颈在于后缀排序：这里用插入排序做 O(n²) 次后缀比较，每次比较还要逐字符扫描，n ≤ 3000 时约 4.5e6 次比较完全够快；但 n = 1e5 时会退化到 5e9 次比较，必然 TLE，因此只能拿到前两个子任务的部分分。",
+          "core_insight_walkthrough": "仍然使用「后缀数组 + 相邻 LCP 去重」的核心引理：把后缀按字典序排好后，第 i 个后缀相比前一个后缀新增的本质不同前缀，长度恰好是 lcp[i]+1 到 n-sa[i]，共 n - sa[i] - lcp[i] 个，并且这些新增前缀在整个字典序序列中恰好连续成一块。于是顺序累计块大小，找到 K 落在哪一块，答案就是该后缀对应的那个前缀。小数据下用最简单的插入排序 + 逐字符暴力求 LCP 即可实现，代码极短且几乎不可能写挂。",
+          "pitfalls": [
+            "用 s.compare(pos, len, s, pos2, len2) 做后缀比较时，两个长度都必须传对（n - sa[j] 与 n - cur），否则前缀关系判错。",
+            "块大小 n - sa[i] - lcp[i] 必须用 long long 累加，虽然 n ≤ 3000 不会溢出，但和 K（可达 1e18）比较时要用同一类型。",
+            "输出时切片长度是 lcp[i] + take，take 是块内 1-indexed 偏移，别写成 lcp[i] + take - 1。",
+            "所有块累计完仍未命中说明 K 超过子串总数，要输出 -1 而不是空行。"
+          ],
+          "annotated_code_notes": "整份代码只有三段：插入排序构造后缀数组、双重循环暴力求相邻 LCP、顺序扫描块定位答案。没有用到任何高级数据结构，适合作为对拍/暴力基准，也符合「教学型部分分」的定位。",
+          "pattern_mantra": "小范围就老实排序，相邻 LCP 去重复；块大小逐个减 K，落在哪块输出哪块前缀。"
+        }
+      }
+    ]
+  }
+]

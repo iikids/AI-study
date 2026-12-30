@@ -1,0 +1,472 @@
+[
+  {
+    "code": "V7EXM_GAP_P4_041",
+    "pid": "V7EXM_GAP_P4_041",
+    "slug": "v7exm-gap-p4-041",
+    "source_uid": "v7_gap:v7exm_gap_p4_041",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p4",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 4,
+    "node_code": "p4_09_constructive_game",
+    "secondary_node_codes": [
+      "p4_08_graph_dp",
+      "p4_10_game_theory_basic"
+    ],
+    "difficulty_rating": 2050,
+    "difficulty_tier": "S",
+    "tags": [
+      "组合博弈论",
+      "Sprague-Grundy",
+      "Nim",
+      "有向无环图",
+      "拓扑排序"
+    ],
+    "title": "棋子异或棋局",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一张有 $n$ 个顶点、$m$ 条有向边的有向无环图（DAG），顶点编号为 $1$ 到 $n$。图上有 $k$ 枚棋子，第 $i$ 枚棋子初始位于顶点 $p_i$。\n\n两名玩家轮流操作，每次操作选择其中一枚棋子，将它沿着一条有向边移动到相邻顶点（棋子之间互不影响，允许多枚棋子位于同一顶点）。无法移动任何棋子的玩家判负。\n\n请你判断在双方都采取最优策略时，先手是否必胜。\n\n## 输入格式\n\n第一行包含三个整数 $n, m, k$，分别表示顶点数、边数和棋子数。\n\n接下来 $m$ 行，每行包含两个整数 $u, v$，表示存在一条从 $u$ 指向 $v$ 的有向边。\n\n最后一行包含 $k$ 个整数 $p_1, p_2, \\dots, p_k$，表示每枚棋子的初始位置。\n\n## 输出格式\n\n若先手必胜，输出 `First`；否则输出 `Second`。\n\n## 数据范围\n\n对于全部数据：$1 \\le n \\le 200000$，$0 \\le m \\le 300000$，$1 \\le k \\le 200000$，$1 \\le p_i \\le n$。保证输入的有向图是 DAG（无环），且不存在自环与重边。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 25 | $n \\le 10$，$m \\le 20$，$k \\le 5$ |\n| 2 | 25 | $k = 1$ |\n| 3 | 25 | $n \\le 2000$，$m \\le 2000$，$k \\le 2000$ |\n| 4 | 25 | 无特殊限制 |",
+    "samples": [
+      {
+        "input": "3 2 2\n1 2\n2 3\n2 3\n",
+        "output": "First\n"
+      },
+      {
+        "input": "4 3 2\n1 2\n2 3\n3 4\n2 2\n",
+        "output": "Second\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef build(mode, seed):\n    rnd = random.Random(seed)\n\n    if mode == \"edge_min\":\n        return 1, [], [1]\n\n    if mode == \"edge_chain\":\n        n = 8\n        edges = [(i, i + 1) for i in range(1, n)]\n        pos = [rnd.randint(1, n) for _ in range(3)]\n        return n, edges, pos\n\n    if mode == \"small\":\n        n = rnd.randint(3, 10)\n        cap = min(20, n * (n - 1) // 2)\n        m = rnd.randint(0, cap)\n        pool = [(u, v) for u in range(1, n + 1) for v in range(u + 1, n + 1)]\n        rnd.shuffle(pool)\n        edges = sorted(pool[:m])\n        k = rnd.randint(1, 5)\n        pos = [rnd.randint(1, n) for _ in range(k)]\n        return n, edges, pos\n\n    if mode == \"single_chain\":\n        n = 60000\n        L = 2000\n        edges = [(i, i + 1) for i in range(1, L + 1)]\n        pos = [rnd.randint(1, L + 1)]\n        return n, edges, pos\n\n    if mode == \"single_complete\":\n        n = 100\n        edges = [(u, v) for u in range(1, n + 1) for v in range(u + 1, n + 1)]\n        pos = [rnd.randint(1, n)]\n        return n, edges, pos\n\n    if mode == \"medium_rand\":\n        n = 1000\n        m = 2000\n        k = 2000\n        seen = set()\n        edges = []\n        while len(edges) < m:\n            u = rnd.randint(1, n - 1)\n            v = rnd.randint(u + 1, n)\n            if (u, v) in seen:\n                continue\n            seen.add((u, v))\n            edges.append((u, v))\n        edges.sort()\n        pos = [rnd.randint(1, n) for _ in range(k)]\n        return n, edges, pos\n\n    if mode == \"medium_chain\":\n        n = 2000\n        edges = [(i, i + 1) for i in range(1, n)]\n        k = 2000\n        pos = [rnd.randint(1, 6) for _ in range(k)]\n        return n, edges, pos\n\n    if mode == \"large_chain\":\n        n = 200000\n        L = 2000\n        edges = [(i, i + 1) for i in range(1, L + 1)]\n        k = 50000\n        pos = [(i % 10) + 1 for i in range(k)]\n        pos[0] = rnd.randint(1, L + 1)\n        return n, edges, pos\n\n    if mode == \"large_layers\":\n        n = 200000\n        layers = 20\n        width = 20\n        edges = []\n        for li in range(layers - 1):\n            bu = li * width\n            bv = (li + 1) * width\n            for a in range(1, width + 1):\n                for b in range(1, width + 1):\n                    if rnd.random() < 0.6:\n                        edges.append((bu + a, bv + b))\n        k = 50000\n        total = layers * width\n        pos = [(i % 20) + 1 for i in range(k)]\n        pos[0] = rnd.randint(1, total)\n        return n, edges, pos\n\n    if mode == \"large_wide\":\n        n = 200000\n        m = 3000\n        k = 50000\n        seen = set()\n        edges = []\n        while len(edges) < m:\n            u = rnd.randint(1, n - 1)\n            v = rnd.randint(u + 1, n)\n            if (u, v) in seen:\n                continue\n            seen.add((u, v))\n            edges.append((u, v))\n        edges.sort()\n        pos = [(i % 20) + 1 for i in range(k)]\n        pos[0] = rnd.randint(1, n)\n        return n, edges, pos\n\n    raise ValueError(mode)\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    n, edges, pos = build(mode, seed)\n    out = []\n    out.append(\"%d %d %d\" % (n, len(edges), len(pos)))\n    for u, v in edges:\n        out.append(\"%d %d\" % (u, v))\n    out.append(\" \".join(str(x) for x in pos))\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "edge_chain",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "single_chain",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "single_complete",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "medium_rand",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "medium_chain",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "large_chain",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "large_layers",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "large_wide",
+              "403"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：按棋子逐个记忆化搜索 SG 值（教学暴力，部分分）",
+        "time_complexity": "O(k · (n + m))",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_09_constructive_game"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint n, m, k;\nvector<vector<int>> g;\nvector<int> memo;\n\nint sg(int u) {\n    if (memo[u] != -1) return memo[u];\n    vector<int> vals;\n    vals.reserve(g[u].size());\n    for (int v : g[u]) vals.push_back(sg(v));\n    vector<char> mark(vals.size() + 2, 0);\n    for (int x : vals) {\n        if (x < (int)mark.size()) mark[x] = 1;\n    }\n    int res = 0;\n    while (res < (int)mark.size() && mark[res]) ++res;\n    memo[u] = res;\n    return res;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    if (!(cin >> n >> m >> k)) return 0;\n    g.assign(n + 1, {});\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        g[u].push_back(v);\n    }\n    vector<int> pos(k);\n    for (int i = 0; i < k; ++i) cin >> pos[i];\n    int xr = 0;\n    for (int i = 0; i < k; ++i) {\n        memo.assign(n + 1, -1);\n        xr ^= sg(pos[i]);\n    }\n    cout << (xr ? \"First\" : \"Second\") << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "图是 DAG，每枚棋子是一个独立的无偏子游戏，玩家每步只能移动其中一枚棋子，因此整盘棋是「若干独立子游戏之和」。只要算出每个顶点作为子游戏起点的 SG 值，把 k 枚棋子初始位置的 SG 值异或起来，非零即先手必胜。",
+          "brute_force_bottleneck": "最直观的写法是：对每枚棋子单独跑一次记忆化搜索求它所在顶点的 SG 值（每次把 memo 数组重置成 -1 再搜一遍），最后把 k 个结果异或。这样每枚棋子都要付出 O(n + m) 的代价（仅 memo.assign 一项就是 O(n)），总复杂度 O(k·(n + m))。当 k 与 n 都达到 2×10⁵ 量级时运算量高达 4×10¹⁰ 以上，必然超时。",
+          "core_insight_walkthrough": "SG 函数在 DAG 上满足递推：sg(u) = mex{ sg(v) | u→v }，其中 mex 是最小非负未出现数。因为图无环，递归必然终止。若只差「把整张图的 SG 一次性算完」，就能把 k 次重复计算降为 1 次；本解保留逐枚重算的朴素做法，用于小数据与教学演示。",
+          "pitfalls": [
+            "每枚棋子搜索前必须把 memo 重置为 -1，否则上一枚棋子的记忆化结果会残留（SG 值本身与搜索顺序无关，但重置是朴素做法正确性与复杂度分析的基本前提）。",
+            "mex 计算使用的 mark 数组长度至少要开到该点出度 + 2，否则 mex 可能越界访问。",
+            "递归深度等于搜索路径长度，链状数据上要注意栈空间。",
+            "孤立点没有后继，SG 值为 0，必须正确处理空后继的情况。"
+          ],
+          "annotated_code_notes": "sg(u) 用 memo 记忆化：先收集所有后继的 SG 值，再用 mark 数组标记出现过的数值，最后从 0 开始找第一个未出现的数作为 mex。主函数中对每枚棋子先 reset memo 再调用 sg，并把结果异或。",
+          "pattern_mantra": "子局独立各自算，SG 异或定胜负；逐子重算虽正确，n、k 一大必超时。"
+        }
+      },
+      {
+        "approach_name": "解法二：Kahn 拓扑排序 + 逆序 DP + 排序去重求 mex（最优正解）",
+        "time_complexity": "O(n + m log m + k)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_09_constructive_game",
+          "p4_08_graph_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m, k;\n    if (!(cin >> n >> m >> k)) return 0;\n    vector<vector<int>> g(n + 1);\n    vector<int> deg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        g[u].push_back(v);\n        deg[v]++;\n    }\n\n    queue<int> q;\n    for (int i = 1; i <= n; ++i) {\n        if (deg[i] == 0) q.push(i);\n    }\n    vector<int> order;\n    order.reserve(n);\n    while (!q.empty()) {\n        int u = q.front();\n        q.pop();\n        order.push_back(u);\n        for (int v : g[u]) {\n            if (--deg[v] == 0) q.push(v);\n        }\n    }\n\n    vector<int> sg(n + 1, 0);\n    vector<int> buf;\n    for (int i = (int)order.size() - 1; i >= 0; --i) {\n        int u = order[i];\n        buf.clear();\n        for (int v : g[u]) buf.push_back(sg[v]);\n        sort(buf.begin(), buf.end());\n        buf.erase(unique(buf.begin(), buf.end()), buf.end());\n        int mex = 0;\n        for (int x : buf) {\n            if (x == mex) ++mex;\n            else if (x > mex) break;\n        }\n        sg[u] = mex;\n    }\n\n    int xr = 0;\n    for (int i = 0; i < k; ++i) {\n        int p;\n        cin >> p;\n        xr ^= sg[p];\n    }\n    cout << (xr ? \"First\" : \"Second\") << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "多枚棋子彼此独立，局面等价于若干个「单棋子在 DAG 上走」的子游戏之和。由 Sprague-Grundy 定理，总 SG 值等于各棋子所在顶点 SG 值的异或和，非零则先手必胜。任务归类为：对每个顶点求 SG 值，再对 k 个位置异或。",
+          "brute_force_bottleneck": "逐枚棋子重算 SG 会带来 O(k(n+m)) 的重复计算；而 DAG 的拓扑结构允许一次性把所有顶点的 SG 值算完，避免任何重复。",
+          "core_insight_walkthrough": "先用 Kahn 算法得到合法的拓扑序 topo，保证 u 出现在所有后继之前。随后从 topo 数组末尾往前扫描：处理 u 时它的所有后继 v 都已算出 sg[v]，把后继的 sg 值收集到缓冲区、排序并去重，再从 0 开始逐个比对得到 mex，即 sg[u]。全部算完后对每枚棋子的初始位置异或，非零输出 First。因为总和为 Σ outdeg(u) = m，排序总代价为 O(m log m)。",
+          "pitfalls": [
+            "必须按拓扑序的逆序处理，否则计算 sg[u] 时后继的 sg 值可能尚未确定。",
+            "mex 求解前要先对后继 SG 值排序去重，保留重复值会让 mex 计算错误（例如后继 SG 值为 0,0 时 mex 应为 1 而非 0）。",
+            "图中存在大量孤立点，Kahn 初始化队列时要遍历 1 到 n 的全部顶点，不能只遍历出现过边的顶点。",
+            "多枚棋子可能位于同一顶点，异或时每枚棋子都要独立计入一次。"
+          ],
+          "annotated_code_notes": "deg 数组记录入度供 Kahn 使用（此处 deg 会被消耗，不影响后续）。order 存拓扑序。缓冲区 buf 在循环外声明并复用，避免反复分配。最终读取 k 个位置并累加异或。",
+          "pattern_mantra": "拓扑排序定逆序，逆着拓扑求 mex；子局异或非零胜，线性扫图不回头。"
+        }
+      },
+      {
+        "approach_name": "解法三：递归记忆化搜索 + 时间戳打标记求 mex（最优正解）",
+        "time_complexity": "O(n + m + k)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_09_constructive_game",
+          "p4_08_graph_dp"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint n, m, k;\nvector<vector<int>> g;\nvector<int> sg;\nvector<char> done;\nvector<int> markArr;\nint curStamp = 0;\n\nvoid solve(int u) {\n    if (done[u]) return;\n    done[u] = 1;\n    for (int v : g[u]) solve(v);\n    int st = ++curStamp;\n    for (int v : g[u]) markArr[sg[v]] = st;\n    int mex = 0;\n    while (markArr[mex] == st) ++mex;\n    sg[u] = mex;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    if (!(cin >> n >> m >> k)) return 0;\n    g.assign(n + 1, {});\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        g[u].push_back(v);\n    }\n    vector<int> pos(k);\n    for (int i = 0; i < k; ++i) cin >> pos[i];\n\n    sg.assign(n + 1, 0);\n    done.assign(n + 1, 0);\n    markArr.assign(n + 2, 0);\n\n    int xr = 0;\n    for (int i = 0; i < k; ++i) {\n        solve(pos[i]);\n        xr ^= sg[pos[i]];\n    }\n    cout << (xr ? \"First\" : \"Second\") << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目等价于求 k 个独立子游戏的 SG 异或和。每枚棋子的子游戏是「在 DAG 上从某点出发沿有向边移动」，其 SG 值满足 sg(u) = mex{ sg(v) | u→v }。",
+          "brute_force_bottleneck": "如果对每枚棋子重新搜索一次，会重复遍历同一子图。改用全局 done 记忆化后，每个顶点至多被真正递归处理一次，总复杂度降为线性。",
+          "core_insight_walkthrough": "用递归函数 solve(u)：若 done[u] 已标记则直接返回。否则置 done[u]=1，先把所有后继都递归求解完（此时所有 sg[v] 已确定）。随后用一个自增的时间戳 st 作为「标记编号」：遍历 u 的所有后继 v，执行 markArr[sg[v]] = st。最后从 mex = 0 开始，只要 markArr[mex] == st 就自增，停下时的 mex 就是 sg[u]。时间戳避免了每次清空 markArr（O(n)）的开销，总代价为 O(n + m)。",
+          "pitfalls": [
+            "必须先把所有后继递归算完，再统一打标记求 mex。若边递归边打标记，递归过程中的子调用会复用并覆盖同一批标记，导致当前节点的 mex 严重出错（这是经典的 WA 陷阱）。",
+            "done[u] 在递归入口就要置位，而 sg[u] 在递归返回后才写入；DAG 保证不会出现「访问到尚未算完的节点」的情况。",
+            "markArr 数组长度需 ≥ n + 1（开 n + 2 更稳妥），因为 mex 最大可达到该点的出度，而出度最大为 n − 1。",
+            "递归深度等于图的最长路径长度，若数据含极长链会爆栈；本题数据链长受控，但仍需留意。"
+          ],
+          "annotated_code_notes": "solve(u) 内部严格分三段：① 递归所有后继；② 取新时间戳 st 并给所有后继的 SG 值打上 st；③ 扫描 mex。markArr 初始全 0，时间戳从 1 开始自增，因此不会与初始值冲突。主函数只对 k 个位置调用 solve，done 数组保证每个顶点只被真正处理一次。",
+          "pattern_mantra": "递归先行算后继，时间戳标记免清零；mex 找首个未标记，子局异或判输赢。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_GAP_P4_042",
+    "pid": "V7EXM_GAP_P4_042",
+    "slug": "v7exm-gap-p4-042",
+    "source_uid": "v7_gap:v7exm_gap_p4_042",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p4",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 4,
+    "node_code": "p4_09_constructive_game",
+    "secondary_node_codes": [
+      "p4_08_game_theory_basics",
+      "p4_07_number_theory_basics"
+    ],
+    "difficulty_rating": 2150,
+    "difficulty_tier": "S",
+    "tags": [
+      "组合博弈论",
+      "SG函数",
+      "Nim异或",
+      "周期规律",
+      "打表归纳"
+    ],
+    "title": "阶梯取石与周期律",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n有 $n$ 堆石子排成一列，第 $i$ 堆有 $a_i$ 颗石子。两人轮流操作，先手先走。每次操作时，玩家选择一堆石子 $i$，从中取走 $x$ 颗石子（$x \\ge 1$），要求 $x$ 属于给定的限制集合 $S$，且 $x \\le a_i$。取走后，这堆石子数量减少 $x$。\n\n当某位玩家无法进行任何操作时，该玩家输。双方均采用最优策略。\n\n现在给定 $n$ 堆石子的初始数量 $a_1, a_2, \\dots, a_n$ 以及限制集合 $S$（$S$ 中元素互不相同且均为正整数），请判断先手是否必胜。\n\n**注意**：本题中每堆石子相互独立，每次操作只影响所选的那一堆石子的数量。\n\n## 输入格式\n\n第一行包含两个整数 $n$ 和 $m$，分别表示石子堆数和限制集合 $S$ 的大小。\n\n第二行包含 $n$ 个整数 $a_1, a_2, \\dots, a_n$，表示每堆石子的初始数量。\n\n第三行包含 $m$ 个整数 $s_1, s_2, \\dots, s_m$，表示限制集合 $S$ 中的元素。\n\n## 输出格式\n\n输出一行一个字符串：若先手必胜，输出 `First`；否则输出 `Second`。\n\n## 数据范围\n\n- $1 \\le n \\le 10^5$\n- $1 \\le m \\le 10$\n- $1 \\le a_i \\le 10^9$\n- $1 \\le s_j \\le 100$，且 $s_j$ 互不相同\n\n### Subtask 分值表\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n \\le 5$，$a_i \\le 20$，$m \\le 3$，$s_j \\le 10$ |\n| 2 | 25 | $n \\le 100$，$a_i \\le 1000$，$m \\le 5$，$s_j \\le 100$ |\n| 3 | 25 | $n \\le 10^5$，$a_i \\le 10^5$，$m \\le 10$，$s_j \\le 100$ |\n| 4 | 30 | 无特殊限制 |\n\n**说明**：Subtask 3 中所有 $a_i$ 均不超过 $10^5$，可以直接递推 SG 函数；Subtask 4 中 $a_i$ 高达 $10^9$，必须发现 SG 序列的周期规律才能通过。",
+    "samples": [
+      {
+        "input": "2 2\n1 2\n1 2\n",
+        "output": "First\n"
+      },
+      {
+        "input": "3 1\n1 1 1\n1\n",
+        "output": "First\n"
+      },
+      {
+        "input": "2 1\n2 2\n1\n",
+        "output": "Second\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nmode = sys.argv[1]\nseed = int(sys.argv[2])\nrandom.seed(seed)\n\ndef gen_small():\n    n = random.randint(1, 5)\n    m = random.randint(1, 3)\n    a = [random.randint(1, 20) for _ in range(n)]\n    s = random.sample(range(1, 11), m)\n    return n, m, a, s\n\ndef gen_edge_small():\n    return 2, 2, [3, 5], [1, 3]\n\ndef gen_medium():\n    n = random.randint(50, 100)\n    m = random.randint(1, 5)\n    a = [random.randint(1, 1000) for _ in range(n)]\n    s = random.sample(range(1, 101), m)\n    return n, m, a, s\n\ndef gen_large_ai():\n    n = 50000\n    m = random.randint(6, 10)\n    s = random.sample(range(1, 101), m)\n    pool = [random.randint(1, 100000) for _ in range(5)]\n    a = [random.choice(pool) for _ in range(n)]\n    return n, m, a, s\n\ndef gen_large_ai_mixed():\n    n = 20000\n    m = random.randint(4, 8)\n    s = random.sample(range(2, 101), m)\n    pool = [random.randint(1, 100000) for _ in range(12)]\n    a = [random.choice(pool) for _ in range(n)]\n    return n, m, a, s\n\ndef gen_large_ai_uniform():\n    n = 100000\n    m = 10\n    s = random.sample(range(1, 101), m)\n    v = random.randint(90000, 100000)\n    a = [v] * n\n    return n, m, a, s\n\ndef gen_huge():\n    n = 20000\n    m = random.randint(6, 10)\n    s = random.sample(range(1, 101), m)\n    pool = [random.randint(100000000, 1000000000) for _ in range(6)]\n    a = [random.choice(pool) for _ in range(n)]\n    return n, m, a, s\n\ndef gen_edge_max():\n    n = 100000\n    m = 10\n    s = list(range(1, 11))\n    a = [1000000000] * n\n    return n, m, a, s\n\ndef gen_periodic():\n    n = 20000\n    m = 8\n    s = sorted(random.sample(range(1, 61), m))\n    pool = [random.randint(1, 1000000000) for _ in range(6)]\n    a = [random.choice(pool) for _ in range(n)]\n    return n, m, a, s\n\nif mode == \"small\":\n    n, m, a, s = gen_small()\nelif mode == \"edge_small\":\n    n, m, a, s = gen_edge_small()\nelif mode == \"medium\":\n    n, m, a, s = gen_medium()\nelif mode == \"large_ai\":\n    n, m, a, s = gen_large_ai()\nelif mode == \"large_ai_mixed\":\n    n, m, a, s = gen_large_ai_mixed()\nelif mode == \"large_ai_uniform\":\n    n, m, a, s = gen_large_ai_uniform()\nelif mode == \"huge\":\n    n, m, a, s = gen_huge()\nelif mode == \"edge_max\":\n    n, m, a, s = gen_edge_max()\nelif mode == \"periodic\":\n    n, m, a, s = gen_periodic()\nelse:\n    raise ValueError(\"unknown mode\")\n\nprint(n, m)\nprint(*a)\nprint(*s)\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "small",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "edge_small",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "medium",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "medium",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "large_ai",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "large_ai_mixed",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "large_ai_uniform",
+              "303"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "huge",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "huge",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "edge_max",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "periodic",
+              "404"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：滚动缓冲暴力递推 SG（部分分）",
+        "time_complexity": "O(max(a) * m + n log n)",
+        "space_complexity": "O(max(S) + n)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_09_constructive_game"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1,
+          2,
+          3
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m;\n    cin >> n >> m;\n    vector<long long> a(n);\n    long long maxA = 0;\n    for (int i = 0; i < n; ++i) {\n        cin >> a[i];\n        if (a[i] > maxA) maxA = a[i];\n    }\n    vector<long long> s(m);\n    long long maxS = 0;\n    for (int i = 0; i < m; ++i) {\n        cin >> s[i];\n        if (s[i] > maxS) maxS = s[i];\n    }\n    sort(s.begin(), s.end());\n\n    int W = (int)maxS + 1;\n    vector<int> ring(W, 0);\n\n    vector<int> ord(n);\n    for (int i = 0; i < n; ++i) ord[i] = i;\n    sort(ord.begin(), ord.end(), [&](int x, int y) { return a[x] < a[y]; });\n\n    vector<int> sgVal(n, 0);\n    vector<int> seen(m + 2, 0);\n    int ptr = 0;\n\n    for (long long v = 1; v <= maxA; ++v) {\n        fill(seen.begin(), seen.end(), 0);\n        for (int j = 0; j < m; ++j) {\n            if (s[j] <= v) {\n                int g = ring[(int)((v - s[j]) % W)];\n                if (g <= m) seen[g] = 1;\n            }\n        }\n        int g = 0;\n        while (g <= m && seen[g]) ++g;\n        ring[(int)(v % W)] = g;\n        while (ptr < n && a[ord[ptr]] == v) {\n            sgVal[ord[ptr]] = g;\n            ++ptr;\n        }\n        if (ptr == n) break;\n    }\n\n    int xr = 0;\n    for (int i = 0; i < n; ++i) xr ^= sgVal[i];\n    cout << (xr ? \"First\" : \"Second\") << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "多堆相互独立的取石子游戏。每次操作只能动一堆，且只能取走 S 中的数值。由 Sprague-Grundy 定理，总局面 SG 值为各堆 SG 值的异或和，非零则先手必胜。",
+          "brute_force_bottleneck": "直接按定义递推 sg[i] = mex{ sg[i - s] | s ∈ S, s ≤ i }，需要枚举到 max(a)。当 a_i 达到 10^9 时，循环次数高达十亿量级，必然 TLE，因此只能通过 Subtask 1、2、3。",
+          "core_insight_walkthrough": "SG 值不超过 |S| = m，因此 mex 只需在 [0, m] 中查找。由于 sg[i] 只依赖 sg[i-s]（s ≤ max(S)），可以用长度为 max(S)+1 的环形缓冲代替完整数组，空间降为 O(max(S))。把查询按 a_i 排序，边递推边回填答案，最终把所有 sg 值异或起来。",
+          "pitfalls": [
+            "若直接开大小为 max(a)+1 的数组，在 max(a)=10^9 时会直接 MLE（而非 TLE），因此必须使用环形缓冲。",
+            "seen 标记数组大小至少为 m+1，因为 sg 值最大可达 m，使用 m+2 更安全。",
+            "计算 (v - s[j]) % W 时 v 与 s[j] 均为 long long，需要先判断 s[j] ≤ v 再取模，避免负数下标。",
+            "查询可能重复，回填时要用 while 把所有相等的 a 值一次性填完。"
+          ],
+          "annotated_code_notes": "先对查询下标按 a 值排序；ring 数组用 v % W 定位当前槽位；每算出一个 sg 值就把所有 a_i 等于 v 的查询回填；当所有查询都填完时提前退出循环。",
+          "pattern_mantra": "独立堆博弈，SG 异或定胜负；小数据直接递推，大数据必须找周期。"
+        }
+      },
+      {
+        "approach_name": "解法二：SG 打表 + 位移窗口判定周期（正解）",
+        "time_complexity": "O(L * m + n)，其中 L 为打表长度（数据下约 2000 级）",
+        "space_complexity": "O(L + n)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_09_constructive_game"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m;\n    if (!(cin >> n >> m)) return 0;\n    vector<long long> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    vector<int> s(m);\n    for (int i = 0; i < m; ++i) cin >> s[i];\n    sort(s.begin(), s.end());\n    int k = s.back();\n\n    int L = 2 * k + 1024;\n    vector<int> sg;\n    int per = -1, st = -1;\n\n    while (per == -1 && L <= 200000) {\n        sg.assign(L + 1, 0);\n        vector<int> seen(m + 2, 0);\n        for (int i = 1; i <= L; ++i) {\n            fill(seen.begin(), seen.end(), 0);\n            for (int j = 0; j < m; ++j) {\n                if (s[j] <= i) {\n                    int v = sg[i - s[j]];\n                    if (v <= m) seen[v] = 1;\n                }\n            }\n            int g = 0;\n            while (g <= m && seen[g]) ++g;\n            sg[i] = g;\n        }\n        int pmax = min((L - k + 1) / 2, L - 2 * k + 1);\n        for (int p = 1; p <= pmax; ++p) {\n            int T = L - k - p + 1;\n            bool ok = true;\n            for (int i = T; i <= L; ++i) {\n                if (sg[i] != sg[i - p]) {\n                    ok = false;\n                    break;\n                }\n            }\n            if (ok) {\n                per = p;\n                st = T;\n                break;\n            }\n        }\n        if (per == -1) L *= 2;\n    }\n    if (per == -1) {\n        per = 1;\n        st = L;\n    }\n\n    auto getSG = [&](long long x) -> int {\n        if (x <= (long long)L) return sg[(int)x];\n        long long idx = st + (x - st) % per;\n        return sg[(int)idx];\n    };\n\n    int xr = 0;\n    for (int i = 0; i < n; ++i) xr ^= getSG(a[i]);\n    cout << (xr ? \"First\" : \"Second\") << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "各堆独立，只需求出单堆的 SG 函数 sg(x)，再把所有 sg(a_i) 异或起来判断是否非零。",
+          "brute_force_bottleneck": "a_i 最大可达 10^9，无法逐个递推到 max(a)。需要证明 SG 序列最终周期性，并把大下标映射回一个打表区间。",
+          "core_insight_walkthrough": "记 k = max(S)。递推关系 sg[i] = mex{ sg[i - s] | s ∈ S } 只依赖前 k 个值。若存在 p 与 T（满足 T ≥ max(k, p)）使得对一切 i ∈ [T, T + k + p - 1] 都有 sg[i] = sg[i - p]，则周期可以无限延拓：因为此时 sg[T+k+p] 是前 k 个值（均落在窗口内）的 mex，与 sg[T+k] 的计算是完全相同的集合，归纳可得对所有 i ≥ T 有 sg[i] = sg[i - p]。据此只要在打表结果上枚举最小 p 并用上述窗口做严格验证，就能安全地把任意大下标折叠回 [T, T+p-1]。",
+          "pitfalls": [
+            "验证窗口长度必须达到 k + p，且 T 必须同时满足 T ≥ k 与 T ≥ p，否则递推的边界条件不成立，会造成错误的周期判断。",
+            "mex 的取值上界为 m，标记数组必须开到 m+2，否则可能越界写在 sg[i] = m 的情形。",
+            "折叠时要用 (x - T) % p + T，不能写成 x % p，否则会与打表区间错位。",
+            "打表长度至少要 2k + p，否则合法的 p 根本放不下验证窗口。"
+          ],
+          "annotated_code_notes": "先排序 S 取出 k = max(S)；用 while 循环在长度 L 上打表，逐个枚举 p 并检查最后长度为 k+p 的窗口是否满足位移相等；找到后把 [T, T+p-1] 作为周期块，大下标用取模折叠。",
+          "pattern_mantra": "打表找周期，窗口验严格；满足 k+p 位移等，周期方能无限拓。"
+        }
+      },
+      {
+        "approach_name": "解法三：状态哈希环检测（正解，位掩码 mex）",
+        "time_complexity": "O(L * m + L + n)，L 为首次出现重复状态的位置",
+        "space_complexity": "O(L + n)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_09_constructive_game"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m;\n    cin >> n >> m;\n    vector<long long> a(n);\n    for (int i = 0; i < n; ++i) cin >> a[i];\n    vector<int> s(m);\n    for (int i = 0; i < m; ++i) cin >> s[i];\n    sort(s.begin(), s.end());\n    int k = s[m - 1];\n\n    const int LIM = 200000;\n    vector<int> sg(LIM + 2, 0);\n\n    auto moveMask = [&](int i) {\n        int mask = 0;\n        for (int j = 0; j < m; ++j) {\n            if (s[j] <= i) mask |= (1 << sg[i - s[j]]);\n        }\n        int g = 0;\n        while ((mask >> g) & 1) ++g;\n        return g;\n    };\n\n    for (int i = 1; i < k; ++i) sg[i] = moveMask(i);\n\n    const unsigned long long BASE = 1000003ULL;\n    unsigned long long pw = 1;\n    for (int i = 0; i < k - 1; ++i) pw *= BASE;\n\n    unsigned long long h = 0;\n    for (int i = 0; i < k; ++i) h = h * BASE + (unsigned long long)sg[i];\n\n    unordered_map<unsigned long long, int> seenPos;\n    seenPos.reserve(1 << 16);\n\n    int cycFrom = -1, cycLen = -1;\n    for (int e = k - 1; e <= LIM; ++e) {\n        auto it = seenPos.find(h);\n        if (it != seenPos.end()) {\n            int p0 = it->second;\n            bool same = true;\n            for (int j = 0; j < k; ++j) {\n                if (sg[p0 - k + 1 + j] != sg[e - k + 1 + j]) {\n                    same = false;\n                    break;\n                }\n            }\n            if (same) {\n                cycFrom = p0;\n                cycLen = e - p0;\n                break;\n            }\n        } else {\n            seenPos[h] = e;\n        }\n        if (e == LIM) break;\n        int nx = e + 1;\n        sg[nx] = moveMask(nx);\n        h = (h - (unsigned long long)sg[e - k + 1] * pw) * BASE + (unsigned long long)sg[nx];\n    }\n\n    int xr = 0;\n    for (int i = 0; i < n; ++i) {\n        long long x = a[i];\n        int g;\n        if (cycFrom == -1) {\n            g = sg[(int)min<long long>(x, LIM)];\n        } else if (x < cycFrom) {\n            g = sg[(int)x];\n        } else {\n            long long idx = cycFrom + (x - cycFrom) % cycLen;\n            g = sg[(int)idx];\n        }\n        xr ^= g;\n    }\n    cout << (xr ? \"First\" : \"Second\") << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "单堆 SG 函数由 sg[i] = mex{ sg[i - s] | s ∈ S, s ≤ i } 决定，总胜负取决于所有 sg[a_i] 的异或和是否为零。",
+          "brute_force_bottleneck": "下标可到 10^9，无法递推到底。必须识别出 SG 序列的周期性，并把大下标折叠到已打表的区间内。",
+          "core_insight_walkthrough": "把递推的「记忆」压缩成长度为 k = max(S) 的滑动窗口，称为状态。由于 sg 值 ∈ [0, m]，状态总数有限，因此序列必然进入循环。用无符号 64 位滚动哈希在 O(1) 时间内维护状态指纹，用 unordered_map 记录每个状态最早出现的位置；一旦指纹重复且逐位比对确认两个窗口完全相同，就说明 sg[e+t] = sg[p0+t] 对所有 t ≥ 0 成立，于是从 p0 开始以 p = e - p0 为周期无限重复，大下标用 cycFrom + (x - cycFrom) % p 折叠即可。",
+          "pitfalls": [
+            "哈希只用于定位候选，必须再做一次长度为 k 的逐位比较，否则哈希碰撞会产生错误的周期。",
+            "滚动更新时最高位权为 BASE^(k-1)，k = 1 时该权为 1，公式退化成直接替换，需要保证循环次数正确。",
+            "状态窗口长度是 k 而不是 k+1，滑动的起点 e 从 k-1 开始，少了会导致误判。",
+            "用位掩码求 mex 时，1 << sg[i-s[j]] 的最大移位不超过 m ≤ 10，用 int 足够，但要保证 sg 值确实不超过 m。"
+          ],
+          "annotated_code_notes": "moveMask 用位掩码一次性标记所有可达 SG 值并取最低零位作为 mex；哈希 h 用多项式形式滚动维护；map 命中后逐位比对，确认后立即跳出循环；最后对每个 a_i 做折叠并异或。",
+          "pattern_mantra": "记住最近 k 个值，状态有限必成环；哈希定位再逐位验，大下标折叠大功成。"
+        }
+      }
+    ]
+  }
+]

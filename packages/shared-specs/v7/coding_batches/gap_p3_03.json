@@ -1,0 +1,430 @@
+[
+  {
+    "code": "V7EXM_GAP_P3_005",
+    "pid": "V7EXM_GAP_P3_005",
+    "slug": "v7exm-gap-p3-005",
+    "source_uid": "v7_gap:v7exm_gap_p3_005",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p3",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 3,
+    "node_code": "p3_05_segment_tree_core",
+    "secondary_node_codes": [
+      "p3_04_binary_search",
+      "p3_02_prefix_sum",
+      "p2_05_sorting_basic"
+    ],
+    "difficulty_rating": 1920,
+    "difficulty_tier": "A",
+    "tags": [
+      "线段树",
+      "权值线段树",
+      "树状数组",
+      "离散化",
+      "第K大"
+    ],
+    "title": "星港货栈的权值账本",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n星港货栈里有一本记录货物重量的账本，账本上按顺序写着 $n$ 个正整数 $a_1, a_2, \\dots, a_n$。管理员需要频繁回答两类询问：\n\n1. **全局第 $k$ 大**：给定整数 $k$，求当前所有 $n$ 个数中第 $k$ 大的数（按从大到小排序后的第 $k$ 个数，重复的数按出现次数分别计数）。\n2. **区间数值和**：给定区间 $[l, r]$，求 $\\sum_{i=l}^{r} a_i$。\n\n此外，账本还会被修改：每次修改把某个位置 $p$ 上的数改成 $v$。\n\n请你处理全部 $q$ 次操作，对每个询问输出答案。\n\n## 输入格式\n\n第一行两个整数 $n, q$。\n\n第二行 $n$ 个正整数 $a_1, a_2, \\dots, a_n$。\n\n接下来 $q$ 行，每行描述一次操作，格式为以下三种之一：\n\n- `1 k`：询问当前全局第 $k$ 大的数；\n- `2 l r`：询问区间 $[l, r]$ 的数值和；\n- `3 p v`：把 $a_p$ 修改为 $v$。\n\n## 输出格式\n\n对每个 `1` 类或 `2` 类操作输出一行一个整数，表示答案。\n\n## 数据范围\n\n- $1 \\le n, q \\le 2 \\times 10^5$；\n- $1 \\le a_i, v \\le 10^9$；\n- 对于 `1 k` 操作，$1 \\le k \\le n$；\n- 对于 `2 l r` 操作，$1 \\le l \\le r \\le n$；\n- 对于 `3 p v` 操作，$1 \\le p \\le n$。\n\n### Subtask 分值表\n\n| Subtask | 分值 | 约束 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n, q \\le 200$ |\n| 2 | 20 | 无修改操作（操作类型只有 `1` 和 `2`），$n, q \\le 2 \\times 10^5$ |\n| 3 | 25 | 所有 $a_i, v \\le 10^5$，$n, q \\le 2 \\times 10^5$ |\n| 4 | 35 | 无特殊限制，$n, q \\le 2 \\times 10^5$ |\n\n各 Subtask 分值之和为 $100$。",
+    "samples": [
+      {
+        "input": "5 5\n3 1 4 1 5\n1 2\n2 2 4\n3 2 10\n1 1\n2 1 5\n",
+        "output": "4\n6\n10\n23\n"
+      },
+      {
+        "input": "3 4\n7 7 2\n1 1\n1 3\n2 1 2\n3 3 9\n",
+        "output": "7\n2\n14\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef build_small(seed):\n    rnd = random.Random(seed)\n    n = rnd.randint(1, 12)\n    q = rnd.randint(1, 12)\n    arr = [rnd.randint(1, 30) for _ in range(n)]\n    lines = [f'{n} {q}', ' '.join(map(str, arr))]\n    for _ in range(q):\n        t = rnd.randint(1, 3)\n        if t == 1:\n            k = rnd.randint(1, n)\n            lines.append(f'1 {k}')\n        elif t == 2:\n            l = rnd.randint(1, n)\n            r = rnd.randint(l, n)\n            lines.append(f'2 {l} {r}')\n        else:\n            p = rnd.randint(1, n)\n            v = rnd.randint(1, 30)\n            lines.append(f'3 {p} {v}')\n    return '\\n'.join(lines) + '\\n'\n\n\ndef build_edge_min():\n    lines = [\n        '1 5',\n        '1000000000',\n        '1 1',\n        '2 1 1',\n        '3 1 1',\n        '1 1',\n        '2 1 1'\n    ]\n    return '\\n'.join(lines) + '\\n'\n\n\ndef build_period_big(mode, seed):\n    rnd = random.Random(seed)\n    n = 200000\n    q = 200000\n    P = 100\n    if mode == 'static_big':\n        allow_update = False\n        vmax = 10 ** 9\n        equal = False\n    elif mode == 'smallval_big':\n        allow_update = True\n        vmax = 100000\n        equal = False\n    elif mode == 'full_big':\n        allow_update = True\n        vmax = 10 ** 9\n        equal = False\n    elif mode == 'all_equal':\n        allow_update = True\n        vmax = 10 ** 9\n        equal = True\n    else:\n        raise ValueError('unknown mode')\n    if equal:\n        v0 = rnd.randint(1, 10 ** 9)\n        pattern = [v0] * P\n    else:\n        pattern = [rnd.randint(1, vmax) for _ in range(P)]\n    values = [pattern[i % P] for i in range(n)]\n    plimit = min(n, P)\n    ops = []\n    while len(ops) < P:\n        if allow_update and rnd.random() < 0.35:\n            p = rnd.randint(1, plimit)\n            old = pattern[(p - 1) % P]\n            nv = rnd.randint(1, vmax)\n            if nv == old:\n                nv = 1 if old != 1 else 2\n            ops.append(f'3 {p} {nv}')\n            ops.append(f'3 {p} {old}')\n        else:\n            if rnd.random() < 0.5:\n                l = rnd.randint(1, n)\n                r = rnd.randint(l, n)\n                ops.append(f'2 {l} {r}')\n            else:\n                k = rnd.randint(1, n)\n                ops.append(f'1 {k}')\n    lines = [f'{n} {q}', ' '.join(map(str, values))]\n    L = len(ops)\n    for i in range(q):\n        lines.append(ops[i % L])\n    return '\\n'.join(lines) + '\\n'\n\n\ndef build_edge_max():\n    n = 200000\n    q = 200000\n    v0 = 10 ** 9\n    lines = [f'{n} {q}', ' '.join([str(v0)] * n)]\n    cyc = ['3 1 1', f'1 {n}', f'3 1 {v0}', f'2 1 {n}']\n    for i in range(q):\n        lines.append(cyc[i % 4])\n    return '\\n'.join(lines) + '\\n'\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    if mode == 'small':\n        out = build_small(seed)\n    elif mode == 'edge_min':\n        out = build_edge_min()\n    elif mode == 'edge_max':\n        out = build_edge_max()\n    elif mode in ('static_big', 'smallval_big', 'full_big', 'all_equal'):\n        out = build_period_big(mode, seed)\n    else:\n        raise ValueError('unknown mode')\n    sys.stdout.write(out)\n\n\nif __name__ == '__main__':\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "small",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "edge_min",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "static_big",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "static_big",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "smallval_big",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "smallval_big",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 35,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full_big",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "all_equal",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "edge_max",
+              "403"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：暴力枚举（部分分）",
+        "time_complexity": "O(q n log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p2_05_sorting_basic"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    const char NL = 10;\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n    while (q--) {\n        int t;\n        cin >> t;\n        if (t == 1) {\n            int k;\n            cin >> k;\n            vector<long long> b(a.begin() + 1, a.end());\n            sort(b.begin(), b.end(), greater<long long>());\n            cout << b[k - 1] << NL;\n        } else if (t == 2) {\n            int l, r;\n            cin >> l >> r;\n            long long s = 0;\n            for (int i = l; i <= r; ++i) s += a[i];\n            cout << s << NL;\n        } else {\n            int p;\n            long long v;\n            cin >> p >> v;\n            a[p] = v;\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "维护一个长度为 n 的数组，支持全局第 k 大查询、区间和查询、单点修改。全局第 k 大需要把当前数组排序后取第 k 个；区间和是普通求和。",
+          "brute_force_bottleneck": "最直观暴力是每次查询第 k 大时复制数组并排序，复杂度 O(n log n)；区间和循环累加 O(n)。在 n,q 达 2e5 时总复杂度 O(nq log n)，必然超时，但能通过 n,q <= 200 的子任务。",
+          "core_insight_walkthrough": "该暴力解法直接模拟题意：一个数组保存当前值，修改直接覆盖，第 k 大排序后取第 k 个，区间和循环累加。用于小数据正确性验证与部分分。",
+          "pitfalls": [
+            "全局第 k 大是从大到小排序，排序要使用降序或取下标 n-k。",
+            "区间和可能超过 32 位整数范围，需使用 long long。",
+            "重复元素要按出现次数计数，排序后直接取第 k 个即可正确计数。"
+          ],
+          "annotated_code_notes": "用 vector 保存数组，逐条处理操作。类型 1 复制数组、降序排序后输出 b[k-1]；类型 2 循环累加区间和；类型 3 直接修改位置。",
+          "pattern_mantra": "小数据先暴力，排序求和两不误；大范围看数据，O(nq) 必然输。"
+        }
+      },
+      {
+        "approach_name": "解法二：树状数组（BIT）维护频次与区间和",
+        "time_complexity": "O((n+q) log(n+q))",
+        "space_complexity": "O(n+q)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_04_binary_search",
+          "p3_02_prefix_sum"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct Fenwick {\n    int sz;\n    vector<long long> tr;\n    explicit Fenwick(int n) : sz(n), tr(n + 1, 0) {}\n    void add(int i, long long d) {\n        for (; i <= sz; i += i & -i) tr[i] += d;\n    }\n    long long pref(int i) const {\n        long long r = 0;\n        for (; i > 0; i -= i & -i) r += tr[i];\n        return r;\n    }\n    long long range(int l, int r) const {\n        return pref(r) - pref(l - 1);\n    }\n    int lowerBound(long long need) const {\n        int cur = 0;\n        long long acc = 0;\n        int step = 1;\n        while ((step << 1) <= sz) step <<= 1;\n        for (; step; step >>= 1) {\n            int nx = cur + step;\n            if (nx <= sz && acc + tr[nx] < need) {\n                cur = nx;\n                acc += tr[cur];\n            }\n        }\n        return cur + 1;\n    }\n};\n\nstruct Query {\n    int kind;\n    int x1;\n    int x2;\n    long long y;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> a(n + 1);\n    vector<long long> pool;\n    pool.reserve(n + q);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n        pool.push_back(a[i]);\n    }\n    vector<Query> qs(q);\n    for (int i = 0; i < q; ++i) {\n        int t;\n        cin >> t;\n        qs[i].kind = t;\n        if (t == 1) {\n            cin >> qs[i].x1;\n        } else if (t == 2) {\n            cin >> qs[i].x1 >> qs[i].x2;\n        } else {\n            cin >> qs[i].x1 >> qs[i].y;\n            pool.push_back(qs[i].y);\n        }\n    }\n    sort(pool.begin(), pool.end());\n    pool.erase(unique(pool.begin(), pool.end()), pool.end());\n    int V = (int)pool.size();\n    auto descIdx = [&](long long v) {\n        int asc = (int)(lower_bound(pool.begin(), pool.end(), v) - pool.begin());\n        return V - asc;\n    };\n    Fenwick sumTree(n);\n    for (int i = 1; i <= n; ++i) sumTree.add(i, a[i]);\n    Fenwick cntTree(V);\n    for (int i = 1; i <= n; ++i) cntTree.add(descIdx(a[i]), 1);\n    for (int i = 0; i < q; ++i) {\n        if (qs[i].kind == 1) {\n            int k = qs[i].x1;\n            int d = cntTree.lowerBound(k);\n            cout << pool[V - d] << '\\n';\n        } else if (qs[i].kind == 2) {\n            cout << sumTree.range(qs[i].x1, qs[i].x2) << '\\n';\n        } else {\n            int p = qs[i].x1;\n            long long v = qs[i].y;\n            sumTree.add(p, v - a[p]);\n            cntTree.add(descIdx(a[p]), -1);\n            cntTree.add(descIdx(v), 1);\n            a[p] = v;\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "两种询问分别对应「全局第 k 大」和「区间和」，再加上「单点修改」。值域高达 1e9，需要先离散化所有可能出现的值（初始 a_i 与修改后的 v）。",
+          "brute_force_bottleneck": "直接排序取第 k 大是 O(n log n) 一次询问，全局会退化到 O(nq log n)，无法承受。既然只需要「全局第 k 大」，无需维护位置信息，可以用按值离散化后的频次结构维护。",
+          "core_insight_walkthrough": "把两种查询拆开维护：(1) 位置上的区间和用位置树状数组，单点修改 O(log n) 做差分；(2) 全局第 k 大用值域树状数组：按值升序离散化，再映射为「降序排名」作为索引，树状数组维护每个排名对应的频次。查找第 k 大时，在频次 BIT 上做二进制高位枚举（binary lifting），找到第一个前缀和 >= k 的位置 d，答案就是离散化数组中的第 V-d 个元素。整体 O((n+q) log(n+q))。",
+          "pitfalls": [
+            "离散化索引与「降序排名」的转换要一致：降序排名 d = V - asc_idx，答案索引为 V - d。",
+            "频次树状数组的 lowerBound（binary lifting）只在所有维护值非负时成立，频次天然非负。",
+            "区间和最高可达 2e14，必须用 long long，Fenwick 的内部数组要用 long long。"
+          ],
+          "annotated_code_notes": "读入时将初始值及所有修改的 v 放入 pool 离散化；用 descIdx 把值转成降序排名；sumTree 管区间和，cntTree 管频次。查询第 k 大时 cntTree.lowerBound(k) 得到降序位置 d，输出 pool[V-d]；修改时同步更新两个树。",
+          "pattern_mantra": "离散化后分两树，位置求和值求数；BIT 二分找排名，降序排名反译答案。"
+        }
+      },
+      {
+        "approach_name": "解法三：权值线段树 + 位置线段树",
+        "time_complexity": "O((n+q) log(n+q))",
+        "space_complexity": "O(n+q)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p3_04_binary_search"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct SumSeg {\n    int n;\n    vector<long long> t;\n    explicit SumSeg(int n) : n(n), t(4 * n + 5, 0) {}\n    void build(int p, int l, int r, const vector<long long>& a) {\n        if (l == r) { t[p] = a[l]; return; }\n        int m = (l + r) >> 1;\n        build(p << 1, l, m, a);\n        build(p << 1 | 1, m + 1, r, a);\n        t[p] = t[p << 1] + t[p << 1 | 1];\n    }\n    void change(int p, int l, int r, int pos, long long v) {\n        if (l == r) { t[p] = v; return; }\n        int m = (l + r) >> 1;\n        if (pos <= m) change(p << 1, l, m, pos, v);\n        else change(p << 1 | 1, m + 1, r, pos, v);\n        t[p] = t[p << 1] + t[p << 1 | 1];\n    }\n    long long ask(int p, int l, int r, int ql, int qr) const {\n        if (ql <= l && r <= qr) return t[p];\n        int m = (l + r) >> 1;\n        long long s = 0;\n        if (ql <= m) s += ask(p << 1, l, m, ql, qr);\n        if (qr > m) s += ask(p << 1 | 1, m + 1, r, ql, qr);\n        return s;\n    }\n};\n\nstruct CntSeg {\n    int n;\n    vector<int> t;\n    explicit CntSeg(int n) : n(n), t(4 * n + 5, 0) {}\n    void add(int p, int l, int r, int pos, int d) {\n        if (l == r) { t[p] += d; return; }\n        int m = (l + r) >> 1;\n        if (pos <= m) add(p << 1, l, m, pos, d);\n        else add(p << 1 | 1, m + 1, r, pos, d);\n        t[p] = t[p << 1] + t[p << 1 | 1];\n    }\n    int kth(int p, int l, int r, int k) const {\n        if (l == r) return l;\n        int m = (l + r) >> 1;\n        if (t[p << 1] >= k) return kth(p << 1, l, m, k);\n        return kth(p << 1 | 1, m + 1, r, k - t[p << 1]);\n    }\n};\n\nstruct Op {\n    int type;\n    int u;\n    int w;\n    long long val;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> a(n + 1);\n    vector<long long> all;\n    all.reserve(n + q);\n    for (int i = 1; i <= n; ++i) {\n        cin >> a[i];\n        all.push_back(a[i]);\n    }\n    vector<Op> ops(q);\n    for (int i = 0; i < q; ++i) {\n        int t;\n        cin >> t;\n        ops[i].type = t;\n        ops[i].u = ops[i].w = 0;\n        ops[i].val = 0;\n        if (t == 1) {\n            cin >> ops[i].u;\n        } else if (t == 2) {\n            cin >> ops[i].u >> ops[i].w;\n        } else {\n            cin >> ops[i].u >> ops[i].val;\n            all.push_back(ops[i].val);\n        }\n    }\n    sort(all.begin(), all.end());\n    all.erase(unique(all.begin(), all.end()), all.end());\n    int V = (int)all.size();\n    auto rankDesc = [&](long long v) {\n        int ascidx = (int)(lower_bound(all.begin(), all.end(), v) - all.begin());\n        return V - ascidx;\n    };\n    SumSeg segSum(n);\n    segSum.build(1, 1, n, a);\n    CntSeg segCnt(V);\n    for (int i = 1; i <= n; ++i) segCnt.add(1, 1, V, rankDesc(a[i]), 1);\n    for (int i = 0; i < q; ++i) {\n        if (ops[i].type == 1) {\n            int d = segCnt.kth(1, 1, V, ops[i].u);\n            cout << all[V - d] << '\\n';\n        } else if (ops[i].type == 2) {\n            cout << segSum.ask(1, 1, n, ops[i].u, ops[i].w) << '\\n';\n        } else {\n            int p = ops[i].u;\n            long long v = ops[i].val;\n            segSum.change(1, 1, n, p, v);\n            segCnt.add(1, 1, V, rankDesc(a[p]), -1);\n            segCnt.add(1, 1, V, rankDesc(v), 1);\n            a[p] = v;\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题意与解法二完全一致：需要支持全局第 k 大、区间和、单点修改三种操作，值域大需先离散化。",
+          "brute_force_bottleneck": "朴素排序 O(n log n) 每次询问不可能通过。拆分成两个数据结构：位置线段树管区间和，权值线段树管第 k 大，两次 log 级别操作即可。",
+          "core_insight_walkthrough": "用两颗线段树：SumSeg 按位置建树，维护区间和，单点修改 O(log n)，区间查询 O(log n)；CntSeg 按离散化后的降序排名建树，每个叶子存该值出现次数，父节点存子树频次和。第 k 大查询等价于在 CntSeg 上做一次权值线段树下降：若左子树频次 >= k 走左，否则 k -= 左频次 后走右，走到叶子的降序排名 d 就是答案的降序位置，输出 all[V-d] 即可。",
+          "pitfalls": [
+            "排名映射要一致：离散化为升序索引 asc，降序排名 d = V - asc，答案索引是 V - d。",
+            "修改时数组 a 与两颗线段树要同步更新，注意先减旧值再加新值。",
+            "query(k) 的 k 一定在 [1, n] 内且当前总频次为 n，无需检查边界。"
+          ],
+          "annotated_code_notes": "SumSeg 提供 build/change/ask 三段式接口；CntSeg 提供 add/kth 两段式接口。先离散化全部可能出现的值（初始 + 修改），然后依次处理操作。",
+          "pattern_mantra": "位置树求和，权值树求数；双树并行，各司其职。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_GAP_P3_006",
+    "pid": "V7EXM_GAP_P3_006",
+    "slug": "v7exm-gap-p3-006",
+    "source_uid": "v7_gap:v7exm_gap_p3_006",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p3",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 3,
+    "node_code": "p3_05_segment_tree_core",
+    "secondary_node_codes": [
+      "p3_04_lazy_propagation",
+      "p3_01_prefix_sum"
+    ],
+    "difficulty_rating": 1980,
+    "difficulty_tier": "A",
+    "tags": [
+      "线段树",
+      "懒标记",
+      "等差数列",
+      "区间修改",
+      "区间查询"
+    ],
+    "title": "等差序列的区间加与区间和",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的整数序列 $a_1, a_2, \\dots, a_n$，初始时所有元素均为 $0$。\n\n你需要支持以下两种操作，共 $q$ 次：\n\n1. `1 l r d`：对区间 $[l, r]$ 内的每个位置 $i$，令 $a_i \\leftarrow a_i + d \\cdot (i - l + 1)$。也就是说，从位置 $l$ 开始，依次加上 $d, 2d, 3d, \\dots, (r-l+1)d$。\n2. `2 l r`：查询区间 $[l, r]$ 内所有元素之和，即 $\\sum_{i=l}^{r} a_i$。\n\n由于答案可能很大，所有查询结果对 $10^9 + 7$ 取模后输出。\n\n## 输入格式\n\n第一行包含两个整数 $n, q$，分别表示序列长度与操作次数。\n\n接下来 $q$ 行，每行描述一次操作：\n\n- 若为修改操作，格式为 `1 l r d`，其中 $1 \\le l \\le r \\le n$，$0 \\le d < 10^9 + 7$。\n- 若为查询操作，格式为 `2 l r`，其中 $1 \\le l \\le r \\le n$。\n\n## 输出格式\n\n对于每个查询操作，输出一行一个整数，表示区间 $[l, r]$ 内元素之和对 $10^9 + 7$ 取模的结果。\n\n## 数据范围\n\n对于全部数据：$1 \\le n, q \\le 2 \\times 10^5$，$0 \\le d < 10^9 + 7$。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n, q \\le 2000$ |\n| 2 | 20 | $n, q \\le 2 \\times 10^5$，且所有修改操作的 $d = 0$ |\n| 3 | 30 | $n, q \\le 2 \\times 10^5$，且所有修改操作均满足 $l = r$ |\n| 4 | 30 | $n, q \\le 2 \\times 10^5$，无特殊限制 |\n\n各 Subtask 分值之和为 $100$。",
+    "samples": [
+      {
+        "input": "5 5\n1 1 5 1\n2 1 5\n1 2 4 2\n2 1 5\n2 2 4\n",
+        "output": "15\n27\n21\n"
+      },
+      {
+        "input": "3 4\n1 1 3 1000000006\n2 1 3\n1 2 2 5\n2 1 3\n",
+        "output": "1000000001\n1000000006\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\nMOD = 1000000007\n\ndef gen(mode, seed):\n    rnd = random.Random(seed)\n    lines = []\n    if mode == 'small':\n        n = rnd.randint(1, 1000)\n        q = rnd.randint(1, 1000)\n        lines.append(f'{n} {q}')\n        for _ in range(q):\n            if rnd.random() < 0.5:\n                l = rnd.randint(1, n)\n                r = rnd.randint(l, n)\n                d = rnd.randint(0, MOD - 1)\n                lines.append(f'1 {l} {r} {d}')\n            else:\n                l = rnd.randint(1, n)\n                r = rnd.randint(l, n)\n                lines.append(f'2 {l} {r}')\n    elif mode == 'edge_min':\n        lines.append('1 2')\n        lines.append('1 1 1 5')\n        lines.append('2 1 1')\n    elif mode == 'zero_d':\n        n = 200000\n        q = 200000\n        lines.append(f'{n} {q}')\n        intervals = [(1, n), (2, n - 1), (100, 199900), (1, 100000), (100001, n)]\n        for i in range(q):\n            if i % 500 == 499:\n                lines.append(f'2 1 {n}')\n            else:\n                l, r = intervals[i % len(intervals)]\n                lines.append(f'1 {l} {r} 0')\n    elif mode == 'point':\n        n = 200000\n        q = 200000\n        lines.append(f'{n} {q}')\n        base_d = 100000 + (seed % 1000)\n        points = [1, n // 2, n]\n        for i in range(q):\n            if i % 100 == 99:\n                lines.append(f'2 1 {n}')\n            else:\n                p = points[i % 3]\n                lines.append(f'1 {p} {p} {base_d}')\n    elif mode == 'full':\n        n = 200000\n        q = 200000\n        lines.append(f'{n} {q}')\n        base_d = 123456 + (seed % 1000)\n        intervals = [(1, n), (1, n // 2), (n // 2 + 1, n), (100, 199900), (2, n - 1)]\n        for i in range(q):\n            if i % 500 == 499:\n                lines.append(f'2 1 {n}')\n            else:\n                l, r = intervals[i % len(intervals)]\n                lines.append(f'1 {l} {r} {base_d}')\n    elif mode == 'edge_max':\n        n = 200000\n        q = 200000\n        lines.append(f'{n} {q}')\n        d = 987654321\n        for i in range(q):\n            if i % 500 == 499:\n                lines.append(f'2 1 {n}')\n            else:\n                lines.append(f'1 1 {n} {d}')\n    elif mode == 'edge_alt':\n        n = 200000\n        q = 200000\n        lines.append(f'{n} {q}')\n        d = MOD - 1\n        for i in range(q):\n            if i % 500 == 499:\n                lines.append(f'2 1 {n}')\n            else:\n                lines.append(f'1 1 {n} {d}')\n    else:\n        raise ValueError('unknown mode: ' + mode)\n    return '\\n'.join(lines) + '\\n'\n\nif __name__ == '__main__':\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    sys.stdout.write(gen(mode, seed))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "small",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "edge_min",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "zero_d",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "zero_d",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "point",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "point",
+              "302"
+            ]
+          },
+          {
+            "args": [
+              "point",
+              "303"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "full",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "edge_max",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "edge_alt",
+              "404"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：暴力模拟（部分分）",
+        "time_complexity": "O(nq)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_01_loop",
+          "p1_02_array"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nconst long long MOD = 1000000007LL;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> a(n + 1, 0);\n    for (int t = 0; t < q; ++t) {\n        int op, l, r;\n        cin >> op >> l >> r;\n        if (op == 1) {\n            long long d;\n            cin >> d;\n            for (int i = l; i <= r; ++i) {\n                long long add = d * (long long)(i - l + 1) % MOD;\n                a[i] = (a[i] + add) % MOD;\n            }\n        } else {\n            long long sum = 0;\n            for (int i = l; i <= r; ++i) {\n                sum += a[i];\n                if (sum >= MOD) sum -= MOD;\n            }\n            cout << sum % MOD << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "维护一个初始全为 0 的序列，支持区间加等差数列（首项为 d，公差为 d）以及区间求和查询，答案对 1e9+7 取模。",
+          "brute_force_bottleneck": "直接按题意逐位置修改与累加，单次操作 O(n)，总复杂度 O(nq)，在 n,q 达到 2e5 时必然超时，只能通过 n,q <= 2000 的子任务。",
+          "core_insight_walkthrough": "暴力做法无需任何数据结构，直接模拟即可。对于小规模数据完全正确，是验证题意与对拍的基础实现。",
+          "pitfalls": [
+            "累加时注意取模，避免 long long 溢出；d 可达 1e9，乘以长度 2e5 后约 2e14，仍在 long long 范围内，但多次累加需及时取模。",
+            "下标从 1 开始，等差数列第 i 项为 d*(i-l+1)，不要写成 d*(i-l)。"
+          ],
+          "annotated_code_notes": "使用 vector 存储序列，修改操作直接循环区间内每个位置累加 d*(i-l+1)，查询操作循环求和并取模。",
+          "pattern_mantra": "小数据直接模拟，先拿部分分再想优化。"
+        }
+      },
+      {
+        "approach_name": "解法二：线段树维护区间和与等差懒标记（正解）",
+        "time_complexity": "O((n+q) log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 3",
+        "required_node_codes": [
+          "p3_05_segment_tree_core",
+          "p3_04_lazy_propagation"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <iostream>\n#include <vector>\nusing namespace std;\n\nconst long long MOD = 1000000007LL;\n\nstruct SegTree {\n    int n;\n    vector<long long> sum, lazyA, lazyD;\n\n    SegTree(int n_) : n(n_), sum(4 * n_ + 5, 0), lazyA(4 * n_ + 5, 0), lazyD(4 * n_ + 5, 0) {}\n\n    void apply(int node, int l, int r, long long a, long long d) {\n        long long len = r - l + 1;\n        long long pairs = (long long)len * (len - 1) / 2 % MOD;\n        long long add = (a % MOD) * (len % MOD) % MOD;\n        add = (add + (d % MOD) * pairs) % MOD;\n        sum[node] = (sum[node] + add) % MOD;\n        lazyA[node] = (lazyA[node] + a) % MOD;\n        lazyD[node] = (lazyD[node] + d) % MOD;\n    }\n\n    void push(int node, int l, int r) {\n        if (lazyA[node] == 0 && lazyD[node] == 0) return;\n        int mid = (l + r) >> 1;\n        long long a = lazyA[node];\n        long long d = lazyD[node];\n        apply(node << 1, l, mid, a, d);\n        long long aRight = (a + d * ((mid - l + 1) % MOD)) % MOD;\n        apply(node << 1 | 1, mid + 1, r, aRight, d);\n        lazyA[node] = 0;\n        lazyD[node] = 0;\n    }\n\n    void update(int node, int l, int r, int ql, int qr, long long d) {\n        if (ql <= l && r <= qr) {\n            long long a = d * ((l - ql + 1) % MOD) % MOD;\n            apply(node, l, r, a, d);\n            return;\n        }\n        push(node, l, r);\n        int mid = (l + r) >> 1;\n        if (ql <= mid) update(node << 1, l, mid, ql, qr, d);\n        if (qr > mid) update(node << 1 | 1, mid + 1, r, ql, qr, d);\n        sum[node] = (sum[node << 1] + sum[node << 1 | 1]) % MOD;\n    }\n\n    long long query(int node, int l, int r, int ql, int qr) {\n        if (ql <= l && r <= qr) return sum[node];\n        push(node, l, r);\n        int mid = (l + r) >> 1;\n        long long res = 0;\n        if (ql <= mid) res = (res + query(node << 1, l, mid, ql, qr)) % MOD;\n        if (qr > mid) res = (res + query(node << 1 | 1, mid + 1, r, ql, qr)) % MOD;\n        return res;\n    }\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    SegTree st(n);\n    for (int i = 0; i < q; ++i) {\n        int op, l, r;\n        cin >> op >> l >> r;\n        if (op == 1) {\n            long long d;\n            cin >> d;\n            st.update(1, 1, n, l, r, d % MOD);\n        } else {\n            cout << st.query(1, 1, n, l, r) % MOD << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "需要维护初始全为 0 的序列，支持区间加等差数列和区间求和，数据规模为 2e5，必须使用对数级数据结构。",
+          "brute_force_bottleneck": "暴力逐位置修改与查询是 O(nq)，在 2e5 规模下不可接受。核心瓶颈在于如何快速整体加上一个等差数列并维护区间和。",
+          "core_insight_walkthrough": "线段树节点维护区间和。对于区间加等差数列，节点需要记录两个懒标记：首项 a 和公差 d。若节点长度为 len，则该节点区间和增加 len*a + d*len*(len-1)/2。下传时，左子区间首项仍为 a，右子区间首项为 a + d*左子长度。区间修改完全覆盖时，根据当前节点左端点与查询左端点 ql 的距离计算首项 a = d*(l-ql+1)。查询时正常下传并合并答案。",
+          "pitfalls": [
+            "len*(len-1)/2 需要先乘后除，避免整数除法顺序错误；len <= 2e5 时乘积在 long long 内安全。",
+            "下传右子区间首项必须加上左子区间长度乘以公差，不能直接使用原首项。",
+            "查询部分覆盖时必须先 push，否则子节点区间和未包含父节点懒标记。"
+          ],
+          "annotated_code_notes": "SegTree 结构体中 sum 为区间和，lazyA 为对应区间首项，lazyD 为公差。apply 负责更新区间和与懒标记，push 负责下传，update 负责区间修改，query 负责区间查询。",
+          "pattern_mantra": "等差修改拆首项公差，区间和公式别写差；下传右子加左长乘公差，查询前先推懒标记。"
+        }
+      }
+    ]
+  }
+]
