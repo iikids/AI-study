@@ -1,0 +1,395 @@
+[
+  {
+    "code": "V7EXM_GAP_P4_007",
+    "pid": "V7EXM_GAP_P4_007",
+    "slug": "v7exm-gap-p4-007",
+    "source_uid": "v7_gap:v7exm_gap_p4_007",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p4",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 4,
+    "node_code": "p4_02_sqrt_mo",
+    "secondary_node_codes": [
+      "p4_01_block_decomp"
+    ],
+    "difficulty_rating": 2150,
+    "difficulty_tier": "S",
+    "tags": [
+      "分块",
+      "二分",
+      "区间加",
+      "区间计数"
+    ],
+    "title": "序列分块与区间加计数",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的整数序列 $a_1, a_2, \\dots, a_n$，初始时所有元素均为 $0$。你需要支持以下两种操作，共 $m$ 次：\n\n1. `1 l r x`：将区间 $[l, r]$ 内的每个元素都加上整数 $x$。\n2. `2 l r x`：询问区间 $[l, r]$ 内有多少个元素的值**严格小于** $x$。\n\n## 输入格式\n\n第一行包含两个整数 $n, m$，分别表示序列长度与操作次数。\n\n接下来 $m$ 行，每行包含四个整数 $op, l, r, x$，表示一次操作。其中 $op \\in \\{1, 2\\}$。\n\n## 输出格式\n\n对于每个 $op = 2$ 的操作，输出一行一个整数，表示区间 $[l, r]$ 内严格小于 $x$ 的元素个数。\n\n## 数据范围\n\n- 对于所有数据：$1 \\le n, m \\le 10^5$，$1 \\le l \\le r \\le n$，$-10^9 \\le x \\le 10^9$。\n- 保证任意时刻序列中每个元素的值都在 $[-10^{15}, 10^{15}]$ 范围内。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n, m \\le 2000$ |\n| 2 | 25 | 所有操作均为询问（$op = 2$） |\n| 3 | 25 | 所有修改操作的 $x = 1$，且询问操作的 $x \\in \\{0, 1\\}$ |\n| 4 | 30 | 无特殊限制 |",
+    "samples": [
+      {
+        "input": "5 5\n1 1 3 2\n2 1 5 1\n1 2 4 3\n2 1 5 5\n2 2 3 5\n",
+        "output": "2\n3\n0\n"
+      },
+      {
+        "input": "3 4\n2 1 3 0\n1 1 3 -5\n2 1 3 -4\n2 1 3 -5\n",
+        "output": "0\n3\n0\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef build(n, m, mode, seed):\n    rng = random.Random(seed)\n    lines = [f\"{n} {m}\"]\n    if mode == \"small\":\n        for _ in range(m):\n            op = rng.randint(1, 2)\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            x = rng.randint(-3, 3)\n            lines.append(f\"{op} {l} {r} {x}\")\n        return \"\\n\".join(lines) + \"\\n\"\n    if mode == \"edge_max\":\n        for i in range(m):\n            if i % 2 == 0:\n                lines.append(f\"1 1 {n} 10000000\")\n            else:\n                lines.append(f\"2 1 {n} -10000000\")\n        return \"\\n\".join(lines) + \"\\n\"\n    if mode == \"full_rand_mid\":\n        for _ in range(m):\n            op = rng.randint(1, 2)\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            x = rng.randint(-1000000, 1000000)\n            lines.append(f\"{op} {l} {r} {x}\")\n        return \"\\n\".join(lines) + \"\\n\"\n    period = 60\n    tmpl = []\n    for i in range(period):\n        if mode == \"query_only\":\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            x = rng.randint(-3, 3)\n            tmpl.append(f\"2 {l} {r} {x}\")\n        elif mode == \"unit_add\":\n            op = rng.randint(1, 2)\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            if op == 1:\n                x = 1\n            else:\n                x = rng.randint(0, 1)\n            tmpl.append(f\"{op} {l} {r} {x}\")\n        elif mode == \"full_alt\":\n            op = 1 if i % 2 == 0 else 2\n            l = rng.randint(1, n)\n            r = rng.randint(l, n)\n            x = rng.choice([-1000000000, -1000000, -1, 0, 1, 1000000, 1000000000])\n            tmpl.append(f\"{op} {l} {r} {x}\")\n        elif mode == \"full_wide\":\n            op = 1 if i % 2 == 0 else 2\n            l = rng.randint(1, max(1, n // 10))\n            r = rng.randint(max(l, n - n // 10), n)\n            x = rng.choice([-1000000000, -1000, 0, 1000, 1000000000])\n            tmpl.append(f\"{op} {l} {r} {x}\")\n        else:\n            raise ValueError(\"unknown mode\")\n    for i in range(m):\n        lines.append(tmpl[i % period])\n    return \"\\n\".join(lines) + \"\\n\"\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    if mode == \"edge_min\":\n        sys.stdout.write(\"1 1\\n2 1 1 0\\n\")\n        return\n    if mode == \"small\":\n        sys.stdout.write(build(1500, 1500, mode, seed))\n        return\n    if mode == \"full_rand_mid\":\n        sys.stdout.write(build(100000, 6000, mode, seed))\n        return\n    if mode == \"edge_max\":\n        sys.stdout.write(build(100000, 100000, mode, seed))\n        return\n    sys.stdout.write(build(100000, 50000, mode, seed))\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "query_only",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "query_only",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "unit_add",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "unit_add",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full_rand_mid",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "full_alt",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "full_wide",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "edge_max",
+              "404"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：分块 + 块内排序二分（正解）",
+        "time_complexity": "O((n + m) sqrt(n) log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_01_block_decomp",
+          "p4_02_sqrt_mo"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXN = 100005;\nconst int BS = 450;\n\nint n, m;\nlong long a[MAXN];\nlong long lazy[MAXN];\nint blk[MAXN];\nvector<long long> sorted_blk[MAXN];\nint num_blocks;\n\nvoid rebuild(int b) {\n    int L = b * BS + 1;\n    int R = min(n, (b + 1) * BS);\n    sorted_blk[b].clear();\n    for (int i = L; i <= R; ++i) sorted_blk[b].push_back(a[i]);\n    sort(sorted_blk[b].begin(), sorted_blk[b].end());\n}\n\nvoid range_add(int l, int r, long long x) {\n    int bl = blk[l], br = blk[r];\n    if (bl == br) {\n        for (int i = l; i <= r; ++i) a[i] += x;\n        rebuild(bl);\n        return;\n    }\n    int leftEnd = min(n, (bl + 1) * BS);\n    for (int i = l; i <= leftEnd; ++i) a[i] += x;\n    rebuild(bl);\n    int rightStart = br * BS + 1;\n    for (int i = rightStart; i <= r; ++i) a[i] += x;\n    rebuild(br);\n    for (int b = bl + 1; b < br; ++b) lazy[b] += x;\n}\n\nint range_count(int l, int r, long long x) {\n    int bl = blk[l], br = blk[r];\n    int ans = 0;\n    if (bl == br) {\n        for (int i = l; i <= r; ++i)\n            if (a[i] + lazy[bl] < x) ++ans;\n        return ans;\n    }\n    int leftEnd = min(n, (bl + 1) * BS);\n    for (int i = l; i <= leftEnd; ++i)\n        if (a[i] + lazy[bl] < x) ++ans;\n    int rightStart = br * BS + 1;\n    for (int i = rightStart; i <= r; ++i)\n        if (a[i] + lazy[br] < x) ++ans;\n    for (int b = bl + 1; b < br; ++b) {\n        long long need = x - lazy[b];\n        ans += (int)(lower_bound(sorted_blk[b].begin(), sorted_blk[b].end(), need) - sorted_blk[b].begin());\n    }\n    return ans;\n}\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    cin >> n >> m;\n    num_blocks = (n + BS - 1) / BS;\n    for (int i = 1; i <= n; ++i) {\n        blk[i] = (i - 1) / BS;\n        a[i] = 0;\n        lazy[blk[i]] = 0;\n    }\n    for (int b = 0; b < num_blocks; ++b) rebuild(b);\n    for (int i = 0; i < m; ++i) {\n        int op, l, r;\n        long long x;\n        cin >> op >> l >> r >> x;\n        if (op == 1) range_add(l, r, x);\n        else cout << range_count(l, r, x) << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "维护一个初始全 0 的序列，支持区间加与区间内严格小于 x 的元素个数查询。",
+          "brute_force_bottleneck": "直接暴力修改与统计每次 O(n)，总复杂度 O(nm)，在 n,m 较大时超时。",
+          "core_insight_walkthrough": "将序列按块大小 B 分块。每块维护整体加法标记 lazy 与块内元素排序后的数组。区间加时整块只改 lazy，边界块暴力修改后重建排序数组；查询时整块用二分在排序数组中统计小于 x-lazy 的个数，边界块暴力计数。复杂度 O((n+m)sqrt(n)logn)。",
+          "pitfalls": [
+            "边界块修改后必须重建块内排序数组，否则后续二分查询错误。",
+            "查询整块时阈值应为 x - lazy[b]，注意使用 long long 避免溢出。",
+            "块大小需适中，过小会导致整块数量过多，过大则边界暴力变慢。"
+          ],
+          "annotated_code_notes": "blk[i] 记录元素所属块，rebuild 重建块内排序数组，range_add 与 range_count 分别处理整块与边界块。",
+          "pattern_mantra": "分块加标记，排序二分查，边界暴力扫，整块懒更新。"
+        }
+      },
+      {
+        "approach_name": "解法二：直接暴力部分分（小数据 AC）",
+        "time_complexity": "O(nm)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_01_basic_loop"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nconst int MAXN = 100005;\nlong long a[MAXN];\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m;\n    cin >> n >> m;\n    for (int i = 1; i <= n; ++i) a[i] = 0;\n    for (int i = 0; i < m; ++i) {\n        int op, l, r;\n        long long x;\n        cin >> op >> l >> r >> x;\n        if (op == 1) {\n            for (int j = l; j <= r; ++j) a[j] += x;\n        } else {\n            int cnt = 0;\n            for (int j = l; j <= r; ++j) {\n                if (a[j] < x) ++cnt;\n            }\n            cout << cnt << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "维护初始全 0 的序列，支持区间加与区间内严格小于 x 的元素个数查询。",
+          "brute_force_bottleneck": "每次修改与查询都直接遍历区间，单次 O(n)，总复杂度 O(nm)。在小数据上可通过，但大数据必然超时。",
+          "core_insight_walkthrough": "直接按题意模拟：修改操作遍历区间逐元素加，查询操作遍历区间逐元素判断是否小于 x 并计数。",
+          "pitfalls": [
+            "元素值可能超过 int 范围，必须使用 long long。",
+            "查询条件是严格小于，不能写成小于等于。"
+          ],
+          "annotated_code_notes": "代码使用数组直接维护序列，修改与查询均暴力循环。",
+          "pattern_mantra": "小数据直接模拟，大数据必超时，注意 long long 防溢出。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7EXM_GAP_P4_008",
+    "pid": "V7EXM_GAP_P4_008",
+    "slug": "v7exm-gap-p4-008",
+    "source_uid": "v7_gap:v7exm_gap_p4_008",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_exam_p4",
+    "exam_reserved": true,
+    "pool": "exam_reserved",
+    "target_phase": 4,
+    "node_code": "p4_02_sqrt_mo",
+    "secondary_node_codes": [
+      "p4_01_block_decomp",
+      "p3_05_prefix_sum"
+    ],
+    "difficulty_rating": 2280,
+    "difficulty_tier": "S",
+    "tags": [
+      "分块",
+      "莫队",
+      "带修莫队",
+      "离线算法"
+    ],
+    "title": "彩带染色与区间异色",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n一条彩带上有 $n$ 个格子，从左到右编号为 $1$ 到 $n$，每个格子初始被染成某种颜色，颜色用 $1$ 到 $C$ 之间的整数表示。\n\n接下来会发生 $q$ 次操作，操作分为两种：\n\n- `1 p c`：把第 $p$ 个格子的颜色改为 $c$；\n- `2 l r`：询问区间 $[l, r]$ 内**不同颜色**的种数。\n\n请你按顺序处理所有操作，对每次询问输出答案。\n\n## 输入格式\n\n第一行三个整数 $n, q, C$，分别表示格子数、操作数与颜色总数。\n\n第二行 $n$ 个整数 $a_1, a_2, \\dots, a_n$，表示初始颜色。\n\n接下来 $q$ 行，每行三个整数，格式为 `1 p c` 或 `2 l r`，含义如上所述。\n\n## 输出格式\n\n对每个 `2 l r` 询问，输出一行一个整数，表示区间 $[l, r]$ 内不同颜色的种数。\n\n## 数据范围\n\n- $1 \\le n \\le 10^5$，$1 \\le q \\le 10^5$，$1 \\le C \\le 10^5$。\n- $1 \\le a_i, c \\le C$，$1 \\le p \\le n$，$1 \\le l \\le r \\le n$。\n- 保证至少存在一次询问。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n, q \\le 1000$ |\n| 2 | 25 | 不存在修改操作（$q$ 次操作全为询问） |\n| 3 | 25 | 修改次数 $\\le 100$ |\n| 4 | 30 | 无特殊限制 |",
+    "samples": [
+      {
+        "input": "5 4 3\n1 2 1 3 2\n2 1 5\n1 2 3\n2 1 5\n2 2 4\n",
+        "output": "3\n3\n2\n"
+      },
+      {
+        "input": "4 3 4\n1 1 2 2\n2 1 4\n1 3 4\n2 1 4\n",
+        "output": "2\n3\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen_small(rnd):\n    n = rnd.randint(1, 60)\n    q = rnd.randint(1, 60)\n    C = rnd.randint(1, 8)\n    a = [rnd.randint(1, C) for _ in range(n)]\n    ops = []\n    for _ in range(q):\n        if rnd.random() < 0.5:\n            ops.append((1, rnd.randint(1, n), rnd.randint(1, C)))\n        else:\n            l = rnd.randint(1, n)\n            r = rnd.randint(l, n)\n            ops.append((2, l, r))\n    if not any(o[0] == 2 for o in ops):\n        ops[-1] = (2, 1, n)\n    return n, q, C, a, ops\n\n\ndef gen_big(rnd, n=100000, q=30000, C=1000, period=97, tmpl_len=53,\n            upd_frac=0.35, long_frac=0.95, jitter=120, few=0, palette_hi=97):\n    palette = rnd.sample(range(1, palette_hi + 1), period)\n    a = [palette[i % period] for i in range(n)]\n\n    tmpl = []\n    n_upd = int(round(tmpl_len * upd_frac))\n    ui = 0\n    for i in range(tmpl_len):\n        if ui < n_upd:\n            tmpl.append((1, rnd.randint(1, n), rnd.choice(palette)))\n            ui += 1\n        else:\n            if rnd.random() < long_frac:\n                l = rnd.randint(1, 20)\n                r = rnd.randint(max(l + 1, n - 19), n)\n            else:\n                l = rnd.randint(1, n)\n                r = min(n, l + rnd.randint(0, 250))\n            tmpl.append((2, l, r))\n    if not any(o[0] == 2 for o in tmpl):\n        tmpl[-1] = (2, 1, n)\n\n    ops = [tmpl[i % tmpl_len] for i in range(q)]\n\n    for _ in range(jitter):\n        p = rnd.randint(0, q - 1)\n        if rnd.random() < 0.4:\n            ops[p] = (1, rnd.randint(1, n), rnd.choice(palette))\n        else:\n            l = rnd.randint(1, n)\n            r = min(n, l + rnd.randint(0, 400))\n            ops[p] = (2, l, r)\n\n    for _ in range(few):\n        p = rnd.randint(0, q - 1)\n        ops[p] = (1, rnd.randint(1, n), rnd.choice(palette))\n\n    if not any(o[0] == 2 for o in ops):\n        ops[-1] = (2, 1, n)\n    return n, q, C, a, ops\n\n\ndef gen(mode, seed):\n    rnd = random.Random(seed)\n    if mode == \"small\":\n        return gen_small(rnd)\n    if mode == \"no_update\":\n        return gen_big(rnd, upd_frac=0.0, long_frac=0.95, jitter=100)\n    if mode == \"few_update\":\n        return gen_big(rnd, upd_frac=0.0, long_frac=0.95, jitter=100, few=100)\n    if mode == \"full\":\n        return gen_big(rnd, upd_frac=0.35, long_frac=0.9, jitter=150)\n    if mode == \"full_fewcolor\":\n        return gen_big(rnd, C=5, period=5, palette_hi=5, upd_frac=0.35,\n                       long_frac=0.9, jitter=150)\n    if mode == \"full_long\":\n        return gen_big(rnd, upd_frac=0.3, long_frac=1.0, jitter=80)\n    if mode == \"full_bigcolor\":\n        return gen_big(rnd, C=100000, palette_hi=100000, upd_frac=0.35,\n                       long_frac=0.9, jitter=120)\n    raise ValueError(\"unknown mode\")\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    n, q, C, a, ops = gen(mode, seed)\n    out = [f\"{n} {q} {C}\", \" \".join(map(str, a))]\n    for o in ops:\n        out.append(f\"{o[0]} {o[1]} {o[2]}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "small",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "102"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "no_update",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "no_update",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "few_update",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "few_update",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 30,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "full",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "full_fewcolor",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "full_bigcolor",
+              "404"
+            ]
+          },
+          {
+            "args": [
+              "full_long",
+              "405"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：带修莫队（三维分块，块长 N^{2/3}）",
+        "time_complexity": "O((N+Q) * N^{2/3})",
+        "space_complexity": "O(N + Q + C)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_02_sqrt_mo"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct Query {\n    int l, r, t, id;\n};\n\nstruct Change {\n    int pos, oldc, newc;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q, C;\n    if (!(cin >> n >> q >> C)) return 0;\n\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    vector<Query> qs;\n    vector<Change> cs;\n    vector<int> cur = a;\n    int cntq = 0;\n\n    for (int i = 0; i < q; ++i) {\n        int op, x, y;\n        cin >> op >> x >> y;\n        if (op == 1) {\n            cs.push_back({x, cur[x], y});\n            cur[x] = y;\n        } else {\n            qs.push_back({x, y, (int)cs.size(), cntq++});\n        }\n    }\n\n    int B = max(1, (int)pow((double)n, 2.0 / 3.0));\n\n    sort(qs.begin(), qs.end(), [&](const Query &A, const Query &Bq) {\n        int ba = A.l / B, bb = Bq.l / B;\n        if (ba != bb) return ba < bb;\n        int ra = A.r / B, rb = Bq.r / B;\n        if (ra != rb) return (ba & 1) ? (ra > rb) : (ra < rb);\n        return (ra & 1) ? (A.t > Bq.t) : (A.t < Bq.t);\n    });\n\n    vector<int> occ(C + 1, 0);\n    vector<int> ans(cntq, 0);\n    int L = 1, R = 0, T = 0, distinct = 0;\n\n    for (const Query &qu : qs) {\n        while (T < qu.t) {\n            const Change &c = cs[T];\n            if (L <= c.pos && c.pos <= R) {\n                if (--occ[a[c.pos]] == 0) --distinct;\n                a[c.pos] = c.newc;\n                if (occ[a[c.pos]]++ == 0) ++distinct;\n            } else {\n                a[c.pos] = c.newc;\n            }\n            ++T;\n        }\n        while (T > qu.t) {\n            --T;\n            const Change &c = cs[T];\n            if (L <= c.pos && c.pos <= R) {\n                if (--occ[a[c.pos]] == 0) --distinct;\n                a[c.pos] = c.oldc;\n                if (occ[a[c.pos]]++ == 0) ++distinct;\n            } else {\n                a[c.pos] = c.oldc;\n            }\n        }\n        while (L > qu.l) {\n            --L;\n            if (occ[a[L]]++ == 0) ++distinct;\n        }\n        while (R < qu.r) {\n            ++R;\n            if (occ[a[R]]++ == 0) ++distinct;\n        }\n        while (L < qu.l) {\n            if (--occ[a[L]] == 0) --distinct;\n            ++L;\n        }\n        while (R > qu.r) {\n            if (--occ[a[R]] == 0) --distinct;\n            --R;\n        }\n        ans[qu.id] = distinct;\n    }\n\n    for (int i = 0; i < cntq; ++i) cout << ans[i] << '\\n';\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "给定长度为 n 的颜色数组，支持单点改色与区间内不同颜色种数两类操作，需要按顺序回答每次询问。离线处理时，可以把每次询问看作一个三维状态 (l, r, t)，其中 t 表示这次询问发生前已经执行了多少次修改。",
+          "brute_force_bottleneck": "最朴素的写法是每次询问直接从 l 扫到 r 统计颜色种数，单次 O(n)，总复杂度 O(nq)，在 n, q 达 10^5 时约 10^10 量级必然超时；而普通莫队只能处理一维静态序列，无法应答穿插的修改，必须把时间维也纳入考虑。",
+          "core_insight_walkthrough": "第一，离线预处理：把每个修改记成一条变化记录 Change{pos, oldc, newc}（其中 oldc 通过维护一份『当前颜色』副本在预处理阶段得到），并把每条询问记成 (l, r, t, id)，t 为该询问之前已出现的修改条数。第二，把三维状态排序：以块长 B = n^{2/3} 对 l 分块，块内按 r 分块，块内再按 t 升序，并配合奇偶性优化（奇数块反向），使得 (L, R, T) 三个指针的总移动次数为 O(n^{5/3}) 级别。第三，维护即可：区间指针移动时按颜色计数数组 occ 增减，若某颜色计数从 0 变 1 则 distinct++，从 1 变 0 则 distinct--；时间指针前移时『应用』一次修改，若修改位置落在当前 [L, R] 内，就先删掉该位置对 distinct 的贡献再改色再加回，否则只改数组。第四，按排序顺序依次回答并回填到 ans[id]。",
+          "pitfalls": [
+            "修改位置必须判断是否落在当前区间 [L, R] 内：只有在区间内才需要更新 distinct，否则直接改数组即可，否则会多减/多加。",
+            "回退修改时必须恢复到记录下来的 oldc，而不是对新旧颜色做对称处理；oldc 要在离线预处理时用一份『预言数组』提前算好。",
+            "块长必须取 n^{2/3}（n 与 q 同量级时），若误用普通莫队的 n^{1/2}，时间维的移动代价会退化到 O(n^2)。",
+            "颜色计数字典必须按颜色上界 C 开数组（或离散化），不能用 n 作为大小，否则题目中颜色编号大于 n 时会越界。",
+            "指针调整顺序并不影响正确性，但初始化时区间为空（L = 1, R = 0），必须保证不会访问 a[0]。"
+          ],
+          "annotated_code_notes": "代码分三段：第一段读入并离线拆分操作，用 cur 数组模拟出每条修改的 oldc；第二段用 B = n^{2/3} 作为块长，按 (l 块, r 块, t) 排序，r 块与 t 按块号奇偶交替方向以减小常数；第三段是主循环，先用四个 while 调整 L、R，再用两个 while 调整 T（前移应用 newc，后移恢复 oldc），最后把 distinct 写入答案。注意修改应用与回退在代码里是镜像结构。",
+          "pattern_mantra": "带修改先拆时间轴，三维排序块长 N 三分之二，指针动时判区间，回退记得恢复旧值。"
+        }
+      },
+      {
+        "approach_name": "解法二：逐次扫描暴力（部分分）",
+        "time_complexity": "O(nq)",
+        "space_complexity": "O(n + C)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p1_04_array_loop"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q, C;\n    if (!(cin >> n >> q >> C)) return 0;\n\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    vector<int> vis(C + 1, 0);\n    int stamp = 0;\n\n    for (int i = 0; i < q; ++i) {\n        int op, x, y;\n        cin >> op >> x >> y;\n        if (op == 1) {\n            a[x] = y;\n        } else {\n            ++stamp;\n            int distinct = 0;\n            for (int j = x; j <= y; ++j) {\n                if (vis[a[j]] != stamp) {\n                    vis[a[j]] = stamp;\n                    ++distinct;\n                }\n            }\n            cout << distinct << '\\n';\n        }\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "只需要在线地模拟每一步操作：修改就是对数组的 O(1) 赋值；询问则暴力扫一遍 [l, r]，统计不同颜色个数。",
+          "brute_force_bottleneck": "单次询问 O(r - l + 1)，最坏情况总复杂度 O(nq)，在 n = q = 10^5 时约 10^10 次循环，远远超出 1 秒时限；但它逻辑简单、无特殊技巧，足以通过 n, q ≤ 1000 的小规模子任务。",
+          "core_insight_walkthrough": "用一个时间戳数组 vis 代替每次清空：第 k 次询问时把访问过的颜色打上标记 stamp = k，扫描区间时若 vis[a[j]] != stamp 则说明这是本区间第一次遇到该颜色，distinct 加一。这样单次询问不需要清空整个颜色数组，把常数压到最低，保证在 O(nq) 的量级下尽可能快。",
+          "pitfalls": [
+            "时间戳 stamp 每次询问递增，最多 q ≤ 10^5，用 int 完全够用，但绝不能忘记在扫描前自增。",
+            "vis 数组大小必须是 C + 1，若按 n 开则颜色编号超过 n 时会越界。",
+            "修改操作不需要任何区间信息，直接覆盖数组即可，切勿误加离散化之类的多余步骤。"
+          ],
+          "annotated_code_notes": "代码只有 40 行：读入后按操作类型分支，询问时用时间戳法扫一遍 [l, r]。这是最直观的实现，作为小数据子任务的参考解与对拍基准。",
+          "pattern_mantra": "数据小就老实扫，时间戳避免清空表，先拿小分再想优化。"
+        }
+      }
+    ]
+  }
+]

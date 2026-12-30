@@ -72,15 +72,16 @@ AUTHOR_SYSTEM_PROMPT = """你是中国 OI（信息学奥赛，CCF GESP / CSP-J /
    - `content_md` 必须为规范中文 Markdown（严禁任何 raw HTML 标签或 `&nbsp;/&lt;/&gt;` 实体，严禁未翻译英文段落），且必须依次包含：`## 题目描述`、`## 输入格式`、`## 输出格式`、`## 数据范围`（内含清晰的 Subtask 分值表，各 Subtask 分值之和严格等于 100）。
    - 严禁抄袭 AcWing/Codeforces 原题，必须是干净独立的原创/经典模型重构题。
 2. **样例与多 Subtask Python 数据生成器**：
-   - `samples` 至少 2 组非空合法样例（输入输出均以 `\n` 结尾，且所有 AC 解法在样例上必须 100% 精确一致！）。
+   - `samples` 至少 2 组非空合法样例（输入输出均以 `\n` 结尾，且所有 AC 解法在样例上必须 100% 精确一致！）。**样例 `samples` 务必保持极简小规模（如 $n \\le 5$）方便 100% 精确手算核对，所有中等与极限大压力全放在 `testdata_generator` 的 `subtasks` 里！**
    - `testdata_generator` 为纯 Python 3 标准库脚本（仅用 `sys`, `random`, `math`, `collections` 等标准库），从 `sys.argv[1]` 读取模式名 `mode`、从 `sys.argv[2]` 读取整型随机种子 `seed`，向 `sys.stdout` 输出合法单组测试输入。
    - `subtasks` 包含 3–4 个子任务，总分严格为 `100`，总测试点数为 **10–12 组**（每个 case 为 `{"args": ["<mode>", "<seed>"]}`）。
    - **极简压缩红线**：全部测试点的 `.in/.out` 经 ZIP DEFLATE 压缩后必须 **`<= 250 KB`**（推荐控制单点输入 `<= 400 KB` 或高可压缩构造，同时保留最小边界、特殊退化边界、溢出构造与卡掉暴力解的大规模数据！）。
    - **时间裕量**：所有 AC 解法在最重极限点上单核 C++17 `-O2` 必须 **`< 250 ms`**（保证 2 核云机 `< 0.5s` 稳过），严禁卡常！
-3. **高质量差异化多解（3–4 份 C++17 解法）**：
-   - 至少 **2 份算法/数据结构思路真正不同的全 AC 正解**（`expected_verdict: "AC"`, `expected_subtasks: [1, 2, ...]` 覆盖全部子任务）。
-   - 至少 **1 份教学暴力/部分分解**（`expected_verdict: "partial"`, `expected_subtasks: [1]` 或 `[1, 2]`），必须在小数据子任务精确 AC、在大数据子任务必然 TLE（严禁 WA 或 RE！）。
-   - 任意两份解法去注释后 C++ token 相似度必须 **`<= 0.88`**。
+3. **自然高质量解法（绝不硬凑伪多解！）**：
+   - **核心原则**：有多解的题目才写多解——对 Phase 3–5 算法/数据结构题，鼓励提供 **2–3 种真正不同思路/数据结构（如不同算法正解，或 `expected_verdict: "partial"` 教学暴力部分分 + 最优正解）**；对天然只适合 1 种或 2 种自然写法的题目（尤其是 Phase 0–1 语法基础题），请精写 **1–2 份极致清晰的高质量标程**，**严禁为了凑数编造变量改名或微调写法的雷同伪多解！**
+   - 至少 **1 份全 AC 最优正解**（`expected_verdict: "AC"`, `expected_subtasks: [1, 2, ...]` 覆盖全部子任务）。
+   - 若包含教学暴力/部分分解（`expected_verdict: "partial"`, `expected_subtasks: [1]` 或 `[1, 2]`），必须在声明的小数据子任务精确 AC、在大数据子任务必然 TLE（严禁 WA 或 RE！）。
+   - 只要给出了 `>= 2` 份解法，任意两份解法去注释后 C++ token 相似度必须 **`<= 0.88`**。
    - 每份代码严禁出现 `freopen`、`#include <regex>`、`system(`、未初始化变量、有符号整数溢出、数组越界、或 Linux LP64 `min(uint64_t, ULL)` 类型冲突。
    - 每份解法必须含完整非空中文 6 段解析 `six_part_analysis`：
      - `problem_breakdown`（题意拆解）
@@ -139,14 +140,19 @@ REVIEWER_SYSTEM_PROMPT = """你是一位极其严苛的 OI 竞赛独立终审官
 请逐题从以下 5 个维度严格审查，宁缺毋滥：
 1. **数学与题意严谨性**：题意描述、输入输出格式、数据范围、样例解释是否完全自洽无歧义，是否存在未声明的边界假设（如多解未指定输出规则、图连通性未声明、0/1 下标混用）。
 2. **数据生成器质量**：`testdata_generator` 是否严格遵守题面数据范围，是否包含最小边界、特殊退化点、溢出构造点，能否真实区分正解与暴力部分分。
-3. **多解真实性与正确性**：所有 AC 解法是否真正采用不同思路（非变量重命名克隆），是否存在仅靠弱数据侥幸通过的隐蔽 Bug（如 32 位溢出、未清空多测、浮点精度隐患、贪心反例）。
+3. **自然解法真实性与正确性**：遵循「自然多解、绝不硬凑」原则——若题目天然适合 1–2 种解法（如 P0 语法基础题），允许 1–2 份极致清晰标程；只要给出 `>= 2` 份解法，就必须真正采用不同思路（非变量重命名克隆），且所有解法均无隐蔽 Bug（如 32 位溢出、未清空多测、浮点精度隐患、贪心反例）。
 4. **难度与知识点对齐**：实际算法难度是否与声明的阶段（Phase 0/3/4/5）、目标评分及主知识点匹配。
 5. **原创与版权合规**：是否为干净原创/经典无版权冲突题目，无原站私密标记或 HTML 残留。
 
-请仅输出一个严格 JSON 对象（用 ```json ... ``` 包裹）：
+请仅输出一个严格 JSON 对象（用 ```json ... ``` 包裹），其中 `audit_notes` 按条简洁记录你对「数据强度 / 题意与边界一致性 / 多解差异与无雷同」的逐项核查结论：
 ```json
 {
   "verdict": "APPROVED",
+  "audit_notes": [
+    "数据强度：...",
+    "题意一致性：...",
+    "解法差异与正确性：..."
+  ],
   "issues": [],
   "summary": "简短中文终审评语"
 }
@@ -752,8 +758,9 @@ def call_deepseek_sync(
     messages: list[dict[str, str]],
     stats: SharedStats,
     deadline: datetime,
-    max_tokens: int = 20000,
+    max_tokens: int = 16384,
     timeout_s: float = 240.0,
+    disable_thinking: bool = True,
 ) -> tuple[str | None, str]:
     url = base_url.rstrip("/")
     if not url.endswith("/chat/completions"):
@@ -762,21 +769,36 @@ def call_deepseek_sync(
         "Content-Type": "application/json",
         "Authorization": f"Bearer {api_key}",
     }
+    cur_messages = list(messages)
+    cur_max_tokens = max_tokens
+    cur_disable_thinking = disable_thinking
+    allow_thinking_param = True
     body: dict[str, Any] = {
         "model": LOCKED_MODEL,
-        "messages": messages,
-        "max_tokens": max_tokens,
+        "messages": cur_messages,
+        "max_tokens": cur_max_tokens,
         "temperature": 0.3,
     }
     last_err = ""
+    fallback_retried = False
     with httpx.Client(timeout=httpx.Timeout(timeout_s, connect=10.0)) as client:
         for attempt in range(3):
             if datetime.now(BJ_TZ) >= deadline:
                 return None, "deadline_reached"
+            body["messages"] = cur_messages
+            body["max_tokens"] = cur_max_tokens
+            if cur_disable_thinking and allow_thinking_param:
+                body["thinking"] = {"type": "disabled"}
+            else:
+                body.pop("thinking", None)
             try:
                 resp = client.post(url, headers=headers, json=body)
-                if resp.status_code == 400 and "temperature" in body:
+                if resp.status_code in (400, 422) and "temperature" in body:
                     body.pop("temperature", None)
+                    resp = client.post(url, headers=headers, json=body)
+                if resp.status_code in (400, 422) and "thinking" in body:
+                    body.pop("thinking", None)
+                    allow_thinking_param = False
                     resp = client.post(url, headers=headers, json=body)
                 if resp.status_code in (429, 500, 502, 503, 504):
                     last_err = f"HTTP {resp.status_code}: {resp.text[:200]}"
@@ -787,10 +809,33 @@ def call_deepseek_sync(
                 data = resp.json()
                 stats.add_usage(data.get("usage") or {})
                 choices = data.get("choices") or []
-                msg = (choices[0].get("message") or {}) if choices else {}
+                choice0 = choices[0] if choices else {}
+                msg = choice0.get("message") or {}
+                finish_reason = str(choice0.get("finish_reason") or "").lower()
                 content = str(msg.get("content") or "").strip()
-                if not content:
-                    last_err = "empty response content"
+                reasoning = str(msg.get("reasoning_content") or "").strip()
+                if not content or finish_reason == "length":
+                    last_err = (
+                        f"truncated/empty content (finish_reason={finish_reason or 'unknown'}, "
+                        f"content_len={len(content)}, reasoning_len={len(reasoning)}, "
+                        f"thinking_disabled={cur_disable_thinking}, max_tokens={cur_max_tokens})"
+                    )
+                    print(f"  [deepseek warn] {last_err}", flush=True)
+                    if not fallback_retried:
+                        fallback_retried = True
+                        # Fall back to thinking:disabled so output is guaranteed complete & fast
+                        cur_disable_thinking = True
+                        cur_max_tokens = max(cur_max_tokens, 16384)
+                        cur_messages = [
+                            *messages,
+                            {
+                                "role": "user",
+                                "content": "请直接输出完整、合法的最终 JSON 对象（避免截断或空正文）。",
+                            },
+                        ]
+                        continue
+                    if content:
+                        return content, ""
                     time.sleep(1.0)
                     continue
                 return content, ""
@@ -804,9 +849,9 @@ def call_deepseek_sync(
 def build_author_prompt(spec: ProblemSpec) -> str:
     pool_desc = "0% CF 模考专属隔离题（exam_reserved）" if spec.exam_reserved else "公开题库训练精题（public）"
     partial_hint = (
-        "Phase 0 题目：2 份不同实现思路的全 AC 正解 + 1 份针对小数据的朴素枚举/逐次累加部分分解（或 3 份思路迥异的 AC 正解，确保 token 相似度 <= 0.88）。"
+        "Phase 0 语法基础题：按「自然多解」原则精写 1–2 份极致清晰的全 AC 标程即可（若确实有本质不同的自然写法可写 2 份，绝不为了凑数编造雷同伪多解！）。"
         if spec.phase == 0
-        else "至少 2 份不同算法/数据结构的全 AC 正解 + 1 份教学暴力/部分分解（`expected_verdict: 'partial'`, `expected_subtasks: [1]`，必须在 Subtask 1 精确 AC 并在最后大 Subtask 必然 TLE！）。"
+        else "按「自然多解」原则：优先给出 2–3 种真正不同算法/数据结构思路（如 2 份不同正解，或 1 份 `expected_verdict: 'partial'` 暴力部分分 + 1–2 份最优正解）；若某题天然只适合 1 种正解 + 1 份暴力部分分（或 1–2 种自然解法），切勿硬凑雷同伪多解（所有 `>=2` 份解法相似度必须 <= 0.88）。"
     )
     return (
         f"## 命题规格书\n"
@@ -842,15 +887,20 @@ def author_and_verify_single_problem(
     ]
 
     last_err = ""
+    use_deep_thinking = False
     for attempt in range(max_retries + 1):
         if datetime.now(BJ_TZ) >= deadline:
             return None, "deadline_reached"
+        # Attempt 0: fast mode (thinking disabled, 16384 tokens -> immediate g++ 4-gate);
+        # Verifier-failure retries: enable native deep thinking (32768 tokens, auto-fallback to disabled on length)
         content, api_err = call_deepseek_sync(
             base_url=base_url,
             api_key=api_key,
             messages=messages,
             stats=stats,
             deadline=deadline,
+            max_tokens=32768 if use_deep_thinking else 16384,
+            disable_thinking=not use_deep_thinking,
         )
         if not content:
             last_err = f"api_fail: {api_err}"
@@ -859,6 +909,7 @@ def author_and_verify_single_problem(
         parsed = extract_json_object(content)
         if not parsed:
             last_err = "output is not a valid JSON object"
+            use_deep_thinking = False
             messages.append({"role": "assistant", "content": content[:6000]})
             messages.append(
                 {
@@ -873,16 +924,17 @@ def author_and_verify_single_problem(
             check_statement_quality(item)
             + static_code_safety_check(item)
             + check_solutions_structure_and_diversity(
-                item, min_solutions=3, min_ac_solutions=2, max_code_sim=0.88
+                item, min_solutions=1, min_ac_solutions=1, max_code_sim=0.88
             )[0]
         )
         if pre_errs:
             last_err = " | ".join(pre_errs[:6])
+            use_deep_thinking = False
         else:
             vres = verify_single_coding_problem(
                 item,
-                min_solutions=3,
-                min_ac_solutions=2,
+                min_solutions=1,
+                min_ac_solutions=1,
                 min_cases=10,
                 max_zip_kb=250,
                 max_code_sim=0.88,
@@ -890,6 +942,8 @@ def author_and_verify_single_problem(
             if vres.get("ok"):
                 return item, ""
             last_err = " | ".join(str(e) for e in (vres.get("errors") or ["unknown verifier failure"])[:6])
+            # Real judge/g++ failure (CE/WA/TLE/ASan/ZIP): escalate to native deep thinking!
+            use_deep_thinking = True
 
         print(f"  [retry {attempt+1}/{max_retries}] {spec.code}: {last_err[:220]}", flush=True)
         if attempt < max_retries:
@@ -917,7 +971,9 @@ def run_cli_batch_verify(batch_path: Path, zip_out_dir: Path, vrep_path: Path) -
         "--zip-out-dir",
         str(zip_out_dir),
         "--min-solutions",
-        "3",
+        "1",
+        "--min-ac-solutions",
+        "1",
         "--min-cases",
         "10",
         "--max-zip-kb",
@@ -978,7 +1034,8 @@ def run_independent_reviewer(
         messages=messages,
         stats=stats,
         deadline=deadline,
-        max_tokens=8192,
+        max_tokens=4096,
+        disable_thinking=True,
     )
     if not content:
         return False, [f"reviewer_api_error: {err}"], ""
@@ -1159,7 +1216,7 @@ def check_manifest_integrity() -> dict[str, Any]:
 
 def parse_args() -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="V7.1 DeepSeek-Flash Local 142-Problem Gap Authoring Engine")
-    ap.add_argument("--workers", type=int, default=6, help="Concurrent shard worker threads.")
+    ap.add_argument("--workers", type=int, default=8, help="Concurrent shard worker threads.")
     ap.add_argument(
         "--deadline",
         default="2026-12-30T08:40:00+08:00",

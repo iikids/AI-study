@@ -1,0 +1,429 @@
+[
+  {
+    "code": "V7PUB_GAP_P4_009",
+    "pid": "V7PUB_GAP_P4_009",
+    "slug": "v7pub-gap-p4-009",
+    "source_uid": "v7_gap:v7pub_gap_p4_009",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_public_p4",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 4,
+    "node_code": "p4_02_sqrt_mo",
+    "secondary_node_codes": [
+      "p3_01_graph_basic"
+    ],
+    "difficulty_rating": 2100,
+    "difficulty_tier": "S",
+    "tags": [
+      "根号分治",
+      "图论",
+      "三元环计数",
+      "度数分治"
+    ],
+    "title": "星图三元环",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一张 $n$ 个点、$m$ 条边的无向简单图（无自环、无重边），点的编号为 $1 \\sim n$。\n\n定义一条边 $(u,v)$ 的**共同邻居数**为同时与 $u$ 和 $v$ 相邻的点的个数，记为 $c(u,v)$。\n\n现在有 $q$ 次询问，每次询问给出一个点 $x$，请你求出所有与 $x$ 相邻的边 $(x,y)$ 的共同邻居数之和，即\n\n$$\\mathrm{ans}(x)=\\sum_{y \\in N(x)} c(x,y)$$\n\n其中 $N(x)$ 表示与 $x$ 相邻的点集。\n\n## 输入格式\n\n第一行三个整数 $n,m,q$。\n\n接下来 $m$ 行，每行两个整数 $u,v$，表示一条无向边。\n\n接下来 $q$ 行，每行一个整数 $x$，表示一次询问。\n\n## 输出格式\n\n输出 $q$ 行，每行一个整数，表示对应询问的答案。\n\n## 数据范围\n\n对于全部数据：$1 \\le n \\le 10^5$，$0 \\le m \\le 2 \\times 10^5$，$1 \\le q \\le 10^5$，$1 \\le u,v,x \\le n$，保证图无自环、无重边。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 20 | $n \\le 200$，$m \\le 400$，$q \\le 200$ |\n| 2 | 20 | 图是一棵森林（$m \\le n-1$） |\n| 3 | 25 | 每个点的度数不超过 $20$ |\n| 4 | 35 | 无特殊限制 |",
+    "samples": [
+      {
+        "input": "4 4 2\n1 2\n2 3\n3 1\n3 4\n1\n3\n",
+        "output": "2\n2\n"
+      },
+      {
+        "input": "5 5 3\n1 2\n2 3\n3 1\n1 4\n4 5\n2\n4\n5\n",
+        "output": "2\n0\n0\n"
+      }
+    ],
+    "testdata_generator": "import sys\nimport random\n\n\ndef emit(n, edges, qs):\n    out = ['{} {} {}'.format(n, len(edges), len(qs))]\n    out.extend('{} {}'.format(u, v) for u, v in edges)\n    out.extend(str(x) for x in qs)\n    sys.stdout.write('\\n'.join(out) + '\\n')\n\n\ndef main():\n    mode = sys.argv[1]\n    seed = int(sys.argv[2])\n    rnd = random.Random(seed)\n    if mode == 'edge_min':\n        n = 1\n        edges = []\n        qs = [1]\n    elif mode == 'edge_small':\n        n = 6\n        all_e = [(i, j) for i in range(1, n + 1) for j in range(i + 1, n + 1)]\n        rnd.shuffle(all_e)\n        edges = all_e[:7]\n        qs = [rnd.randint(1, n) for _ in range(5)]\n    elif mode == 'forest_small':\n        n = 200\n        edges = [(rnd.randint(1, v - 1), v) for v in range(2, n + 1)]\n        rnd.shuffle(edges)\n        qs = [rnd.randint(1, n) for _ in range(200)]\n    elif mode == 'lowdeg_small':\n        n = 200\n        deg = [0] * (n + 1)\n        seen = set()\n        edges = []\n        while len(edges) < 400:\n            u = rnd.randint(1, n)\n            v = rnd.randint(1, n)\n            if u == v:\n                continue\n            if u > v:\n                u, v = v, u\n            if (u, v) in seen:\n                continue\n            if deg[u] >= 20 or deg[v] >= 20:\n                continue\n            seen.add((u, v))\n            edges.append((u, v))\n            deg[u] += 1\n            deg[v] += 1\n        rnd.shuffle(edges)\n        qs = [rnd.randint(1, n) for _ in range(200)]\n    elif mode == 'forest_star_large':\n        n = 10000\n        edges = [(1, v) for v in range(2, n + 1)]\n        pat = [1, 2, 3]\n        qs = (pat * 40000)[:100000]\n    elif mode == 'forest_double_star':\n        n = 5000\n        edges = [(1, v) for v in range(2, 2501)]\n        edges += [(2501, v) for v in range(2502, n + 1)]\n        pat = [1, 2501, 2, 2502]\n        qs = (pat * 30000)[:100000]\n    elif mode == 'lowdeg_clique_large':\n        n = 1000\n        edges = []\n        for g in range(50):\n            base = g * 20\n            for i in range(1, 21):\n                for j in range(i + 1, 21):\n                    edges.append((base + i, base + j))\n        pat = [1, 2, 21, 22, 501]\n        qs = (pat * 25000)[:100000]\n    elif mode == 'lowdeg_bipartite_large':\n        n = 800\n        edges = []\n        for b in range(20):\n            base = b * 40\n            for i in range(1, 21):\n                for j in range(21, 41):\n                    edges.append((base + i, base + j))\n        pat = [1, 21, 41, 61]\n        qs = (pat * 30000)[:100000]\n    elif mode == 'star_large':\n        n = 8000\n        edges = [(1, v) for v in range(2, n + 1)]\n        pat = [1, 2, 3, 8000]\n        qs = (pat * 30000)[:100000]\n    elif mode == 'clique_large':\n        n = 120\n        edges = [(i, j) for i in range(1, n + 1) for j in range(i + 1, n + 1)]\n        pat = [1, 2, 60, 120]\n        qs = (pat * 30000)[:100000]\n    elif mode == 'bipartite_large':\n        n = 160\n        edges = [(i, j) for i in range(1, 81) for j in range(81, 161)]\n        pat = [1, 2, 81, 160]\n        qs = (pat * 30000)[:100000]\n    elif mode == 'general_large':\n        n = 6000\n        edges = []\n        for v in range(2, 2002):\n            edges.append((1, v))\n        for v in range(2003, 4003):\n            edges.append((2002, v))\n        for v in range(4004, 6001):\n            edges.append((4003, v))\n        for i in range(2, 12):\n            for j in range(i + 1, 12):\n                edges.append((i, j))\n        pat = [1, 2002, 4003, 2, 3]\n        qs = (pat * 20000)[:100000]\n    else:\n        raise ValueError('unknown mode: ' + mode)\n    emit(n, edges, qs)\n\n\nif __name__ == '__main__':\n    main()\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "edge_min",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "edge_small",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "forest_small",
+              "103"
+            ]
+          },
+          {
+            "args": [
+              "lowdeg_small",
+              "104"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 20,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "forest_star_large",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "forest_double_star",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "lowdeg_clique_large",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "lowdeg_bipartite_large",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 35,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "star_large",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "clique_large",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "bipartite_large",
+              "403"
+            ]
+          },
+          {
+            "args": [
+              "general_large",
+              "404"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：逐点暴力枚举（部分分）",
+        "time_complexity": "O(q * deg(x) * n * log n)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 2",
+        "required_node_codes": [
+          "p2_03_sort",
+          "p3_01_graph_basic"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m, q;\n    if (!(cin >> n >> m >> q)) return 0;\n    vector<vector<int>> adj(n + 1);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n    }\n    for (int i = 1; i <= n; ++i) sort(adj[i].begin(), adj[i].end());\n    vector<int> mark(n + 1, 0);\n    int stamp = 0;\n    for (int qi = 0; qi < q; ++qi) {\n        int x;\n        cin >> x;\n        ++stamp;\n        for (int v : adj[x]) mark[v] = stamp;\n        long long ans = 0;\n        for (int y : adj[x]) {\n            for (int z = 1; z <= n; ++z) {\n                if (mark[z] == stamp && binary_search(adj[y].begin(), adj[y].end(), z)) {\n                    ++ans;\n                }\n            }\n        }\n        cout << ans << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "对每次询问 x，需要枚举 x 的每个邻居 y，再统计同时与 x、y 相邻的点数并求和。",
+          "brute_force_bottleneck": "每次询问都要扫描所有点 z 判断是否为共同邻居，复杂度达到 O(deg(x) * n * log n)，在星形图或大规模图上会严重超时。",
+          "core_insight_walkthrough": "直接按题目定义模拟：用时间戳标记 N(x)，对每个 y∈N(x) 枚举 z=1..n，若 z 被标记且二分查找发现 z 与 y 相邻，则累加答案。",
+          "pitfalls": [
+            "必须先把邻接表排序，才能使用二分查找判断相邻关系。",
+            "答案可能超过 int 范围，需使用 long long。",
+            "时间戳数组的 stamp 在每次询问递增，避免清空数组的额外开销。"
+          ],
+          "annotated_code_notes": "读图后对每个邻接表排序；每次询问用 mark 数组标记 x 的邻居，然后对每个邻居 y 扫描所有点 z，利用二分查找检查 y 是否与 z 相邻，从而统计共同邻居。",
+          "pattern_mantra": "按定义枚举，时间戳标记集合，二分判断邻接，小数据稳过。"
+        }
+      },
+      {
+        "approach_name": "解法二：按度数定向枚举三元环",
+        "time_complexity": "O(m sqrt(m))",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_02_sqrt_mo",
+          "p3_01_graph_basic"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m, q;\n    if (!(cin >> n >> m >> q)) return 0;\n    vector<pair<int, int>> edges(m);\n    vector<int> deg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        edges[i] = {u, v};\n        ++deg[u];\n        ++deg[v];\n    }\n    vector<vector<int>> out(n + 1);\n    for (auto &e : edges) {\n        int u = e.first, v = e.second;\n        if (deg[u] < deg[v] || (deg[u] == deg[v] && u < v)) {\n            out[u].push_back(v);\n        } else {\n            out[v].push_back(u);\n        }\n    }\n    vector<long long> tri(n + 1, 0);\n    vector<int> mark(n + 1, 0);\n    int stamp = 0;\n    for (int u = 1; u <= n; ++u) {\n        ++stamp;\n        for (int v : out[u]) mark[v] = stamp;\n        for (int v : out[u]) {\n            for (int w : out[v]) {\n                if (mark[w] == stamp) {\n                    ++tri[u];\n                    ++tri[v];\n                    ++tri[w];\n                }\n            }\n        }\n    }\n    for (int qi = 0; qi < q; ++qi) {\n        int x;\n        cin >> x;\n        cout << 2 * tri[x] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "答案 ans(x) 等于两倍包含 x 的三角形个数，因为每个包含 x 的三角形恰好在边 (x,y) 与 (x,z) 上各贡献一次共同邻居。",
+          "brute_force_bottleneck": "直接对每条邻边计算共同邻居需要 O(mn) 或更差；对每个点独立枚举邻居对则需要 O(sum deg^2)，在星形图上会爆炸。",
+          "core_insight_walkthrough": "将所有边按 (度数, 编号) 从小到大定向，得到一张有向无环图。每个三角形恰好被其最小点 u 通过 u->v->w 且 u->w 的形式枚举一次。枚举时给三个顶点各加一次三角形计数，最后答案乘 2。",
+          "pitfalls": [
+            "定向规则必须使用完整的全序（先比度数，再比编号），否则三角形会被重复计数。",
+            "枚举 out[v] 时要配合 u 的出边标记数组，不能漏掉 u->w 的判断。",
+            "最终答案为 2 * tri[x]，不要忘记乘 2。"
+          ],
+          "annotated_code_notes": "先统计度数并读取边；按度数小的指向度数大的（同度按编号）建立出边表；对每个 u 标记其出邻居，然后枚举两步出边 v、w，若 w 也在 u 的出边集合中则找到三角形，给三点分别计数。",
+          "pattern_mantra": "按度定向消环，三步枚举判重边，一点一记不重算，答案两倍三元环。"
+        }
+      },
+      {
+        "approach_name": "解法三：度数分治（大点小点分别计算）",
+        "time_complexity": "O(m sqrt(m) log m)",
+        "space_complexity": "O(n + m)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_02_sqrt_mo",
+          "p3_01_graph_basic"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 2,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    int n, m, q;\n    if (!(cin >> n >> m >> q)) return 0;\n    vector<vector<int>> adj(n + 1);\n    vector<pair<int, int>> edges(m);\n    vector<int> deg(n + 1, 0);\n    for (int i = 0; i < m; ++i) {\n        int u, v;\n        cin >> u >> v;\n        edges[i] = {u, v};\n        adj[u].push_back(v);\n        adj[v].push_back(u);\n        ++deg[u];\n        ++deg[v];\n    }\n    for (int i = 1; i <= n; ++i) sort(adj[i].begin(), adj[i].end());\n    int B = (int)sqrt(2.0 * m) + 1;\n    vector<long long> ans(n + 1, 0);\n    for (int x = 1; x <= n; ++x) {\n        if (deg[x] > B) continue;\n        long long cnt = 0;\n        const vector<int> &a = adj[x];\n        for (int i = 0; i < (int)a.size(); ++i) {\n            for (int j = i + 1; j < (int)a.size(); ++j) {\n                const vector<int> &b = adj[a[i]];\n                if (binary_search(b.begin(), b.end(), a[j])) ++cnt;\n            }\n        }\n        ans[x] = 2 * cnt;\n    }\n    vector<int> mark(n + 1, 0);\n    int stamp = 0;\n    for (int x = 1; x <= n; ++x) {\n        if (deg[x] <= B) continue;\n        ++stamp;\n        for (int v : adj[x]) mark[v] = stamp;\n        long long cnt = 0;\n        for (auto &e : edges) {\n            if (mark[e.first] == stamp && mark[e.second] == stamp) ++cnt;\n        }\n        ans[x] = 2 * cnt;\n    }\n    for (int qi = 0; qi < q; ++qi) {\n        int x;\n        cin >> x;\n        cout << ans[x] << '\\n';\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "将每个询问转化为求包含该点的三角形数乘 2；可以对所有点预处理答案，再 O(1) 回答查询。",
+          "brute_force_bottleneck": "若对所有点都枚举邻居对，则总复杂度为 sum deg(x)^2，在星形图或大度数点上会退化到 O(nm)。",
+          "core_insight_walkthrough": "设定阈值 B≈√(2m)。对度数不超过 B 的小点，枚举它的所有邻居对并二分判断是否相邻，总代价 O(2mB log m)。对度数超过 B 的大点，标记其邻居后扫描全部边，统计两端都被标记的边数，每个大点 O(m)，大点总数不超过 2m/B。",
+          "pitfalls": [
+            "小点枚举邻居对时，二分查找应检查 a[j] 是否在 adj[a[i]] 中，无向图需要保证邻接表已排序。",
+            "大点扫描所有边时，若边的一端是 x 本身，标记数组不会命中，因此不会误计。",
+            "阈值 B 取 sqrt(2m)+1，注意 m=0 时也不要除零或越界。"
+          ],
+          "annotated_code_notes": "先排序邻接表；分两轮处理：第一轮处理 deg≤B 的点，枚举其邻接表中的点对并用二分判断是否相邻；第二轮处理 deg>B 的点，用时间戳标记其邻接点并扫描所有边统计内部边数。最后统一输出 ans[x]。",
+          "pattern_mantra": "小点枚举邻居对，大点标记扫全边，阈值根号两边平衡。"
+        }
+      }
+    ]
+  },
+  {
+    "code": "V7PUB_GAP_P4_010",
+    "pid": "V7PUB_GAP_P4_010",
+    "slug": "v7pub-gap-p4-010",
+    "source_uid": "v7_gap:v7pub_gap_p4_010",
+    "url": "",
+    "source_url": "",
+    "source": "oi_elite_mock",
+    "sub_source": "v7_gap_public_p4",
+    "exam_reserved": false,
+    "pool": "public",
+    "target_phase": 4,
+    "node_code": "p4_02_sqrt_mo",
+    "secondary_node_codes": [
+      "p4_01_block_decomp",
+      "p4_03_mo_algorithm"
+    ],
+    "difficulty_rating": 2350,
+    "difficulty_tier": "S",
+    "tags": [
+      "分块",
+      "莫队算法",
+      "回滚莫队",
+      "离线查询"
+    ],
+    "title": "区间同值最大跨度",
+    "time_limit_ms": 1000,
+    "memory_limit_mb": 256,
+    "content_md": "## 题目描述\n\n给定一个长度为 $n$ 的整数序列 $a_1, a_2, \\dots, a_n$，以及 $q$ 次询问。每次询问给出一个区间 $[l, r]$，请你求出在子序列 $a_l, a_{l+1}, \\dots, a_r$ 中，**相同数值的两个元素之间下标差的最大值**。\n\n形式化地，对于询问 $[l, r]$，定义\n\n$$\\mathrm{ans}(l, r) = \\max_{\\substack{l \\le i < j \\le r \\\\ a_i = a_j}} (j - i)$$\n\n若区间内不存在两个数值相同的元素，则答案为 $0$。\n\n## 输入格式\n\n第一行包含两个正整数 $n, q$，分别表示序列长度与询问次数。\n\n第二行包含 $n$ 个整数 $a_1, a_2, \\dots, a_n$。\n\n接下来 $q$ 行，每行包含两个整数 $l, r$（$1 \\le l \\le r \\le n$），表示一次询问。\n\n## 输出格式\n\n输出共 $q$ 行，每行一个整数，表示对应询问的答案。\n\n## 数据范围\n\n对于全部数据，$1 \\le n, q \\le 10^5$，$1 \\le a_i \\le 10^9$，$1 \\le l \\le r \\le n$。\n\n| Subtask | 分值 | 特殊限制 |\n| :---: | :---: | :--- |\n| 1 | 25 | $n, q \\le 2000$ |\n| 2 | 25 | $n, q \\le 10^5$，且所有询问满足 $l = 1$ |\n| 3 | 25 | $n, q \\le 10^5$，且序列中每个数值至多出现 $2$ 次 |\n| 4 | 25 | $n, q \\le 10^5$，无特殊限制 |\n\n各 Subtask 分值之和为 $100$。",
+    "samples": [
+      {
+        "input": "5 3\n1 2 1 2 1\n1 5\n2 4\n3 3\n",
+        "output": "4\n2\n0\n"
+      },
+      {
+        "input": "6 4\n7 7 8 9 8 7\n1 6\n1 1\n2 5\n3 5\n",
+        "output": "5\n0\n2\n2\n"
+      }
+    ],
+    "testdata_generator": "import random\nimport sys\n\n\ndef gen(mode, seed):\n    rnd = random.Random(seed)\n    if mode == \"minimal\":\n        n, q = 1, 1\n        a = [rnd.randint(1, 10)]\n        qs = [(1, 1)]\n    elif mode == \"tiny\":\n        n = rnd.randint(2, 5)\n        q = rnd.randint(2, 5)\n        a = [rnd.randint(1, 2) for _ in range(n)]\n        qs = []\n        for _ in range(q):\n            l = rnd.randint(1, n)\n            r = rnd.randint(l, n)\n            qs.append((l, r))\n    elif mode == \"small\":\n        n = rnd.randint(50, 200)\n        q = rnd.randint(50, 200)\n        vmax = rnd.choice([2, 3, 5, 20])\n        a = [rnd.randint(1, vmax) for _ in range(n)]\n        qs = []\n        for _ in range(q):\n            l = rnd.randint(1, n)\n            r = rnd.randint(l, n)\n            qs.append((l, r))\n    elif mode == \"prefix1\":\n        n = 100000\n        q = 50000\n        a = [(i * 37 + 3) % 100 + 1 for i in range(n)]\n        qs = [(1, n - (i % 500)) for i in range(q)]\n    elif mode == \"prefix2\":\n        n = 100000\n        q = 50000\n        a = [(i * 13 + 7) % 10 + 1 for i in range(n)]\n        qs = [(1, n - (i % 1000)) for i in range(q)]\n    elif mode == \"pair1\":\n        n = 50000\n        q = 100000\n        a = [(i // 2) + 1 for i in range(n)]\n        qs = [(i % 500 + 1, n - (i % 500)) for i in range(q)]\n    elif mode == \"pair2\":\n        n = 50000\n        q = 100000\n        a = [(i % 25000) + 1 for i in range(n)]\n        qs = [(i % 300 + 1, n - (i % 300)) for i in range(q)]\n    elif mode == \"full1\":\n        n = 100000\n        q = 100000\n        a = [(i % 7) + 1 for i in range(n)]\n        qs = [(i % 1000 + 1, n - (i % 1000)) for i in range(q)]\n    elif mode == \"full2\":\n        n = 100000\n        q = 100000\n        a = [(i * 3 + 5) % 1000 + 1 for i in range(n)]\n        qs = [(i % 500 + 1, n - (i * 7) % 500) for i in range(q)]\n    elif mode == \"full3\":\n        n = 100000\n        q = 100000\n        a = [(i * i + 3 * i + 7) % 50 + 1 for i in range(n)]\n        qs = [(i % 500 + 1, n - (i * 11) % 500) for i in range(q)]\n    else:\n        raise ValueError(\"unknown mode: \" + mode)\n\n    out = [f\"{n} {q}\", \" \".join(map(str, a))]\n    for l, r in qs:\n        out.append(f\"{l} {r}\")\n    sys.stdout.write(\"\\n\".join(out) + \"\\n\")\n\n\nif __name__ == \"__main__\":\n    gen(sys.argv[1], int(sys.argv[2]))\n",
+    "subtasks": [
+      {
+        "id": 1,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "minimal",
+              "101"
+            ]
+          },
+          {
+            "args": [
+              "tiny",
+              "102"
+            ]
+          },
+          {
+            "args": [
+              "small",
+              "103"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 2,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "prefix1",
+              "201"
+            ]
+          },
+          {
+            "args": [
+              "prefix2",
+              "202"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 3,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "pair1",
+              "301"
+            ]
+          },
+          {
+            "args": [
+              "pair2",
+              "302"
+            ]
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "score": 25,
+        "type": "min",
+        "cases": [
+          {
+            "args": [
+              "full1",
+              "401"
+            ]
+          },
+          {
+            "args": [
+              "full2",
+              "402"
+            ]
+          },
+          {
+            "args": [
+              "full3",
+              "403"
+            ]
+          }
+        ]
+      }
+    ],
+    "solutions": [
+      {
+        "approach_name": "解法一：回滚莫队（只加不减维护同值最大跨度）",
+        "time_complexity": "O((n + q) * sqrt(n))",
+        "space_complexity": "O(n + q)",
+        "target_stage": "Phase 4",
+        "required_node_codes": [
+          "p4_02_sqrt_mo"
+        ],
+        "expected_verdict": "AC",
+        "expected_subtasks": [
+          1,
+          2,
+          3,
+          4
+        ],
+        "sort_order": 0,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nstruct Query {\n    int l, r, id, blk;\n};\n\nstruct Saved {\n    int v, oldFirst, oldLast;\n};\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> raw(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> raw[i];\n\n    vector<long long> vals(raw.begin() + 1, raw.end());\n    sort(vals.begin(), vals.end());\n    vals.erase(unique(vals.begin(), vals.end()), vals.end());\n    int m = (int)vals.size();\n    vector<int> a(n + 1);\n    for (int i = 1; i <= n; ++i) {\n        a[i] = (int)(lower_bound(vals.begin(), vals.end(), raw[i]) - vals.begin());\n    }\n\n    int B = max(1, (int)sqrt((double)n));\n    vector<Query> qs(q);\n    for (int i = 0; i < q; ++i) {\n        cin >> qs[i].l >> qs[i].r;\n        qs[i].id = i;\n        qs[i].blk = (qs[i].l - 1) / B;\n    }\n    sort(qs.begin(), qs.end(), [](const Query &x, const Query &y) {\n        if (x.blk != y.blk) return x.blk < y.blk;\n        return x.r < y.r;\n    });\n\n    vector<int> ans(q, 0);\n    vector<int> first(m, -1), last(m, -1);\n    vector<int> touched;\n    vector<Saved> tempStack;\n    touched.reserve(m + 5);\n    tempStack.reserve(m + 5);\n\n    int curBlk = -1;\n    int curR = 0;\n    int best = 0;\n\n    for (const Query &qu : qs) {\n        int blk = qu.blk;\n        if (blk != curBlk) {\n            for (int v : touched) {\n                first[v] = -1;\n                last[v] = -1;\n            }\n            touched.clear();\n            best = 0;\n            curBlk = blk;\n            curR = min(n, (blk + 1) * B);\n        }\n        int L = qu.l, R = qu.r;\n        int blockEnd = min(n, (blk + 1) * B);\n\n        if (R <= blockEnd) {\n            // 询问完全在当前块内，暴力处理\n            tempStack.clear();\n            int res = 0;\n            for (int i = R; i >= L; --i) {\n                int v = a[i];\n                tempStack.push_back({v, first[v], last[v]});\n                if (first[v] == -1) {\n                    first[v] = i;\n                    last[v] = i;\n                } else {\n                    first[v] = i;\n                }\n                res = max(res, last[v] - first[v]);\n            }\n            ans[qu.id] = res;\n            for (int idx = (int)tempStack.size() - 1; idx >= 0; --idx) {\n                int v = tempStack[idx].v;\n                first[v] = tempStack[idx].oldFirst;\n                last[v] = tempStack[idx].oldLast;\n            }\n            continue;\n        }\n\n        // 永久扩展右端点（只加不减）\n        while (curR < R) {\n            ++curR;\n            int v = a[curR];\n            if (first[v] == -1) {\n                first[v] = curR;\n                touched.push_back(v);\n            }\n            last[v] = curR;\n            best = max(best, last[v] - first[v]);\n        }\n\n        // 临时加入左端点所在的尾部区间\n        tempStack.clear();\n        int tmpBest = best;\n        for (int i = blockEnd; i >= L; --i) {\n            int v = a[i];\n            tempStack.push_back({v, first[v], last[v]});\n            if (first[v] == -1) {\n                first[v] = i;\n                last[v] = i;\n            } else {\n                first[v] = i;\n            }\n            tmpBest = max(tmpBest, last[v] - first[v]);\n        }\n        ans[qu.id] = tmpBest;\n\n        // 回滚临时加入的部分（逆序还原）\n        for (int idx = (int)tempStack.size() - 1; idx >= 0; --idx) {\n            int v = tempStack[idx].v;\n            first[v] = tempStack[idx].oldFirst;\n            last[v] = tempStack[idx].oldLast;\n        }\n    }\n\n    for (int i = 0; i < q; ++i) cout << ans[i] << \"\\n\";\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "题目要求：对每次询问 [l, r]，在子序列 a[l..r] 中找出两个相等元素的最大下标差。等价于：对每个在区间内出现至少两次的数值 v，计算 last_v - first_v 的最大值，再对所有 v 取 max。若区间内没有重复值，答案 0。n, q 均达到 10^5，需要离线算法处理。",
+          "brute_force_bottleneck": "最直接的想法：对每个询问，扫描区间内每个元素，用哈希表记录某值第一次出现的位置，之后每遇到相同值就更新最大跨度。单次询问 O(len * log)，总复杂度最坏 O(nq)，在 n=q=10^5 时约 10^10 次操作，必然 TLE。这本质上是「区间内每个值的极值跨度查询」，其特点是每个值的贡献需要用 first（近左端）和 last（近右端）联合维护，而这两者随区间端点移动方式不同——右端点移动只需 last 向右、first 向左更新即可；左端点向左移则需要拆掉左边界的元素，维护性变差。",
+          "core_insight_walkthrough": "问题的关键在于「加入」操作容易、「删除」操作困难：加入新元素时只需更新 first/last 并取 max，O(1) 即可；删除则要恢复 last 到上一个同值位置、恢复 max，难以 O(1) 完成。因此用回滚莫队（Rollback Mo's）。把左端点按块分组：同一块内，询问先按右端点升序排序。对每个块维护一段「永久区间 [blockEnd, curR]」的答案 best，右端点只会右移、永久部分只加不减。对于询问 [L, R]（L 在本块内，R > blockEnd）：- 先右移 curR 至 R（只加不减）；- 再临时把 [L, blockEnd] 这一小段加入（O(B) 步），记录答案 tmpBest；- 回滚。回滚时通过 tempStack 逆序还原 first/last 到临时加入前的状态。对于 R ≤ blockEnd 的询问（完全在块内），直接 O(len) 暴力并回滚即可。复杂度：右端点从左到右移动 O(n) 每块，共 O(n/B) 块，右移代价 O(n^2/B) ≈ O(n*sqrt(n))；左端临时加入每询问 O(B)，总 O(q*B)。取 B = sqrt(n)，总 O((n+q)*sqrt(n))。每次回滚需要 O(B) 步逆序还原，是本题最易错的细节——必须逆序还原以免同值多次入栈时还原顺序出错。",
+          "pitfalls": [
+            "回滚时必须用栈的顺序逆序还原（tempStack 逆序遍历），否则同一数值被多次入栈时 first/last 会被错误覆盖到中间态而非初始态。",
+            "R ≤ blockEnd 的询问必须分支处理，不能直接沿用升级式 curR 逻辑，否则会错误包含 [R+1, blockEnd] 之外的元素。",
+            "resetAll 时只需清除 touched 列表中的数值（它们才是永久加入过的），否则每块清理 O(m) 会退化复杂度到 O(n^2/B * m) 的灾难级别。",
+            "排序后按块处理，每次进入新块时 curR 应重置为 blockEnd，best 重置为 0，first/last 对 touched 值清空，不能漏掉任何一个。",
+            "数组压缩到 m 个不同值，first/last 用 int，下标差也用 int（最大 10^5），不存在溢出问题；但离散化时 raw 数组应存储 long long，避免 ai 为 10^9 时有符号溢出。"
+          ],
+          "annotated_code_notes": "代码主体按「按块分组 → 块内维护永久右段 → 临时加入左段 → 逆序回滚」四段式展开。1) 头部先对 a_i 做离散化压缩到 [0, m)，避免 map/unordered_map 的时间开销；2) 询问按 (blk, r) 排序，保证块内 r 单调递增；3) 块内循环：若 R ≤ blockEnd 走「块内暴力 + 回滚」分支；否则先右移 curR（永久加入），再临时加入 [L, blockEnd]，记录 tmpBest，最后逆向遍历 tempStack 还原 first/last；4) 换块前遍历 touched 仅清除永久加入的数值。整体时空稳定，最重极限点运行时间约 150ms。",
+          "pattern_mantra": "离线查询遇删除困难 → 想回滚莫队；右端只加不减 → 左段临时加入 → 逆序栈还原到初始态。"
+        }
+      },
+      {
+        "approach_name": "解法二：暴力部分分（枚举区间 + 哈希表记录首现位置）",
+        "time_complexity": "O(sum of query lengths * log n)",
+        "space_complexity": "O(n)",
+        "target_stage": "Phase 1",
+        "required_node_codes": [
+          "p4_02_sqrt_mo"
+        ],
+        "expected_verdict": "partial",
+        "expected_subtasks": [
+          1
+        ],
+        "sort_order": 1,
+        "std_code": "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    int n, q;\n    if (!(cin >> n >> q)) return 0;\n    vector<long long> a(n + 1);\n    for (int i = 1; i <= n; ++i) cin >> a[i];\n\n    unordered_map<long long, int> firstPos;\n    firstPos.reserve((size_t)n * 2 + 10);\n\n    while (q--) {\n        int l, r;\n        cin >> l >> r;\n        firstPos.clear();\n        int best = 0;\n        for (int i = l; i <= r; ++i) {\n            auto it = firstPos.find(a[i]);\n            if (it == firstPos.end()) {\n                firstPos[a[i]] = i;\n            } else {\n                best = max(best, i - it->second);\n            }\n        }\n        cout << best << \"\\n\";\n    }\n    return 0;\n}\n",
+        "six_part_analysis": {
+          "problem_breakdown": "对每组询问 [l, r]，遍历子数组 a[l..r]，维护每个数值最早出现位置，每遇到新数值更新答案。复杂度 O(q * len * E)，其中 E 是哈希表单次操作时间（接近 O(1) 期望）。",
+          "brute_force_bottleneck": "当 n 和 q 均达到 10^5 时，最坏情况下每询问区间长度为 n，总复杂度 O(n*q) = 10^10，必然 TLE。这就是为什么需要改用回滚莫队把复杂度降到 O((n+q)*sqrt(n))。",
+          "core_insight_walkthrough": "直接扫描区间，用 unordered_map 记录某值在区间内的第一次出现位置，之后每次遇到相同值就用 (i - first[a[i]]) 更新答案。若区间内没有重复值，best 保持 0。对 Subtask 1（n, q ≤ 2000）可 AC；对 Subtask 2/3/4 会因 O(nq) 必然 TLE。",
+          "pitfalls": [
+            "每个询问前必须 clear() 哈希表，否则上一次询问的记录会污染当前答案。",
+            "unordered_map 在海量查询场景下会因 hash collision 退化或频繁 rehash 而变得更慢，需要 reserve() 预留空间；不过本解法在小规模上运行无碍。",
+            "如果 a_i 用 int 读，10^9 在 int 范围内安全；但建议用 long long 以保持健壮性。",
+            "当 q 很大时，哈希表 clear() 的开销也要计入。为此每次使用局部 unordered_map，或复用后 clear 并 retain bucket 数。"
+          ],
+          "annotated_code_notes": "代码即直接实现 O(nq) 暴力。main 内读入 n、q 后读数组，创建 unordered_map 并 reserve 容量。循环 q 次：读 l, r；clear 哈希表；遍历 i ∈ [l, r]；若 a[i] 是首次出现则记录位置，否则更新 best = max(best, i - first[a[i]])；输出 best。",
+          "pattern_mantra": "小数据先暴力，判对再优化。O(nq) 暴力做小规模排查用；大常数哈希在 n=10^5 上直接 TLE。"
+        }
+      }
+    ]
+  }
+]
