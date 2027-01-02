@@ -16,14 +16,14 @@ from app.models.entities import (
     ExamAttempt,
     KnowledgeNode,
     Problem,
-    ProblemSolution,
     Submission,
     Track,
     User,
     UserMastery,
 )
 from app.services.hydro_parser import needs_legacy_html_cleanup, normalize_legacy_html_md
-from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
+from app.services.practice_rules import student_practice_filters
+from app.core.errors import AppError
 from app.services.v3_helpers import quality_tier_sort_expr, source_series_sort_expr
 
 # Official 14 exam presets covering GESP 1-8, CSP-J/S prelim & final, NOIP, Provincial
@@ -437,12 +437,8 @@ async def select_problem_for_slot(
 ) -> Problem | None:
     """Pick ONE clean, non-archived, non-duplicate problem best matching the slot's kind, rating band & node focus."""
     base_filters = [
-        Problem.tenant_id == tenant_id,
-        Problem.competition == "oi",
-        Problem.kind == slot_kind,
-        Problem.is_archived.is_(False),
-        Problem.copyright_status == "clean",
-        ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
+        Problem.tenant_id == tenant_id, Problem.kind == slot_kind,
+        *student_practice_filters(include_reserved=True),
     ]
     if exclude_ids:
         base_filters.append(~Problem.id.in_(list(exclude_ids)))
@@ -467,39 +463,11 @@ async def select_problem_for_slot(
         await db.execute(
             select(Problem)
             .options(joinedload(Problem.node), selectinload(Problem.node_links))
-            .where(*base_filters, Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES))
+            .where(*base_filters)
             .order_by(*order_clause)
             .limit(400)
         )
     ).scalars().unique().all()
-
-    # Stage 2: cold-stage fallback ONLY when zero verified problems exist for this kind/tenant
-    if not candidates:
-        if slot_kind == "oi_code":
-            sol_subq = select(ProblemSolution.problem_id).where(ProblemSolution.tenant_id == tenant_id)
-            candidates = (
-                await db.execute(
-                    select(Problem)
-                    .options(joinedload(Problem.node), selectinload(Problem.node_links))
-                    .where(*base_filters, Problem.id.in_(sol_subq))
-                    .order_by(*order_clause)
-                    .limit(400)
-                )
-            ).scalars().unique().all()
-        if not candidates:
-            # Final fallback still strictly excludes needs_fix/rejected & requires usable testdata for coding
-            fallback_filters = list(base_filters)
-            if slot_kind == "oi_code":
-                fallback_filters.append(Problem.testdata_path.isnot(None))
-            candidates = (
-                await db.execute(
-                    select(Problem)
-                    .options(joinedload(Problem.node), selectinload(Problem.node_links))
-                    .where(*fallback_filters)
-                    .order_by(*order_clause)
-                    .limit(400)
-                )
-            ).scalars().unique().all()
 
     if not candidates:
         return None
@@ -649,12 +617,14 @@ async def generate_student_smart_exam(
         weak_node_ids=weak_nodes,
     )
 
+    if len(picked_ids) != len(preset["slots"]):
+        raise AppError(409, "这个级别的题还不够组一套完整的卷子。可以先做专题练习。", "NOT_ENOUGH_PROBLEMS")
     stamp = datetime.now(timezone.utc).strftime("%m/%d %H:%M")
     exam = Exam(
         tenant_id=user.tenant_id,
         track_id=track.id if track else "",
         created_by_id=user.id,
-        title=f"{preset['name']}（专属智能卷 · {stamp}）",
+        title=f"{preset['name']}（{stamp}）",
         competition="oi",
         track_code=track.code if track else preset["track_code"],
         duration_minutes=int(preset["duration_minutes"]),

@@ -1,4 +1,7 @@
+import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useAuthStore } from '@/stores/authStore';
 import React, { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Lock, Quote, RotateCcw, Send, Sparkles, X } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { AiSessionMessage } from '@/types/api';
@@ -26,10 +29,28 @@ const STRATEGY_FALLBACK_LABELS: Record<string, string> = {
   step_by_step: '分步',
 };
 
+// Snapshot a short excerpt. Don't follow later edits in the student's editor.
+function excerpt(source: string) {
+  return source
+    .replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
+      token => token.startsWith('/') ? ' ' + '\n'.repeat(token.split('\n').length - 1) : token)
+    .replace(/[ \t]+\n/g, '\n').trim().split('\n').slice(0, 12).join('\n').slice(0, 1200);
+}
+
 const QUICK_QUESTION_CHIPS = [
-  '这段代码啥意思？',
+  '这段代码是怎么运行的？',
   '帮我看看哪写错了',
   '举个生活例子',
+];
+const HOME_QUESTION_CHIPS = [
+  '我最近老错哪类题？',
+  '今天时间紧，先学哪节合适？',
+  '帮我看看下一步怎么安排',
+];
+const TEST_REPORT_CHIPS = [
+  '刚才错的那题怎么想？',
+  '用简单例子讲讲这题',
+  '接下来先补哪一块最划算？',
 ];
 
 export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
@@ -43,9 +64,28 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
   contextLabel,
   docked = false,
 }) => {
+  const isOi = useWorkspaceStore(s => s.competition === 'oi');
+  const student = useAuthStore((s) => s.user?.role === 'student');
   const pendingPrompt = useAiTutorStore((s) => s.pendingPrompt);
   const clearPendingPrompt = useAiTutorStore((s) => s.clearPendingPrompt);
+  const location = useLocation();
+  const activeChips =
+    problemId || lessonId
+      ? QUICK_QUESTION_CHIPS
+      : location.pathname.startsWith('/student/test')
+      ? TEST_REPORT_CHIPS
+      : HOME_QUESTION_CHIPS;
 
+  const manualShare = student && isOi;
+  const [snippet, setSnippet] = useState<string | null>(null);
+  const [quote, setQuote] = useState<{ text: string; action?: AiActionHint | null } | null>(null);
+  const clearAttachments = useCallback(() => {
+    setSnippet(null);
+    setQuote(null);
+  }, []);
+  useEffect(() => {
+    if (!open) clearAttachments();
+  }, [open, clearAttachments]);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<AiSessionMessage[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -64,7 +104,8 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
     setDetectedApproach(null);
     setError(null);
     setInput('');
-  }, [problemId, lessonId]);
+    clearAttachments();
+  }, [problemId, lessonId, clearAttachments]);
 
   // Load exam lock state + persisted multi-turn history for active lesson or problem
   useEffect(() => {
@@ -93,7 +134,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
               const hist = latest.messages || [];
               if (prev.length === 0) return hist;
               // Preserve any in-flight Highlight-to-Ask message appended while sessions loaded
-              return [...hist, ...prev];
+              return prev;
             });
           } else {
             setMessages((prev) => (prev.length > 0 ? prev : []));
@@ -119,10 +160,13 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
 
       setError(null);
       setInput('');
+      const selected = manualShare ? quote?.text.trim() || null : opts?.selectedText ?? null;
+      const sharedCode = manualShare ? snippet?.trim() || null : code ?? null;
+      clearAttachments();
       const userMsg: AiSessionMessage = {
         role: 'user',
         content: text,
-        selected_text: opts?.selectedText ?? null,
+        selected_text: selected,
         created_at: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, userMsg]);
@@ -134,10 +178,10 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           lesson_id: lessonId ?? null,
           level: 'auto',
           message: text,
-          selected_text: opts?.selectedText ?? null,
-          action_hint: opts?.actionHint ?? null,
-          code: code ?? null,
-          prompt_draft: promptDraft ?? null,
+          selected_text: selected,
+          action_hint: manualShare ? (selected ? quote?.action ?? null : null) : opts?.actionHint ?? null,
+          code: sharedCode,
+          prompt_draft: manualShare ? null : promptDraft ?? null,
           last_verdict: lastVerdict ?? null,
           session_id: sessionId,
         });
@@ -161,7 +205,7 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
       } catch (err) {
         if (err instanceof ApiError && (err.code === 'EXAM_LOCKED' || err.status === 403)) {
           setExamLocked(true);
-          setError('模考进行中，AI 老师已锁定');
+          setError('模考进行中，AI 提示已锁定');
         } else if (err instanceof ApiError) {
           setError(err.message);
         } else {
@@ -171,21 +215,27 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         setSending(false);
       }
     },
-    [sending, examLocked, problemId, lessonId, code, promptDraft, lastVerdict, sessionId]
+    [sending, examLocked, problemId, lessonId, manualShare, snippet, quote, clearAttachments, code, promptDraft, lastVerdict, sessionId]
   );
 
-  // Consume Highlight-to-Ask queued prompt immediately once open
+  // A student can check the selected words, remove them or edit the question before sending.
   useEffect(() => {
     if (!open || !pendingPrompt) return;
     if (handledPromptIdRef.current === pendingPrompt.id) return;
     handledPromptIdRef.current = pendingPrompt.id;
     const promptToSend = pendingPrompt;
     clearPendingPrompt(promptToSend.id);
+    if (manualShare) {
+      setInput(promptToSend.message);
+      setSnippet(null);
+      setQuote({ text: (promptToSend.selectedText || '').slice(0, 1500), action: promptToSend.actionHint });
+      return;
+    }
     void sendMessage(promptToSend.message, {
       selectedText: promptToSend.selectedText,
       actionHint: promptToSend.actionHint,
     });
-  }, [open, pendingPrompt, clearPendingPrompt, sendMessage]);
+  }, [open, pendingPrompt, manualShare, clearPendingPrompt, sendMessage]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -208,6 +258,8 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
   };
 
   const handleNewChat = () => {
+    clearAttachments();
+    setInput('');
     setMessages([]);
     setSessionId(null);
     setDetectedApproach(null);
@@ -226,21 +278,21 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
             <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              AI 老师
+              AI 提示
             </span>
-            {code && (
+            {(manualShare ? snippet?.trim() : code) && (
               <span
                 data-testid="ai-code-synced-badge"
                 className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-medium"
-                title="已自动同步当前编辑器代码，无需粘贴"
+                title="下一次提问会附上这段代码"
               >
-                已同步代码
+                附上代码
               </span>
             )}
           </div>
           {(contextLabel || detectedApproach) && (
             <div className="text-[11px] text-slate-400 truncate mt-0.5">
-              {detectedApproach ? `思路对齐：${detectedApproach}` : contextLabel}
+              {detectedApproach ? `可能用到的方法：${detectedApproach}` : contextLabel}
             </div>
           )}
         </div>
@@ -274,21 +326,23 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         {examLocked ? (
           <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 gap-2">
             <Lock className="w-6 h-6" />
-            <span className="text-xs">模考中已锁定 AI 老师</span>
+            <span className="text-xs">模考中已锁定 AI 提示</span>
           </div>
         ) : messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center gap-3 px-2 text-center">
-            <div className="text-xs text-slate-400">
-              选中讲义或题面任意文字可一键提问，也可以直接发问
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              {problemId || lessonId
+                ? '说说哪一步卡住了，或者直接选中讲义里的一句话来问。'
+                : '我能看到你最近的学习进度和薄弱点，想问什么直接说就行。'}
             </div>
             <div className="flex flex-wrap justify-center gap-2">
-              {QUICK_QUESTION_CHIPS.map((chip) => (
+              {activeChips.map((chip) => (
                 <button
                   key={chip}
                   type="button"
                   data-testid="ai-tutor-quick-chip"
                   disabled={sending}
-                  onClick={() => void sendMessage(chip)}
+                  onClick={() => manualShare && (snippet !== null || quote) ? setInput(chip) : void sendMessage(chip)}
                   className="px-3 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-400 text-xs text-slate-700 dark:text-slate-200 transition-colors"
                 >
                   {chip}
@@ -359,6 +413,41 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
         <div ref={bottomRef} />
       </div>
 
+      {docked && student && isOi && !examLocked && !promptDraft && (error || messages.filter(m => m.role === 'assistant').length >= 2) && (
+        <button type="button" className="px-4 py-2 text-sm text-blue-700 dark:text-sky-300" onClick={() => {
+          onClose();
+          window.dispatchEvent(new CustomEvent('student:ask-teacher'));
+        }}>还是没想明白？问问班里的老师</button>
+      )}
+      {manualShare && !examLocked && (code || quote || snippet !== null) && (
+        <div className="max-h-[40vh] shrink-0 space-y-2 overflow-y-auto px-4 pb-2 text-sm">
+          {code && <label className="flex items-center gap-2">
+            <input type="checkbox" checked={snippet !== null} disabled={sending}
+              onChange={e => setSnippet(e.target.checked ? excerpt(code) : null)} />
+            这次附上一小段代码
+          </label>}
+          {snippet !== null && (
+            <label className="block">
+              可以改掉或换掉下面这段代码。只留下要问的几行。
+              <textarea aria-label="准备发送的代码" spellCheck={false} rows={4} maxLength={1200}
+                className="mt-1 w-full rounded-lg border bg-transparent p-2 font-mono text-xs dark:border-slate-700"
+                value={snippet} onChange={e => setSnippet(e.target.value)} />
+            </label>
+          )}
+          {quote && <div>
+            <button type="button" className="float-right text-blue-700 dark:text-sky-300"
+              onClick={() => setQuote(null)}>移除选段</button>
+            <label>选中的内容
+              <textarea aria-label="准备发送的选段" rows={2} maxLength={1500}
+                className="mt-1 w-full rounded-lg border bg-transparent p-2 dark:border-slate-700"
+                value={quote.text} onChange={e => setQuote({ ...quote, text: e.target.value })} />
+            </label>
+          </div>}
+          {(quote || snippet !== null) && <p className="text-xs leading-5 text-slate-600 dark:text-slate-300">
+            按发送后，AI 会看到上面的片段和你的问题。先删掉姓名、学校和联系方式。
+          </p>}
+        </div>
+      )}
       {/* Input */}
       <form
         onSubmit={handleSend}
@@ -370,8 +459,8 @@ export const AiTutorDrawer: React.FC<AiTutorDrawerProps> = ({
           disabled={examLocked || sending}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="问概念、查报错、要例子，直接输入..."
-          className="flex-1 h-9 px-3 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 disabled:opacity-50"
+          placeholder="写下你没想明白的地方"
+          className="min-w-0 flex-1 h-9 px-3 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:border-blue-500 focus:bg-white dark:focus:bg-slate-900 disabled:opacity-50"
         />
         <button
           type="submit"

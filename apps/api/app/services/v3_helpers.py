@@ -6,8 +6,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import String, case, cast, func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.services.oi_lessons import student_title
 
 from app.core.cache import cache
 from app.core.config import get_settings
@@ -26,6 +28,8 @@ from app.models.entities import (
     UserNodeOverride,
 )
 from app.services.adaptive_engine import mastery_status
+from app.services.learning_evidence import independent_node_ids
+from app.services.practice_rules import student_practice_filters
 from app.services.exam_score_estimator import get_node_exam_value_meta, get_phase_benchmarks
 
 TZ_SHANGHAI = timezone(timedelta(hours=8))
@@ -268,9 +272,7 @@ async def _load_curriculum_68_static(db: AsyncSession, tenant_id: str) -> list[d
             .where(
                 ProblemKnowledgeNode.tenant_id == tenant_id,
                 ProblemKnowledgeNode.node_id.in_(node_ids),
-                Problem.is_archived.is_(False),
-                Problem.copyright_status == "clean",
-                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
+                *student_practice_filters(),
             )
             .group_by(ProblemKnowledgeNode.node_id, ProblemKnowledgeNode.role, Problem.quality_tier)
         )
@@ -359,7 +361,7 @@ async def build_curriculum_68(
     user: User | None = None,
     include_teacher_meta: bool = False,
 ) -> dict[str, Any]:
-    """Build complete 6-phase 68-node canonical syllabus tree in <= 4 SQL queries."""
+    """Build the OI syllabus and select the next accessible, unfinished lesson."""
     static_nodes = await _load_curriculum_68_static(db, tenant_id)
     node_ids = [n["id"] for n in static_nodes]
     lesson_ids = [n["lesson_id"] for n in static_nodes if n["lesson_id"]]
@@ -369,6 +371,8 @@ async def build_curriculum_68(
     quick_passed_map: dict[str, bool] = {}
     override_ids: set[str] = set()
 
+    independent = await independent_node_ids(db, user) if user else set()
+    due = {}
     if user is not None and node_ids:
         m_rows = (
             await db.execute(
@@ -377,13 +381,15 @@ async def build_curriculum_68(
                     UserMastery.mastery_score,
                     UserMastery.attempts_count,
                     UserMastery.updated_at,
+                    UserMastery.next_review_at,
                 ).where(
                     UserMastery.user_id == user.id,
                     UserMastery.node_id.in_(node_ids),
                 )
             )
         ).all()
-        mastery_map = {nid: (float(sc or 0.0), int(att or 0), upd) for nid, sc, att, upd in m_rows}
+        mastery_map = {nid: (float(sc or 0.0), int(att or 0), upd) for nid, sc, att, upd, _ in m_rows}
+        due = {nid: as_utc(date) for nid, _, _, _, date in m_rows if date}
 
         if lesson_ids:
             c_rows = (
@@ -413,10 +419,10 @@ async def build_curriculum_68(
     def _prereq_satisfied(pid: str) -> bool:
         if pid in override_ids:
             return True
-        if mastery_map.get(pid, (0.0, 0, None))[0] >= 40.0:
+        if mastery_map.get(pid, (0.0, 0, None))[0] >= (55.0 if pid in independent else 80.0):
             return True
         p_lid = lid_by_nid.get(pid)
-        return bool(p_lid and (quick_passed_map.get(p_lid, False) or comp_map.get(p_lid, False)))
+        return bool(p_lid and quick_passed_map.get(p_lid, False))
 
     phases_bucket: dict[int, list[dict[str, Any]]] = defaultdict(list)
     mastered_total = 0
@@ -449,13 +455,14 @@ async def build_curriculum_68(
             or (not prereqs)
             or all(_prereq_satisfied(pid) for pid in prereqs)
         )
-        if current_node_id is None and unlocked and score_r < 80.0:
+        practiced = nid in independent and score_r >= 55
+        if current_node_id is None and unlocked and score_r < 80 and not practiced and nid not in override_ids:
             current_node_id = nid
 
         entry: dict[str, Any] = {
             "id": nid,
             "code": item["code"],
-            "title": item["title"],
+            "title": student_title(item["title"]),
             "category": item["category"],
             "phase": item["phase"],
             "gesp_level": item["gesp_level"],
@@ -466,9 +473,13 @@ async def build_curriculum_68(
             "status": st,
             "needs_refresh": needs_refresh,
             "unlocked": unlocked,
-            "auto_skipped": score_r >= 80.0,
+            "auto_skipped": score_r >= 80.0 or nid in override_ids,
+            "exempt": nid in override_ids,
+            "independent": practiced,
+            "review_due": bool(practiced and nid in due and due[nid] <= now_utc),
+            "missing_prereqs": [pid for pid in prereqs if not _prereq_satisfied(pid)] if not unlocked else [],
             "lesson_id": lid,
-            "lesson_title": item["lesson_title"],
+            "lesson_title": student_title(item["lesson_title"]),
             "lesson_completed": bool(lid and comp_map.get(lid, False)),
             "quick_check_passed": bool(lid and quick_passed_map.get(lid, False)),
             "slides_count": item["slides_count"],
@@ -489,9 +500,6 @@ async def build_curriculum_68(
             entry["updated_at"] = item["updated_at"]
 
         phases_bucket[item["phase"]].append(entry)
-
-    if current_node_id is None and static_nodes:
-        current_node_id = static_nodes[0]["id"]
 
     phase_benchmarks = get_phase_benchmarks()
     phases_out: list[dict[str, Any]] = []

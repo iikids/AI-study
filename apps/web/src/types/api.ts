@@ -141,6 +141,8 @@ export interface NodeDetailResponse {
 export interface InteractiveCodeBlock {
   id: string;
   type: 'code';
+  expected_stdout?: string;
+  expected_output?: string;
   title: string;
   language: string;
   code: string;
@@ -251,6 +253,7 @@ export interface LessonExampleProblem {
 }
 
 export interface LessonQuickCheckItem {
+  shuffle_choices?: boolean;
   id: string;
   type: 'select' | 'multiselect' | 'input' | 'single_choice' | 'code_bug_hunt' | 'fill_blank' | string;
   prompt?: string;
@@ -260,6 +263,8 @@ export interface LessonQuickCheckItem {
 }
 
 export interface LessonQuickCheckGradedItem {
+  feedback?: string;
+  needs_review?: boolean;
   id: string;
   type?: string;
   correct: boolean;
@@ -271,6 +276,7 @@ export interface LessonQuickCheckGradedItem {
 }
 
 export interface LessonQuickCheckResponse {
+  needs_review?: boolean;
   passed: boolean;
   score: number;
   max_score: number;
@@ -284,6 +290,10 @@ export interface LessonQuickCheckResponse {
 }
 
 export interface LessonDetail {
+  walkthrough?: {
+    title: string; task: string; predict: string; walkthrough: string[];
+    input: string; output: string; code: string; change: string;
+  } | null;
   id: string;
   node_id: string;
   node_title: string;
@@ -423,7 +433,7 @@ export interface NodeProgressSummary {
   mastery_score: number;
   unlock_threshold: number;
   is_mastered: boolean;
-  remaining_ac_to_green: number;
+  remaining_ac_to_green: number | null;
   ac_streak: number;
   hint_text: string;
   next_node: {
@@ -444,7 +454,7 @@ export interface NextProblemResponse {
     gate3_target_dimension_label: string;
     gate4_target_rating: number;
     problem_rating: number;
-    estimated_pass_prob: number;
+    estimated_pass_prob: number | null;
     is_review: boolean;
     reason: string;
   } | null;
@@ -704,6 +714,7 @@ export interface PromptRubricScore {
 }
 
 export interface SubmissionDetail {
+  learning?: { kind: string; message: string; independent: boolean; review_resolved?: boolean };
   id: string;
   problem_id: string;
   problem_title: string;
@@ -1208,7 +1219,108 @@ export interface StudentHomePhaseSummary {
   avg_mastery: number;
 }
 
+export type AgeBand = 'early_primary' | 'upper_primary' | 'junior' | 'senior';
+export type EntryBackground = 'zero' | 'scratch_python' | 'cpp_basic' | 'contest';
+export type StudyGoalType = 'interest' | 'gesp' | 'csp_j' | 'csp_s' | 'noip' | 'class_sync';
+
+export interface HomeSessionStep {
+  step_type: 'warmup' | 'core' | 'verify';
+  label: string;
+  title: string;
+  reason: string;
+  est_minutes: number;
+  route: string;
+  node_id?: string | null;
+}
+
+export interface HomeStuckAlert {
+  node_id: string;
+  node_title: string;
+  problem_id?: string;
+  problem_title?: string;
+  reason: string;
+  review_route: string;
+  easier_route: string;
+}
+
+export interface HomeTeacherUpdate {
+  id: string;
+  class_name: string;
+  topic: string;
+  state: 'answered' | 'checking';
+  node_id: string | null;
+  check_problem_id: string | null;
+  reply_preview: string;
+  updated_at: string | null;
+}
+
+export interface QuickPlacementSnapshot {
+  completed_at?: string;
+  correct_count: number;
+  confident_correct?: number;
+  total_questions: number;
+  estimated_phase: number;
+  recommended_preset: DiagnosticPresetCode;
+  recommended_preset_name: string;
+  recommended_start_node_code?: string;
+  solid_topics?: string[];
+  shaky_topics?: string[];
+  weak_topics?: string[];
+  unlearned_topics?: string[];
+  summary: string;
+}
+
 export interface StudentHomeResponse {
+  study_plan?: (import('@/lib/studyPlan').Plan & {
+    reviews: StudentHomeResponse['primary_cta'][];
+    alternative?: StudentHomeResponse['primary_cta'];
+    session_steps?: HomeSessionStep[];
+    coach_opening?: string;
+    stuck_alert?: HomeStuckAlert | null;
+    fast_track_hint?: { show: boolean; message: string; route: string } | null;
+    refresh_node?: { id: string; title: string; route: string } | null;
+  }) | null;
+  profile?: {
+    age_band: AgeBand;
+    entry_background: EntryBackground | '';
+    study_goal_type: StudyGoalType | '';
+    weekly_days: number;
+    exam_target_date: string | null;
+    days_to_exam: number | null;
+    weeks_to_exam: number | null;
+    weekly_target_nodes: number | null;
+    has_class: boolean;
+    class_count: number;
+  };
+  weekly_activity?: {
+    active_days_this_week: number;
+    weekly_goal_days: number;
+    days_since_last_active: number | null;
+  };
+  teacher_updates?: HomeTeacherUpdate[];
+  keyboard_ready?: {
+    completed_count: number;
+    total_stages: number;
+    all_passed: boolean;
+    suggest_warmup: boolean;
+  };
+  current_phase_nodes?: Array<{
+    id: string;
+    code: string;
+    title: string;
+    status: NodeMasteryStatus;
+    unlocked: boolean;
+    exempt: boolean;
+    is_current: boolean;
+  }>;
+  last_quick_placement?: QuickPlacementSnapshot | null;
+  applied_prescription?: {
+    session_id: string;
+    preset_name: string;
+    applied_at: string;
+    focus_node_ids: string[];
+    steps: DiagnosticPrescriptionStep[];
+  } | null;
   student: {
     id: string;
     username: string;
@@ -1244,6 +1356,8 @@ export interface StudentHomeResponse {
     total_nodes: number;
   };
   primary_cta: {
+    course_phase?: number;
+    node_code?: string;
     step: string;
     title: string;
     subtitle: string;
@@ -1278,6 +1392,10 @@ export interface StudentHomeResponse {
 }
 
 export interface Curriculum68Node {
+  independent?: boolean;
+  review_due?: boolean;
+  exempt?: boolean;
+  missing_prereqs?: string[];
   id: string;
   code: string;
   title: string;
@@ -1329,14 +1447,16 @@ export interface Curriculum68Response {
   phases: Curriculum68Phase[];
 }
 
-// --- V3 Real Mixed Objective + C++ Coding Diagnostic ---
+// --- V3/V8 Real Mixed Objective + C++ Coding Diagnostic ---
 export type DiagnosticPresetCode =
+  | 'sprout_25'
   | 'beginner_45'
   | 'csp_j_90'
   | 'csp_s_120'
   | 'noip_150'
   | 'provincial_180'
-  | 'unit_30';
+  | 'unit_30'
+  | 'weakness_15';
 
 export interface DiagnosticPresetItem {
   code: DiagnosticPresetCode;
@@ -1370,7 +1490,23 @@ export interface DiagnosticSessionSummary {
 
 export interface DiagnosticPresetsResponse {
   recommended_preset: DiagnosticPresetCode;
+  recommended_light_preset?: DiagnosticPresetCode;
+  age_band?: AgeBand;
+  entry_background?: EntryBackground | '';
+  last_quick_placement?: QuickPlacementSnapshot | null;
+  weakness_count?: number;
+  recent_nodes?: Array<{ id: string; code: string; title: string; phase: number }>;
+  topic_options?: Array<{
+    phase: number;
+    title: string;
+    subtitle: string;
+    unlocked_count: number;
+    mastered_count: number;
+    total_nodes: number;
+    nodes: Array<{ id: string; title: string; status: string }>;
+  }>;
   presets: DiagnosticPresetItem[];
+  checkup_presets?: DiagnosticPresetItem[];
   zero_basis_entry?: {
     node_id: string;
     node_code: string;
@@ -1379,7 +1515,7 @@ export interface DiagnosticPresetsResponse {
     route: string;
   } | null;
   active_session: DiagnosticSessionSummary | null;
-  recent_sessions: DiagnosticSessionSummary[];
+  recent_sessions: Array<DiagnosticSessionSummary & { accuracy?: number }>;
 }
 
 export interface DiagnosticObjectiveItem {
@@ -1418,7 +1554,27 @@ export interface DiagnosticCodingProblem {
   last_submission_id: string | null;
 }
 
+export interface DiagnosticDiagnosisNode {
+  node_id: string;
+  node_title: string;
+  reason: string;
+  problem_id?: string | null;
+  item_id?: string | null;
+}
+
+export interface DiagnosticPrescriptionStep {
+  step_type: 'fix' | 'consolidate' | 'next';
+  title: string;
+  reason: string;
+  node_id: string;
+  problem_id?: string | null;
+  route: string;
+}
+
 export interface DiagnosticFinishReport {
+  placement_ready?: boolean;
+  placement_note?: string;
+  summary_text?: string;
   session_id: string;
   preset: string;
   preset_name: string;
@@ -1435,9 +1591,13 @@ export interface DiagnosticFinishReport {
   radar_5dim: RadarPoint[];
   objective_results: Array<{
     item_id: string;
+    problem_id?: string;
     node_id: string;
     node_title: string;
+    prompt_md?: string;
     correct: boolean;
+    skipped?: boolean;
+    uncertain?: boolean;
     user_answer: string | string[];
     correct_answer: string | string[];
     points: number;
@@ -1471,9 +1631,17 @@ export interface DiagnosticFinishReport {
   } | null;
   exempted_phases?: number[];
   exempted_nodes_count?: number;
+  diagnosis?: {
+    solid: DiagnosticDiagnosisNode[];
+    shaky: DiagnosticDiagnosisNode[];
+    weak: DiagnosticDiagnosisNode[];
+    unlearned: DiagnosticDiagnosisNode[];
+  };
+  prescription?: DiagnosticPrescriptionStep[];
 }
 
 export interface DiagnosticSessionDetail {
+  practice_only?: boolean;
   id: string;
   preset: string;
   preset_name: string;
@@ -1934,6 +2102,7 @@ export interface TeacherExamDetail extends TeacherExamSummary {
 // =========================================================================
 
 export interface ExamReadinessItem {
+  estimate_ready?: boolean;
   exam_code: string;
   exam_name: string;
   category: string;
@@ -2108,6 +2277,7 @@ export interface QuickPlacementQuestion {
   tier?: number;
   phase: number;
   phase_hint?: number | string;
+  topic_label?: string;
   prompt_md: string;
   code_snippet?: string | null;
   options: Array<{ key: string; text: string }>;
@@ -2116,11 +2286,13 @@ export interface QuickPlacementQuestion {
 export interface QuickPlacementHistoryItem {
   question_id: string;
   answer: string;
+  uncertain?: boolean;
 }
 
 export interface QuickPlacementResponse {
   status?: 'in_progress' | 'completed';
   completed?: boolean;
+  mode?: 'quick_5' | 'adaptive_8';
   question_index?: number;
   step?: number;
   total_questions?: number;
@@ -2129,17 +2301,27 @@ export interface QuickPlacementResponse {
   question?: QuickPlacementQuestion | null;
   history?: QuickPlacementHistoryItem[];
   correct_count?: number;
+  confident_correct?: number;
   estimated_phase?: number;
   recommended_phase?: number;
   estimated_rating?: number;
   recommended_preset?: DiagnosticPresetCode;
   recommended_preset_name?: string;
   recommended_route?: string;
+  recommended_start_node_code?: string;
   summary?: string;
+  solid_topics?: string[];
+  shaky_topics?: string[];
+  weak_topics?: string[];
+  unlearned_topics?: string[];
   items?: Array<{
     question_id: string;
+    topic_label?: string;
     correct: boolean;
+    skipped?: boolean;
+    uncertain?: boolean;
     expected: string;
+    prompt_md?: string;
     explanation?: string;
   }>;
 }

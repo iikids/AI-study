@@ -7,9 +7,11 @@ interface WorkspaceState {
   trackCode: string;
   tracks: TrackSummary[];
   tracksLoaded: boolean;
+  activeAssessmentLocked: boolean;
   loadTracks: (preferredTrack?: string | null) => Promise<TrackSummary[]>;
   setCompetition: (comp: CompetitionType) => void;
   setTrackCode: (code: string) => void;
+  setActiveAssessmentLocked: (locked: boolean) => void;
 }
 
 const savedTrack =
@@ -27,6 +29,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   trackCode: savedTrack,
   tracks: [],
   tracksLoaded: false,
+  activeAssessmentLocked: false,
+
+  setActiveAssessmentLocked: (locked) => set({ activeAssessmentLocked: locked }),
 
   loadTracks: async (preferredTrack) => {
     const tracks = await api.getTracks();

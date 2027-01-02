@@ -58,6 +58,19 @@ export const SplitPane: React.FC<SplitPaneProps> = ({
       <div
         role="separator"
         aria-orientation="vertical"
+        aria-label="调整左右两栏的宽度"
+        aria-valuemin={minLeftPercent}
+        aria-valuemax={maxLeftPercent}
+        aria-valuenow={Math.round(leftPct)}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'].includes(e.key)) return;
+          e.preventDefault();
+          const step = e.key === 'ArrowLeft' ? -5 : 5;
+          const next = e.key === 'Home' ? minLeftPercent : e.key === 'End' ? maxLeftPercent
+            : e.key === 'Enter' ? initialLeftPercent : leftPct + step;
+          setLeftPct(Math.max(minLeftPercent, Math.min(maxLeftPercent, next)));
+        }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

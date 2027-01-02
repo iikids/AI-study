@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, case, cast, or_, select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -15,8 +14,8 @@ from app.core.errors import AppError
 from app.core.security import get_current_user
 from app.models.entities import (
     GoalTrackNode,
-    KnowledgeEdge,
     KnowledgeNode,
+    KnowledgeEdge,
     Lesson,
     Problem,
     ProblemKnowledgeNode,
@@ -43,8 +42,8 @@ from app.services.adaptive_engine import (
     recommend_next_problem,
 )
 from app.services.hydro_parser import grade_objective, public_objective_schema
-from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
-from app.services.v3_helpers import quality_tier_sort_expr
+from app.services.practice_rules import student_practice_filters, unseen_practice_filters
+from app.services.v3_helpers import build_curriculum_68, quality_tier_sort_expr
 
 router = APIRouter(tags=["adaptive"])
 
@@ -130,7 +129,7 @@ async def get_next_problem(
     node_progress = None
     if target_nid:
         t_node = (
-            await db.execute(select(KnowledgeNode).where(KnowledgeNode.id == target_nid))
+            await db.execute(select(KnowledgeNode).where(KnowledgeNode.id == target_nid, KnowledgeNode.tenant_id == user.tenant_id))
         ).scalar_one_or_none()
         m_val = (
             await db.execute(
@@ -140,7 +139,6 @@ async def get_next_problem(
             )
         ).scalar_one_or_none()
         m_score = round(float(m_val or 0.0), 1)
-        rem_ac = 0 if m_score >= 80.0 else max(1, math.ceil((80.0 - m_score) / 22.0))
         recent_verdicts = (
             await db.execute(
                 select(Submission.verdict)
@@ -196,12 +194,12 @@ async def get_next_problem(
             "mastery_score": m_score,
             "unlock_threshold": 80,
             "is_mastered": m_score >= 80.0,
-            "remaining_ac_to_green": rem_ac,
+            "remaining_ac_to_green": None,
             "ac_streak": ac_streak,
             "hint_text": (
-                "本节已点亮绿灯，可进入下一节学习！"
+                "这一节你已经会了。"
                 if m_score >= 80.0
-                else f"再独立 AC {rem_ac} 题点亮绿灯解锁下一节"
+                else "换一天，独立做一道不同的题。" if m_score >= 55 else "先试着自己做，卡住了可以问。"
             ),
             "next_node": next_nd_obj,
         }
@@ -239,46 +237,16 @@ async def node_jump_test(
         )
     ).scalars().all()
     p_cond = (Problem.node_id == node.id) | (Problem.id.in_(pkn_pids)) if pkn_pids else (Problem.node_id == node.id)
-    verified_first = case((Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES), 0), else_=1)
-    candidates = (
-        await db.execute(
-            select(Problem)
-            .options(joinedload(Problem.track), joinedload(Problem.node))
-            .where(
-                Problem.tenant_id == user.tenant_id,
-                p_cond,
-                Problem.is_archived.is_(False),
-                Problem.copyright_status == "clean",
-                ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
-                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
-            )
-            .order_by(verified_first, quality_tier_sort_expr(), Problem.difficulty_rating.asc())
-            .limit(10)
-        )
-    ).scalars().all()
-    candidates = [p for p in candidates if "exam_reserved" not in (p.usage_pools or [])][:3]
-
-    if not candidates:
-        # Fallback to same-phase clean verified objective problem
-        candidates = (
-            await db.execute(
-                select(Problem)
-                .options(joinedload(Problem.track), joinedload(Problem.node))
-                .where(
-                    Problem.tenant_id == user.tenant_id,
-                    Problem.kind.in_(["oi_objective", "llm_objective"]),
-                    Problem.is_archived.is_(False),
-                    Problem.copyright_status == "clean",
-                    ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
-                    ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
-                )
-                .order_by(verified_first)
-                .limit(2)
-            )
-        ).scalars().all()
+    candidates = (await db.scalars(
+        select(Problem)
+        .options(joinedload(Problem.track), joinedload(Problem.node))
+        .where(Problem.tenant_id == user.tenant_id, p_cond, *unseen_practice_filters(user.id))
+        .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc(), Problem.id)
+        .limit(3)
+    )).all()
 
     if payload.action == "start":
-        serialized = await serialize_problems_detail_batch(db, user, list(candidates))
+        serialized = await serialize_problems_detail_batch(db, user, list(candidates), hide_solutions=True)
         return {
             "node_id": node.id,
             "node_title": node.title,
@@ -288,15 +256,8 @@ async def node_jump_test(
 
     # Submit action
     prob_by_id = {p.id: p for p in candidates}
-    for pid in payload.answers.keys():
-        if pid not in prob_by_id:
-            extra = (
-                await db.execute(
-                    select(Problem).where(Problem.id == pid, Problem.tenant_id == user.tenant_id)
-                )
-            ).scalar_one_or_none()
-            if extra is not None:
-                prob_by_id[extra.id] = extra
+    if not candidates or set(payload.answers) != set(prob_by_id):
+        raise AppError(400, "请回答本次小测的全部题目。题目有变化时，请重新开始。", "VALIDATION_ERROR")
 
     total_score = 0
     total_max = 0
@@ -306,18 +267,21 @@ async def node_jump_test(
             continue
         if prob.kind in ("oi_objective", "llm_objective"):
             ans_dict = raw_ans.get("answers", raw_ans) if isinstance(raw_ans, dict) else {}
-            graded = grade_objective(prob.eval_spec or {}, ans_dict)
-            total_score += int(graded["score"])
-            total_max += int(graded["max_score"])
+            if any(ans_dict.get(str(q["id"])) in (None, "", []) for q in prob.eval_spec.get("questions", [])):
+                raise AppError(400, "请答完每道小题再提交。", "INCOMPLETE_JUMP")
+            sub_req = SubmitProblemRequest(answers=ans_dict)
         else:
             sub_req = SubmitProblemRequest(**(raw_ans if isinstance(raw_ans, dict) else {}))
-            sub, *_ = await execute_problem_submission(db, user=user, problem=prob, payload=sub_req)
-            total_score += int(sub.score)
-            total_max += int(sub.max_score)
+        sub, *_ = await execute_problem_submission(
+            db, user=user, problem=prob, payload=sub_req, placement=True,
+        )
+        if sub.verdict in {"SE", "SYSTEM_ERROR", "PENDING", "JUDGING", "CANCELLED"} or sub.max_score <= 0:
+            raise AppError(503, "判题还没完成，这次小测没有计分。请稍后再试。", "JUDGE_UNAVAILABLE")
+        total_score += int(sub.score)
+        total_max += int(sub.max_score)
 
     accuracy = round((total_score / total_max) * 100.0, 1) if total_max > 0 else 0.0
     passed = accuracy >= 80.0
-    now = datetime.now(timezone.utc)
     unlocked_node_ids: list[str] = []
 
     mastery = (
@@ -327,25 +291,7 @@ async def node_jump_test(
     ).scalar_one_or_none()
 
     if passed:
-        if mastery is None:
-            mastery = UserMastery(
-                tenant_id=user.tenant_id,
-                user_id=user.id,
-                node_id=node.id,
-                mastery_score=85.0,
-                confidence=0.8,
-                attempts_count=1,
-                correct_count=1,
-                next_review_at=now + timedelta(days=14),
-                updated_at=now,
-            )
-            db.add(mastery)
-        else:
-            mastery.mastery_score = max(85.0, float(mastery.mastery_score))
-            mastery.attempts_count += 1
-            mastery.correct_count += 1
-            mastery.updated_at = now
-
+        # Passing the challenge grants access. Independent practice establishes mastery.
         ov = (
             await db.execute(
                 select(UserNodeOverride).where(
@@ -363,14 +309,17 @@ async def node_jump_test(
                     reason=f"跳级挑战测通过 ({accuracy}%)",
                 )
             )
-        unlocked_node_ids = [node.id]
-        # Downstream nodes now unlock naturally because node mastery >= 85!
-        down_ids = (
-            await db.execute(
-                select(KnowledgeEdge.target_node_id).where(KnowledgeEdge.source_node_id == node.id)
+        await db.flush()
+        curr = await build_curriculum_68(db, tenant_id=user.tenant_id, user=user)
+        downstream = set((await db.scalars(
+            select(KnowledgeEdge.target_node_id).where(
+                KnowledgeEdge.source_node_id == node.id, KnowledgeEdge.tenant_id == user.tenant_id
             )
-        ).scalars().all()
-        unlocked_node_ids.extend(down_ids)
+        )).all())
+        unlocked_node_ids = [node.id] + [
+            n["id"] for phase in curr["phases"] for n in phase["nodes"]
+            if n["unlocked"] and n["id"] in downstream
+        ]
 
     await db.commit()
     return {
@@ -418,6 +367,7 @@ async def get_diagnostic_quiz(
         .where(
             Problem.tenant_id == user.tenant_id,
             Problem.kind.in_(["oi_objective", "llm_objective"]),
+            *(student_practice_filters() if track.competition == "oi" else []),
             Problem.is_archived.is_(False),
             Problem.copyright_status == "clean",
         )
@@ -499,7 +449,11 @@ async def submit_diagnostic_quiz(
         await db.execute(
             select(Problem)
             .options(joinedload(Problem.node))
-            .where(Problem.tenant_id == user.tenant_id, Problem.id.in_(prob_ids))
+            .where(
+                Problem.tenant_id == user.tenant_id, Problem.id.in_(prob_ids),
+                Problem.competition == track.competition,
+                *(student_practice_filters() if track.competition == "oi" else []),
+            )
         )
     ).scalars().all() if prob_ids else []
 
@@ -557,6 +511,7 @@ async def submit_diagnostic_quiz(
     avg_diag = (total_score / total_max * 100.0) if total_max > 0 else 50.0
     node_results: list[dict[str, Any]] = []
 
+    placement_scores: dict[str, float] = {}
     for n in track_nodes:
         direct_vals = node_scores.get(n.id)
         computed = (
@@ -566,6 +521,16 @@ async def submit_diagnostic_quiz(
         )
         m = mastery_map.get(n.id)
         old_score = round(float(m.mastery_score), 1) if m else 0.0
+        # Screening is an estimate, never evidence of independent practice.
+        if track.competition == "oi":
+            placement_scores[n.id] = computed if direct_vals else old_score
+            node_results.append({
+                "node_id": n.id, "node_title": n.title,
+                "old_mastery": old_score, "new_mastery": old_score,
+                "status": mastery_status(old_score, m.attempts_count if m else 0),
+                "estimated_score": computed if direct_vals else None,
+            })
+            continue
         if m is None:
             m = UserMastery(
                 tenant_id=user.tenant_id,
@@ -595,7 +560,7 @@ async def submit_diagnostic_quiz(
         )
 
     # Calibrate initial theory_rating & oi_rating from diagnostic accuracy
-    if track.competition == "oi" and total_max > 0:
+    if track.competition == "oi" and total_max > 0 and any(payload.answers.values()):
         diag_rating = int(700 + (avg_diag / 100.0) * 650)
         user.theory_rating = max(600, min(2600, int(round(user.theory_rating * 0.5 + diag_rating * 0.5))))
         user.oi_rating = max(600, min(2600, int(round(user.oi_rating * 0.6 + diag_rating * 0.4))))
@@ -607,7 +572,9 @@ async def submit_diagnostic_quiz(
 
     cat_scores: dict[str, list[float]] = defaultdict(list)
     for n in track_nodes:
-        cat_scores[n.category].append(float(mastery_map[n.id].mastery_score))
+        if n.id not in placement_scores:
+            placement_scores[n.id] = float(mastery_map[n.id].mastery_score)
+        cat_scores[n.category].append(placement_scores[n.id])
     radar = [
         {"dimension": cat, "score": round(sum(v) / len(v), 1), "full_mark": 100}
         for cat, v in cat_scores.items()
@@ -617,13 +584,13 @@ async def submit_diagnostic_quiz(
     if track_nodes:
         weakest = sorted(
             track_nodes,
-            key=lambda n: (mastery_map[n.id].mastery_score, n.sort_order),
+            key=lambda n: (placement_scores[n.id], n.sort_order),
         )[0]
         recommended = {
             "id": weakest.id,
             "code": weakest.code,
             "title": weakest.title,
-            "mastery_score": round(float(mastery_map[weakest.id].mastery_score), 1),
+            "mastery_score": round(float(mastery_map[weakest.id].mastery_score), 1) if weakest.id in mastery_map else 0.0,
         }
 
     return {

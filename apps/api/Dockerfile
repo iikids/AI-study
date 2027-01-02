@@ -53,4 +53,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"
 
-CMD ["sh", "-c", "alembic upgrade head && python -c 'import asyncio; from app.core.database import ensure_v7_schema_columns; asyncio.run(ensure_v7_schema_columns())' && python -m app.seed && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1} --http httptools --loop uvloop"]
+# The demo seeder edits users, teaching materials and on-disk test cases.
+# Run it explicitly in an isolated demo only. Existing schools use scripts.oi_release.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers ${UVICORN_WORKERS:-1} --http httptools --loop uvloop"]

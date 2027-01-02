@@ -8,7 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import FileResponse
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -53,6 +53,7 @@ from app.services.hydro_parser import (
     normalize_legacy_html_md,
 )
 from app.services.judge_client import judge_client
+from app.services.oi_lessons import demonstrations, student_title
 from app.services.normalizers import (
     DRILL_TIER_LABELS,
     grade_quick_checks,
@@ -60,6 +61,9 @@ from app.services.normalizers import (
     public_quick_checks,
     quick_check_pass_required,
 )
+from app.services.lesson_practice import PracticeAnswer, check_exam, practice, record_quiz
+from app.services.learning_evidence import independent_node_ids
+from app.services.practice_rules import NON_ATTEMPT_VERDICTS, judged_attempt, student_practice_filters
 from app.services.pptx_generator import generate_pptx_from_slides
 from app.services.v3_helpers import build_curriculum_68, quality_tier_sort_expr
 from app.services.v53_reference_service import (
@@ -291,6 +295,7 @@ async def get_node_detail(
     ).scalars().all() if lessons else []
     comp_map = {c.lesson_id: c for c in comp_rows}
 
+    student_oi = user.role == "student" and node.track.competition == "oi"
     # Include problems linked via M2M ProblemKnowledgeNode OR direct Problem.node_id
     pkn_rows = (
         await db.execute(
@@ -309,6 +314,7 @@ async def get_node_detail(
                 p_cond,
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
+                *(student_practice_filters() if student_oi else []),
             )
             .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc(), Problem.pid)
             .limit(40)
@@ -343,6 +349,7 @@ async def get_node_detail(
                 .where(
                     Lesson.node_id.in_(prereq_ids),
                     LessonCompletion.user_id == user.id,
+                    *([LessonCompletion.quick_check_passed.is_(True)] if node.track.competition == "oi" else []),
                 )
             )
         ).scalars().all()
@@ -351,9 +358,10 @@ async def get_node_detail(
     cur_m = mastery_map.get(node.id)
     cur_score = round(float(cur_m.mastery_score), 1) if cur_m else 0.0
     cur_attempts = int(cur_m.attempts_count) if cur_m else 0
+    independent = await independent_node_ids(db, user) if node.is_canonical else set()
     unlocked = (node.id in override_map) or all(
         (pid in override_map)
-        or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 40.0)
+        or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= (55.0 if pid in independent else 80.0 if node.track.competition == "oi" else 40.0))
         or (pid in prereq_completed_nids)
         for pid in prereq_ids
     )
@@ -454,6 +462,7 @@ async def get_lesson(
         )
     ).scalar_one_or_none()
 
+    student_oi = user.role == "student" and lesson.node.track.competition == "oi"
     # Load golden S/A examples linked to this node (ordered by V5.2 sort_order, quality_tier, rating; never exam_reserved!)
     ex_pkn_rows = (
         await db.execute(
@@ -481,9 +490,10 @@ async def get_lesson(
                 Problem.tenant_id == user.tenant_id,
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
-                or_(Problem.id.in_(ex_pids), (Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S"))
-                if ex_pids
-                else ((Problem.node_id == lesson.node_id) & (Problem.quality_tier == "S")),
+                *(student_practice_filters() if student_oi else []),
+                *([Problem.kind == "oi_code"] if student_oi else []),
+                or_(Problem.id.in_(ex_pids), (Problem.node_id == lesson.node_id)
+                    & cast(Problem.usage_pools, String).ilike('%"example"%')),
             )
             .order_by(quality_tier_sort_expr(), Problem.difficulty_rating.asc())
             .limit(10)
@@ -519,6 +529,7 @@ async def get_lesson(
                 p_cond,
                 Problem.is_archived.is_(False),
                 Problem.copyright_status == "clean",
+                *(student_practice_filters() if student_oi else []),
             )
             .order_by(Problem.difficulty_rating.asc(), Problem.pid)
             .limit(12)
@@ -537,6 +548,7 @@ async def get_lesson(
                     ExampleAttempt.user_id == user.id,
                     ExampleAttempt.lesson_id == lesson.id,
                     ExampleAttempt.problem_id.in_(ex_ids),
+                    judged_attempt(ExampleAttempt),
                 )
                 .order_by(ExampleAttempt.created_at.desc())
             )
@@ -554,12 +566,13 @@ async def get_lesson(
                 .where(
                     Submission.user_id == user.id,
                     Submission.problem_id.in_(all_check_pids),
+                    judged_attempt(),
                 )
                 .group_by(Submission.problem_id)
             )
         ).all()
         for pid, bs, ms in sub_rows:
-            if ms and (bs or 0) >= int(ms * 0.8):
+            if ms and (bs or 0) >= (ms if student_oi else int(ms * 0.8)):
                 solved_map.add(pid)
 
     is_staff = user.role in ("coach", "content_author", "super_admin")
@@ -567,6 +580,8 @@ async def get_lesson(
     def _serialize_example_solutions(ex: Problem, *, unlocked: bool) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
         for sol in ex.solutions or []:
+            if student_oi and not sol.is_verified:
+                continue
             item: dict[str, Any] = {
                 "id": sol.id,
                 "approach_name": sol.approach_name,
@@ -587,7 +602,7 @@ async def get_lesson(
         atts = attempts_by_prob.get(ex.id, [])
         att_cnt = len(atts)
         ex_passed = (ex.id in solved_map) or any(
-            a.verdict in ("AC", "PASS") or (a.max_score > 0 and a.score >= int(a.max_score * 0.8))
+            a.verdict in ("AC", "PASS") and a.score >= a.max_score
             for a in atts
         )
         unlocked = is_staff or att_cnt >= 1 or ex_passed
@@ -670,14 +685,16 @@ async def get_lesson(
         "id": lesson.id,
         "node_id": lesson.node_id,
         "node_code": node_code,
-        "node_title": lesson.node.title if lesson.node else "",
+        "node_title": student_title(lesson.node.title) if lesson.node else "",
         "phase": int(lesson.node.phase or 0) if lesson.node else 0,
         "track_code": lesson.node.track.code if lesson.node and lesson.node.track else "",
         "competition": lesson.node.track.competition if lesson.node and lesson.node.track else "oi",
-        "title": lesson.title,
+        "title": student_title(lesson.title) if student_oi else lesson.title,
         "content_md": lesson.content_md or knowledge_md,
         "story_md": lesson.story_md or "",
         "knowledge_md": knowledge_md,
+        "walkthrough": demonstrations(get_settings().resolved_shared_specs_dir).get(node_code)
+        if lesson.node.track.competition == "oi" else None,
         "slides_md": lesson.slides_md or "",
         "slides_json": lesson.slides_json,
         "vibe_script_json": lesson.vibe_script_json,
@@ -746,35 +763,15 @@ async def complete_lesson(
             )
         )
 
-    mastery = (
-        await db.execute(
-            select(UserMastery).where(
-                UserMastery.user_id == user.id,
-                UserMastery.node_id == lesson.node_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if mastery is None:
-        mastery = UserMastery(
-            tenant_id=user.tenant_id,
-            user_id=user.id,
-            node_id=lesson.node_id,
-            mastery_score=30.0,
-            confidence=0.2,
-            attempts_count=1,
-            correct_count=0,
-            updated_at=datetime.now(timezone.utc),
-        )
-        db.add(mastery)
-    elif mastery.mastery_score < 30.0:
-        mastery.mastery_score = 30.0
-        mastery.updated_at = datetime.now(timezone.utc)
-
+    # Reading a lesson does not prove a skill. Keep the bookmark separate from mastery.
+    score = await db.scalar(select(UserMastery.mastery_score).where(
+        UserMastery.user_id == user.id, UserMastery.node_id == lesson.node_id
+    ))
     await db.commit()
     return {
         "ok": True,
         "node_id": lesson.node_id,
-        "mastery_score": round(float(mastery.mastery_score), 1),
+        "mastery_score": round(float(score or 0), 1),
     }
 
 
@@ -787,73 +784,74 @@ async def submit_lesson_quick_check(
 ) -> dict[str, Any]:
     lesson = (
         await db.execute(
-            select(Lesson).where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
+            select(Lesson).options(joinedload(Lesson.node).joinedload(KnowledgeNode.track))
+            .where(Lesson.id == lesson_id, Lesson.tenant_id == user.tenant_id)
         )
     ).scalar_one_or_none()
     if lesson is None:
         raise AppError(404, "未找到该精学课件", "NOT_FOUND")
 
     graded = grade_quick_checks(lesson.quick_checks, payload.answers)
-    comp = (
-        await db.execute(
-            select(LessonCompletion).where(
-                LessonCompletion.user_id == user.id,
-                LessonCompletion.lesson_id == lesson.id,
+    if user.role == "student" and lesson.node.track.competition == "oi":
+        await check_exam(db, user)
+        await record_quiz(db, user, lesson, graded)
+    mastery = await db.scalar(select(UserMastery).where(
+        UserMastery.user_id == user.id, UserMastery.node_id == lesson.node_id
+    ))
+    if graded["passed"]:
+        comp = await db.scalar(select(LessonCompletion).where(
+            LessonCompletion.user_id == user.id, LessonCompletion.lesson_id == lesson.id
+        ))
+        if comp is None:
+            comp = LessonCompletion(tenant_id=user.tenant_id, user_id=user.id, lesson_id=lesson.id)
+            db.add(comp)
+        comp.quick_check_score = max(comp.quick_check_score or 0, graded["score"])
+        comp.quick_check_passed = True
+        if mastery is None:
+            mastery = UserMastery(
+                tenant_id=user.tenant_id, user_id=user.id, node_id=lesson.node_id,
+                mastery_score=45.0, confidence=0.3, attempts_count=1, correct_count=1,
+                updated_at=datetime.now(timezone.utc),
             )
-        )
-    ).scalar_one_or_none()
-    if comp is None:
-        comp = LessonCompletion(
-            tenant_id=user.tenant_id,
-            user_id=user.id,
-            lesson_id=lesson.id,
-            quick_check_passed=graded["passed"],
-            quick_check_score=graded["score"],
-        )
-        db.add(comp)
-    else:
-        comp.quick_check_score = max(comp.quick_check_score, graded["score"])
-        if graded["passed"]:
-            comp.quick_check_passed = True
-
-    mastery = (
-        await db.execute(
-            select(UserMastery).where(
-                UserMastery.user_id == user.id,
-                UserMastery.node_id == lesson.node_id,
-            )
-        )
-    ).scalar_one_or_none()
-    target_floor = 45.0 if graded["passed"] else 25.0
-    if mastery is None:
-        mastery = UserMastery(
-            tenant_id=user.tenant_id,
-            user_id=user.id,
-            node_id=lesson.node_id,
-            mastery_score=target_floor,
-            confidence=0.3 if graded["passed"] else 0.15,
-            attempts_count=1,
-            correct_count=1 if graded["passed"] else 0,
-            updated_at=datetime.now(timezone.utc),
-        )
-        db.add(mastery)
-    elif mastery.mastery_score < target_floor:
-        mastery.mastery_score = target_floor
-        mastery.updated_at = datetime.now(timezone.utc)
-
+            db.add(mastery)
+        elif mastery.mastery_score < 45.0:
+            mastery.mastery_score = 45.0
+            mastery.updated_at = datetime.now(timezone.utc)
     await db.commit()
     return {
-        "passed": graded["passed"],
-        "score": graded["score"],
-        "max_score": graded["max_score"],
-        "correct_count": graded["correct_count"],
-        "total_count": graded["total_count"],
-        "quick_check_total": graded["quick_check_total"],
-        "quick_check_pass_required": graded["quick_check_pass_required"],
-        "items": graded["items"],
+        **graded,
         "unlocked_practice": graded["passed"],
-        "mastery_score": round(float(mastery.mastery_score), 1),
+        "mastery_score": round(float(mastery.mastery_score), 1) if mastery else 0.0,
     }
+
+
+
+@router.get("/lessons/{lesson_id}/practice")
+async def lesson_practice_status(
+    lesson_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await practice(db, user, lesson_id)
+
+
+@router.post("/lessons/{lesson_id}/practice/start")
+async def start_lesson_practice(
+    lesson_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await practice(db, user, lesson_id, start=True)
+
+
+@router.post("/lessons/{lesson_id}/practice/answer")
+async def answer_lesson_practice(
+    lesson_id: str,
+    payload: PracticeAnswer,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    return await practice(db, user, lesson_id, answer=payload)
 
 
 def _slides_json_to_fallback_md(slides_json: dict[str, Any] | None) -> str:
@@ -938,6 +936,34 @@ async def download_lesson_pptx(
     )
 
 
+async def _lesson_example(db: AsyncSession, user: User, lesson: Lesson, problem_id: str) -> Problem:
+    filters = []
+    if user.role == "student":
+        filters = [
+            *student_practice_filters(),
+            Problem.kind == "oi_code",
+            or_(
+                (Problem.node_id == lesson.node_id) & cast(Problem.usage_pools, String).ilike('%"example"%'),
+                Problem.node_links.any(
+                    (ProblemKnowledgeNode.node_id == lesson.node_id)
+                    & (ProblemKnowledgeNode.role == "example")
+                ),
+            ),
+        ]
+    problem = await db.scalar(
+        select(Problem)
+        .options(selectinload(Problem.solutions))
+        .where(
+            Problem.tenant_id == user.tenant_id,
+            or_(Problem.id == problem_id, Problem.slug == problem_id),
+            *filters,
+        )
+    )
+    if problem is None:
+        raise AppError(404, "这道例题暂时不能用，请返回本节课换一道。", "NOT_FOUND")
+    return problem
+
+
 @router.post("/lessons/{lesson_id}/examples/{problem_id}/run")
 async def run_lesson_example(
     lesson_id: str,
@@ -954,18 +980,7 @@ async def run_lesson_example(
     ).scalar_one_or_none()
     if lesson is None:
         raise AppError(404, "未找到该精学课件", "NOT_FOUND")
-    problem = (
-        await db.execute(
-            select(Problem).where(
-                Problem.tenant_id == user.tenant_id,
-                or_(Problem.id == problem_id, Problem.slug == problem_id),
-            )
-        )
-    ).scalar_one_or_none()
-    if problem is None:
-        raise AppError(404, "未找到该例题", "NOT_FOUND")
-    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
-        raise AppError(404, "未找到该例题", "NOT_FOUND")
+    problem = await _lesson_example(db, user, lesson, problem_id)
 
     lang = payload.language or "cpp17"
     res = await judge_client.run_code(
@@ -1003,20 +1018,7 @@ async def submit_lesson_example(
     if lesson is None:
         raise AppError(404, "未找到该精学课件", "NOT_FOUND")
 
-    problem = (
-        await db.execute(
-            select(Problem)
-            .options(selectinload(Problem.solutions))
-            .where(
-                Problem.tenant_id == user.tenant_id,
-                or_(Problem.id == problem_id, Problem.slug == problem_id),
-            )
-        )
-    ).scalar_one_or_none()
-    if problem is None:
-        raise AppError(404, "未找到该例题", "NOT_FOUND")
-    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
-        raise AppError(404, "未找到该例题", "NOT_FOUND")
+    problem = await _lesson_example(db, user, lesson, problem_id)
 
     lang = payload.language or "cpp17"
     eval_spec = problem.eval_spec or {}
@@ -1051,6 +1053,9 @@ async def submit_lesson_example(
     memory_kb = int(res.get("memory_kb", 0))
     compile_out = str(res.get("compile_output", ""))
 
+    if verdict in NON_ATTEMPT_VERDICTS or max_score <= 0:
+        raise AppError(503, "这次没能完成判题。代码还在，稍后再交一次就好。", "JUDGE_UNAVAILABLE")
+
     friendly_err = translate_cpp_error(
         verdict=verdict,
         compile_output=compile_out,
@@ -1058,7 +1063,7 @@ async def submit_lesson_example(
         code=payload.code,
         language=lang,
     )
-    primary_std = problem.solutions[0].std_code if problem.solutions else ""
+    primary_std = next((s.std_code for s in problem.solutions if s.is_verified), "")
     ai_hint = await generate_targeted_example_hint(
         db,
         user=user,
@@ -1076,72 +1081,15 @@ async def submit_lesson_example(
     attempt.friendly_error = friendly_err
     attempt.ai_error_hint = ai_hint
 
-    passed = verdict in ("AC", "PASS") or (max_score > 0 and score >= int(max_score * 0.8))
+    passed = verdict in ("AC", "PASS") and score >= max_score
 
-    # V6: On first unique pass of this lesson example, boost node UserMastery (+12%, capped at 60% via examples)
+    # Examples can expose the worked solution. Their own attempts track practice;
+    # only independent work in the problem workspace may add mastery evidence.
     mastery_delta = 0.0
-    mastery_score_out: float | None = None
-    if passed:
-        prior_ex_ok = (
-            await db.execute(
-                select(ExampleAttempt.id)
-                .where(
-                    ExampleAttempt.user_id == user.id,
-                    ExampleAttempt.problem_id == problem.id,
-                    ExampleAttempt.id != attempt.id,
-                    ExampleAttempt.verdict.in_(["AC", "PASS"]),
-                )
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        prior_sub_ok = (
-            await db.execute(
-                select(Submission.id)
-                .where(
-                    Submission.user_id == user.id,
-                    Submission.problem_id == problem.id,
-                    Submission.verdict.in_(["AC", "PASS"]),
-                )
-                .limit(1)
-            )
-        ).scalar_one_or_none()
-        mastery = (
-            await db.execute(
-                select(UserMastery).where(
-                    UserMastery.user_id == user.id,
-                    UserMastery.node_id == lesson.node_id,
-                )
-            )
-        ).scalar_one_or_none()
-        now_utc = datetime.now(timezone.utc)
-        if prior_ex_ok is None and prior_sub_ok is None:
-            if mastery is None:
-                mastery = UserMastery(
-                    tenant_id=user.tenant_id,
-                    user_id=user.id,
-                    node_id=lesson.node_id,
-                    mastery_score=12.0,
-                    confidence=0.25,
-                    attempts_count=1,
-                    correct_count=1,
-                    updated_at=now_utc,
-                )
-                db.add(mastery)
-                mastery_delta = 12.0
-                mastery_score_out = 12.0
-            else:
-                old_m = float(mastery.mastery_score or 0.0)
-                if old_m < 60.0:
-                    new_m = min(60.0, round(old_m + 12.0, 1))
-                    mastery_delta = round(new_m - old_m, 1)
-                    mastery.mastery_score = new_m
-                mastery.attempts_count += 1
-                mastery.correct_count += 1
-                mastery.confidence = round(min(1.0, max(float(mastery.confidence or 0.0), mastery.attempts_count / 5.0)), 2)
-                mastery.updated_at = now_utc
-                mastery_score_out = round(float(mastery.mastery_score), 1)
-        elif mastery is not None:
-            mastery_score_out = round(float(mastery.mastery_score), 1)
+    mastery_score_out = await db.scalar(select(UserMastery.mastery_score).where(
+        UserMastery.user_id == user.id, UserMastery.node_id == lesson.node_id
+    ))
+    mastery_score_out = round(float(mastery_score_out or 0), 1)
 
     await db.commit()
     await db.refresh(attempt)
@@ -1153,6 +1101,7 @@ async def submit_lesson_example(
                     ExampleAttempt.user_id == user.id,
                     ExampleAttempt.lesson_id == lesson.id,
                     ExampleAttempt.problem_id == problem.id,
+                    judged_attempt(ExampleAttempt),
                 )
             )
         ).scalar()
@@ -1172,6 +1121,7 @@ async def submit_lesson_example(
             "is_verified": sol.is_verified,
         }
         for sol in (problem.solutions or [])
+        if user.role != "student" or sol.is_verified
     ]
 
     return {
@@ -1218,33 +1168,20 @@ async def get_lesson_example_hint(
     ).scalar_one_or_none()
     if lesson is None:
         raise AppError(404, "未找到该精学课件", "NOT_FOUND")
-    problem = (
-        await db.execute(
-            select(Problem)
-            .options(selectinload(Problem.solutions))
-            .where(
-                Problem.tenant_id == user.tenant_id,
-                or_(Problem.id == problem_id, Problem.slug == problem_id),
-            )
-        )
-    ).scalar_one_or_none()
-    if problem is None:
-        raise AppError(404, "未找到该例题", "NOT_FOUND")
-    if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
-        raise AppError(404, "未找到该例题", "NOT_FOUND")
+    problem = await _lesson_example(db, user, lesson, problem_id)
 
     hint = ""
-    if problem.solutions:
-        six = normalize_six_part_analysis(problem.solutions[0].six_part_analysis)
+    verified = next((sol for sol in problem.solutions if sol.is_verified), None)
+    if verified:
+        six = normalize_six_part_analysis(verified.six_part_analysis)
         mantra = str(six.get("pattern_mantra") or "").strip()
         breakdown = str(six.get("problem_breakdown") or "").strip()
         if mantra:
-            hint = f"思路小提示：{mantra}"
+            hint = mantra
         elif breakdown:
-            hint = f"审题切入点：{breakdown[:110]}"
+            hint = breakdown[:110]
     if not hint:
-        node_title = lesson.node.title if lesson.node else lesson.title
-        hint = f"先用题目给的小样例手动模拟一遍输入到输出的变化，结合本节「{node_title}」的核心模板先写出最基础版本并运行自测。"
+        hint = "先拿最小的一组输入，在纸上算一遍。程序算到哪一步，和你写下的结果不一样？"
 
     return {
         "problem_id": problem.id,

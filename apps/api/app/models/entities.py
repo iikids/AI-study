@@ -826,3 +826,76 @@ class KeyboardProgress(Base):
     best_accuracy: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
     passed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
+
+
+class ClassQuestion(Base):
+    """Teacher help for one student in one class. No automatic code or chat attachments."""
+    __tablename__ = "class_questions"
+    __table_args__ = (
+        Index("ix_question_class_state", "tenant_id", "class_id", "state", "updated_at"),
+        Index("ix_question_student", "tenant_id", "student_id", "updated_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    class_id: Mapped[str] = mapped_column(ForeignKey("classes.id", ondelete="CASCADE"))
+    student_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    node_id: Mapped[str | None] = mapped_column(ForeignKey("knowledge_nodes.id", ondelete="SET NULL"))
+    problem_id: Mapped[str | None] = mapped_column(ForeignKey("problems.id", ondelete="SET NULL"))
+    check_id: Mapped[str | None] = mapped_column(ForeignKey("problems.id", ondelete="SET NULL"))
+    state: Mapped[str] = mapped_column(String(20), default="waiting")
+    messages: Mapped[list[dict[str, str]]] = mapped_column(JSONType, default=list)
+    diagnostic_context: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+class LessonPractice(Base):
+    """Low-stakes lesson review is separate from independent programming evidence."""
+
+    __tablename__ = "lesson_practice"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "lesson_id", name="uq_lesson_practice_student"),
+        Index("ix_practice_due", "tenant_id", "user_id", "next_review_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    lesson_id: Mapped[str] = mapped_column(ForeignKey("lessons.id", ondelete="CASCADE"))
+    node_id: Mapped[str] = mapped_column(ForeignKey("knowledge_nodes.id", ondelete="CASCADE"))
+    state: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict)
+    next_review_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class StudentPlan(Base):
+    """Student choices and last checkpoint. Never grants access or mastery."""
+
+    __tablename__ = "student_plans"
+    __table_args__ = (Index("ix_plan_tenant_user", "tenant_id", "user_id"),)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    reading_mode: Mapped[str] = mapped_column(String(16), default="standard")
+    goal: Mapped[str] = mapped_column(String(16), default="learn")
+    minutes: Mapped[int] = mapped_column(Integer, default=20)
+    node_id: Mapped[str | None] = mapped_column(ForeignKey("knowledge_nodes.id", ondelete="SET NULL"))
+    step: Mapped[str | None] = mapped_column(String(16))
+    checkpoint: Mapped[int] = mapped_column(Integer, default=0)
+    profile_meta: Mapped[dict[str, Any]] = mapped_column(JSONType, default=dict, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+
+class GoalCheck(Base):
+    """First response to a short transfer check. It is never programming mastery."""
+    __tablename__ = "goal_checks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "lesson_id", "goal", "form", name="uq_goal_once"),
+        Index("ix_goal_due", "tenant_id", "user_id", "due_at"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    lesson_id: Mapped[str] = mapped_column(ForeignKey("lessons.id", ondelete="CASCADE"))
+    goal: Mapped[int] = mapped_column(Integer)
+    form: Mapped[str] = mapped_column(String(1))
+    correct: Mapped[list[bool]] = mapped_column(JSONType)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow)

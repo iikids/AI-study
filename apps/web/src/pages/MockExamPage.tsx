@@ -359,8 +359,13 @@ export const MockExamPage: React.FC = () => {
 
             {/* Per-problem breakdown + Subtask score bars + One-Click Upsolve */}
             <div className="mt-5 space-y-2.5">
-              <h3 className="text-xs font-semibold text-slate-500">题目得分明细与一键补题</h3>
+              <h3 className="text-xs font-semibold text-slate-500">每题得分和补练</h3>
               <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-800 rounded-xl overflow-hidden">
+                {report.item_results.some((item) => item.verdict === 'UNANSWERED') && (
+                  <p className="p-4 text-sm text-slate-600 dark:text-slate-300">
+                    空题按 0 分算。没来得及做的题，可以先不限时试一次。
+                  </p>
+                )}
                 {report.item_results.map((item) => {
                   const fullCredit = item.max_score > 0 && item.score >= item.max_score;
                   return (
@@ -383,7 +388,7 @@ export const MockExamPage: React.FC = () => {
                           )}
                         </div>
                         <div className="flex items-center gap-2.5 shrink-0">
-                          <VerdictBadge verdict={item.verdict} />
+                          {item.verdict === 'UNANSWERED' ? <span>未作答</span> : <VerdictBadge verdict={item.verdict} />}
                           <span className="font-mono font-bold tabular-nums text-slate-800 dark:text-slate-100">
                             {item.score}/{item.max_score}
                           </span>

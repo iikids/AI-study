@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -15,12 +15,16 @@ from app.models.entities import (
     BootcampDailyPlan,
     BootcampMember,
     Campus,
+    ClassMember,
+    ClassQuestion,
+    ClassRoom,
     DiagnosticSession,
     ExampleAttempt,
     KeyboardProgress,
     KnowledgeNode,
     Lesson,
     LessonCompletion,
+    LessonPractice,
     MistakeBook,
     Problem,
     ProblemKnowledgeNode,
@@ -31,15 +35,19 @@ from app.models.entities import (
     UserMastery,
     UserNodeOverride,
 )
-from app.schemas.api import KeyboardProgressRequest, StudentOnboardingRequest
+from app.schemas.api import (
+    KeyboardProgressRequest,
+    StudentOnboardingRequest,
+    StudentProfileUpdateRequest,
+)
 from app.services.adaptive_engine import (
     build_5dim_radar,
     compute_stage_from_profile_and_mastery,
-    stage_label_for_rating,
 )
+from app.services.study_plan import load_plan, today
 from app.services.bootcamp_service import get_benchmark
 from app.services.exam_score_estimator import estimate_student_exam_readiness
-from app.services.problem_sources import VERIFIED_AUDIT_STATUSES
+from app.services.practice_rules import choose_followup, judged_attempt, student_practice_filters, unseen_practice_filters
 from app.services.v3_helpers import (
     TZ_SHANGHAI,
     build_curriculum_68,
@@ -105,8 +113,8 @@ async def get_student_home(
         override_nids=override_nids,
     )
     current_stage["promotion_hint"] = (
-        f"本阶段已绿 {current_stage['core_green_count']}/{current_stage['core_total_count']} 节，"
-        f"达 75% + 过阶段考即晋级下一阶段"
+        f"本阶段已掌握 {current_stage['core_green_count']}/{current_stage['core_total_count']} 节。"
+        "先把会做的题换个条件，再试一次。"
     )
 
     campus_name: str | None = None
@@ -148,6 +156,7 @@ async def get_student_home(
             await db.execute(
                 select(func.count(MistakeBook.id)).where(
                     MistakeBook.user_id == user.id,
+                    MistakeBook.node_id.in_([n.id for n in canon_nodes]),
                     MistakeBook.status != "resolved",
                 )
             )
@@ -159,6 +168,7 @@ async def get_student_home(
             await db.execute(
                 select(func.count(MistakeBook.id)).where(
                     MistakeBook.user_id == user.id,
+                    MistakeBook.node_id.in_([n.id for n in canon_nodes]),
                     MistakeBook.status != "resolved",
                     MistakeBook.next_review_at <= now,
                 )
@@ -239,20 +249,59 @@ async def get_student_home(
     # Find first node (for zero-basis entry) and active recommended node for ONE primary CTA
     all_nodes_flat = [nd for ph in curr["phases"] for nd in ph["nodes"]]
     first_node = all_nodes_flat[0] if all_nodes_flat else None
-    cur_node = next((nd for nd in all_nodes_flat if nd["id"] == curr["current_node_id"]), first_node)
+    cur_node = next((nd for nd in all_nodes_flat if nd["id"] == curr["current_node_id"]), None)
 
-    has_diagnostic = bool(
-        (
-            await db.execute(
-                select(DiagnosticSession.id)
-                .where(
-                    DiagnosticSession.user_id == user.id,
-                    DiagnosticSession.status == "submitted",
-                )
-                .limit(1)
+    review_nodes = [n for n in all_nodes_flat if n["review_due"] and n["unlocked"]]
+    # Avoid returning a student to a completed quiz forever when no independent practice is available.
+    if cur_node and cur_node["quick_check_passed"]:
+        fresh = set((await db.scalars(select(Problem.node_id).distinct().where(
+            Problem.tenant_id == user.tenant_id, *unseen_practice_filters(user.id)
+        ))).all())
+        if cur_node["id"] not in fresh:
+            cur_node = next((n for n in all_nodes_flat if n["unlocked"] and not n["exempt"]
+                             and n["status"] != "mastered" and not n["independent"]
+                             and (not n["quick_check_passed"] or n["id"] in fresh)), cur_node)
+    review = None
+    if review_nodes:
+        # Keep the study path usable when the pool has no fresh item for a due skill.
+        available = set((await db.scalars(
+            select(Problem.node_id).distinct().where(
+                Problem.tenant_id == user.tenant_id, Problem.node_id.in_([n["id"] for n in review_nodes]),
+                *unseen_practice_filters(user.id),
             )
-        ).scalar_one_or_none()
-    )
+        )).all())
+        review = next((n for n in review_nodes if n["id"] in available), None)
+
+    # Keep an unanswered mistake visible, but don't keep sending a learner
+    # back to a review they can't finish because there are no new questions.
+    actionable_review = False
+    if due_reviews:
+        due_items = (await db.execute(
+            select(MistakeBook.node_id, Problem, MistakeBook.status)
+            .join(Problem, Problem.id == MistakeBook.problem_id)
+            .where(MistakeBook.user_id == user.id, MistakeBook.status != "resolved",
+                   MistakeBook.tenant_id == user.tenant_id, Problem.tenant_id == user.tenant_id,
+                   MistakeBook.node_id.in_([n.id for n in canon_nodes]),
+                   MistakeBook.next_review_at <= now, Problem.competition == "oi")
+        )).all()
+        actionable_review = any(row.status != "reviewing" for row in due_items)
+        if not actionable_review:
+            for node_id, original, _ in due_items:
+                if await choose_followup(db, user, node_id=node_id, original=original, limit=1):
+                    actionable_review = True
+                    break
+
+    plan_record = await load_plan(db, user)
+    pmeta = dict(plan_record.profile_meta or {})
+
+    # Incomplete assessments are kept for review, not treated as a placement.
+    has_diagnostic = bool(await db.scalar(
+        select(DiagnosticSession.id).where(
+            DiagnosticSession.user_id == user.id,
+            DiagnosticSession.status == "submitted",
+            func.coalesce(DiagnosticSession.report["placement_ready"].as_boolean(), True).is_(True),
+        ).limit(1)
+    ))
     has_lesson_completion = bool(
         (
             await db.execute(
@@ -263,39 +312,51 @@ async def get_student_home(
         ).scalar_one_or_none()
     )
     needs_onboarding = (
-        (not has_diagnostic)
+        (not bool(pmeta.get("onboarded")))
+        and (not has_diagnostic)
+        and not override_nids
+        and not due_reviews
         and (not mastery_map)
         and (not has_lesson_completion)
         and ((user.assigned_track_code or "") != "oi_cpp_0")
     )
 
-    if not has_diagnostic and not mastery_map and (user.assigned_track_code or "") != "oi_cpp_0":
+    if needs_onboarding and not due_reviews:
         primary_cta = {
             "step": "测",
             "title": "开始综合定级测评",
-            "subtitle": "初赛客观 + C++ 上机编程混合测，精准点亮 68 节点画像",
+            "subtitle": "先试几道题，看看从哪一课开始。",
             "route": "/student/test",
             "node_id": cur_node["id"] if cur_node else None,
             "lesson_id": cur_node["lesson_id"] if cur_node else None,
             "problem_id": None,
             "exam_id": None,
         }
-    elif due_reviews > 0:
+    elif actionable_review:
         primary_cta = {
             "step": "复刷",
-            "title": f"先清 {due_reviews} 道到期错题",
-            "subtitle": "按艾宾浩斯遗忘曲线已到最佳复习窗口，先攻克错题再推新课效果翻倍",
+            "title": f"有 {due_reviews} 道题可以复习了",
+            "subtitle": "先挑一道，不翻答案，想想上次卡在哪里。",
             "route": "/student/practice?tab=mistakes",
             "node_id": cur_node["id"] if cur_node else None,
             "lesson_id": cur_node["lesson_id"] if cur_node else None,
             "problem_id": None,
             "exam_id": None,
         }
+    elif review:
+        primary_cta = {
+            "step": "练",
+            "title": f"再试一次：{review['title']}",
+            "subtitle": "上次你自己做对了。今天换道题，动笔前先想想第一步怎么做。",
+            "route": "/student/practice",
+            "node_id": review["id"], "lesson_id": review["lesson_id"],
+            "problem_id": None, "exam_id": None,
+        }
     elif cur_node and not cur_node["quick_check_passed"]:
         primary_cta = {
             "step": "学",
             "title": f"继续学习：{cur_node['title']}",
-            "subtitle": f"Phase {cur_node['phase']} · 完成讲义/PPT 与随堂检验后解锁智能练题",
+            "subtitle": "先猜猜例子会输出什么，再运行看看。读完可以做几道随堂题。" if cur_node["phase"] <= 1 else "先用小例子推一遍，想好每一步的理由，再做随堂题。",
             "route": "/student/learn",
             "node_id": cur_node["id"],
             "lesson_id": cur_node["lesson_id"],
@@ -305,8 +366,8 @@ async def get_student_home(
     elif cur_node:
         primary_cta = {
             "step": "练",
-            "title": f"智能推题过关：{cur_node['title']}",
-            "subtitle": f"当前掌握度 {cur_node['mastery_score']}% · 达 80% 点亮绿灯解锁下一节",
+            "title": f"自己试试：{cur_node['title']}",
+            "subtitle": "随堂题已通过。先独立做一道新题，换一天再做一道，看看还记不记得。",
             "route": "/student/practice",
             "node_id": cur_node["id"],
             "lesson_id": cur_node["lesson_id"],
@@ -316,8 +377,8 @@ async def get_student_home(
     else:
         primary_cta = {
             "step": "考",
-            "title": "进入仿真模考检验",
-            "subtitle": "全真防切屏仿真赛，检验当前阶段实战得分能力",
+            "title": "试一套模拟卷",
+            "subtitle": "选一套适合自己的卷子，看看哪些方法换个题目还能用。",
             "route": "/student/exam",
             "node_id": None,
             "lesson_id": None,
@@ -325,6 +386,187 @@ async def get_student_home(
             "exam_id": None,
         }
 
+    target = review if primary_cta["step"] == "练" and review else cur_node
+    if target:
+        primary_cta["course_phase"] = target["phase"]
+        primary_cta["node_code"] = target["code"]
+
+    # Age / background / goal / class status / exam countdown / weekly non-punitive rhythm
+    age_band = str(
+        pmeta.get("age_band")
+        or ("upper_primary" if user.learning_pace == "primary" else ("senior" if user.learning_pace == "senior" else "junior"))
+    )
+    entry_background = str(
+        pmeta.get("entry_background")
+        or ("zero" if (user.assigned_track_code or "") == "oi_cpp_0" else "")
+    )
+    study_goal_type = str(pmeta.get("study_goal_type") or "")
+    weekly_days = int(pmeta.get("weekly_days") or (3 if age_band in ("early_primary", "upper_primary") else 4))
+
+    sh_now = now.astimezone(TZ_SHANGHAI)
+    week_start_utc = (
+        (sh_now - timedelta(days=sh_now.weekday()))
+        .replace(hour=0, minute=0, second=0, microsecond=0)
+        .astimezone(timezone.utc)
+    )
+    active_ts: list[datetime] = []
+    for stmt in (
+        select(Submission.created_at).where(Submission.user_id == user.id, Submission.created_at >= week_start_utc),
+        select(ExampleAttempt.created_at).where(ExampleAttempt.user_id == user.id, ExampleAttempt.created_at >= week_start_utc),
+        select(LessonCompletion.completed_at).where(LessonCompletion.user_id == user.id, LessonCompletion.completed_at >= week_start_utc),
+        select(LessonPractice.updated_at).where(LessonPractice.user_id == user.id, LessonPractice.updated_at >= week_start_utc),
+    ):
+        for dt_val in (await db.scalars(stmt)).all():
+            if dt_val:
+                active_ts.append(dt_val if dt_val.tzinfo else dt_val.replace(tzinfo=timezone.utc))
+    active_days_this_week = len({dt_v.astimezone(TZ_SHANGHAI).date() for dt_v in active_ts})
+
+    last_seen_candidates = [
+        await db.scalar(select(func.max(Submission.created_at)).where(Submission.user_id == user.id)),
+        await db.scalar(select(func.max(LessonCompletion.completed_at)).where(LessonCompletion.user_id == user.id)),
+        await db.scalar(select(func.max(ExampleAttempt.created_at)).where(ExampleAttempt.user_id == user.id)),
+    ]
+    last_seen_utc = max(
+        (dt_v if dt_v.tzinfo else dt_v.replace(tzinfo=timezone.utc) for dt_v in last_seen_candidates if dt_v is not None),
+        default=None,
+    )
+    days_since_last_active = (
+        max(0, (sh_now.date() - last_seen_utc.astimezone(TZ_SHANGHAI).date()).days)
+        if last_seen_utc is not None
+        else None
+    )
+
+    days_to_exam: int | None = None
+    weeks_to_exam: int | None = None
+    weekly_target_nodes: int | None = None
+    if user.exam_target_date:
+        delta_d = (user.exam_target_date - sh_now.date()).days
+        if delta_d >= 0:
+            days_to_exam = delta_d
+            weeks_to_exam = max(1, (delta_d + 6) // 7)
+            cur_phase_obj = next(
+                (ph for ph in curr["phases"] if ph["phase"] == current_stage["phase"]),
+                None,
+            )
+            rem_nodes = (
+                max(1, cur_phase_obj["total_nodes"] - cur_phase_obj["mastered_nodes"])
+                if cur_phase_obj
+                else 4
+            )
+            weekly_target_nodes = max(1, min(6, (rem_nodes + weeks_to_exam - 1) // weeks_to_exam))
+
+    # Class enrollment & pending teacher replies (supports 50/50 in-class vs self-study cleanly)
+    class_count = int(
+        (
+            await db.execute(
+                select(func.count(ClassMember.id))
+                .join(ClassRoom, ClassRoom.id == ClassMember.class_id)
+                .where(
+                    ClassMember.tenant_id == user.tenant_id,
+                    ClassMember.user_id == user.id,
+                    ClassRoom.track_code.startswith("oi"),
+                )
+            )
+        ).scalar()
+        or 0
+    )
+    teacher_updates: list[dict[str, Any]] = []
+    if class_count > 0:
+        cq_rows = (
+            await db.execute(
+                select(ClassQuestion, ClassRoom.name, KnowledgeNode.title, Problem.title)
+                .join(ClassRoom, ClassRoom.id == ClassQuestion.class_id)
+                .join(
+                    ClassMember,
+                    and_(ClassMember.class_id == ClassRoom.id, ClassMember.user_id == ClassQuestion.student_id),
+                )
+                .outerjoin(KnowledgeNode, KnowledgeNode.id == ClassQuestion.node_id)
+                .outerjoin(Problem, Problem.id == ClassQuestion.problem_id)
+                .where(
+                    ClassQuestion.tenant_id == user.tenant_id,
+                    ClassQuestion.student_id == user.id,
+                    ClassQuestion.state.in_(["answered", "checking"]),
+                )
+                .order_by(ClassQuestion.updated_at.desc())
+                .limit(3)
+            )
+        ).all()
+        for cq, cname, ntitle, ptitle in cq_rows:
+            last_msg = ""
+            for m in reversed(cq.messages or []):
+                if m.get("role") == "coach" and m.get("text"):
+                    last_msg = str(m["text"])[:80]
+                    break
+            teacher_updates.append({
+                "id": cq.id,
+                "class_name": cname,
+                "topic": ptitle or ntitle or "你的提问",
+                "state": cq.state,
+                "node_id": cq.node_id,
+                "check_problem_id": cq.check_id,
+                "reply_preview": last_msg,
+                "updated_at": cq.updated_at.isoformat() if cq.updated_at else None,
+            })
+
+    # Keyboard warm-up status for young / Phase 0 zero-basis beginners
+    kb_passed_count = int(
+        (
+            await db.execute(
+                select(func.count(KeyboardProgress.id)).where(
+                    KeyboardProgress.tenant_id == user.tenant_id,
+                    KeyboardProgress.user_id == user.id,
+                    KeyboardProgress.passed.is_(True),
+                )
+            )
+        ).scalar()
+        or 0
+    )
+    keyboard_ready = {
+        "completed_count": kb_passed_count,
+        "total_stages": len(KEYBOARD_STAGES),
+        "all_passed": kb_passed_count >= len(KEYBOARD_STAGES),
+        "suggest_warmup": (
+            (age_band in ("early_primary", "upper_primary") or entry_background == "zero")
+            and current_stage["phase"] == 0
+            and curr["mastered_count"] == 0
+            and kb_passed_count < len(KEYBOARD_STAGES)
+        ),
+    }
+
+    # Stepping-stone mini list of current phase lessons (for early_primary & calm focus)
+    active_phase_num = int((target["phase"] if target else current_stage["phase"]) or 0)
+    active_phase_obj = next((ph for ph in curr["phases"] if ph["phase"] == active_phase_num), None)
+    current_phase_nodes: list[dict[str, Any]] = []
+    if active_phase_obj:
+        pnodes = active_phase_obj["nodes"]
+        focus_idx = next(
+            (i for i, nd in enumerate(pnodes) if nd["id"] == (target["id"] if target else curr["current_node_id"])),
+            0,
+        )
+        start_i = max(0, focus_idx - 1)
+        for nd in pnodes[start_i : start_i + 4]:
+            current_phase_nodes.append({
+                "id": nd["id"],
+                "code": nd["code"],
+                "title": nd["title"],
+                "status": nd["status"],
+                "unlocked": nd["unlocked"],
+                "exempt": nd.get("exempt", False),
+                "is_current": nd["id"] == (target["id"] if target else curr["current_node_id"]),
+            })
+
+    study_plan = None
+    if user.role == "student" and "oi" in normalize_enabled_competitions(user.enabled_competitions):
+        study_plan, primary_cta = await today(
+            db,
+            user,
+            all_nodes_flat,
+            primary_cta,
+            now,
+            needs_onboarding,
+            days_since_last_active=days_since_last_active,
+            weeks_to_exam=weeks_to_exam,
+        )
     phase_summary = [
         {
             "phase": ph["phase"],
@@ -344,24 +586,47 @@ async def get_student_home(
             "username": user.username,
             "display_name": user.display_name,
             "oi_rating": int(user.oi_rating or 800),
-            "stage_label": stage_label_for_rating(int(user.oi_rating or 800)),
+            "stage_label": current_stage["title"],
             "assigned_track_code": user.assigned_track_code or user.target_track_code or "oi_csp_j",
             "enabled_competitions": normalize_enabled_competitions(user.enabled_competitions),
             "campus_name": campus_name,
             "expires_at": format_expiry_shanghai(user.expires_at),
             "days_until_expiry": compute_days_until_expiry(user.expires_at),
         },
+        "profile": {
+            "age_band": age_band,
+            "entry_background": entry_background,
+            "study_goal_type": study_goal_type,
+            "weekly_days": weekly_days,
+            "exam_target_date": user.exam_target_date.isoformat() if user.exam_target_date else None,
+            "days_to_exam": days_to_exam,
+            "weeks_to_exam": weeks_to_exam,
+            "weekly_target_nodes": weekly_target_nodes,
+            "has_class": class_count > 0,
+            "class_count": class_count,
+        },
+        "weekly_activity": {
+            "active_days_this_week": active_days_this_week,
+            "weekly_goal_days": weekly_days,
+            "days_since_last_active": days_since_last_active,
+        },
+        "teacher_updates": teacher_updates,
+        "keyboard_ready": keyboard_ready,
+        "current_phase_nodes": current_phase_nodes,
+        "last_quick_placement": pmeta.get("last_quick_placement"),
+        "applied_prescription": pmeta.get("prescription"),
         "current_stage": current_stage,
         "radar_5dim": build_5dim_radar(user),
         "today_progress": {
             "solved_today": solved_today,
-            "target_daily": 3,
+            "target_daily": {"primary": 1, "senior": 3}.get(user.learning_pace, 2),
             "open_mistakes": open_mistakes,
             "due_reviews": due_reviews,
             "mastered_nodes": curr["mastered_count"],
             "total_nodes": curr["total_nodes"],
         },
         "primary_cta": primary_cta,
+        "study_plan": study_plan,
         "needs_onboarding": needs_onboarding,
         "first_node": (
             {
@@ -378,13 +643,76 @@ async def get_student_home(
     }
 
 
+def _apply_student_profile_fields(
+    user: User,
+    plan: Any,
+    *,
+    age_band: str | None = None,
+    entry_background: str | None = None,
+    study_goal_type: str | None = None,
+    exam_target_date: date | None = None,
+    update_exam_date: bool = False,
+    weekly_days: int | None = None,
+    reading_mode: str | None = None,
+    goal: str | None = None,
+    minutes: int | None = None,
+    mark_onboarded: bool = False,
+) -> None:
+    pmeta = dict(plan.profile_meta or {})
+    if mark_onboarded:
+        pmeta["onboarded"] = True
+    if age_band is not None:
+        pmeta["age_band"] = age_band
+        pace_map = {
+            "early_primary": "primary",
+            "upper_primary": "primary",
+            "junior": "junior",
+            "senior": "senior",
+        }
+        user.learning_pace = pace_map[age_band]
+        if reading_mode is None:
+            plan.reading_mode = {
+                "early_primary": "early",
+                "upper_primary": "guided",
+                "junior": "standard",
+                "senior": "contest" if study_goal_type in ("csp_s", "noip") else "standard",
+            }[age_band]
+        if minutes is None:
+            plan.minutes = 10 if age_band == "early_primary" else (20 if age_band in ("upper_primary", "junior") else 40)
+    if entry_background is not None:
+        pmeta["entry_background"] = entry_background
+    if study_goal_type is not None:
+        pmeta["study_goal_type"] = study_goal_type
+        goal_track_map = {
+            "gesp": "oi_gesp",
+            "csp_j": "oi_csp_j",
+            "csp_s": "oi_csp_s",
+            "noip": "oi_noip",
+        }
+        if study_goal_type in goal_track_map and (user.assigned_track_code or "") != "oi_cpp_0":
+            user.target_track_code = goal_track_map[study_goal_type]
+        if goal is None:
+            plan.goal = "exam" if study_goal_type in ("gesp", "csp_j", "csp_s", "noip") else "learn"
+    if update_exam_date:
+        user.exam_target_date = exam_target_date
+    if weekly_days is not None:
+        pmeta["weekly_days"] = weekly_days
+    if reading_mode is not None:
+        plan.reading_mode = reading_mode
+    if goal is not None:
+        plan.goal = goal
+    if minutes is not None:
+        plan.minutes = minutes
+    plan.profile_meta = pmeta
+
+
 @router.post("/onboarding")
 async def complete_student_onboarding(
     payload: StudentOnboardingRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """V6 Onboarding entry: zero_basis -> oi_cpp_0 (rating 600) + Lesson 1; experienced -> diagnostic test."""
+    """V6/V8 Onboarding entry: saves age/background/goal profile and routes cleanly."""
     first_node_row = (
         await db.execute(
             select(KnowledgeNode)
@@ -409,7 +737,46 @@ async def complete_student_onboarding(
             )
         ).scalar_one_or_none()
 
+    plan = await load_plan(db, user)
+    has_rich_profile = any(
+        x is not None
+        for x in (
+            payload.age_band,
+            payload.entry_background,
+            payload.study_goal_type,
+            payload.exam_target_date,
+            payload.weekly_days,
+            payload.minutes,
+        )
+    )
+
     if payload.mode == "zero_basis":
+        # The starting-point choice must not erase earlier work on a second click.
+        previous_work = await db.scalar(select(UserMastery.node_id).where(
+            UserMastery.user_id == user.id, UserMastery.tenant_id == user.tenant_id,
+        ).limit(1))
+        if previous_work or await db.scalar(select(UserNodeOverride.id).where(
+            UserNodeOverride.user_id == user.id
+        ).limit(1)):
+            if has_rich_profile:
+                _apply_student_profile_fields(
+                    user,
+                    plan,
+                    age_band=payload.age_band,
+                    entry_background=payload.entry_background or "zero",
+                    study_goal_type=payload.study_goal_type,
+                    exam_target_date=payload.exam_target_date,
+                    update_exam_date="exam_target_date" in payload.model_fields_set,
+                    weekly_days=payload.weekly_days,
+                    minutes=payload.minutes,
+                    mark_onboarded=True,
+                )
+                db.add(plan)
+                await db.commit()
+            return {
+                "ok": True, "mode": payload.mode, "assigned_track_code": user.assigned_track_code,
+                "oi_rating": user.oi_rating, "recommended_route": "/student/learn", "first_node": None,
+            }
         user.assigned_track_code = "oi_cpp_0"
         user.target_track_code = "oi_cpp_0"
         user.oi_rating = 600
@@ -418,10 +785,39 @@ async def complete_student_onboarding(
         user.thinking_rating = 600
         user.opt_rating = 600
         user.theory_rating = 600
+        if has_rich_profile:
+            _apply_student_profile_fields(
+                user,
+                plan,
+                age_band=payload.age_band,
+                entry_background=payload.entry_background or "zero",
+                study_goal_type=payload.study_goal_type,
+                exam_target_date=payload.exam_target_date,
+                update_exam_date="exam_target_date" in payload.model_fields_set,
+                weekly_days=payload.weekly_days,
+                minutes=payload.minutes,
+                mark_onboarded=True,
+            )
+            db.add(plan)
         await db.commit()
         recommended_route = "/student/learn"
     else:
-        recommended_route = "/student/test"
+        if has_rich_profile:
+            _apply_student_profile_fields(
+                user,
+                plan,
+                age_band=payload.age_band,
+                entry_background=payload.entry_background or "cpp_basic",
+                study_goal_type=payload.study_goal_type,
+                exam_target_date=payload.exam_target_date,
+                update_exam_date="exam_target_date" in payload.model_fields_set,
+                weekly_days=payload.weekly_days,
+                minutes=payload.minutes,
+                mark_onboarded=True,
+            )
+            db.add(plan)
+            await db.commit()
+        recommended_route = "/student/test?quick=1" if has_rich_profile else "/student/test"
 
     return {
         "ok": True,
@@ -439,6 +835,45 @@ async def complete_student_onboarding(
             if first_node_row is not None
             else None
         ),
+    }
+
+
+@router.patch("/profile")
+async def update_student_profile(
+    payload: StudentProfileUpdateRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Student-owned age band, goal, exam target date, and reading preference sync."""
+    plan = await load_plan(db, user)
+    _apply_student_profile_fields(
+        user,
+        plan,
+        age_band=payload.age_band,
+        entry_background=payload.entry_background,
+        study_goal_type=payload.study_goal_type,
+        exam_target_date=payload.exam_target_date,
+        update_exam_date="exam_target_date" in payload.model_fields_set,
+        weekly_days=payload.weekly_days,
+        reading_mode=payload.reading_mode,
+        goal=payload.goal,
+        minutes=payload.minutes,
+        mark_onboarded=True,
+    )
+    db.add(plan)
+    await db.commit()
+    pmeta = dict(plan.profile_meta or {})
+    return {
+        "ok": True,
+        "age_band": pmeta.get("age_band"),
+        "entry_background": pmeta.get("entry_background"),
+        "study_goal_type": pmeta.get("study_goal_type"),
+        "weekly_days": pmeta.get("weekly_days", 3),
+        "exam_target_date": user.exam_target_date.isoformat() if user.exam_target_date else None,
+        "learning_pace": user.learning_pace,
+        "reading_mode": plan.reading_mode,
+        "goal": plan.goal,
+        "minutes": plan.minutes,
     }
 
 
@@ -471,7 +906,7 @@ async def list_student_practice_topics(
                 func.max(Submission.score),
                 func.max(Submission.max_score),
             )
-            .where(Submission.user_id == user.id)
+            .where(Submission.user_id == user.id, judged_attempt())
             .group_by(Submission.problem_id)
         )
     ).all()
@@ -480,7 +915,7 @@ async def list_student_practice_topics(
         for pid, cnt, bs, ms in sub_agg
     }
     solved_ids: set[str] = {
-        pid for pid, (_, bs, ms) in sub_stats.items() if ms > 0 and bs >= int(ms * 0.8)
+        pid for pid, (_, bs, ms) in sub_stats.items() if ms > 0 and bs >= ms
     }
 
     ex_agg = (
@@ -491,24 +926,17 @@ async def list_student_practice_topics(
                 func.max(ExampleAttempt.score),
                 func.max(ExampleAttempt.max_score),
             )
-            .where(ExampleAttempt.user_id == user.id)
+            .where(ExampleAttempt.user_id == user.id, judged_attempt(ExampleAttempt))
             .group_by(ExampleAttempt.problem_id)
         )
     ).all()
     for pid, cnt, bs, ms in ex_agg:
         cur_cnt, cur_bs, cur_ms = sub_stats.get(pid, (0, 0, int(ms or 100)))
         sub_stats[pid] = (cur_cnt + int(cnt or 0), max(cur_bs, int(bs or 0)), max(cur_ms, int(ms or 100)))
-        if ms and (bs or 0) >= int(ms * 0.8):
+        if ms and (bs or 0) >= ms:
             solved_ids.add(pid)
 
-    filters = [
-        Problem.tenant_id == user.tenant_id,
-        Problem.competition == "oi",
-        Problem.is_archived.is_(False),
-        Problem.copyright_status == "clean",
-        Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES),
-        ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
-    ]
+    filters = [Problem.tenant_id == user.tenant_id, *student_practice_filters()]
 
     if phase is not None:
         filters.append(KnowledgeNode.phase == phase)

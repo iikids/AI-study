@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useAiTutorStore } from './aiTutorStore';
 import { api, ApiError, getStoredToken, setStoredToken } from '@/lib/api';
 import type { User } from '@/types/api';
 
@@ -79,6 +80,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: (expiredMsg = null) => {
     setStoredToken(null);
+    useAiTutorStore.setState({ open: false, context: {}, pendingPrompt: null });
     set({
       user: null,
       token: null,

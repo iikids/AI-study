@@ -203,7 +203,7 @@ async def test_v7_ai_truncation_retry_and_auto_router(client: httpx.AsyncClient)
         assert d1["strategy_label"] == "详解"
         sess_id = d1["session_id"]
 
-        # Follow-up in same session -> debug intent
+        # A lesson follow-up on a problem keeps context but records help against that problem.
         r2 = await client.post(
             "/api/v1/ai/tutor",
             headers=hdr_low,
@@ -217,6 +217,7 @@ async def test_v7_ai_truncation_retry_and_auto_router(client: httpx.AsyncClient)
         )
         assert r2.status_code == 200
         d2 = r2.json()
+        assert d2["session_id"] != sess_id
         assert d2["strategy_used"] == "debug"
         assert d2["strategy_label"] == "找错"
         # Check previous turn was injected into LLM messages + profile pitfalls injected
@@ -504,6 +505,9 @@ async def test_v7_first_ac_cap_58_all_phases_and_30d_needs_refresh(client: httpx
             cognitive_level="T4",
             content_md="test",
         )
+        for fixture in (t4_a, t4_b):
+            fixture.audit_status = "verified"
+            fixture.eval_spec = {"testcases": [{"input": "1", "expected_output": "1"}]}
         db.add_all([t4_a, t4_b])
         await db.flush()
 
@@ -531,7 +535,7 @@ async def test_v7_first_ac_cap_58_all_phases_and_30d_needs_refresh(client: httpx
         ).scalar_one()
         assert m_after_1.mastery_score <= 58.0, f"Single T4 AC must cap <= 58%, got {m_after_1.mastery_score}"
 
-        # 2nd distinct problem AC unlocks >= 80% green
+        # A second problem on the same day is progress, not delayed retention.
         sub2 = Submission(
             tenant_id=tenant.id,
             user_id=user.id,
@@ -553,7 +557,8 @@ async def test_v7_first_ac_cap_58_all_phases_and_30d_needs_refresh(client: httpx
                 select(UserMastery).where(UserMastery.user_id == user.id, UserMastery.node_id == p4_node.id)
             )
         ).scalar_one()
-        assert m_after_2.mastery_score >= 80.0
+        assert 58.0 < m_after_2.mastery_score < 80.0
+        assert sub2.details["learning"]["kind"] == "same_day"
 
         # Add a mastered node untouched for 35 days -> needs_refresh == True
         db.add(
@@ -659,7 +664,7 @@ async def test_v7_diagnostic_old_mastery_snapshot_beginner45_exempt_and_quick_pl
     assert isinstance(cq0["difficulty_tier"], int)
     assert len(cq0["options"]) >= 2
 
-    # Walk all 5 steps answering correctly -> should recommend noip_150 or provincial_180
+    # Even five correct choices only recommend a coding assessment for this beginner.
     from app.routers.diagnostic_v3 import QUICK_PLACEMENT_BY_ID
 
     hist: list[dict[str, str]] = []
@@ -691,15 +696,19 @@ async def test_v7_diagnostic_old_mastery_snapshot_beginner45_exempt_and_quick_pl
     assert final_res["estimated_phase"] == final_res["recommended_phase"]
     assert final_res["recommended_route"] == "/student/learn"
     assert final_res["correct_count"] == 5
-    assert final_res["recommended_preset"] in ("noip_150", "provincial_180")
-    assert final_res["estimated_rating"] >= 1900
+    assert final_res["recommended_preset"] == "csp_j_90"
+    assert not final_res["placement_ready"]
+    assert "estimated_rating" not in final_res
 
-    # 2. Test beginner_45 diagnostic with 100% coding score -> exempts p0_01..p0_06 + old_mastery == 0.0 (NOT 85 -> 85!)
+    # 2. A successful coding assessment grants exemptions, not unearned mastery.
     async def _fake_judge(**kwargs: Any) -> dict[str, Any]:
         return {"verdict": "AC", "score": 100, "max_score": 100, "time_ms": 12, "memory_kb": 1024}
 
     monkeypatch.setattr(judge_client, "judge_submission", _fake_judge)
 
+    from tests.diagnosis_fixtures import add_assessment_problems
+
+    await add_assessment_problems(uid, 0, [680, 840])
     r_ds = await client.post(
         "/api/v1/diagnostic/sessions/start",
         headers=hdr,
@@ -724,10 +733,10 @@ async def test_v7_diagnostic_old_mastery_snapshot_beginner45_exempt_and_quick_pl
     assert r_fin.status_code == 200
     rep = r_fin.json()
     assert rep["exempted_nodes_count"] >= 1
-    # Every newly exempted node without direct coding touch must show old_mastery == 0.0 -> new_mastery == 85.0
-    exempt_rows = [u for u in rep["updated_nodes"] if u["new_mastery"] == 85.0]
-    assert exempt_rows, f"Expected exempted nodes in report: {rep['updated_nodes']}"
-    assert any(u["old_mastery"] == 0.0 for u in exempt_rows), f"85->85 bug still present: {exempt_rows}"
+    coded = {item["node_id"] for item in rep["coding_results"]}
+    assert rep["placement_ready"]
+    assert {u["node_id"] for u in rep["updated_nodes"]} == coded
+    assert all(u["old_mastery"] == 0 and u["new_mastery"] < 80 for u in rep["updated_nodes"])
 
     async with get_session_factory()() as db:
         ovs = (
@@ -808,6 +817,8 @@ async def test_v7_student_home_utc8_and_review_cta_and_topic_filters(client: htt
             copyright_status="clean",
             content_md="Given an undirected graph, compute the shortest path.",
         )
+        for fixture in (p_cn, p_en):
+            fixture.eval_spec = {"testcases": [{"input": "1", "expected_output": "1"}]}
         db.add_all([p_cn, p_en])
         await db.flush()
 
@@ -1982,10 +1993,16 @@ async def test_v71_student_quality_gate_end_to_end(client: httpx.AsyncClient) ->
         assert p_nf.id not in alt_ids and p_unrev_nosol.id not in alt_ids and p_exam_res.id not in alt_ids
         assert p_ver_1sol.id in alt_ids
 
-        # 1b. Adaptive cold-node fallback: ONLY picks unreviewed problem with std_code + >=2 cases; never needs_fix/nosol/1-case weak!
+        # 1b. A solution and two test cases do not replace content review.
         rec_cold, _, alts_cold = await recommend_next_problem(db, user=student, node_id=cold_node.id)
-        assert rec_cold is not None and rec_cold.id == p_cold_ok.id
+        assert rec_cold is None
         assert not alts_cold
+        p_cold_ok.audit_status = "approved"
+        await db.flush()
+        approved, _, _ = await recommend_next_problem(db, user=student, node_id=cold_node.id)
+        assert approved is not None and approved.id == p_cold_ok.id
+        p_cold_ok.audit_status = "unreviewed"
+        await db.flush()
         rec_cold_empty, _, _ = await recommend_next_problem(
             db, user=student, node_id=cold_node.id, exclude_ids={p_cold_ok.id}
         )
@@ -2057,6 +2074,7 @@ async def test_v71_student_quality_gate_end_to_end(client: httpx.AsyncClient) ->
         assert "V71NF01" not in scheduled_pids
         assert "V71UN01" not in scheduled_pids
         assert "V71EX01" not in scheduled_pids
+        assert "V71COK1" not in scheduled_pids
         assert "V71CNF1" not in scheduled_pids
         assert "V71CN01" not in scheduled_pids
 

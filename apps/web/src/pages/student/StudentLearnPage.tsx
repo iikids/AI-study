@@ -1,3 +1,10 @@
+import { GoalChecks } from '@/components/GoalChecks';
+import { WorkedExample } from '@/components/WorkedExample';
+import { useAuthStore } from '@/stores/authStore';
+import { readerPreference } from '@/lib/studyGuide';
+import { savePlan } from '@/lib/studyPlan';
+import { LessonReader } from '@/components/LessonReader';
+import { RecallPractice } from '@/components/RecallPractice';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -57,18 +64,18 @@ function isNodeMastered(node: Curriculum68Node): boolean {
 }
 
 function isNodeLearned(node: Curriculum68Node): boolean {
-  return Boolean(node.lesson_completed || node.quick_check_passed || isNodeMastered(node));
+  return Boolean(node.lesson_completed || node.quick_check_passed || node.independent || isNodeMastered(node));
 }
 
 function formatPhaseBreadcrumb(phase: number, category: string): string {
   const cat = (category || '').trim();
   if (phase === 0) {
-    return !cat || cat === '入门起步' ? '第 0 阶 · 入门起步' : `入门起步 · ${cat}`;
+    return !cat || cat === '入门起步' ? '编程启蒙' : `入门起步 · ${cat}`;
   }
   if (phase === 1) {
-    return !cat || cat === '语法基础' ? '第 1 阶 · 语法基础' : `语法基础 · ${cat}`;
+    return !cat || cat === '语法基础' ? '语法基础' : `语法基础 · ${cat}`;
   }
-  return cat ? `Phase ${phase} · ${cat}` : `Phase ${phase}`;
+  return cat ? `第 ${phase + 1} 阶段 · ${cat}` : `第 ${phase + 1} 阶段`;
 }
 
 function formatExamValueTag(meta?: ExamValueMeta | null): string | null {
@@ -82,7 +89,7 @@ function formatExamValueTag(meta?: ExamValueMeta | null): string | null {
 }
 
 const RunnableCodeCard: React.FC<{
-  block: InteractiveCodeBlock & { expected_output?: string };
+  block: InteractiveCodeBlock;
 }> = ({ block }) => {
   const [code, setCode] = useState(block.code);
   const [stdin, setStdin] = useState(block.stdin || '');
@@ -91,6 +98,7 @@ const RunnableCodeCard: React.FC<{
   const [err, setErr] = useState<string | null>(null);
 
   const handleRun = async () => {
+    if (running) return;
     setRunning(true);
     setErr(null);
     try {
@@ -107,7 +115,9 @@ const RunnableCodeCard: React.FC<{
     }
   };
 
-  const expectedTrimmed = block.expected_output?.trim();
+  // The reference output is only valid for the original program and its original input.
+  const expectedTrimmed = code === block.code && stdin === (block.stdin || '')
+    ? (block.expected_stdout ?? block.expected_output)?.trim() : undefined;
   const actualTrimmed = output?.stdout?.trim();
   const outputMatchesExpected =
     Boolean(expectedTrimmed) && output?.status === 'OK' && actualTrimmed === expectedTrimmed;
@@ -116,7 +126,7 @@ const RunnableCodeCard: React.FC<{
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-hidden shadow-card">
       <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/70 dark:bg-slate-800/40">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
             {block.title}
           </span>
           <span className="text-[11px] font-mono px-1.5 py-0.5 rounded bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
@@ -140,7 +150,8 @@ const RunnableCodeCard: React.FC<{
           <Suspense fallback={<PageLoader compact />}>
             <CodeEditor
               value={code}
-              onChange={setCode}
+              onChange={(value) => { setCode(value); setOutput(null); setErr(null); }}
+              readOnly={running}
               language={block.language}
               height="100%"
               onRunShortcut={() => void handleRun()}
@@ -154,7 +165,8 @@ const RunnableCodeCard: React.FC<{
           <div className="text-[11px] font-medium text-slate-400 mb-1">输入 (stdin)</div>
           <textarea
             value={stdin}
-            onChange={(e) => setStdin(e.target.value)}
+            disabled={running}
+            onChange={(e) => { setStdin(e.target.value); setOutput(null); setErr(null); }}
             rows={3}
             className="w-full text-xs font-mono bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded p-2 focus:outline-none focus:border-blue-500"
           />
@@ -171,7 +183,7 @@ const RunnableCodeCard: React.FC<{
                       : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
                   }`}
                 >
-                  {outputMatchesExpected ? '与预期一致' : `预期: ${expectedTrimmed}`}
+                  {outputMatchesExpected ? '和示例一样' : '和示例不一样'}
                 </span>
               )}
               {output && (
@@ -190,12 +202,18 @@ const RunnableCodeCard: React.FC<{
             </pre>
           ) : (
             <div className="text-xs text-slate-400 py-4 text-center">
-              {expectedTrimmed ? `预期输出：${expectedTrimmed}` : '按 Ctrl+Enter 或点击运行'}
+              {expectedTrimmed ? '先猜猜会显示什么，再点“运行”。' : '点“运行”看看结果。'}
             </div>
           )}
         </div>
       </div>
 
+      {expectedTrimmed && output?.status === 'OK' && !outputMatchesExpected && (
+        <details className="p-3 text-sm">
+          <summary className="cursor-pointer">对照示例输出，找找第一处不同</summary>
+          <pre className="mt-2 overflow-auto whitespace-pre-wrap">{expectedTrimmed}</pre>
+        </details>
+      )}
       {output && output.status !== 'OK' && (
         <div className="p-3 border-t border-slate-200 dark:border-slate-800">
           <FriendlyErrorCard
@@ -261,17 +279,25 @@ export const StudentLearnPage: React.FC = () => {
   const [syllabusLoading, setSyllabusLoading] = useState(true);
   const [syllabusError, setSyllabusError] = useState<string | null>(null);
 
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 900);
+  useEffect(() => {
+    const narrow = window.matchMedia('(max-width: 899px)');
+    const collapse = () => { if (narrow.matches) setSidebarOpen(false); };
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && narrow.matches) setSidebarOpen(false);
+    };
+    narrow.addEventListener('change', collapse);
+    window.addEventListener('keydown', close);
+    return () => {
+      narrow.removeEventListener('change', collapse);
+      window.removeEventListener('keydown', close);
+    };
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
-  const [openPhases, setOpenPhases] = useState<Record<number, boolean>>({
-    0: true,
-    1: true,
-    2: true,
-    3: true,
-    4: true,
-    5: true,
-  });
+  const workArea = React.useRef<HTMLDivElement>(null);
+  const [openPhases, setOpenPhases] = useState<Record<number, boolean>>({});
 
+  const syllabusRequest = React.useRef(0);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [lesson, setLesson] = useState<LessonDetail | null>(null);
   const [lessonLoading, setLessonLoading] = useState(false);
@@ -286,6 +312,8 @@ export const StudentLearnPage: React.FC = () => {
   const [jumpTestNode, setJumpTestNode] = useState<Curriculum68Node | null>(null);
 
   // Quick check state (supports single_choice / code_bug_hunt / fill_blank)
+  const activeQuiz = React.useRef(0);
+  const learner = useAuthStore(s => s.user);
   const [qcAnswers, setQcAnswers] = useState<Record<string, string | number>>({});
   const [qcSubmitting, setQcSubmitting] = useState(false);
   const [qcResult, setQcResult] = useState<LessonQuickCheckResponse | null>(null);
@@ -296,6 +324,7 @@ export const StudentLearnPage: React.FC = () => {
 
   // Load 68-Node Syllabus (OI) or LLM Track Syllabus
   const loadSyllabus = useCallback(async () => {
+    const request = ++syllabusRequest.current;
     setSyllabusLoading(true);
     setSyllabusError(null);
     try {
@@ -340,6 +369,7 @@ export const StudentLearnPage: React.FC = () => {
             nodes,
           });
         }
+        if (request !== syllabusRequest.current) return;
         setPhases(trackPhases);
         setTotalNodes(total);
         setMasteredCount(mastered);
@@ -348,6 +378,7 @@ export const StudentLearnPage: React.FC = () => {
       }
 
       const res = await api.getStudentCurriculum68();
+      if (request !== syllabusRequest.current) return;
       const loadedPhases = res.phases || [];
       setPhases(loadedPhases);
       setTotalNodes(res.total_nodes || 0);
@@ -381,14 +412,16 @@ export const StudentLearnPage: React.FC = () => {
         setOpenPhases((prev) => ({ ...prev, [initialNode!.phase]: true }));
       }
     } catch (err) {
+      if (request !== syllabusRequest.current) return;
       setSyllabusError(err instanceof ApiError ? err.message : '加载课程大纲失败');
     } finally {
-      setSyllabusLoading(false);
+      if (request === syllabusRequest.current) setSyllabusLoading(false);
     }
   }, [competition, urlNodeId, urlLessonId, urlPhase]);
 
   useEffect(() => {
     void loadSyllabus();
+    return () => { syllabusRequest.current += 1; };
   }, [loadSyllabus]);
 
   const allNodes = useMemo(() => phases.flatMap((p) => p.nodes), [phases]);
@@ -398,6 +431,12 @@ export const StudentLearnPage: React.FC = () => {
   );
   const activeNodeId = activeNode?.id || null;
   const activeNodeLessonId = activeNode?.lesson_id || null;
+  useEffect(() => {
+    if (competition !== 'oi' || !activeNode?.unlocked || activeTab !== 'drill'
+        || lesson?.node_id !== activeNode.id || lesson?.quick_check_passed || lessonLoading) return;
+    void savePlan({ node_id: activeNode.id, step: 'drill' }).catch(() => undefined);
+  }, [competition, activeNode, activeTab, lesson, lessonLoading]);
+  useEffect(() => { workArea.current?.scrollTo({ top: 0 }); }, [activeNodeId, activeTab]);
 
   // Load selected node's lesson (keyed on primitive IDs so completing quick-check/lesson never resets state or tab)
   useEffect(() => {
@@ -405,6 +444,8 @@ export const StudentLearnPage: React.FC = () => {
     let active = true;
     setLessonLoading(true);
     setLessonError(null);
+    activeQuiz.current += 1;
+    setQcSubmitting(false);
     setQcAnswers({});
     setQcResult(null);
     setQcError(null);
@@ -427,6 +468,14 @@ export const StudentLearnPage: React.FC = () => {
         const res = await api.getLesson(targetLessonId);
         if (!active) return;
         setLesson(res);
+        if (res.competition === 'oi') {
+          try {
+            const saved = JSON.parse(readerPreference(learner, 'quiz-' + res.id) || 'null');
+            if (saved?.items === JSON.stringify(res.quick_checks) && saved?.answers && typeof saved.answers === 'object') {
+              setQcAnswers(saved.answers);
+            }
+          } catch { /* Invalid local drafts never block a lesson. */ }
+        }
 
         // Initialize passed map for 随堂练 examples
         const passedMap: Record<string, boolean> = {};
@@ -435,9 +484,11 @@ export const StudentLearnPage: React.FC = () => {
         });
         setPassedExampleIds(passedMap);
 
-        // Choose default tab cleanly: Vibe Video first when present, else PPT or Lecture
+        // A direct lesson opens in reading mode. Explicit tab links still take priority.
         if (urlTab && ['vibe', 'ppt', 'lecture', 'drill'].includes(urlTab)) {
           setActiveTab(urlTab);
+        } else if (res.competition === 'oi' && res.knowledge_md?.trim()) {
+          setActiveTab('lecture');
         } else if (res.vibe_script_json?.scenes?.length) {
           setActiveTab('vibe');
         } else if (res.slides_json?.slides?.length || res.slides_md?.trim()) {
@@ -461,10 +512,9 @@ export const StudentLearnPage: React.FC = () => {
     };
   }, [activeNodeId, activeNodeLessonId, urlLessonId, urlTab]);
 
-  // Sync active lesson into right-docked AI Teacher (when not in drill, clear problemId)
+  // Share only the selected lesson when there is no active exercise.
   useEffect(() => {
-    if (!lesson) return;
-    if (activeTab !== 'drill') {
+    if (lesson) {
       useAiTutorStore.getState().setContext({
         lessonId: lesson.id,
         problemId: null,
@@ -476,13 +526,14 @@ export const StudentLearnPage: React.FC = () => {
   }, [lesson, activeTab]);
 
   const handleSelectNode = (node: Curriculum68Node, bypassLock = false) => {
-    if (!bypassLock && !node.unlocked && !isNodeLearned(node)) {
+    if (!bypassLock && !node.unlocked && !isNodeMastered(node)) {
       setLockedModalNode(node);
       return;
     }
     setLockedModalNode(null);
+    if (window.innerWidth < 900) setSidebarOpen(false);
     setSelectedNodeId(node.id);
-    setSearchParams({ node: node.id }, { replace: true });
+    setSearchParams({ node: node.id, ...(activeTab === 'lecture' ? { tab: 'lecture' } : {}) }, { replace: true });
   };
 
   const handleComplete = async () => {
@@ -508,12 +559,19 @@ export const StudentLearnPage: React.FC = () => {
 
   const handleQuickCheckSubmit = async () => {
     if (!lesson || qcSubmitting) return;
+    const attempt = ++activeQuiz.current;
     setQcSubmitting(true);
     setQcError(null);
     try {
       const res = await api.submitLessonQuickCheck(lesson.id, qcAnswers);
+      if (activeQuiz.current !== attempt) return;
       setQcResult(res);
+      if (lesson.competition === 'oi') readerPreference(learner, 'quiz-' + lesson.id, '');
       if (res.passed) {
+        void api.getStudentCurriculum68().then(res => {
+          setPhases(res.phases);
+          setMasteredCount(res.mastered_count);
+        }).catch(() => {});
         setLesson({ ...lesson, quick_check_passed: true, completed: true });
         setPhases((prev) =>
           prev.map((p) => ({
@@ -527,9 +585,10 @@ export const StudentLearnPage: React.FC = () => {
         );
       }
     } catch (err) {
+      if (activeQuiz.current !== attempt) return;
       setQcError(err instanceof ApiError ? err.message : '提交失败');
     } finally {
-      setQcSubmitting(false);
+      if (activeQuiz.current === attempt) setQcSubmitting(false);
     }
   };
 
@@ -572,6 +631,17 @@ export const StudentLearnPage: React.FC = () => {
 
   const prevNodeForLockedModal = useMemo(() => {
     if (!lockedModalNode) return null;
+    // Walk actual prerequisite edges, including prerequisites of a locked prerequisite.
+    const queue = [...(lockedModalNode.missing_prereqs ?? [])];
+    const visited = new Set([lockedModalNode.id]);
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (visited.has(id)) continue;
+      visited.add(id);
+      const missing = allNodes.find(n => n.id === id);
+      if (missing?.unlocked) return missing;
+      if (missing) queue.push(...(missing.missing_prereqs ?? []));
+    }
     const idx = allNodes.findIndex((n) => n.id === lockedModalNode.id);
     if (idx <= 0) return allNodes.find((n) => n.unlocked) || allNodes[0] || null;
     for (let i = idx - 1; i >= 0; i--) {
@@ -589,6 +659,7 @@ export const StudentLearnPage: React.FC = () => {
   const hasMdSlides = Boolean(lesson?.slides_md && lesson.slides_md.trim());
   const hasAnySlides = hasRichSlides || hasMdSlides;
   const mainMarkdown = lesson?.knowledge_md?.trim() || lesson?.content_md || '';
+  const introduction = lesson?.story_md?.trim();
   const quickChecks = lesson?.quick_checks || [];
   const examples = lesson?.examples || [];
   const passedExamplesCount = examples.filter((ex) => passedExampleIds[ex.id]).length;
@@ -597,12 +668,17 @@ export const StudentLearnPage: React.FC = () => {
   const isPhase0 = activePhase === 0;
   const isBeginnerPhase = activePhase !== undefined && activePhase <= 1;
   const displayProgressCount = Math.max(learnedNodesCount, masteredCount);
+  const nextLesson = allNodes.find(n => n.id !== activeNodeId && n.unlocked && !n.exempt && !isNodeMastered(n) && !n.quick_check_passed && !n.independent);
 
   return (
     <div className="w-full h-[calc(100vh-3.5rem)] flex overflow-hidden">
       {/* Persistent Collapsible Left 6-Phase 68-Node Syllabus Tree */}
       {sidebarOpen && (
-        <aside className="w-72 xl:w-80 shrink-0 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
+        <button aria-label="回到讲义" className="fixed inset-x-0 bottom-0 top-14 z-10 bg-slate-950/25 min-[900px]:hidden"
+          type="button" onClick={() => setSidebarOpen(false)} />
+      )}
+      {sidebarOpen && (
+        <aside className="max-[899px]:absolute max-[899px]:inset-y-14 max-[899px]:bottom-0 max-[899px]:z-20 max-[899px]:shadow-xl w-72 xl:w-80 shrink-0 border-r border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-col overflow-hidden">
           <div className="px-3.5 py-3 border-b border-slate-100 dark:border-slate-800 space-y-2.5 shrink-0">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-bold text-slate-900 dark:text-white">
@@ -645,7 +721,7 @@ export const StudentLearnPage: React.FC = () => {
               <div className="p-3 text-xs text-red-600">{syllabusError}</div>
             ) : (
               filteredPhases.map((phase) => {
-                const isOpen = searchQuery.trim() ? true : openPhases[phase.phase] ?? true;
+                const isOpen = searchQuery.trim() ? true : openPhases[phase.phase] ?? false;
                 return (
                   <div key={phase.phase} className="space-y-0.5">
                     <div className="px-2 py-1.5 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/60 space-y-0.5">
@@ -666,7 +742,7 @@ export const StudentLearnPage: React.FC = () => {
                             <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                           )}
                           <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
-                            {phase.title}
+                            {phase.title.replace(/^Phase \d+\s*·\s*/i, '')}
                           </span>
                         </button>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -686,16 +762,16 @@ export const StudentLearnPage: React.FC = () => {
                                 setSummaryModalPhase(phase.phase);
                               }}
                               className="px-1.5 py-0.5 rounded bg-blue-50/90 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/70 text-[10px] font-semibold text-blue-600 dark:text-sky-400 transition-colors"
-                              title={`查看 Phase ${phase.phase} 章节权威总结与选型决策表`}
+                              title={`查看第 ${phase.phase + 1} 阶段的小结`}
                             >
                               总结
                             </button>
                           )}
                         </div>
                       </div>
-                      {phase.stage_benchmark?.label && (
+                      {phase.stage_benchmark?.label && isOpen && phase.phase > 1 && (
                         <div className="pl-5 text-[10px] text-blue-600/90 dark:text-sky-400/90 font-medium truncate">
-                          → {phase.stage_benchmark.label}
+                          {phase.subtitle}
                         </div>
                       )}
                     </div>
@@ -706,7 +782,7 @@ export const StudentLearnPage: React.FC = () => {
                           const isSelected = node.id === selectedNodeId;
                           const mastered = isNodeMastered(node);
                           const learned = isNodeLearned(node);
-                          const locked = !node.unlocked && !learned;
+                          const locked = !node.unlocked && !isNodeMastered(node);
                           return (
                             <button
                               key={node.id}
@@ -733,18 +809,20 @@ export const StudentLearnPage: React.FC = () => {
                                 ) : (
                                   <span className="w-2 h-2 rounded-full border border-slate-300 dark:border-slate-600 shrink-0 ml-0.5" />
                                 )}
-                                <span className="text-xs truncate">{node.title}</span>
+                                <span className="text-[13px] leading-5 line-clamp-2">{node.title.replace(/^Phase \d+\s*/i, '')}</span>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
+                                {!mastered && node.exempt && <span className="text-xs text-slate-500">可跳过</span>}
+                                {!mastered && node.independent && <span className="text-xs text-blue-600">独立做过</span>}
                                 {mastered && (
                                   <Star
                                     className="w-3 h-3 text-amber-400 fill-amber-400"
-                                    aria-label="已掌握绿灯"
+                                    aria-label="已独立掌握"
                                   />
                                 )}
                                 {node.needs_refresh && (
                                   <span
-                                    title="超过 30 天未复刷，建议快速巩固"
+                                    title="已经有一个月没练了，换道题试试。"
                                     className="w-2 h-2 rounded-full bg-amber-400 shrink-0"
                                   />
                                 )}
@@ -756,7 +834,7 @@ export const StudentLearnPage: React.FC = () => {
                                 )}
                                 {node.slides_count > 0 && (
                                   <span className="text-[10px] font-mono text-slate-400 tabular-nums">
-                                    {node.slides_count}p
+                                    {node.slides_count} 页
                                   </span>
                                 )}
                               </div>
@@ -774,7 +852,7 @@ export const StudentLearnPage: React.FC = () => {
       )}
 
       {/* Right Widescreen V5.2 4-Tab Workspace */}
-      <div className="flex-1 min-w-0 overflow-y-auto">
+      <div ref={workArea} className="flex-1 min-w-0 overflow-y-auto">
         {lessonLoading ? (
           <PageLoader />
         ) : !lesson ? (
@@ -794,7 +872,7 @@ export const StudentLearnPage: React.FC = () => {
             </div>
           </div>
         ) : (
-          <div className="w-full max-w-[1520px] mx-auto px-6 xl:px-8 py-5 space-y-5">
+          <div className="w-full max-w-[1520px] mx-auto px-3 sm:px-6 xl:px-8 py-5 space-y-5">
             {/* Compact Top Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -816,7 +894,7 @@ export const StudentLearnPage: React.FC = () => {
                         ? formatPhaseBreadcrumb(activePhase, activeNode.category || '')
                         : lesson.node_title}
                     </span>
-                    {examValueTag && (
+                    {examValueTag && !isBeginnerPhase && (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-900 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
                         <Award className="w-3 h-3 shrink-0" />
                         {examValueTag}
@@ -829,7 +907,7 @@ export const StudentLearnPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Phase 0 ONLY: Compact Keyboard Dojo Modal Trigger */}
                 {isPhase0 && (
                   <button
@@ -838,7 +916,7 @@ export const StudentLearnPage: React.FC = () => {
                     className="h-8 px-3 rounded-lg border border-amber-200 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <Keyboard className="w-3.5 h-3.5" />
-                    键盘道场
+                    键盘练习
                   </button>
                 )}
 
@@ -866,7 +944,7 @@ export const StudentLearnPage: React.FC = () => {
                   }`}
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {lesson.completed ? '已学' : '标记已学'}
+                  {lesson.completed ? '读过了' : '标为已读'}
                 </button>
               </div>
             </div>
@@ -874,7 +952,7 @@ export const StudentLearnPage: React.FC = () => {
             {/* Clean 4-Tab Switcher: 视频课 | PPT | 讲义 | 随堂练 */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div
-                className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-xs font-semibold"
+                className="inline-flex flex-wrap p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 text-xs font-semibold"
                 role="tablist"
                 aria-label="学习模式切换"
               >
@@ -948,7 +1026,7 @@ export const StudentLearnPage: React.FC = () => {
                 to={`/student/practice?node=${encodeURIComponent(lesson.node_id)}`}
                 className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
               >
-                {isBeginnerPhase ? '去做课后练习' : '去「练」题库刷题'}
+                {isBeginnerPhase ? '去做课后练习' : '做一道新题'}
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -1041,25 +1119,39 @@ export const StudentLearnPage: React.FC = () => {
             {/* TAB 3: 精读讲义 (Spacious 15.5px Reading Layout) */}
             {activeTab === 'lecture' && (
               <div className="w-full max-w-[1180px] mx-auto space-y-5">
-                {lesson.story_md && lesson.story_md.trim() && (
+                {competition === 'oi' && activeNode && !activeNode.unlocked && !isNodeMastered(activeNode) && (
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+                    <span>正在预习。读讲义、做热身题都不计分。</span>
+                    <button type="button" onClick={() => setLockedModalNode(activeNode)}
+                      className="text-blue-700 hover:underline dark:text-sky-300">需要先学什么？</button>
+                  </div>
+                )}
+                {introduction?.trim() && (
                   <section className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-7 py-5">
                     <Suspense fallback={<PageLoader compact />}>
                       <MarkdownRenderer
-                        content={lesson.story_md}
+                        content={introduction}
                         className="text-[15.5px] leading-relaxed"
                       />
                     </Suspense>
                   </section>
                 )}
 
-                <article className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-8 py-7 shadow-card">
+                {competition === 'oi' && <RecallPractice nodeCode={lesson.node_code || ''} onContinue={() => setActiveTab('drill')} />}
+                {competition === 'oi' && lesson.node_code ? (
+                  <LessonReader key={lesson.id} nodeId={lesson.node_id}
+                    canSave={Boolean(activeNode?.unlocked && !lesson.quick_check_passed && lesson.node_id === activeNode.id)}
+                    onKeyboard={isPhase0 ? () => setDojoModalOpen(true) : undefined} code={lesson.node_code} text={mainMarkdown} onCheck={() => setActiveTab('drill')} />
+                ) : <article className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-8 py-7 shadow-card">
                   <Suspense fallback={<PageLoader compact />}>
                     <MarkdownRenderer
                       content={mainMarkdown}
                       className="text-[15.5px] leading-[1.8]"
                     />
                   </Suspense>
-                </article>
+                </article>}
+
+                {competition === 'oi' && lesson.walkthrough && <WorkedExample key={lesson.id} sample={lesson.walkthrough} />}
 
                 {lesson.interactive_blocks && lesson.interactive_blocks.length > 0 && (
                   <div className="space-y-4">
@@ -1089,17 +1181,25 @@ export const StudentLearnPage: React.FC = () => {
             {/* TAB 4: 随堂练 (3-Type Interactive Quick Checks + Widescreen Tiered Coding Drills) */}
             {activeTab === 'drill' && (
               <div className="space-y-6">
+                {competition === 'oi' && ['p0_06_single_loop', 'p2_04_binary_search', 'p5_03_network_flow'].includes(lesson.node_code || '') &&
+                  <GoalChecks key={'goal-' + lesson.id} lesson={lesson.id} due={searchParams.has('recall')} />}
                 {/* Part A: 3-Type Interactive Quick Check */}
                 <QuickCheckPanel
+                  key={lesson.id}
+                  lessonId={lesson.id}
+                  competition={lesson.competition}
                   lessonNodeId={lesson.node_id}
                   items={quickChecks}
                   passRequired={
                     qcResult?.quick_check_pass_required ?? lesson.quick_check_pass_required
                   }
                   answers={qcAnswers}
-                  onChangeAnswer={(id, val) =>
-                    setQcAnswers((prev) => ({ ...prev, [id]: val }))
-                  }
+                  onChangeAnswer={(id, val) => {
+                    const updated = { ...qcAnswers, [id]: val };
+                    setQcAnswers(updated);
+                    if (competition === 'oi') readerPreference(learner, 'quiz-' + lesson.id,
+                      JSON.stringify({ items: JSON.stringify(quickChecks), answers: updated }));
+                  }}
                   onSubmit={() => void handleQuickCheckSubmit()}
                   submitting={qcSubmitting}
                   result={qcResult}
@@ -1107,16 +1207,18 @@ export const StudentLearnPage: React.FC = () => {
                   error={qcError}
                 />
 
+                {competition === 'oi' && lesson.walkthrough && <WorkedExample key={lesson.id} sample={lesson.walkthrough} />}
+
                 {/* Part B: Tiered Interactive Coding Drills (Widescreen 42%/58% Split) */}
                 {examples.length > 0 && (
                   <section className="space-y-4">
                     <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-5 py-4 shadow-card flex flex-wrap items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
                         <h2 className="text-base font-bold text-slate-900 dark:text-white">
-                          阶梯编程练
+                          跟着例题写一写
                         </h2>
                         <span className="text-xs font-mono font-semibold text-blue-600 dark:text-sky-400 tabular-nums">
-                          通关 {passedExamplesCount} / {examples.length}
+                          已完成 {passedExamplesCount} / {examples.length}
                         </span>
                       </div>
 
@@ -1166,15 +1268,18 @@ export const StudentLearnPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-4 shadow-card flex items-center justify-between gap-3">
+                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 px-6 py-4 shadow-card flex flex-wrap items-center justify-between gap-3">
                   <div className="text-sm font-semibold text-slate-900 dark:text-white">
-                    学完本节，进入智能推题巩固
+                    合上例子，看看自己能不能写出来。
                   </div>
+                  {(lesson.quick_check_passed || activeNode?.independent) && nextLesson && (
+                    <button type="button" onClick={() => handleSelectNode(nextLesson)} className="text-sm font-medium text-blue-600">学下一节</button>
+                  )}
                   <Link
                     to={`/student/practice?node=${encodeURIComponent(lesson.node_id)}`}
                     className="h-9 px-5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
                   >
-                    开始对应练习
+                    独立练习
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
@@ -1197,13 +1302,13 @@ export const StudentLearnPage: React.FC = () => {
             <div className="flex items-center justify-between">
               <span className="text-sm font-bold text-slate-900 dark:text-white inline-flex items-center gap-2">
                 <Keyboard className="w-4 h-4 text-amber-500" />
-                键盘道场 · C++ 符号打字热身
+                键盘练习 · C++ 符号打字热身
               </span>
               <button
                 type="button"
                 onClick={() => setDojoModalOpen(false)}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
-                aria-label="关闭键盘道场"
+                aria-label="关闭键盘练习"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1236,7 +1341,7 @@ export const StudentLearnPage: React.FC = () => {
                     {lockedModalNode.title}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    需先完成前置知识，或通过跳级测直接解锁
+                    可以先看看讲义。想接着往下学，先做前一课的随堂题。
                   </div>
                 </div>
               </div>
@@ -1257,6 +1362,19 @@ export const StudentLearnPage: React.FC = () => {
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+              {competition === 'oi' && (
+                <button type="button" data-testid="preview-handout"
+                  onClick={() => {
+                    const selected = lockedModalNode;
+                    setLockedModalNode(null);
+                    setActiveTab('lecture');
+                    if (window.innerWidth < 900) setSidebarOpen(false);
+                    setSearchParams({ node: selected.id, tab: 'lecture' });
+                  }}
+                  className="min-h-10 px-3 text-sm font-medium text-blue-700 hover:underline dark:text-sky-300">
+                  先看看讲义
+                </button>
+              )}
               {prevNodeForLockedModal && (
                 <button
                   type="button"
@@ -1268,7 +1386,7 @@ export const StudentLearnPage: React.FC = () => {
                   }}
                   className="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-blue-500 text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  去学上一节
+                  去学推荐的课
                 </button>
               )}
               <button
@@ -1281,7 +1399,7 @@ export const StudentLearnPage: React.FC = () => {
                 }}
                 className="h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
               >
-                我已掌握 → 跳级免修测试
+                我学过，测一测
               </button>
             </div>
           </div>

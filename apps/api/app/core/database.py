@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from sqlalchemy import text
+from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -86,34 +86,46 @@ async def ensure_v7_schema_columns(engine: AsyncEngine | None = None) -> None:
     dialect = eng.dialect.name
     async with eng.begin() as conn:
         if dialect == "postgresql":
-            await conn.execute(
-                text(
-                    "ALTER TABLE problems "
-                    "ADD COLUMN IF NOT EXISTS audit_status VARCHAR(24) NOT NULL DEFAULT 'unreviewed'"
-                )
-            )
-            await conn.execute(
-                text("ALTER TABLE problems ADD COLUMN IF NOT EXISTS audit_notes TEXT")
-            )
-            await conn.execute(
-                text("ALTER TABLE problems ADD COLUMN IF NOT EXISTS audited_at TIMESTAMPTZ")
-            )
-            await conn.execute(
-                text("ALTER TABLE problems ADD COLUMN IF NOT EXISTS audited_by VARCHAR(100)")
-            )
-            await conn.execute(
-                text(
+            # Most installations already have these columns. Avoid an exclusive table
+            # lock on every worker restart, and never shorten a site's wider fields.
+            def columns(sync):
+                schema = inspect(sync)
+                tables = set(schema.get_table_names())
+                audit = {c["name"] for c in schema.get_columns("problems")}
+                lengths = {c["name"]: getattr(c["type"], "length", None)
+                           for c in schema.get_columns("problem_solutions")}
+                indexes = {i["name"] for i in schema.get_indexes("problems")}
+                plan_cols = {c["name"] for c in schema.get_columns("student_plans")} if "student_plans" in tables else set()
+                cq_cols = {c["name"] for c in schema.get_columns("class_questions")} if "class_questions" in tables else set()
+                return tables, audit, lengths, indexes, plan_cols, cq_cols
+
+            tables, present, lengths, indexes, plan_cols, cq_cols = await conn.run_sync(columns)
+            await conn.execute(text("SET LOCAL lock_timeout = '5s'"))
+            for name, spec in (
+                ("audit_status", "VARCHAR(24) NOT NULL DEFAULT 'unreviewed'"),
+                ("audit_notes", "TEXT"), ("audited_at", "TIMESTAMPTZ"), ("audited_by", "VARCHAR(100)"),
+            ):
+                if name not in present:
+                    await conn.execute(text(f"ALTER TABLE problems ADD COLUMN IF NOT EXISTS {name} {spec}"))
+            if "ix_problems_audit_status" not in indexes:
+                await conn.execute(text(
                     "CREATE INDEX IF NOT EXISTS ix_problems_audit_status ON problems (audit_status)"
-                )
-            )
-            await conn.execute(
-                text(
-                    "ALTER TABLE problem_solutions "
-                    "ALTER COLUMN approach_name TYPE VARCHAR(256), "
-                    "ALTER COLUMN time_complexity TYPE VARCHAR(256), "
-                    "ALTER COLUMN space_complexity TYPE VARCHAR(256)"
-                )
-            )
+                ))
+            for name in ("approach_name", "time_complexity", "space_complexity"):
+                if name not in lengths:
+                    raise RuntimeError(f"Missing problem_solutions.{name}")
+                if lengths[name] is not None and lengths[name] < 256:
+                    await conn.execute(text(
+                        f"ALTER TABLE problem_solutions ALTER COLUMN {name} TYPE VARCHAR(256)"
+                    ))
+            if "student_plans" in tables and "profile_meta" not in plan_cols:
+                await conn.execute(text(
+                    "ALTER TABLE student_plans ADD COLUMN IF NOT EXISTS profile_meta JSONB NOT NULL DEFAULT '{}'::jsonb"
+                ))
+            if "class_questions" in tables and "diagnostic_context" not in cq_cols:
+                await conn.execute(text(
+                    "ALTER TABLE class_questions ADD COLUMN IF NOT EXISTS diagnostic_context JSONB"
+                ))
         elif dialect == "sqlite":
             cols = {
                 row[1]
@@ -134,6 +146,22 @@ async def ensure_v7_schema_columns(engine: AsyncEngine | None = None) -> None:
                     await conn.execute(
                         text("ALTER TABLE problems ADD COLUMN audited_by VARCHAR(100)")
                     )
+            plan_cols = {
+                row[1]
+                for row in (await conn.execute(text("PRAGMA table_info(student_plans)"))).fetchall()
+            }
+            if plan_cols and "profile_meta" not in plan_cols:
+                await conn.execute(
+                    text("ALTER TABLE student_plans ADD COLUMN profile_meta JSON NOT NULL DEFAULT '{}'")
+                )
+            cq_cols = {
+                row[1]
+                for row in (await conn.execute(text("PRAGMA table_info(class_questions)"))).fetchall()
+            }
+            if cq_cols and "diagnostic_context" not in cq_cols:
+                await conn.execute(
+                    text("ALTER TABLE class_questions ADD COLUMN diagnostic_context JSON")
+                )
 
 
 async def get_db() -> AsyncIterator[AsyncSession]:

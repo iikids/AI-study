@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { ClassAttention } from '@/components/ClassAttention';
+import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -76,10 +77,16 @@ export const TeacherClassesPage: React.FC = () => {
   const [classes, setClasses] = useState<CoachClassItem[]>([]);
   const [selectedClassId, setSelectedClassId] = useState('');
   const [selectedTrack, setSelectedTrack] = useState('');
-  const [heatmap, setHeatmap] = useState<CoachHeatmapResponse | null>(null);
+  const [loadedHeatmap, setHeatmap] = useState<CoachHeatmapResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [heatmapLoading, setHeatmapLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
+
+  const heatmap = loadedHeatmap?.class_info.id === selectedClassId ? loadedHeatmap : null;
+  const classRequest = useRef(0);
+  const heatmapRequest = useRef(0);
+  const classView = useRef(0);
+  const [membershipVersion, refreshMembership] = useState(0);
 
   // Create class modal
   const [createClassOpen, setCreateClassOpen] = useState(false);
@@ -97,11 +104,14 @@ export const TeacherClassesPage: React.FC = () => {
 
   // Student detail drawer
   const [studentId, setStudentId] = useState<string | null>(null);
-  const [studentDetail, setStudentDetail] = useState<ExtendedCoachStudentDetail | null>(null);
+  const [loadedStudent, setStudentDetail] = useState<ExtendedCoachStudentDetail | null>(null);
   const [studentReadiness, setStudentReadiness] = useState<ExamReadinessResponse | null>(null);
   const [studentLoading, setStudentLoading] = useState(false);
   const [drawerError, setDrawerError] = useState<string | null>(null);
   const [drawerNotice, setDrawerNotice] = useState<string | null>(null);
+
+  const studentDetail = loadedStudent?.student.id === studentId ? loadedStudent : null;
+  const drawerRequest = useRef(0);
 
   // Inline stage edit form
   const [stageTrack, setStageTrack] = useState('');
@@ -132,9 +142,11 @@ export const TeacherClassesPage: React.FC = () => {
   }, [tracksLoaded, loadTracks]);
 
   const fetchClasses = useCallback(async (preferredClassId?: string) => {
+    const request = ++classRequest.current;
     setPageError(null);
     try {
       const list = await api.getCoachClasses();
+      if (request !== classRequest.current) return;
       setClasses(list || []);
       if (list && list.length > 0) {
         const target =
@@ -154,7 +166,7 @@ export const TeacherClassesPage: React.FC = () => {
         setHeatmap(null);
       }
     } catch (err) {
-      setPageError(err instanceof ApiError ? err.message : '加载班级列表失败');
+      if (request === classRequest.current) setPageError(err instanceof ApiError ? err.message : '加载班级列表失败');
     }
   }, []);
 
@@ -170,29 +182,42 @@ export const TeacherClassesPage: React.FC = () => {
   }, [fetchClasses]);
 
   const fetchHeatmap = useCallback(async (classId: string, trackCode?: string) => {
+    const request = ++heatmapRequest.current;
     if (!classId) {
       setHeatmap(null);
+      setHeatmapLoading(false);
       return;
     }
     setHeatmapLoading(true);
     setPageError(null);
     try {
       const res = await api.getClassHeatmap(classId, trackCode || undefined);
+      if (request !== heatmapRequest.current) return;
       setHeatmap(res);
     } catch (err) {
+      if (request !== heatmapRequest.current) return;
       setHeatmap(null);
       setPageError(err instanceof ApiError ? err.message : '加载班级学情矩阵失败');
     } finally {
-      setHeatmapLoading(false);
+      if (request === heatmapRequest.current) setHeatmapLoading(false);
     }
   }, []);
 
-  useEffect(() => {
-    if (!selectedClassId) return;
-    fetchHeatmap(selectedClassId, selectedTrack);
+  // Invalidate requests before the next class is painted, even on A -> B -> A.
+  useLayoutEffect(() => {
+    setHeatmap(null);
+    setStudentId(null);
+    setConfirmRemoveId(null);
+    void fetchHeatmap(selectedClassId, selectedTrack);
+    return () => {
+      ++classView.current;
+      ++classRequest.current;
+      ++heatmapRequest.current;
+    };
   }, [selectedClassId, selectedTrack, fetchHeatmap]);
 
   const loadStudentDrawer = useCallback(async (id: string) => {
+    const request = ++drawerRequest.current;
     setStudentLoading(true);
     setLinksLoading(true);
     setDrawerError(null);
@@ -204,7 +229,9 @@ export const TeacherClassesPage: React.FC = () => {
         api.getParentReportLinks(id).catch(() => [] as ParentReportLinkItem[]),
         api.getTeacherStudentExamReadiness(id).catch(() => null),
       ]);
+      if (request !== drawerRequest.current) return;
       const ext = detailRes as ExtendedCoachStudentDetail;
+      if (ext.student.id !== id) throw new Error('学生已切换');
       setStudentDetail(ext);
       setStudentReadiness(readinessRes);
       setStageTrack(
@@ -214,26 +241,36 @@ export const TeacherClassesPage: React.FC = () => {
       setStageRating(
         ext.student.oi_rating !== undefined ? String(ext.student.oi_rating) : ''
       );
-      setParentLinks((linksRes || []).filter((l) => !l.revoked));
+      setParentLinks((linksRes || []).filter((l) => l.student_id === id && !l.revoked));
     } catch (err) {
+      if (request !== drawerRequest.current) return;
       setStudentDetail(null);
       setDrawerError(err instanceof ApiError ? err.message : '加载学生详情失败');
     } finally {
-      setStudentLoading(false);
-      setLinksLoading(false);
+      if (request === drawerRequest.current) {
+        setStudentLoading(false);
+        setLinksLoading(false);
+      }
     }
   }, []);
 
-  useEffect(() => {
-    if (!studentId) {
-      setStudentDetail(null);
-      setStudentReadiness(null);
-      setParentLinks([]);
-      setDrawerError(null);
-      setDrawerNotice(null);
-      return;
-    }
-    loadStudentDrawer(studentId);
+  useLayoutEffect(() => {
+    setStudentDetail(null);
+    setStudentReadiness(null);
+    setParentLinks([]);
+    setDrawerError(null);
+    setDrawerNotice(null);
+    setReviewSubId(null);
+    setReviewScore('');
+    setReviewComment('');
+    setReviewSaving(false);
+    setStageSaving(false);
+    setCreatingLink(false);
+    setRevokingLinkId(null);
+    setCopiedLinkId(null);
+    setUnlockingNodeId(null);
+    if (studentId) void loadStudentDrawer(studentId);
+    return () => { ++drawerRequest.current; };
   }, [studentId, loadStudentDrawer]);
 
   const handleCreateClass = async (e: React.FormEvent) => {
@@ -258,9 +295,12 @@ export const TeacherClassesPage: React.FC = () => {
 
   const handleAddStudentsBatch = async (ids: string[]) => {
     if (!selectedClassId || ids.length === 0) return;
+    const view = classView.current;
     await api.addStudentsToClassBatch(selectedClassId, ids);
+    if (classView.current !== view) return;
+    refreshMembership(n => n + 1);
     await Promise.all([
-      fetchClasses(selectedClassId),
+      fetchClasses(),
       fetchHeatmap(selectedClassId, selectedTrack),
     ]);
   };
@@ -269,16 +309,21 @@ export const TeacherClassesPage: React.FC = () => {
     if (!selectedClassId || removingId) return;
     setRemovingId(userId);
     setPageError(null);
+    const view = classView.current;
     try {
       await api.removeStudentFromClass(selectedClassId, userId);
+      if (classView.current !== view) return;
+      ++heatmapRequest.current;
+      refreshMembership(n => n + 1);
+      setHeatmap(null);
       setConfirmRemoveId(null);
       if (studentId === userId) setStudentId(null);
       await Promise.all([
-        fetchClasses(selectedClassId),
+        fetchClasses(),
         fetchHeatmap(selectedClassId, selectedTrack),
       ]);
     } catch (err) {
-      setPageError(err instanceof ApiError ? err.message : '移出学生失败');
+      if (view === classView.current) setPageError(err instanceof ApiError ? err.message : '移出学生失败');
     } finally {
       setRemovingId(null);
     }
@@ -286,6 +331,8 @@ export const TeacherClassesPage: React.FC = () => {
 
   const handleUpdateStage = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!studentDetail) return;
+    const request = drawerRequest.current;
     if (!studentId || stageSaving) return;
     setStageSaving(true);
     setDrawerError(null);
@@ -297,6 +344,7 @@ export const TeacherClassesPage: React.FC = () => {
         learning_pace: stagePace,
         oi_rating: parsedRating !== null && !Number.isNaN(parsedRating) ? parsedRating : null,
       });
+      if (request !== drawerRequest.current) return;
       setStudentDetail((prev) =>
         prev
           ? {
@@ -317,67 +365,88 @@ export const TeacherClassesPage: React.FC = () => {
         fetchHeatmap(selectedClassId, selectedTrack);
       }
     } catch (err) {
+      if (request !== drawerRequest.current) return;
       setDrawerError(err instanceof ApiError ? err.message : '更新目标赛段失败');
     } finally {
-      setStageSaving(false);
+      if (request === drawerRequest.current) setStageSaving(false);
     }
   };
 
   const handleCreateParentLink = async () => {
+    if (!studentDetail) return;
+    const request = drawerRequest.current;
     if (!studentId || creatingLink) return;
     setCreatingLink(true);
     setDrawerError(null);
     try {
       const created = await api.createParentReportLink(studentId, 30);
+      if (request !== drawerRequest.current || created.student_id !== studentId) return;
       setParentLinks((prev) => [created, ...prev.filter((l) => l.id !== created.id)]);
     } catch (err) {
+      if (request !== drawerRequest.current) return;
       setDrawerError(err instanceof ApiError ? err.message : '生成家长学情链接失败');
     } finally {
-      setCreatingLink(false);
+      if (request === drawerRequest.current) setCreatingLink(false);
     }
   };
 
   const handleRevokeParentLink = async (linkId: string) => {
+    if (!studentDetail) return;
+    const request = drawerRequest.current;
     if (revokingLinkId) return;
     setRevokingLinkId(linkId);
     setDrawerError(null);
     try {
       await api.revokeParentReportLink(linkId);
+      if (request !== drawerRequest.current) return;
       setParentLinks((prev) => prev.filter((l) => l.id !== linkId));
     } catch (err) {
+      if (request !== drawerRequest.current) return;
       setDrawerError(err instanceof ApiError ? err.message : '撤销链接失败');
     } finally {
-      setRevokingLinkId(null);
+      if (request === drawerRequest.current) setRevokingLinkId(null);
     }
   };
 
   const handleCopyParentUrl = async (linkId: string, fullUrl: string) => {
+    if (!studentDetail) return;
+    const request = drawerRequest.current;
     try {
       await navigator.clipboard.writeText(fullUrl);
+      if (request !== drawerRequest.current) return;
       setCopiedLinkId(linkId);
-      window.setTimeout(() => setCopiedLinkId(null), 1600);
+      window.setTimeout(() => {
+        if (request === drawerRequest.current) setCopiedLinkId(id => id === linkId ? null : id);
+      }, 1600);
     } catch {
+      if (request !== drawerRequest.current) return;
       setDrawerError('复制失败，请手动选中链接复制');
     }
   };
 
   const handleCoachUnlock = async (nodeId: string, nodeTitle: string) => {
+    if (!studentDetail) return;
+    const request = drawerRequest.current;
     if (!studentId || unlockingNodeId) return;
     setUnlockingNodeId(nodeId);
     setDrawerError(null);
     setDrawerNotice(null);
     try {
       await api.coachUnlockNode(studentId, nodeId, '教练一键放行');
+      if (request !== drawerRequest.current) return;
       setDrawerNotice(`已解锁「${nodeTitle}」`);
     } catch (err) {
+      if (request !== drawerRequest.current) return;
       setDrawerError(err instanceof ApiError ? err.message : '解锁节点失败');
     } finally {
-      setUnlockingNodeId(null);
+      if (request === drawerRequest.current) setUnlockingNodeId(null);
     }
   };
 
   const handleReviewSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!studentDetail) return;
+    const request = drawerRequest.current;
     if (!reviewSubId || !reviewComment.trim() || reviewSaving) return;
     setReviewSaving(true);
     setDrawerError(null);
@@ -386,24 +455,28 @@ export const TeacherClassesPage: React.FC = () => {
         override_score: reviewScore.trim() !== '' ? Number(reviewScore) : undefined,
         coach_comment: reviewComment.trim(),
       });
+      if (request !== drawerRequest.current) return;
       setReviewSubId(null);
       setReviewScore('');
       setReviewComment('');
       if (studentId) {
         const refreshed = (await api.getCoachStudent(studentId)) as ExtendedCoachStudentDetail;
+        if (request !== drawerRequest.current || refreshed.student.id !== studentId) return;
         setStudentDetail(refreshed);
         setDrawerNotice('提交批改已保存');
       }
     } catch (err) {
+      if (request !== drawerRequest.current) return;
       setDrawerError(err instanceof ApiError ? err.message : '保存批改失败');
     } finally {
-      setReviewSaving(false);
+      if (request === drawerRequest.current) setReviewSaving(false);
     }
   };
 
   if (loading) return <PageLoader />;
 
   const selectedClass = classes.find((c) => c.id === selectedClassId) || null;
+  const isOiClass = selectedClass?.track_code?.startsWith('oi');
   const drawerNodes =
     heatmap && heatmap.nodes.length > 0
       ? heatmap.nodes.map((n) => {
@@ -514,6 +587,9 @@ export const TeacherClassesPage: React.FC = () => {
         </div>
       )}
 
+      {selectedClassId && isOiClass &&
+        <ClassAttention key={selectedClassId + ':' + membershipVersion} id={selectedClassId} inspect={setStudentId} />}
+
       {/* Class Mastery Heatmap Matrix */}
       <section className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
@@ -527,7 +603,8 @@ export const TeacherClassesPage: React.FC = () => {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-3 text-[11px] text-slate-400">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+            {isOiClass && <span>按本课程节数统计，横线表示暂无分数</span>}
             <span className="inline-flex items-center gap-1">
               <span className="w-2.5 h-2.5 rounded-sm bg-red-100 dark:bg-red-900" />
               &lt;60
@@ -577,8 +654,8 @@ export const TeacherClassesPage: React.FC = () => {
                   <th className="py-2.5 pl-5 pr-3 sticky left-0 bg-slate-50 dark:bg-slate-900 z-10 min-w-[190px]">
                     学生
                   </th>
-                  <th className="py-2.5 px-3 text-center w-20">均分</th>
-                  <th className="py-2.5 px-3 text-center w-16">已解</th>
+                  <th className="py-2.5 px-3 text-center min-w-[82px]">{isOiClass ? '已掌握' : '均分'}</th>
+                  <th className="py-2.5 px-3 text-center min-w-[82px]">{isOiClass ? '有记录' : '已解'}</th>
                   {heatmap.nodes.map((node) => (
                     <th
                       key={node.id}
@@ -593,6 +670,7 @@ export const TeacherClassesPage: React.FC = () => {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {(heatmap.students as ExtendedHeatmapStudent[]).map((stu) => {
                   const isConfirming = confirmRemoveId === stu.user_id;
+                  const values = heatmap.nodes.map(n => stu.scores?.[n.id] ?? 0);
                   return (
                     <tr
                       key={stu.user_id}
@@ -604,7 +682,7 @@ export const TeacherClassesPage: React.FC = () => {
                           <div className="flex items-center gap-2 min-w-0">
                             <span
                               className={`w-2 h-2 rounded-full shrink-0 ${
-                                stu.risk_level === 'high'
+                                isOiClass ? 'hidden' : stu.risk_level === 'high'
                                   ? 'bg-red-500'
                                   : stu.risk_level === 'medium'
                                   ? 'bg-amber-500'
@@ -658,10 +736,10 @@ export const TeacherClassesPage: React.FC = () => {
                         </div>
                       </td>
                       <td className="py-2.5 px-3 text-center font-semibold tabular-nums text-slate-800 dark:text-slate-100">
-                        {Math.round(stu.avg_mastery)}%
+                        {isOiClass ? values.filter(v => v >= 80).length : Math.round(stu.avg_mastery) + '%'}
                       </td>
                       <td className="py-2.5 px-3 text-center text-slate-500 tabular-nums">
-                        {stu.solved_count}
+                        {isOiClass ? values.filter(v => v > 0).length : stu.solved_count}
                       </td>
                       {heatmap.nodes.map((node) => {
                         const val = Math.round(stu.scores?.[node.id] ?? 0);
@@ -672,7 +750,7 @@ export const TeacherClassesPage: React.FC = () => {
                                 val
                               )}`}
                             >
-                              {val}
+                              {isOiClass && !val ? '—' : val}
                             </span>
                           </td>
                         );

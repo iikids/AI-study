@@ -1,3 +1,4 @@
+import { ClassroomHelp } from '@/components/ClassroomHelp';
 import React, { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
@@ -81,6 +82,7 @@ export const TeacherShell: React.FC = () => {
             <Users className="w-4 h-4 shrink-0" />
             <span>我的班级</span>
           </NavLink>
+          {user?.role === 'coach' && <ClassroomHelp teacher key={user.id} />}
           <NavLink to="/teacher/courseware" className={navClass}>
             <Presentation className="w-4 h-4 shrink-0" />
             <span>课程与PPT (68节)</span>

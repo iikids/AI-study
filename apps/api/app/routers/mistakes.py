@@ -16,6 +16,7 @@ from app.models.entities import MistakeBook, MistakeReflection, Problem, User
 from app.schemas.api import MistakeReflectRequest, MistakeResolveRequest
 from app.services.adaptive_engine import next_ebbinghaus_interval
 from app.services.normalizers import REFLECTION_TAG_META
+from app.services.practice_rules import choose_followup
 
 router = APIRouter(prefix="/mistakes", tags=["mistakes"])
 
@@ -196,15 +197,19 @@ async def resolve_mistake(
         raise AppError(404, "未找到该错题记录", "NOT_FOUND")
 
     now = datetime.now(timezone.utc)
-    m.review_count += 1
-    m.status = "resolved"
-    m.next_review_at = now + next_ebbinghaus_interval(m.review_count)
+    # OI self-assessment can update a note, never fabricate a review or silently close the error.
+    if m.problem.competition != "oi":
+        m.review_count += 1
+        m.status = "resolved"
+        m.next_review_at = now + next_ebbinghaus_interval(m.review_count)
     if payload.note is not None:
         m.note = payload.note.strip()
-    m.updated_at = now
     await db.commit()
     await db.refresh(m)
-    return _serialize_mistake(m, now)
+    item = _serialize_mistake(m, now)
+    if m.problem.competition == "oi" and m.status != "resolved":
+        item["message"] = "这道题先留着。隔天独立做对一道新的同类题，就能把它收起来。"
+    return item
 
 
 @router.get("/{mistake_id}/variants")
@@ -223,42 +228,47 @@ async def get_mistake_variants(
     if m is None:
         raise AppError(404, "未找到该错题记录", "NOT_FOUND")
 
-    same_node = (
-        await db.execute(
-            select(Problem)
-            .options(joinedload(Problem.track), joinedload(Problem.node))
-            .where(
-                Problem.tenant_id == user.tenant_id,
-                Problem.node_id == m.node_id,
-                Problem.id != m.problem_id,
-                Problem.copyright_status == "clean",
-            )
-            .order_by(Problem.difficulty_rating)
-            .limit(8)
+    if m.problem.competition == "oi":
+        variants = await choose_followup(
+            db, user, node_id=m.node_id, original=m.problem, verdict=m.error_tag,
         )
-    ).scalars().all()
-    variants = [p for p in same_node if "exam_reserved" not in (p.usage_pools or [])][:4]
-
-    if len(variants) < 3 and m.problem is not None:
-        more = (
+    else:
+        same_node = (
             await db.execute(
                 select(Problem)
                 .options(joinedload(Problem.track), joinedload(Problem.node))
                 .where(
                     Problem.tenant_id == user.tenant_id,
-                    Problem.track_id == m.problem.track_id,
+                    Problem.node_id == m.node_id,
+                    Problem.id != m.problem_id,
                     Problem.copyright_status == "clean",
-                    Problem.id.notin_([m.problem_id, *[v.id for v in variants]]),
                 )
                 .order_by(Problem.difficulty_rating)
-                .limit(6)
+                .limit(8)
             )
         ).scalars().all()
-        for p in more:
-            if "exam_reserved" not in (p.usage_pools or []):
-                variants.append(p)
-                if len(variants) >= 3:
-                    break
+        variants = [p for p in same_node if "exam_reserved" not in (p.usage_pools or [])][:4]
+
+        if len(variants) < 3 and m.problem is not None:
+            more = (
+                await db.execute(
+                    select(Problem)
+                    .options(joinedload(Problem.track), joinedload(Problem.node))
+                    .where(
+                        Problem.tenant_id == user.tenant_id,
+                        Problem.track_id == m.problem.track_id,
+                        Problem.copyright_status == "clean",
+                        Problem.id.notin_([m.problem_id, *[v.id for v in variants]]),
+                    )
+                    .order_by(Problem.difficulty_rating)
+                    .limit(6)
+                )
+            ).scalars().all()
+            for p in more:
+                if "exam_reserved" not in (p.usage_pools or []):
+                    variants.append(p)
+                    if len(variants) >= 3:
+                        break
 
     return {
         "node_id": m.node_id,

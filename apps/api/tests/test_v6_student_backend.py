@@ -191,6 +191,8 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             audit_status="verified",
             content_md="locked",
         )
+        for fixture in (p_ex, p_prac_en, p_prac_zh1, p_prac_zh2, p_locked):
+            fixture.eval_spec = {"testcases": [{"input": "1", "expected_output": "1"}]}
         db.add_all([p_ex, p_prac_en, p_prac_zh1, p_prac_zh2, p_locked])
         await db.flush()
         db.add_all(
@@ -244,6 +246,9 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             title="变量测试B", competition="oi", kind="oi_code", difficulty=1, difficulty_rating=800,
             cognitive_level="T1", quality_tier="A", usage_pools=["practice_pool"], copyright_status="clean",
         )
+        for fixture in (p_n2_a, p_n2_b):
+            fixture.audit_status = "verified"
+            fixture.eval_spec = {"testcases": [{"input": "1", "expected_output": "1"}]}
         db.add_all([p_n2_a, p_n2_b])
         await db.flush()
 
@@ -278,7 +283,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
         assert m_delta_dup == 0
         assert r_delta_dup == 0
 
-        #    (c) 2nd distinct AC on p0_02 reaches >= 80% green, AND problem-scoped AI session applies 0.6x penalty!
+        #    (c) A second AC after problem-specific help is practice credit only.
         db.add(AISession(tenant_id=tenant.id, user_id=user.id, problem_id=p_n2_b.id, messages=[]))
         sub2 = Submission(
             tenant_id=tenant.id, user_id=user.id, problem_id=p_n2_b.id, kind="oi_code",
@@ -290,8 +295,9 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             db, user=user, problem=p_n2_b, score=100, max_score=100, verdict="AC", details={}, submission_id=sub2.id
         )
         await db.flush()
-        assert m_n2.mastery_score >= 80.0
-        assert r_delta_hinted < r_delta1
+        assert m_n2.mastery_score < 80.0
+        assert sub2.details["learning"]["kind"] == "assisted"
+        assert r_delta_hinted == 0
 
         #    (d) u_rating - p_rating > 300 -> cancels +6 minimum floor!
         user.oi_rating = 1800
@@ -300,6 +306,8 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
             title="超简单水题", competition="oi", kind="oi_code", difficulty=1, difficulty_rating=600,
             cognitive_level="T1", quality_tier="A", usage_pools=["practice_pool"], copyright_status="clean",
         )
+        p_trivial.audit_status = "verified"
+        p_trivial.eval_spec = {"testcases": [{"input": "", "expected_output": "1"}]}
         db.add(p_trivial)
         await db.flush()
         sub_triv = Submission(
@@ -313,12 +321,14 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
         )
         assert r_delta_triv == 0, f"Expected 0 rating gain for u-p=1200, got {r_delta_triv}"
 
-        #    (e) MistakeBook same-day (<20h) resubmission does NOT increment review_count past 1 -> resolved
+        #    (e) Correcting the original problem is not a fresh independent review.
         p_mb = Problem(
             tenant_id=tenant.id, track_id=track.id, node_id=p0_02.id, slug="v6-mb-test", pid="V6MB01",
             title="错题同日测试", competition="oi", kind="oi_code", difficulty=2, difficulty_rating=900,
             cognitive_level="T2", quality_tier="A", usage_pools=["practice_pool"], copyright_status="clean",
         )
+        p_mb.audit_status = "verified"
+        p_mb.eval_spec = {"testcases": [{"input": "", "expected_output": "1"}]}
         db.add(p_mb)
         await db.flush()
         s_wa = Submission(
@@ -336,7 +346,7 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
         await db.flush()
         await update_mastery_on_submission(db, user=user, problem=p_mb, score=100, max_score=100, verdict="AC", details={}, submission_id=s_ac1.id)
         mb = (await db.execute(select(MistakeBook).where(MistakeBook.user_id == user.id, MistakeBook.problem_id == p_mb.id))).scalar_one()
-        assert mb.review_count == 1 and mb.status == "reviewing"
+        assert mb.review_count == 0 and mb.status == "reviewing"
 
         s_ac2 = Submission(
             tenant_id=tenant.id, user_id=user.id, problem_id=p_mb.id, kind="oi_code",
@@ -345,10 +355,22 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
         db.add(s_ac2)
         await db.flush()
         await update_mastery_on_submission(db, user=user, problem=p_mb, score=100, max_score=100, verdict="AC", details={}, submission_id=s_ac2.id)
-        assert mb.review_count == 1 and mb.status == "reviewing"  # Blocked within <20h!
+        assert mb.review_count == 0 and mb.status == "reviewing"
 
         #    (f) SRS 40-sub dead bug fix: total_subs_count == 44 (44 % 5 == 4) triggers Ebbinghaus review!
         now_u = datetime.now(timezone.utc)
+        db.add(UserMastery(
+            tenant_id=tenant.id, user_id=user.id, node_id=p0_01.id, mastery_score=85.0,
+            attempts_count=2, correct_count=2, confidence=0.8,
+        ))
+        fresh_check = Problem(
+            tenant_id=tenant.id, track_id=track.id, node_id=p0_02.id, slug="v6-fresh", pid="V6FRESH",
+            title="次日复习", competition="oi", kind="oi_code", difficulty=1, difficulty_rating=800,
+            cognitive_level="T1", audit_status="verified",
+            eval_spec={"testcases": [{"input": "1", "expected_output": "1"}]},
+        )
+        db.add(fresh_check)
+        m_n2.mastery_score = 85.0  # fixture for the overdue-node scheduling check
         m_n2.next_review_at = now_u - timedelta(days=2)
         cur_cnt = len((await db.execute(select(Submission.id).where(Submission.user_id == user.id))).scalars().all())
         need = max(0, 44 - cur_cnt)
@@ -361,10 +383,11 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
                 )
             )
         await db.flush()
-        _, rec_meta, _ = await recommend_next_problem(db, user=user, node_id=None)
+        check, rec_meta, _ = await recommend_next_problem(db, user=user, node_id=None)
+        assert check is not None and check.id == fresh_check.id
         assert rec_meta["is_review"] is True, f"Expected SRS review at 44 subs, got {rec_meta}"
 
-        #    (g) compute_stage_from_profile_and_mastery respects override_nids (diagnostic_exempt)
+        #    (g) Being exempt allows access without fabricating mastered nodes.
         canon_nodes = (
             await db.execute(
                 select(KnowledgeNode)
@@ -376,7 +399,11 @@ async def test_v6_adaptive_mastery_srs_and_hint_scope(client: httpx.AsyncClient)
         st_without = compute_stage_from_profile_and_mastery(1500, list(canon_nodes), {})
         st_with = compute_stage_from_profile_and_mastery(1500, list(canon_nodes), {}, override_nids=p01_ids)
         assert st_without["phase"] == 0
-        assert st_with["phase"] >= 2
+        assert st_with == st_without
+        with_scores = compute_stage_from_profile_and_mastery(
+            1500, list(canon_nodes), {nid: 85.0 for nid in p01_ids}
+        )
+        assert with_scores["phase"] >= 2
 
 
 @pytest.mark.asyncio
@@ -391,7 +418,7 @@ async def test_v6_quick_check_80pct_lesson_example_mastery_and_unlock(
     res_4_6 = grade_quick_checks(six_qcs, {"q1": "A", "q2": "A", "q3": "A", "q4": "A", "q5": "B", "q6": "B"})
     assert res_4_6["passed"] is False and res_4_6["correct_count"] == 4
 
-    # 2. Lesson example AC boosts mastery (+12%, capped 60%), counts in solved_today, and unlocks next node at >=40% or lesson_completed!
+    # Guided examples count towards practice activity but not independent mastery.
     await _create_fresh_student("v6_learn_stu", oi_rating=600, assigned_track_code="oi_cpp_0")
     headers = await login_as(client, "v6_learn_stu", "Pass1234!")
 
@@ -402,25 +429,33 @@ async def test_v6_quick_check_80pct_lesson_example_mastery_and_unlock(
         assert ls1 is not None
         ls1_id = ls1.id
         p01_id, p02_id = p0_01.id, p0_02.id
-        prob = (
-            await db.execute(
-                select(Problem).where(Problem.node_id == p0_01.id, Problem.kind == "oi_code", Problem.is_archived.is_(False))
-            )
-        ).scalars().first()
-        if prob is None:
-            tr = (await db.execute(select(Track).where(Track.code == "oi_cpp_0"))).scalar_one()
-            prob = Problem(
-                tenant_id=p0_01.tenant_id, track_id=tr.id, node_id=p0_01.id, slug="v6-ex-sync-p1", pid="V6EXS1",
-                title="随堂例题测试", competition="oi", kind="oi_code", difficulty=1, difficulty_rating=650,
-                copyright_status="clean", usage_pools=["example"],
-            )
-            db.add(prob)
-            await db.commit()
+        ls1.quick_checks = six_qcs
+        prob = Problem(
+            tenant_id=p0_01.tenant_id, track_id=p0_01.track_id, node_id=p0_01.id,
+            slug="v6-ex-sync-p1", pid="V6EXS1", title="随堂例题测试",
+            competition="oi", kind="oi_code", difficulty=1, difficulty_rating=650,
+            quality_tier="S", copyright_status="clean", usage_pools=["example"],
+            audit_status="verified", eval_spec={"testcases": [{"input": "", "output": ""}]},
+        )
+        db.add(prob)
+        await db.commit()
         prob_id = prob.id
 
     async def _fake_judge(**kwargs: Any) -> dict[str, Any]:
         return {"verdict": "AC", "score": 100, "max_score": 100, "time_ms": 5, "memory_kb": 1024, "cases": [], "subtasks": []}
 
+    async def _unavailable(**kwargs: Any) -> dict[str, Any]:
+        return {"verdict": "SE", "score": 0, "max_score": 100}
+
+    monkeypatch.setattr("app.routers.tracks.judge_client.judge_submission", _unavailable)
+    broken = await client.post(
+        f"/api/v1/lessons/{ls1_id}/examples/{prob_id}/submit", headers=headers,
+        json={"language": "cpp17", "code": "int main() { return 0; }"},
+    )
+    assert broken.status_code == 503 and broken.json()["code"] == "JUDGE_UNAVAILABLE"
+    detail = (await client.get(f"/api/v1/lessons/{ls1_id}", headers=headers)).json()
+    failed_example = next(ex for ex in detail["examples"] if ex["id"] == prob_id)
+    assert failed_example["attempts_count"] == 0 and not failed_example["solution_unlocked"]
     monkeypatch.setattr("app.routers.tracks.judge_client.judge_submission", _fake_judge)
 
     r_sub = await client.post(
@@ -431,15 +466,22 @@ async def test_v6_quick_check_80pct_lesson_example_mastery_and_unlock(
     assert r_sub.status_code == 200, r_sub.text
     sub_body = r_sub.json()
     assert sub_body["passed"] is True
-    assert sub_body["mastery_delta"] == 12.0
-    assert sub_body["mastery_score"] == 12.0
+    assert sub_body["mastery_delta"] == 0.0
+    assert sub_body["mastery_score"] == 0.0
 
     # Today's solved_today reflects the passed ExampleAttempt immediately!
     r_home = await client.get("/api/v1/student/home", headers=headers)
     assert r_home.status_code == 200
     assert r_home.json()["today_progress"]["solved_today"] >= 1
 
-    # Complete lesson 1 -> p0_02 immediately unlocks even with mastery < 40%!
+    # Neither a blank submission nor a completed reading is evidence of a passed check.
+    check_url = f"/api/v1/lessons/{ls1_id}/quick-check"
+    for answers in ({}, {"q1": "A"}, {f"q{i}": "B" for i in range(1, 7)}):
+        failed = (await client.post(check_url, headers=headers, json={"answers": answers})).json()
+        assert not failed["passed"] and failed["mastery_score"] == 0
+        lesson = (await client.get(f"/api/v1/lessons/{ls1_id}", headers=headers)).json()
+        assert not lesson["completed"] and not lesson["quick_check_passed"]
+
     r_comp = await client.post(f"/api/v1/lessons/{ls1_id}/complete", headers=headers)
     assert r_comp.status_code == 200
     r_curr = await client.get("/api/v1/student/curriculum-68", headers=headers)
@@ -448,7 +490,23 @@ async def test_v6_quick_check_80pct_lesson_example_mastery_and_unlock(
     n1 = next(n for n in nodes_flat if n["id"] == p01_id)
     n2 = next(n for n in nodes_flat if n["id"] == p02_id)
     assert n1["lesson_completed"] is True
-    assert n2["unlocked"] is True, "Completing lesson 1 must unlock lesson 2!"
+    assert n1["quick_check_passed"] is False
+    assert n2["unlocked"] is False
+    valid = {f"q{i}": "A" for i in range(1, 7)}
+    good = (await client.post(check_url, headers=headers, json={"answers": valid})).json()
+    assert good["passed"] and good["unlocked_practice"]
+    curr = (await client.get("/api/v1/student/curriculum-68", headers=headers)).json()
+    assert next(n for ph in curr["phases"] for n in ph["nodes"] if n["id"] == p02_id)["unlocked"]
+    async with get_session_factory()() as db:
+        example = await db.get(Problem, prob_id)
+        example.audit_status = "unreviewed"
+        await db.commit()
+    lesson = (await client.get(f"/api/v1/lessons/{ls1_id}", headers=headers)).json()
+    assert all(p["id"] != prob_id for p in lesson["examples"] + lesson["linked_problems"])
+    hidden = await client.post(
+        f"/api/v1/lessons/{ls1_id}/examples/{prob_id}/hint", headers=headers, json={"code": ""}
+    )
+    assert hidden.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -491,6 +549,9 @@ async def test_v6_diagnostic_tiers_exempt_onboarding_and_practice_topics(
     preset_codes = [p["code"] for p in r_pre.json()["presets"]]
     assert "noip_150" in preset_codes and "provincial_180" in preset_codes
 
+    from tests.diagnosis_fixtures import add_assessment_problems
+
+    await add_assessment_problems(uid_pro, 3, [1450, 1680, 1900])
     r_start = await client.post("/api/v1/diagnostic/sessions/start", headers=h_pro, json={"preset": "csp_s_120"})
     assert r_start.status_code == 201, r_start.text
     sess = r_start.json()
@@ -536,7 +597,10 @@ async def test_v6_diagnostic_tiers_exempt_onboarding_and_practice_topics(
 
     r_home_pro = await client.get("/api/v1/student/home", headers=h_pro)
     assert r_home_pro.status_code == 200
-    assert r_home_pro.json()["current_stage"]["phase"] >= 3
+    # An access exemption can open advanced material without prior mastery.
+    assert r_home_pro.json()["current_stage"]["title"] == rep["stage_label"]
+    assert r_home_pro.json()["today_progress"]["mastered_nodes"] == 0
+    assert rep["recommended_start_node"]["code"].startswith("p3_")
 
 
 @pytest.mark.asyncio
@@ -627,7 +691,7 @@ async def test_v6_exam_readiness_calibration_smart_exam_and_unanswered_loop(
             nids = [p.node_id for p in bp_probs]
             assert len(set(nids)) >= min(2, len(nids))
 
-    # 6. Unanswered exam submission writes MistakeBook(UNANSWERED) + returns subtasks field!
+    # 6. A blank paper receives zero without fabricating mistakes or adjusting mastery.
     r_gen = await client.post("/api/v1/exams/smart-generate", headers=headers, json={"exam_level": "gesp_1"})
     assert r_gen.status_code == 201, r_gen.text
     ex_id = r_gen.json()["id"]
@@ -659,7 +723,15 @@ async def test_v6_exam_readiness_calibration_smart_exam_and_unanswered_loop(
                 select(MistakeBook).where(MistakeBook.user_id == uid, MistakeBook.error_tag == "UNANSWERED")
             )
         ).scalars().all()
-        assert len(unans_mb) >= 1
+        assert unans_mb == []
+        assert rep["weak_nodes"] == []
+        assert rep["score"] == 0 and rep["max_score"] > 0
+        assert rep["unanswered_count"] == len(rep["item_results"])
+        refreshed = (await db.execute(
+            select(UserMastery).where(UserMastery.user_id == uid)
+        )).scalars().all()
+        assert len(refreshed) == len(g1_nodes) + len(p45_nodes)
+        assert all(m.mastery_score in (90, 95) for m in refreshed)
 
 
 @pytest.mark.asyncio

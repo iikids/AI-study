@@ -666,7 +666,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
                 </div>
               ) : (
                 <div className="py-3 text-center text-slate-400">
-                  写完代码后点击「提交验证」，系统将真机评测并自动解锁完整题解
+                  写好后点“提交验证”，看看程序在哪些输入下能算对。
                 </div>
               )}
             </div>
@@ -710,7 +710,7 @@ export const GoldenExampleCard: React.FC<GoldenExampleCardProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
               <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span>先动手提交 1 次即可解锁完整多解法题解与逐行注释标程</span>
+              <span>先交一次自己的做法。看过题解后，合上它再写一遍。</span>
             </div>
             <button
               type="button"

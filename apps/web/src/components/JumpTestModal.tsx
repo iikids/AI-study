@@ -128,7 +128,7 @@ export const JumpTestModal: React.FC<JumpTestModalProps> = ({
           <div className="flex items-center gap-2">
             <Zap className="w-4 h-4 text-amber-500" />
             <span className="text-sm font-bold text-slate-900 dark:text-white">
-              跳级免修测试 · {nodeTitle}
+              试试这节课 · {nodeTitle}
             </span>
           </div>
           <button
@@ -157,11 +157,10 @@ export const JumpTestModal: React.FC<JumpTestModalProps> = ({
               </div>
               <div>
                 <div className="text-lg font-bold text-slate-900 dark:text-white">
-                  {result.passed ? '跳级通过，已为你解锁本节！' : '暂未达标，建议先完成前置课程精学'}
+                  {result.passed ? '可以开始学这一节了。' : '先看看上一节的例子，再回来试试。'}
                 </div>
                 <div className="mt-1 text-sm text-slate-500 tabular-nums">
-                  得分 {result.score} / {result.max_score}（正确率 {Math.round(result.accuracy)}% · 掌握度{' '}
-                  {Math.round(result.mastery_score)}%）
+                  得分 {result.score} / {result.max_score}（正确率 {Math.round(result.accuracy)}%）
                 </div>
               </div>
               <button
@@ -356,7 +355,7 @@ export const JumpTestModal: React.FC<JumpTestModalProps> = ({
               );
             })
           ) : (
-            <div className="py-10 text-center text-sm text-slate-400">暂无跳级测题目</div>
+            <div className="py-10 text-center text-sm text-slate-400">还没有合适的题。先学前面的内容，或请老师帮你选起点。</div>
           )}
         </div>
 

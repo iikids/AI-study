@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import httpx
 import pytest
+from sqlalchemy import select
+
+from app.core.database import get_session_factory
+from app.models.entities import AISession, User
 
 from tests.conftest import login_as
 
@@ -67,7 +71,26 @@ async def test_mistake_book_resolve_and_variants(client: httpx.AsyncClient) -> N
     assert m0["is_due"] is True
 
     variants = (await client.get(f"/api/v1/mistakes/{m0['id']}/variants", headers=student_h)).json()
-    assert len(variants["variants"]) >= 1
+    assert variants["node_id"] == m0["node_id"]
+    choices = variants["variants"]
+    assert len(choices) == 4
+    assert {p["pid"] for p in choices} == {f"OI_START_2_04_{i}" for i in range(1, 5)}
+    assert all(p["id"] != m0["problem_id"] and p["node_id"] == m0["node_id"] for p in choices)
+    assert all(p["kind"] == "oi_code" for p in choices)
+
+    # Once all four alternatives were guided, avoid padding the list with examples or unrelated questions.
+    async with get_session_factory()() as db:
+        student = await db.scalar(select(User).where(User.username == "student"))
+        db.add_all(
+            [
+                AISession(tenant_id=student.tenant_id, user_id=student.id, problem_id=p["id"], messages=[])
+                for p in choices
+            ]
+        )
+        await db.commit()
+    exhausted = (await client.get(f"/api/v1/mistakes/{m0['id']}/variants", headers=student_h)).json()
+    assert exhausted["node_id"] == m0["node_id"]
+    assert exhausted["variants"] == []
 
     resolved = await client.post(
         f"/api/v1/mistakes/{m0['id']}/resolve",
@@ -76,6 +99,7 @@ async def test_mistake_book_resolve_and_variants(client: httpx.AsyncClient) -> N
     )
     assert resolved.status_code == 200
     rdata = resolved.json()
-    assert rdata["status"] == "resolved"
-    assert rdata["review_count"] == 1
-    assert rdata["is_due"] is False
+    assert rdata["status"] == m0["status"]
+    assert rdata["review_count"] == m0["review_count"]
+    assert rdata["note"] == "记住 l < r 时 r = mid，l = mid + 1"
+    assert rdata["is_due"] is True

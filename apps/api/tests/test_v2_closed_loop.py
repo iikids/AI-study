@@ -6,6 +6,10 @@ from pathlib import Path
 
 import httpx
 import pytest
+from sqlalchemy import select
+
+from app.core.database import get_session_factory
+from app.models.entities import Problem
 
 from app.core.config import get_settings
 from app.services.judge_client import judge_client
@@ -174,6 +178,12 @@ async def test_v2_4gate_recommender_multisolution_antileakage_and_copyright(
         )
         assert r.status_code == 201, r.text
 
+    # Supply a vetted judge fixture for every branch. All other gates are still exercised.
+    async with get_session_factory()() as db:
+        for fixture in (await db.scalars(select(Problem).where(Problem.slug.in_([t[0] for t in specs])))).all():
+            fixture.audit_status = "verified"
+            fixture.eval_spec = {"testcases": [{"input": "1", "output": "1"}]}
+        await db.commit()
     rec = (
         await client.get(f"/api/v1/adaptive/next-problem?node_id={n_target['id']}", headers=student_h)
     ).json()
@@ -249,7 +259,8 @@ async def test_v2_reflection_jump_test_coach_unlock_and_approach_tutor(
     ).json()
     assert sub["verdict"] == "AC"
     assert sub["needs_reflection"] is True
-    assert sub["rating_delta"] > 0
+    assert sub["rating_delta"] == 0
+    assert sub["learning"]["independent"] is False
 
     # Log 1-sec mistake reflection -> verify personal pitfalls checklist
     ref = await client.post(
@@ -273,16 +284,25 @@ async def test_v2_reflection_jump_test_coach_unlock_and_approach_tutor(
         )
     ).json()
     assert len(jt_start["questions"]) >= 1
-    q0 = jt_start["questions"][0]
+    answers = {
+        q["id"]: ({"language": "cpp17", "code": "int main(){return 0;}"}
+                  if q["kind"] == "oi_code" else {"1": "C", "2": ["A", "B", "D"], "3": "25", "4": "A"})
+        for q in jt_start["questions"]
+    }
+    partial = await client.post(
+        f"/api/v1/adaptive/nodes/{target_node['id']}/jump-test", headers=student_h,
+        json={"action": "submit", "answers": dict(list(answers.items())[1:])},
+    )
+    assert partial.status_code == 400
     jt_sub = (
         await client.post(
             f"/api/v1/adaptive/nodes/{target_node['id']}/jump-test",
             headers=student_h,
-            json={"action": "submit", "answers": {q0["id"]: {"1": "C", "2": ["A", "B", "D"], "3": "25", "4": "A"}}},
+            json={"action": "submit", "answers": answers},
         )
     ).json()
     assert jt_sub["passed"] is True
-    assert jt_sub["mastery_score"] >= 85.0
+    assert jt_sub["mastery_score"] == target_node["mastery_score"]
 
     # Coach unlocks a locked node for student
     me = (await client.get("/api/v1/auth/me", headers=student_h)).json()

@@ -44,7 +44,7 @@ const ExamCard: React.FC<{
             {pinned && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-semibold">
                 <UserCheck className="w-3 h-3" />
-                老师派发
+                老师布置
               </span>
             )}
             {exam.exam_level_label && (
@@ -246,7 +246,7 @@ export const StudentExamPage: React.FC = () => {
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-              老师派发考卷
+              老师布置的考试
             </h2>
             <span className="text-xs text-slate-400 tabular-nums">
               {teacherAssigned.length} 场
@@ -275,11 +275,11 @@ export const StudentExamPage: React.FC = () => {
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 text-[11px] font-semibold">
                 <Sparkles className="w-3 h-3" />
-                AI 智能模拟考
+                模拟考试
               </span>
               {center?.recommended_level_label && (
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  当前水平推荐：
+                  建议先试：
                   <strong className="text-slate-800 dark:text-slate-100">
                     {center.recommended_level_label}
                   </strong>
@@ -287,7 +287,7 @@ export const StudentExamPage: React.FC = () => {
               )}
             </div>
             <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-              {activePreset ? activePreset.name : '个人专属仿真模拟卷'}
+              {activePreset ? activePreset.name : '模拟卷'}
             </h1>
             {activePreset && (
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -328,7 +328,7 @@ export const StudentExamPage: React.FC = () => {
               className="h-10 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors"
             >
               <Sparkles className="w-4 h-4" />
-              {generating ? '正在抽题组卷...' : '生成我的专属智能考卷'}
+              {generating ? '正在抽题组卷...' : '出一套模拟卷'}
             </button>
           </div>
         </div>
@@ -339,14 +339,14 @@ export const StudentExamPage: React.FC = () => {
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Award className="w-4 h-4 text-slate-500" />
-            我的智能模拟卷记录
+            做过的模拟卷
           </h2>
           <span className="text-xs text-slate-400 tabular-nums">{mySmartExams.length} 场</span>
         </div>
 
         {mySmartExams.length === 0 ? (
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 py-12 text-center text-xs text-slate-400">
-            点击上方「生成我的专属智能考卷」，系统将按你当前薄弱点生成一套零重复仿真模拟卷
+            还没做过模拟卷。选好级别，点“出一套模拟卷”就可以开始。
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -4,7 +4,7 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import String, case, cast, func, or_, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -16,13 +16,12 @@ from app.models.entities import (
     KnowledgeNode,
     Lesson,
     Problem,
-    ProblemSolution,
     Submission,
     Track,
     User,
 )
 from app.services.normalizers import normalize_target_award
-from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
+from app.services.practice_rules import student_practice_filters
 
 # Award Benchmark Matrix aligned with v2_oi_closed_loop_plan.md & node_catalog.json
 AWARD_BENCHMARKS: dict[str, dict[str, Any]] = {
@@ -229,11 +228,9 @@ async def generate_member_schedule(
             select(Problem)
             .options(selectinload(Problem.solutions))
             .where(
+                Problem.tenant_id == bootcamp.tenant_id,
                 Problem.node_id.in_(node_ids),
-                Problem.is_archived.is_(False),
-                Problem.copyright_status == "clean",
-                Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES),
-                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
+                *student_practice_filters(),
             )
             .order_by(
                 case(
@@ -259,48 +256,6 @@ async def generate_member_schedule(
                 int(pr.difficulty_rating or 1000),
             )
         )
-
-    # Fallback ONLY for target nodes with ZERO verified problems: never needs_fix or zero-solution unreviewed
-    missing_nids = [nid for nid in node_ids if not probs_by_node.get(nid)]
-    if missing_nids:
-        has_sol_subq = select(ProblemSolution.problem_id).where(
-            ProblemSolution.tenant_id == bootcamp.tenant_id
-        )
-        fallback_problems = (
-            await db.execute(
-                select(Problem)
-                .options(selectinload(Problem.solutions))
-                .where(
-                    Problem.node_id.in_(missing_nids),
-                    Problem.is_archived.is_(False),
-                    Problem.copyright_status == "clean",
-                    ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
-                    ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
-                    or_(
-                        Problem.kind == "oi_objective",
-                        Problem.id.in_(has_sol_subq),
-                    ),
-                )
-                .order_by(
-                    case(
-                        (Problem.quality_tier == "S", 0),
-                        (Problem.quality_tier == "A", 1),
-                        (Problem.quality_tier == "B", 2),
-                        else_=3,
-                    ),
-                    Problem.difficulty_rating.asc(),
-                )
-                .limit(120)
-            )
-        ).scalars().unique().all()
-        for p in fallback_problems:
-            if "exam_reserved" in (p.usage_pools or []):
-                continue
-            has_code_sol = p.kind == "oi_objective" or any(
-                (s.std_code or "").strip() for s in (p.solutions or [])
-            )
-            if has_code_sol:
-                probs_by_node[p.node_id].append(p)
 
     # Tier-adapted node ordering:
     # A: focus on higher-phase / high-weight gaps; B: unmastered in phase order; C: start from earliest foundational unmastered
@@ -333,12 +288,12 @@ async def generate_member_schedule(
             blocks = [
                 {
                     "slot": "morning_review",
-                    "title": "早测：赛前避坑清单与易错快检 (20m)",
-                    "tasks": [{"type": "pitfalls", "title": "查看个人考前避坑清单", "route": "/mistakes"}],
+                    "title": "早测：赛前易错点与易错快检 (20m)",
+                    "tasks": [{"type": "pitfalls", "title": "查看个人考前易错点", "route": "/mistakes"}],
                 },
                 {
                     "slot": "morning_learn",
-                    "title": "上午：考场时间分配与 Subtask 骗分策略复核 (30m)",
+                    "title": "上午：考场时间分配与 部分分策略 (30m)",
                     "tasks": [
                         {
                             "type": "lesson",

@@ -19,12 +19,13 @@ from app.models.entities import (
     Exam,
     ExamAttempt,
     ExamEvent,
-    MistakeBook,
     Problem,
     User,
     UserMastery,
 )
 from app.routers.problems import (
+    DEFAULT_CPP_STARTER,
+    DEFAULT_PY_STARTER,
     execute_problem_submission,
     serialize_problems_detail_batch,
 )
@@ -327,6 +328,28 @@ async def record_exam_event(
     return {"ok": True, "focus_loss_count": attempt.focus_loss_count}
 
 
+def _has_exam_work(problem: Problem, answer: SubmitProblemRequest) -> bool:
+    """Blank controls and an untouched editor are not failed attempts."""
+    if problem.kind == "oi_code":
+        code = (answer.code or "").strip()
+        starters = [
+            DEFAULT_CPP_STARTER,
+            DEFAULT_PY_STARTER,
+            "#include <iostream>\nusing namespace std;\n\nint main() {\n    return 0;\n}",
+            *(problem.starter_code or {}).values(),
+        ]
+        return bool(code) and all(code != str(initial).strip() for initial in starters)
+    if problem.kind in ("oi_objective", "llm_objective"):
+        questions = (problem.eval_spec or {}).get("questions") or []
+        for question in questions:
+            value = (answer.answers or {}).get(str(question.get("id")))
+            values = value if isinstance(value, list) else [value]
+            if any(x is not None and str(x).strip() for x in values):
+                return True
+        return False
+    return bool((answer.system_prompt or "").strip() or (answer.user_prompt or "").strip())
+
+
 @router.post("/{exam_id}/submit")
 async def submit_exam(
     exam_id: str,
@@ -382,77 +405,6 @@ async def submit_exam(
     node_scores: dict[str, list[tuple[int, int]]] = defaultdict(list)
     node_titles: dict[str, str] = {}
 
-    async def _record_unanswered_feedback(prob: Problem) -> None:
-        """V6: Record unanswered/blank exam problems into MistakeBook and gently pull back node mastery."""
-        mb = (
-            await db.execute(
-                select(MistakeBook).where(
-                    MistakeBook.user_id == user.id,
-                    MistakeBook.problem_id == prob.id,
-                )
-            )
-        ).scalar_one_or_none()
-        payload_detail = {
-            "summary": "模考未作答或提交空代码，已自动收入错题本回流「学/练」补强",
-            "verdict": "UNANSWERED",
-            "wrong_items": [],
-            "failed_rules": [],
-        }
-        if mb is None:
-            db.add(
-                MistakeBook(
-                    tenant_id=user.tenant_id,
-                    user_id=user.id,
-                    problem_id=prob.id,
-                    node_id=prob.node_id,
-                    last_submission_id=None,
-                    error_tag="UNANSWERED",
-                    last_score=0,
-                    wrong_detail=payload_detail,
-                    status="open",
-                    review_count=0,
-                    next_review_at=now + timedelta(days=1),
-                )
-            )
-        else:
-            mb.error_tag = "UNANSWERED"
-            mb.last_score = 0
-            mb.wrong_detail = payload_detail
-            mb.status = "open"
-            mb.next_review_at = now + timedelta(days=1)
-            mb.updated_at = now
-
-        if prob.node_id:
-            um = (
-                await db.execute(
-                    select(UserMastery).where(
-                        UserMastery.user_id == user.id,
-                        UserMastery.node_id == prob.node_id,
-                    )
-                )
-            ).scalar_one_or_none()
-            if um is None:
-                db.add(
-                    UserMastery(
-                        tenant_id=user.tenant_id,
-                        user_id=user.id,
-                        node_id=prob.node_id,
-                        mastery_score=15.0,
-                        confidence=0.2,
-                        attempts_count=1,
-                        correct_count=0,
-                        next_review_at=now + timedelta(days=1),
-                        updated_at=now,
-                    )
-                )
-            else:
-                old_sc = float(um.mastery_score or 0.0)
-                if old_sc > 20.0:
-                    um.mastery_score = max(20.0, round(old_sc - 8.0, 1))
-                um.attempts_count += 1
-                um.next_review_at = now + timedelta(days=1)
-                um.updated_at = now
-
     for pid in p_ids:
         prob = prob_by_id.get(pid)
         if prob is None:
@@ -460,58 +412,14 @@ async def submit_exam(
         slot_max = slot_score_by_pid.get(prob.id, 100)
         n_title = prob.node.title if prob.node else ""
         node_titles[prob.node_id] = n_title
-        ans_raw = payload.answers.get(pid)
-        if not ans_raw:
-            await _record_unanswered_feedback(prob)
-            total_max += slot_max
-            node_scores[prob.node_id].append((0, slot_max))
-            item_results.append(
-                {
-                    "problem_id": prob.id,
-                    "title": prob.title,
-                    "kind": prob.kind,
-                    "node_id": prob.node_id,
-                    "node_title": n_title,
-                    "verdict": "UNANSWERED",
-                    "score": 0,
-                    "max_score": slot_max,
-                    "submission_id": None,
-                    "subtasks": [],
-                }
-            )
-            continue
-
-        # Normalize direct objective dict vs wrapped SubmitProblemRequest
+        ans_raw = payload.answers.get(pid) or {}
         if prob.kind in ("oi_objective", "llm_objective") and "answers" not in ans_raw:
             sub_req = SubmitProblemRequest(answers=ans_raw)
         else:
             sub_req = SubmitProblemRequest(**ans_raw)
-
-        # Skip blank code/prompt answers cleanly as 0 score + MistakeBook feedback instead of 422
-        if prob.kind == "oi_code" and not (sub_req.code or "").strip():
-            await _record_unanswered_feedback(prob)
+        if not _has_exam_work(prob, sub_req):
+            # Keep the paper denominator intact. No mistake, weak-node penalty or rating change.
             total_max += slot_max
-            node_scores[prob.node_id].append((0, slot_max))
-            item_results.append(
-                {
-                    "problem_id": prob.id,
-                    "title": prob.title,
-                    "kind": prob.kind,
-                    "node_id": prob.node_id,
-                    "node_title": n_title,
-                    "verdict": "UNANSWERED",
-                    "score": 0,
-                    "max_score": slot_max,
-                    "submission_id": None,
-                    "subtasks": [],
-                }
-            )
-            continue
-
-        if prob.kind == "llm_prompt" and not (sub_req.system_prompt or "").strip() and not (sub_req.user_prompt or "").strip():
-            await _record_unanswered_feedback(prob)
-            total_max += slot_max
-            node_scores[prob.node_id].append((0, slot_max))
             item_results.append(
                 {
                     "problem_id": prob.id,
@@ -599,6 +507,7 @@ async def submit_exam(
         "submitted_at": now.isoformat(),
         **award_eval,
         "item_results": item_results,
+        "unanswered_count": sum(item["verdict"] == "UNANSWERED" for item in item_results),
         "node_breakdown": node_breakdown,
         "weak_nodes": weak_nodes,
     }

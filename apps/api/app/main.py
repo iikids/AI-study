@@ -26,6 +26,9 @@ from app.routers import (
     auth,
     authoring,
     bootcamps,
+    class_questions,
+    study_plan,
+    goal_checks,
     coach,
     console,
     diagnostic_v3,
@@ -49,7 +52,10 @@ async def lifespan(_: FastAPI):
     try:
         await ensure_v7_schema_columns()
     except Exception:
-        pass
+        if get_settings().ENV.lower() in {"prod", "production"}:
+            await cache.close()
+            await close_engine()
+            raise
     yield
     await close_ai_http_client()
     await judge_client.close()
@@ -81,6 +87,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix=prefix)
     app.include_router(auth.router, prefix=prefix)
     app.include_router(student.router, prefix=prefix)
+    app.include_router(class_questions.router, prefix=prefix)
+    app.include_router(study_plan.router, prefix=prefix)
+    app.include_router(goal_checks.router, prefix=prefix)
     app.include_router(diagnostic_v3.router, prefix=prefix)
     app.include_router(teacher.router, prefix=prefix)
     app.include_router(console.router, prefix=prefix)

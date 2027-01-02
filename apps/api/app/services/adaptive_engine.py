@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import String, case, cast, func, or_, select
+from sqlalchemy import String, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -14,7 +14,6 @@ from app.core.cache import cache
 from app.core.config import get_settings
 from app.models.entities import (
     AIProvider,
-    AISession,
     Assignment,
     Bootcamp,
     BootcampMember,
@@ -30,7 +29,6 @@ from app.models.entities import (
     MistakeReflection,
     Problem,
     ProblemKnowledgeNode,
-    ProblemSolution,
     Submission,
     Track,
     User,
@@ -38,7 +36,20 @@ from app.models.entities import (
     UserNodeOverride,
 )
 from app.services.normalizers import DIM_LABELS, normalize_dimension_weights
-from app.services.problem_sources import BLOCKED_AUDIT_STATUSES, VERIFIED_AUDIT_STATUSES
+from app.services.learning_evidence import classify_attempt, independent_node_ids, next_study_day, record_variant_review
+from app.services.practice_rules import (
+    NON_ATTEMPT_VERDICTS,
+    CAUSE_PROMPTS,
+    addresses,
+    first_accessible_solution,
+    past_origins,
+    problem_origins,
+    trouble_tag,
+    judged_attempt,
+    student_practice_filters,
+    unseen_practice_filters,
+)
+from app.services.problem_sources import VERIFIED_AUDIT_STATUSES
 
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 
@@ -112,14 +123,13 @@ def compute_stage_from_profile_and_mastery(
     mastery_map: dict[str, float],
     override_nids: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Dual-condition Stage Evaluator: OI Rating band AND core stage green-node rate >= 75% (respects diagnostic_exempt overrides)."""
+    """Dual-condition Stage Evaluator: OI Rating band AND core stage green-node rate >= 75% (course access alone does not establish mastery)."""
     by_phase: dict[int, list[str]] = defaultdict(list)
     for n in canonical_nodes:
         by_phase[int(n.phase or 0)].append(n.id)
-    ov = override_nids or set()
 
     def _is_green(nid: str) -> bool:
-        return (mastery_map.get(nid, 0.0) >= 80.0) or (nid in ov)
+        return mastery_map.get(nid, 0.0) >= 80.0
 
     achieved_idx = 0
     for idx, st in enumerate(STAGE_LADDER):
@@ -174,15 +184,29 @@ async def update_mastery_on_submission(
     verdict: str,
     details: dict[str, Any],
     submission_id: str | None = None,
+    review_mistake_id: str | None = None,
 ) -> tuple[int, bool, int, bool]:
     """
     Update UserMastery across linked canonical nodes, update ELO OI Rating + 5-dim ratings
-    (with hint penalty if tutor was used today), and sync MistakeBook.
+    only for independent OI passes, and sync MistakeBook.
     Returns: (mastery_delta, added_to_mistakes, rating_delta, needs_reflection).
     """
     now = _utcnow()
     ratio = (score / max_score) if max_score > 0 else 0.0
-    is_passed = verdict in ("AC", "PASS") or ratio >= 0.8
+    is_oi = problem.competition == "oi"
+    submission = await db.get(Submission, submission_id) if is_oi and submission_id else None
+    if is_oi:
+        if submission and (submission.details or {}).get("learning"):
+            return 0, False, 0, False
+        if verdict in NON_ATTEMPT_VERDICTS or max_score <= 0:
+            if submission:
+                submission.details = {**details, "learning": {
+                    "kind": "unverified", "independent": False, "message": "这次没能完成判题，不影响学习记录。请稍后再试。",
+                }}
+            return 0, False, 0, False
+        # Serialize progress updates for concurrent submissions from the same student.
+        await db.execute(select(User.id).where(User.id == user.id).with_for_update(key_share=True))
+    is_passed = verdict in ("AC", "PASS") or (not is_oi and ratio >= 0.8)
 
     # V6: Check historical best score on (user_id, problem_id) to block duplicate AC / same-score farming
     prev_best_stmt = select(
@@ -192,6 +216,8 @@ async def update_mastery_on_submission(
         Submission.user_id == user.id,
         Submission.problem_id == problem.id,
     )
+    if is_oi:
+        prev_best_stmt = prev_best_stmt.where(judged_attempt())
     if submission_id:
         prev_best_stmt = prev_best_stmt.where(Submission.id != submission_id)
     prev_row = (await db.execute(prev_best_stmt)).first()
@@ -200,7 +226,7 @@ async def update_mastery_on_submission(
     prev_already_passed = (
         prev_best_score is not None
         and prev_best_max > 0
-        and prev_best_score >= int(prev_best_max * 0.8)
+        and prev_best_score >= (prev_best_max if is_oi else int(prev_best_max * 0.8))
     )
     if not prev_already_passed:
         ex_prev_ok = (
@@ -259,39 +285,33 @@ async def update_mastery_on_submission(
     ).scalars().all()
     m_map = {m.node_id: m for m in existing_masteries}
 
-    # V6: Count prior distinct passed problems per target node so 1 easy AC caps at 55% (needs >=2 distinct ACs or T3/T4 for 80% green)
-    prior_ac_pids_by_node: dict[str, set[str]] = defaultdict(set)
-    if is_passed and not is_repeat_same_or_solved and target_nids:
-        prior_sub_stmt = (
-            select(Problem.node_id, Submission.problem_id)
-            .join(Problem, Problem.id == Submission.problem_id)
-            .where(
-                Submission.user_id == user.id,
-                Submission.problem_id != problem.id,
-                Submission.verdict.in_(["AC", "PASS"]),
-                Problem.node_id.in_(target_nids),
-            )
-            .distinct()
+    learning = None
+    if is_oi:
+        learning = await classify_attempt(
+            db, user, problem, submission, now=now, passed=is_passed,
+            had_attempt=prev_best_score is not None, solved=prev_already_passed,
+            example="example" in (problem.usage_pools or []) or any(lnk.role == "example" for lnk in link_rows),
         )
-        if submission_id:
-            prior_sub_stmt = prior_sub_stmt.where(Submission.id != submission_id)
-        for p_nid, p_pid in (await db.execute(prior_sub_stmt)).all():
-            prior_ac_pids_by_node[p_nid].add(p_pid)
+        if review_mistake_id and submission:
+            await record_variant_review(
+                db, user, problem, submission, mistake_id=review_mistake_id, learning=learning, now=now,
+            )
+        if submission:
+            submission.details = {**details, "learning": learning}
 
-        # Also count passed Lesson ExampleAttempts on target nodes
-        prior_ex_stmt = (
-            select(Problem.node_id, ExampleAttempt.problem_id)
-            .join(Problem, Problem.id == ExampleAttempt.problem_id)
-            .where(
-                ExampleAttempt.user_id == user.id,
-                ExampleAttempt.problem_id != problem.id,
-                ExampleAttempt.verdict.in_(["AC", "PASS"]),
-                Problem.node_id.in_(target_nids),
+    prior_ac_pids_by_node: dict[str, set[str]] = defaultdict(set)
+    if not is_oi and is_passed and not is_repeat_same_or_solved and target_nids:
+        for model in (Submission, ExampleAttempt):
+            rows = await db.execute(
+                select(Problem.node_id, model.problem_id)
+                .join(Problem, Problem.id == model.problem_id)
+                .where(
+                    model.user_id == user.id, model.problem_id != problem.id,
+                    model.verdict.in_(["AC", "PASS"]), Problem.node_id.in_(target_nids),
+                ).distinct()
             )
-            .distinct()
-        )
-        for p_nid, p_pid in (await db.execute(prior_ex_stmt)).all():
-            prior_ac_pids_by_node[p_nid].add(p_pid)
+            for p_nid, p_pid in rows:
+                prior_ac_pids_by_node[p_nid].add(p_pid)
 
     is_high_diff = (
         (problem.cognitive_level or "").upper() in ("T3", "T4")
@@ -318,14 +338,24 @@ async def update_mastery_on_submission(
 
             old_score = float(mastery.mastery_score)
             mastery.attempts_count += 1
-            if is_passed:
+            if is_passed and (not learning or learning["independent"]):
                 mastery.correct_count += 1
 
             scale = 1.0 if is_primary else max(0.35, min(0.7, weight * 0.6))
             diff_bonus = min(10.0, (problem.difficulty - 1) * 2.5)
             target = min(100.0, ratio * 100.0 + (diff_bonus if is_passed else 0.0))
 
-            if is_passed:
+            if is_passed and learning:
+                if is_primary and learning["kind"] == "mastered":
+                    new_score = max(old_score, 85.0)
+                elif is_primary and learning["kind"] == "same_day":
+                    new_score = max(old_score, 75.0)
+                elif is_primary and learning["independent"]:
+                    new_score = max(old_score, 58.0 if is_high_diff else 55.0)
+                else:
+                    # Related skills, corrections and scaffolded work give practice credit only.
+                    new_score = max(old_score, min(45.0, round(old_score + 12.0 * scale, 1)))
+            elif is_passed:
                 prior_distinct_ac = len(prior_ac_pids_by_node.get(nid, set()))
                 if prior_distinct_ac == 0:
                     # V7: First single-problem AC on ANY node across ALL phases (incl. Phase 3-5 T3/T4)
@@ -357,33 +387,23 @@ async def update_mastery_on_submission(
 
             mastery.mastery_score = new_score
             mastery.confidence = round(min(1.0, mastery.attempts_count / 5.0), 2)
-            mastery.next_review_at = now + (timedelta(days=7) if is_passed else timedelta(days=1))
+            long_interval = is_passed and (not learning or (is_primary and learning["kind"] == "mastered"))
+            if is_oi and not long_interval:
+                mastery.next_review_at = next_study_day(now)
+            else:
+                mastery.next_review_at = now + timedelta(days=7 if long_interval else 1)
             mastery.updated_at = now
             if is_primary:
                 primary_delta = int(round(new_score - old_score))
 
-    # --- ELO OI Rating & 5-Dimension Sub-Rating Update (with Problem-Scoped Hint Penalty) ---
+    # Assistance gives practice credit without changing the independent rating.
     rating_delta = 0
-    if problem.competition == "oi" and not (is_passed and is_repeat_same_or_solved):
+    if learning and (not is_passed or learning["independent"]):
         p_rating = int(problem.difficulty_rating or (650 + problem.difficulty * 220))
         u_rating = int(user.oi_rating or 800)
         expected = 1.0 / (1.0 + math.pow(10.0, (p_rating - u_rating) / 400.0))
 
-        # V6: Hint penalty strictly scoped to THIS problem_id via AISession (never penalizes other problems!)
-        used_hint = (
-            await db.execute(
-                select(func.count(AISession.id)).where(
-                    AISession.user_id == user.id,
-                    AISession.problem_id == problem.id,
-                    AISession.updated_at >= now - timedelta(hours=6),
-                )
-            )
-        ).scalar() or 0
-
         k_factor = 42.0 if is_passed else 22.0
-        if is_passed and used_hint > 0:
-            k_factor *= 0.6  # 40% hint penalty on rating gain for this problem
-
         actual = 1.0 if is_passed else max(0.0, ratio * 0.5)
         raw_delta = int(round(k_factor * (actual - expected)))
         if is_passed:
@@ -391,7 +411,7 @@ async def update_mastery_on_submission(
             if u_rating - p_rating > 300:
                 raw_delta = max(0, raw_delta)
             elif raw_delta < 6:
-                raw_delta = 6 if used_hint == 0 else 3
+                raw_delta = 6
         elif raw_delta > -4:
             raw_delta = -4
 
@@ -459,7 +479,7 @@ async def update_mastery_on_submission(
                 wrong_detail=wrong_payload,
                 status="open",
                 review_count=0,
-                next_review_at=now + timedelta(days=1),
+                next_review_at=next_study_day(now) if is_oi else now + timedelta(days=1),
             )
             db.add(mistake)
         else:
@@ -467,10 +487,17 @@ async def update_mastery_on_submission(
             mistake.error_tag = error_tag
             mistake.last_score = score
             mistake.wrong_detail = wrong_payload
+            if is_oi:
+                mistake.review_count = 0
             mistake.status = "open"
-            mistake.next_review_at = now + timedelta(days=1)
+            mistake.next_review_at = next_study_day(now) if is_oi else now + timedelta(days=1)
             mistake.updated_at = now
-    elif mistake is not None and mistake.status != "resolved":
+    elif is_oi and mistake is not None and mistake.status == "open":
+        # Correcting the original is useful practice, not a fresh delayed check.
+        mistake.status = "reviewing"
+        mistake.next_review_at = next_study_day(now)
+        mistake.updated_at = now
+    elif not is_oi and mistake is not None and mistake.status != "resolved":
         mistake.last_submission_id = submission_id
         mistake.last_score = score
         last_ts = _as_utc(mistake.updated_at or mistake.created_at)
@@ -701,6 +728,7 @@ async def build_track_graph_for_user(
     for e in static["edges"]:
         prereqs_by_target[e["target_node_id"]].append(e["source_node_id"])
 
+    independent = await independent_node_ids(db, user) if track.competition == "oi" else set()
     enriched_nodes = []
     for n in static["nodes"]:
         nid = n["id"]
@@ -720,9 +748,10 @@ async def build_track_graph_for_user(
             unlocked = all(
                 (
                     (pid in override_map)
-                    or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= 40.0)
+                    or (mastery_map.get(pid) is not None and mastery_map[pid].mastery_score >= (80.0 if track.competition == "oi" else 40.0))
+                    or (pid in independent and pid in mastery_map and mastery_map[pid].mastery_score >= 55)
                     or (pid in qc_passed_nodes)
-                    or (pid in completed_nodes)
+                    or (track.competition != "oi" and pid in completed_nodes)
                 )
                 for pid in prereqs
             )
@@ -1019,15 +1048,16 @@ async def recommend_next_problem(
     """
     4-Dimensional Adaptive Next-Problem Recommender:
       Hard exclusions: NEVER 'exam_reserved' in usage_pools, NEVER copyright_status='review_required'.
-      Gate 1: Multi-Solution Prerequisite Gate (at least one solution has all non-target required_nodes >= 60 or overridden).
+      Gate 1: At least one solution has all non-target prerequisites satisfied.
       Gate 2: Cognitive Level Ramp (T1 -> T2 -> T3 -> T4) based on target node mastery & streak.
       Gate 3: 5-Dim Weakest Sub-Skill Matching.
-      Gate 4: ZPD 65-75% Target Difficulty + Streak Adj + 20% Ebbinghaus Review Interleave + Sprint Mode.
+      Gate 4: Difficulty matched to recent performance, with fresh cross-day checks first.
     """
     eff_mode = study_mode or user.study_mode or "foundation"
     eff_sprint = sprint_tier or user.sprint_target_tier or "T1_T2"
     excluded = set(exclude_ids or set())
 
+    independent = await independent_node_ids(db, user)
     # Batched user state queries (ZERO N+1)
     mastery_rows = (
         await db.execute(select(UserMastery).where(UserMastery.user_id == user.id))
@@ -1045,8 +1075,15 @@ async def recommend_next_problem(
 
     recent_subs = (
         await db.execute(
-            select(Submission.problem_id, Submission.verdict, Submission.score, Submission.max_score)
-            .where(Submission.user_id == user.id)
+            select(Submission.verdict)
+            .where(
+                Submission.user_id == user.id,
+                Submission.kind.in_(("oi_code", "oi_objective")),
+                judged_attempt(),
+                Submission.details["learning"]["kind"].as_string().in_(
+                    ("retry", "first_independent", "mastered", "same_day")
+                ),
+            )
             .order_by(Submission.created_at.desc())
             .limit(40)
         )
@@ -1056,7 +1093,7 @@ async def recommend_next_problem(
     total_subs_count = int(
         (
             await db.execute(
-                select(func.count(Submission.id)).where(Submission.user_id == user.id)
+                select(func.count(Submission.id)).where(Submission.user_id == user.id, judged_attempt())
             )
         ).scalar()
         or 0
@@ -1066,12 +1103,12 @@ async def recommend_next_problem(
     best_rows = (
         await db.execute(
             select(Submission.problem_id, func.max(Submission.score), func.max(Submission.max_score))
-            .where(Submission.user_id == user.id)
+            .where(Submission.user_id == user.id, judged_attempt())
             .group_by(Submission.problem_id)
         )
     ).all()
     for pid, bs, ms in best_rows:
-        if ms and (bs or 0) >= int(ms * 0.8):
+        if ms and (bs or 0) >= ms:
             solved_ids.add(pid)
 
     # V6: Merge passed lesson ExampleAttempt problem_ids so "练" never re-pushes solved examples
@@ -1082,7 +1119,7 @@ async def recommend_next_problem(
                 ExampleAttempt.verdict,
                 ExampleAttempt.score,
                 ExampleAttempt.max_score,
-            ).where(ExampleAttempt.user_id == user.id)
+            ).where(ExampleAttempt.user_id == user.id, judged_attempt(ExampleAttempt))
         )
     ).all()
     for pid, verd, sc, ms in ex_att_rows:
@@ -1107,6 +1144,7 @@ async def recommend_next_problem(
     unlocked_node_ids: set[str] = set()
     front_node_id: str | None = None
 
+    passed_quizzes: set[str] = set()
     if canon_ids:
         edge_rows = (
             await db.execute(
@@ -1130,7 +1168,7 @@ async def recommend_next_problem(
                 )
             )
         ).all()
-        completed_or_qc_nids = {nid for nid, _ in comp_nids_rows}
+        passed_quizzes = {nid for nid, passed in comp_nids_rows if passed}
 
         for n in canon_nodes:
             prereqs = prereqs_by_tgt.get(n.id, [])
@@ -1139,14 +1177,18 @@ async def recommend_next_problem(
                 or (not prereqs)
                 or all(
                     (pid in override_nids)
-                    or (mastery_map.get(pid, 0.0) >= 40.0)
-                    or (pid in completed_or_qc_nids)
+                    or (mastery_map.get(pid, 0.0) >= 80.0)
+                    or (pid in passed_quizzes)
+                    or (pid in independent and mastery_map.get(pid, 0.0) >= 55.0)
                     for pid in prereqs
                 )
             )
             if is_unlk:
                 unlocked_node_ids.add(n.id)
-                if front_node_id is None and mastery_map.get(n.id, 0.0) < 80.0:
+                if (
+                    front_node_id is None and n.id not in override_nids
+                    and mastery_map.get(n.id, 0.0) < (55.0 if n.id in independent else 80.0)
+                ):
                     front_node_id = n.id
         if front_node_id is None and unlocked_node_ids:
             # All unlocked nodes mastered -> pick last unlocked node
@@ -1158,8 +1200,8 @@ async def recommend_next_problem(
     # Calculate clean streak & ZPD target rating
     win_streak = 0
     fail_streak = 0
-    for _, verd, sc, ms in recent_subs:
-        ok = verd in ("AC", "PASS") or (ms and sc >= int(ms * 0.8))
+    for (verd,) in recent_subs:
+        ok = verd in ("AC", "PASS")
         if ok:
             if fail_streak > 0:
                 break
@@ -1170,12 +1212,9 @@ async def recommend_next_problem(
             fail_streak += 1
 
     u_rating = int(user.oi_rating or 800)
-    if win_streak >= 2:
-        target_rating = min(2500, u_rating + 120)
-    elif fail_streak >= 2:
-        target_rating = max(600, u_rating - 150)
-    else:
-        target_rating = u_rating + 40  # Slight positive ZPD challenge (~70% pass prob)
+    # Invert the same Elo model used below; calibrate against actual first attempts separately.
+    target_prob = 0.65 if win_streak >= 2 else (0.75 if fail_streak >= 2 else 0.70)
+    target_rating = max(600, min(2500, round(u_rating + 400 * math.log10(1 / target_prob - 1))))
 
     # Determine weakest 5-dim sub-skill (Gate 3)
     dim_ratings = {
@@ -1187,22 +1226,32 @@ async def recommend_next_problem(
     }
     weakest_dim = min(dim_ratings.items(), key=lambda kv: kv[1])[0]
 
-    # Gate 4: 20% Ebbinghaus review interleave when no explicit node_id is forced (uses true total_subs_count!)
+    # A due check always uses a fresh problem, even on a direct course link.
+    pending_checks = sorted(
+        (
+            m for m in mastery_rows
+            if m.node_id in independent and m.mastery_score >= 55.0
+            and m.next_review_at is not None and _as_utc(m.next_review_at) <= now
+            and (m.node_id == node_id if node_id else m.node_id in unlocked_node_ids)
+        ),
+        key=lambda m: _as_utc(m.next_review_at),
+    )
     is_review = False
     target_node_id = node_id
-    if target_node_id is None and eff_mode == "foundation" and total_subs_count > 0 and (total_subs_count % 5 == 4):
+    if pending_checks and (node_id or eff_mode == "foundation"):
+        target_node_id = pending_checks[0].node_id
+        is_review = True
+    elif target_node_id is None and eff_mode == "foundation" and total_subs_count % 5 == 4:
         overdue_nodes = [
-            m.node_id
-            for m in mastery_rows
-            if m.mastery_score >= 70.0
-            and m.next_review_at is not None
-            and _as_utc(m.next_review_at) <= now
+            m.node_id for m in mastery_rows
+            if m.mastery_score >= 80.0 and m.node_id in unlocked_node_ids
+            and m.next_review_at is not None and _as_utc(m.next_review_at) <= now
         ]
         if overdue_nodes:
             target_node_id = overdue_nodes[0]
             is_review = True
 
-    # V6: When global "练" (node_id is None & not review), restrict to unlocked nodes starting with earliest non-green node!
+    # In global practice, start with the first unfinished lesson with satisfied prerequisites.
     fallback_unlocked_pool = False
     if target_node_id is None and not is_review and front_node_id is not None:
         target_node_id = front_node_id
@@ -1233,26 +1282,7 @@ async def recommend_next_problem(
         else_=3,
     )
 
-    def _has_fallback_solution(p: Problem) -> bool:
-        if p.kind == "oi_objective":
-            return True
-        if any((s.std_code or "").strip() for s in (p.solutions or [])):
-            return True
-        return bool(str((p.eval_spec or {}).get("std_code") or "").strip())
-
-    def _has_usable_fallback_testdata(p: Problem) -> bool:
-        if p.kind != "oi_code":
-            return True
-        if p.testdata_path:
-            return True
-        inline_tcs = (p.eval_spec or {}).get("testcases")
-        return isinstance(inline_tcs, list) and len(inline_tcs) >= 2
-
-    async def _fetch_candidates_for_nodes(
-        scope_nids: set[str] | None,
-        *,
-        verified_only: bool = True,
-    ) -> list[Problem]:
+    async def _fetch_candidates_for_nodes(scope_nids: set[str] | None) -> list[Problem]:
         cand_stmt = (
             select(Problem)
             .options(
@@ -1263,26 +1293,13 @@ async def recommend_next_problem(
             )
             .where(
                 Problem.tenant_id == user.tenant_id,
-                Problem.competition == "oi",
-                Problem.is_archived.is_(False),
-                Problem.copyright_status == "clean",
-                ~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'),
-                ~Problem.audit_status.in_(BLOCKED_AUDIT_STATUSES),
+                *(unseen_practice_filters(user.id) if is_review else student_practice_filters()),
             )
         )
-        if verified_only:
-            cand_stmt = cand_stmt.where(Problem.audit_status.in_(VERIFIED_AUDIT_STATUSES))
-        else:
-            # Cold-node fallback ONLY: never pull zero-solution unreviewed coding problems
-            has_sol_subq = select(ProblemSolution.problem_id).where(
-                ProblemSolution.tenant_id == user.tenant_id
-            )
-            cand_stmt = cand_stmt.where(
-                or_(
-                    Problem.kind == "oi_objective",
-                    Problem.id.in_(has_sol_subq),
-                )
-            )
+        if excluded or solved_ids:
+            cand_stmt = cand_stmt.where(Problem.id.notin_(excluded | solved_ids))
+        if scope_nids is not None and not scope_nids:
+            return []
         if scope_nids:
             scope_list = list(scope_nids)
             pkn_pids = (
@@ -1293,7 +1310,7 @@ async def recommend_next_problem(
                     )
                 )
             ).scalars().all()
-            if pkn_pids:
+            if pkn_pids and not is_review and node_id:
                 cand_stmt = cand_stmt.where(
                     (Problem.node_id.in_(scope_list)) | (Problem.id.in_(pkn_pids))
                 )
@@ -1308,19 +1325,30 @@ async def recommend_next_problem(
         ).limit(200)
         return list((await db.execute(cand_stmt)).scalars().unique().all())
 
-    def _node_mastered_for_gate1(nid: str, allow_target: str | None) -> bool:
-        if allow_target and nid == allow_target:
-            return True
-        if nid in override_nids:
-            return True
-        return mastery_map.get(nid, 0.0) >= 60.0
+    known = passed_quizzes | override_nids | {
+        nid for nid, score in mastery_map.items() if score >= (55 if nid in independent else 80)
+    }
+    seen = await past_origins(db, user)
+    cause = None
+    if target_node_id:
+        last_error = (await db.execute(
+            select(MistakeBook.problem_id, MistakeBook.error_tag).where(
+                MistakeBook.user_id == user.id, MistakeBook.tenant_id == user.tenant_id,
+                MistakeBook.status != "resolved", MistakeBook.node_id == target_node_id,
+            ).order_by(MistakeBook.updated_at.desc()).limit(1)
+        )).first()
+        if last_error:
+            tag = await db.scalar(select(MistakeReflection.tag).where(
+                MistakeReflection.tenant_id == user.tenant_id, MistakeReflection.user_id == user.id,
+                MistakeReflection.problem_id == last_error.problem_id,
+            ).order_by(MistakeReflection.created_at.desc()).limit(1))
+            cause = trouble_tag(tag, last_error.error_tag)
 
     def _score_candidates(
         raw_cands: list[Problem],
         *,
         active_target_nid: str | None,
         allowed_scope: set[str] | None,
-        allow_unverified_fallback: bool = False,
     ) -> tuple[list[tuple[float, Problem, str | None]], list[str]]:
         focus_mastery = mastery_map.get(active_target_nid, 50.0) if active_target_nid else 50.0
         if eff_mode == "sprint":
@@ -1342,47 +1370,24 @@ async def recommend_next_problem(
         for p in raw_cands:
             if p.id in excluded:
                 continue
-            if not is_review and p.id in solved_ids:
+            if p.id in solved_ids:
                 continue
 
-            # HARD EXCLUSION: NEVER push exam_reserved, review_required, needs_fix, or weak/zero-sol unreviewed!
-            pools = [str(x).lower() for x in (p.usage_pools or [])]
-            if "exam_reserved" in pools:
+            # A secondary tag must not bypass the main lesson's prerequisites.
+            if not node_id and p.node_id not in unlocked_node_ids:
                 continue
-            if p.copyright_status != "clean":
-                continue
-            a_status = (p.audit_status or "unreviewed").strip().lower()
-            if a_status in BLOCKED_AUDIT_STATUSES:
-                continue
-            is_verified = a_status in VERIFIED_AUDIT_STATUSES
-            if not is_verified:
-                if not allow_unverified_fallback:
-                    continue
-                if not _has_fallback_solution(p) or not _has_usable_fallback_testdata(p):
-                    continue
-
             # Strictly prevent locked-node bleed in global mode
             if allowed_scope is not None:
-                p_nids = {p.node_id, *(lnk.node_id for lnk in (p.node_links or []))}
-                if not (p_nids & allowed_scope):
+                if p.node_id not in allowed_scope:
                     continue
 
             cur_target = active_target_nid or p.node_id
-            # Gate 1: Multi-Solution Prerequisite Gate
-            unlocked_via: str | None = None
-            if p.solutions:
-                for sol in p.solutions:
-                    req_ids = [str(rid) for rid in (sol.required_node_ids or []) if rid]
-                    if not req_ids or all(_node_mastered_for_gate1(rid, cur_target) for rid in req_ids):
-                        unlocked_via = sol.approach_name
-                        break
-                if unlocked_via is None:
-                    continue
-            else:
-                req_ids = [lnk.node_id for lnk in (p.node_links or []) if lnk.node_id != cur_target]
-                if not all(_node_mastered_for_gate1(rid, cur_target) for rid in req_ids):
-                    continue
-                unlocked_via = "标准解法"
+            unlocked_via = first_accessible_solution(p, known, cur_target)
+            if unlocked_via is None:
+                continue
+            familiar = bool(problem_origins(p) & seen)
+            if familiar and is_review:
+                continue
 
             # Gate 2: Cognitive alignment score
             cog = (p.cognitive_level or "T2").upper()
@@ -1404,8 +1409,7 @@ async def recommend_next_problem(
 
             # V7.1 Quality Gate & Multi-Solution Boost + Phase 0-1 Chinese title boost
             tier_bonus = 12.0 if p.quality_tier == "S" else (8.0 if p.quality_tier == "A" else 0.0)
-            if is_verified:
-                tier_bonus += 10.0
+            tier_bonus += 10.0
             verified_sol_count = sum(1 for s in (p.solutions or []) if bool(s.is_verified))
             if verified_sol_count >= 3:
                 tier_bonus += 15.0
@@ -1418,6 +1422,16 @@ async def recommend_next_problem(
                 tier_bonus += 18.0
 
             total_rank = cog_score + dim_score + zpd_score + tier_bonus
+            if p.node_id == target_node_id and rating_diff <= 200 and addresses(p, cause):
+                total_rank += 25.0
+            if familiar:
+                total_rank -= 250.0
+            # A fixed display can be memorised. Prefer tasks that react to input for delayed recall.
+            cases = (p.eval_spec or {}).get("testcases") or []
+            if is_review and p.kind == "oi_code" and cases and all(
+                isinstance(case, dict) and not str(case.get("input", "")).strip() for case in cases
+            ):
+                total_rank -= 75.0
 
             # V6: Distinguish role == 'example' vs practice problems
             links = list(p.node_links or [])
@@ -1427,7 +1441,7 @@ async def recommend_next_problem(
             else:
                 is_example_role = bool(links) and all(lnk.role == "example" for lnk in links)
 
-            if is_example_role:
+            if is_example_role or "example" in (p.usage_pools or []):
                 ex_scored.append((total_rank, p, unlocked_via))
             else:
                 non_ex_scored.append((total_rank, p, unlocked_via))
@@ -1445,23 +1459,10 @@ async def recommend_next_problem(
         active_target_nid: str | None,
         allowed_scope: set[str] | None,
     ) -> tuple[list[tuple[float, Problem, str | None]], list[str]]:
-        # Stage 1: strictly verified problems only
-        raw_verified = await _fetch_candidates_for_nodes(scope_nids, verified_only=True)
-        sc, cogs = _score_candidates(
-            raw_verified,
-            active_target_nid=active_target_nid,
-            allowed_scope=allowed_scope,
-            allow_unverified_fallback=False,
-        )
-        if sc:
-            return sc, cogs
-        # Stage 2: cold-node fallback ONLY when verified pool is empty (still requires solution + non-weak testdata, never needs_fix)
-        raw_fallback = await _fetch_candidates_for_nodes(scope_nids, verified_only=False)
         return _score_candidates(
-            raw_fallback,
+            await _fetch_candidates_for_nodes(scope_nids),
             active_target_nid=active_target_nid,
             allowed_scope=allowed_scope,
-            allow_unverified_fallback=True,
         )
 
     # Primary search scope
@@ -1471,13 +1472,19 @@ async def recommend_next_problem(
             active_target_nid=target_node_id,
             allowed_scope=None,
         )
-        # If front_node had no remaining unsolved problems in global mode, fall back strictly within unlocked_node_ids!
+        # First try the rest of the unlocked pool when a review runs out of fresh problems.
+        if not scored and is_review and node_id is None:
+            # A due check without a fresh matching item must not block the global queue.
+            # Keep the due state, offer a different open lesson and never count it as this review.
+            is_review = False
+            fallback_unlocked_pool = True
         if not scored and fallback_unlocked_pool and unlocked_node_ids:
             broader_scope = (
                 (unlocked_node_ids & track_allowed_nids)
                 if (track_allowed_nids and (unlocked_node_ids & track_allowed_nids))
                 else unlocked_node_ids
             )
+            broader_scope = broader_scope - {target_node_id}
             scored, desired_cogs = await _select_scored_in_scope(
                 broader_scope,
                 active_target_nid=None,
@@ -1503,23 +1510,37 @@ async def recommend_next_problem(
             "gate3_target_dimension_label": DIM_LABELS[weakest_dim],
             "gate4_target_rating": target_rating,
             "problem_rating": target_rating,
-            "estimated_pass_prob": 0.7,
+            "estimated_pass_prob": None,
             "is_review": is_review,
-            "reason": "当前范围内已无更多未过关题目，可切换知识点或进入模考",
+            "reason": "这节课暂时没有合适的新题。可以先回讲义看例子，或换个学过的内容练习。",
         }, []
 
     _, best_p, best_sol = scored[0]
     p_rating = int(best_p.difficulty_rating or 1000)
     est_prob = round(1.0 / (1.0 + math.pow(10.0, (p_rating - u_rating) / 400.0)), 2)
-    alts = [item[1] for item in scored[1:4]]
+    alts: list[Problem] = []
+    occupied = problem_origins(best_p)
+    for _, candidate, _ in scored[1:]:
+        keys = problem_origins(candidate)
+        if occupied & keys or seen & keys:
+            continue
+        alts.append(candidate)
+        occupied.update(keys)
+        if len(alts) == 3:
+            break
 
-    reason_parts = [
-        f"前置门禁已通过（{best_sol}）",
-        f"{best_p.cognitive_level} 层级",
-        f"补强{DIM_LABELS[weakest_dim]}",
-    ]
     if is_review:
-        reason_parts.insert(0, "遗忘曲线保鲜复刷")
+        reason = "上次你自己做对过。今天换道题，看看还记不记得。"
+    elif "example" in (best_p.usage_pools or []) or any(lnk.role == "example" for lnk in best_p.node_links):
+        reason = "这是一道例题，先自己推一遍，再对照讲解找不同。"
+    elif problem_origins(best_p) & seen:
+        reason = "这道题或它的另一个版本你接触过。这次练订正，做完后再找一道新题试试。"
+    elif cause and best_p.node_id == target_node_id and addresses(best_p, cause):
+        reason = CAUSE_PROMPTS[cause]
+    elif fail_streak >= 2:
+        reason = "先用最小的例子走一遍，看看哪一步和预想的不一样。"
+    else:
+        reason = "先想想输入和输出之间有什么关系，再动手写。"
 
     meta = {
         "mode": "ebbinghaus_review" if is_review else eff_mode,
@@ -1531,7 +1552,7 @@ async def recommend_next_problem(
         "problem_rating": p_rating,
         "estimated_pass_prob": est_prob,
         "is_review": is_review,
-        "reason": " · ".join(reason_parts),
+        "reason": reason,
     }
     return best_p, meta, alts
 

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import String, cast, func, or_, select
+from pydantic import Field
+from sqlalchemy import String, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -13,9 +15,10 @@ from app.core.database import get_db
 from app.core.errors import AppError
 from app.core.security import get_current_user
 from app.models.entities import (
+    Exam,
+    ExamAttempt,
     GoalTrackNode,
     KnowledgeNode,
-    Lesson,
     Problem,
     ProblemKnowledgeNode,
     ProblemSolution,
@@ -38,10 +41,15 @@ from app.services.hydro_parser import (
 from app.services.judge_client import judge_client
 from app.services.llm_evaluator import evaluate_prompt_submission, run_prompt_preview
 from app.services.normalizers import normalize_dimension_weights, normalize_six_part_analysis
+from app.services.practice_rules import judged_attempt, record_answer_check, student_practice_filters
 from app.services.v3_helpers import quality_tier_sort_expr, source_series_sort_expr
 from app.services.ws_manager import ws_manager
 
 router = APIRouter(tags=["problems"])
+
+class PracticeSubmitRequest(SubmitProblemRequest):
+    review_mistake_id: str | None = Field(default=None, max_length=36)
+
 
 DEFAULT_CPP_STARTER = (
     "#include <iostream>\n"
@@ -51,7 +59,7 @@ DEFAULT_CPP_STARTER = (
     "int main() {\n"
     "    ios::sync_with_stdio(false);\n"
     "    cin.tie(nullptr);\n"
-    "    // TODO: write your solution\n"
+    "    // 在这里写你的代码\n"
     "    return 0;\n"
     "}\n"
 )
@@ -60,7 +68,7 @@ DEFAULT_PY_STARTER = (
     "import sys\n\n"
     "def main():\n"
     "    data = sys.stdin.read().split()\n"
-    "    # TODO: write your solution\n\n"
+    "    # 在这里写你的代码\n\n"
     "if __name__ == '__main__':\n"
     "    main()\n"
 )
@@ -238,7 +246,7 @@ async def serialize_problems_detail_batch(
                 func.max(Submission.score),
                 func.max(Submission.max_score),
             )
-            .where(Submission.user_id == user.id, Submission.problem_id.in_(prob_ids))
+            .where(Submission.user_id == user.id, Submission.problem_id.in_(prob_ids), judged_attempt())
             .group_by(Submission.problem_id)
         )
     ).all()
@@ -257,7 +265,7 @@ async def serialize_problems_detail_batch(
         meta = dict(await _get_or_cache_problem_meta(db, user.tenant_id, p))
         full_sols = meta.pop("_solutions_full", [])
         attempts, best_s, max_s = stats_map.get(p.id, (0, 0, 100))
-        solved = attempts > 0 and max_s > 0 and best_s >= int(max_s * 0.8)
+        solved = attempts > 0 and max_s > 0 and best_s >= (max_s if p.competition == "oi" else int(max_s * 0.8))
         is_example = "example" in (meta.get("usage_pools") or [])
         can_view = (
             is_staff
@@ -317,6 +325,8 @@ def serialize_submission(
     }
     if new_oi_rating is not None:
         out["new_oi_rating"] = new_oi_rating
+    if (sub.details or {}).get("learning"):
+        out["learning"] = sub.details["learning"]
     return out
 
 
@@ -327,6 +337,7 @@ async def execute_problem_submission(
     problem: Problem,
     payload: SubmitProblemRequest,
     exam_attempt_id: str | None = None,
+    placement: bool = False,
 ) -> tuple[Submission, int, bool, int, bool]:
     sub = Submission(
         tenant_id=user.tenant_id,
@@ -368,7 +379,7 @@ async def execute_problem_submission(
         )
         sub.verdict = str(res.get("verdict", "SE"))
         sub.score = int(res.get("score", 0))
-        sub.max_score = int(res.get("max_score", 100))
+        sub.max_score = int(res.get("max_score", 100) or 0)
         sub.time_ms = int(res.get("time_ms", 0))
         sub.memory_kb = int(res.get("memory_kb", 0))
         sub.compile_output = str(res.get("compile_output", ""))
@@ -400,6 +411,13 @@ async def execute_problem_submission(
     else:
         raise AppError(400, f"暂不支持的题目类型: {problem.kind}", "VALIDATION_ERROR")
 
+    if placement:
+        sub.details = {**sub.details, "learning": {
+            "kind": "placement", "independent": False, "message": "这次只用来选择起点。"
+        }}
+        await db.flush()
+        return sub, 0, False, 0, False
+
     mastery_delta, added_to_mistakes, rating_delta, needs_reflection = await update_mastery_on_submission(
         db,
         user=user,
@@ -409,6 +427,7 @@ async def execute_problem_submission(
         verdict=sub.verdict,
         details=sub.details,
         submission_id=sub.id,
+        review_mistake_id=getattr(payload, "review_mistake_id", None),
     )
     return sub, mastery_delta, added_to_mistakes, rating_delta, needs_reflection
 
@@ -447,6 +466,7 @@ async def list_problems(
         filters.append(Problem.competition == competition)
     # Strict copyright quarantine: students ALWAYS see clean problems only!
     if not is_staff:
+        filters.append(or_(Problem.competition != "oi", and_(*student_practice_filters())))
         filters.append(Problem.copyright_status == "clean")
         filters.append(~cast(Problem.usage_pools, String).ilike('%"exam_reserved"%'))
     elif copyright_status:
@@ -459,6 +479,14 @@ async def list_problems(
         if clean_pool:
             filters.append(cast(Problem.usage_pools, String).ilike(f'%"{clean_pool}"%'))
 
+    if not is_staff and role == "practice":
+        # An example can also carry secondary skill tags marked "practice".
+        # Only a distinct practice problem belongs in an independent task list.
+        filters.append(or_(
+            Problem.competition != "oi",
+            and_(~cast(Problem.usage_pools, String).ilike('%"example"%'),
+                 ~Problem.node_links.any(ProblemKnowledgeNode.role == "example")),
+        ))
     if role:
         role_stmt = select(ProblemKnowledgeNode.problem_id).where(
             ProblemKnowledgeNode.tenant_id == user.tenant_id,
@@ -574,7 +602,7 @@ async def list_problems(
                     func.max(Submission.score),
                     func.max(Submission.max_score),
                 )
-                .where(Submission.user_id == user.id, Submission.problem_id.in_(prob_ids))
+                .where(Submission.user_id == user.id, Submission.problem_id.in_(prob_ids), judged_attempt())
                 .group_by(Submission.problem_id)
             )
         ).all()
@@ -628,7 +656,7 @@ async def list_problems(
                 "solved": (
                     r.id in best_map
                     and best_map[r.id][1] > 0
-                    and best_map[r.id][0] >= int(best_map[r.id][1] * 0.8)
+                    and best_map[r.id][0] >= (best_map[r.id][1] if r.competition == "oi" else int(best_map[r.id][1] * 0.8))
                 ),
                 "best_score": best_map[r.id][0] if r.id in best_map else 0,
             }
@@ -638,6 +666,69 @@ async def list_problems(
         "page": page,
         "page_size": page_size,
     }
+
+
+async def _ensure_student_problem(
+    db: AsyncSession, user: User, problem: Problem, *, run_only: bool = False,
+) -> None:
+    if user.role != "student" or problem.competition != "oi":
+        return
+    eligible = await db.scalar(
+        select(Problem.id).where(Problem.id == problem.id, *student_practice_filters(include_reserved=True))
+    )
+    if not eligible:
+        raise AppError(404, "这道题暂时不能练习，请换一道题。", "NOT_FOUND")
+    if not any(str(item).lower() == "exam_reserved" for item in (problem.usage_pools or [])):
+        return
+    # The mock exam also uses the run endpoint for self-tests, without displaying a solution.
+    if run_only:
+        active_papers = await db.scalars(
+            select(Exam.problem_ids)
+            .join(ExamAttempt, Exam.id == ExamAttempt.exam_id)
+            .where(
+                ExamAttempt.user_id == user.id, ExamAttempt.tenant_id == user.tenant_id,
+                ExamAttempt.status == "in_progress", ExamAttempt.ends_at > datetime.now(timezone.utc),
+            )
+        )
+        if any(problem.id in (ids or []) for ids in active_papers):
+            return
+    # A student may revisit a reserved item only as feedback on their own completed paper.
+    reports = await db.scalars(select(ExamAttempt.report).where(
+        ExamAttempt.tenant_id == user.tenant_id, ExamAttempt.user_id == user.id,
+        ExamAttempt.status == "submitted",
+    ))
+    if not any(
+        item.get("problem_id") == problem.id
+        for report in reports for item in ((report or {}).get("item_results") or [])
+    ):
+        raise AppError(404, "这道题暂时不能练习，请换一道题。", "NOT_FOUND")
+    await ensure_not_exam_locked(db, user)
+
+
+@router.post("/problems/{problem_id}/view-solution")
+async def mark_solution_viewed(
+    problem_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, bool]:
+    """Record actual viewing, not background detail prefetch, as help for the next submission."""
+    if user.role != "student":
+        return {"ok": True}
+    await ensure_not_exam_locked(db, user)
+    sub = await db.scalar(
+        select(Submission)
+        .join(Problem, Problem.id == Submission.problem_id)
+        .where(
+            Submission.user_id == user.id, Submission.tenant_id == user.tenant_id,
+            judged_attempt(), Problem.competition == "oi", Problem.tenant_id == user.tenant_id,
+            or_(Problem.id == problem_id, Problem.slug == problem_id),
+        )
+        .order_by(Submission.created_at.desc()).limit(1)
+    )
+    if sub and not (sub.details or {}).get("solution_viewed"):
+        sub.details = {**(sub.details or {}), "solution_viewed": True}
+        await db.commit()
+    return {"ok": True}
 
 
 @router.get("/problems/{problem_id}")
@@ -658,6 +749,7 @@ async def get_problem(
     ).scalar_one_or_none()
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
+    await _ensure_student_problem(db, user, problem)
     if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
         raise AppError(404, "未找到该题目", "NOT_FOUND")
     return await serialize_problem_detail(db, user, problem)
@@ -680,6 +772,7 @@ async def run_problem_dry(
     ).scalar_one_or_none()
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
+    await _ensure_student_problem(db, user, problem, run_only=True)
 
     if problem.kind == "oi_code":
         if not payload.code or not payload.code.strip():
@@ -737,6 +830,7 @@ async def stress_test_problem(
     ).scalar_one_or_none()
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
+    await _ensure_student_problem(db, user, problem)
     if user.role == "student" and (problem.copyright_status != "clean" or problem.is_archived):
         raise AppError(404, "未找到该题目", "NOT_FOUND")
     if problem.kind != "oi_code":
@@ -776,7 +870,7 @@ async def stress_test_problem(
 @router.post("/problems/{problem_id}/submit")
 async def submit_problem(
     problem_id: str,
-    payload: SubmitProblemRequest,
+    payload: PracticeSubmitRequest,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
@@ -790,10 +884,13 @@ async def submit_problem(
     ).scalar_one_or_none()
     if problem is None:
         raise AppError(404, "未找到该题目", "NOT_FOUND")
+    await _ensure_student_problem(db, user, problem)
 
     sub, mastery_delta, added_to_mistakes, rating_delta, needs_reflection = await execute_problem_submission(
         db, user=user, problem=problem, payload=payload
     )
+    if problem.competition == "oi" and user.role == "student":
+        await record_answer_check(db, sub)
     await db.commit()
     await db.refresh(sub)
 
@@ -832,47 +929,21 @@ async def submit_problem(
             break
 
     next_node_info = None
-    if new_node_mastery >= 80.0:
-        cur_nd = (
-            await db.execute(select(KnowledgeNode).where(KnowledgeNode.id == problem.node_id))
-        ).scalar_one_or_none()
-        if cur_nd is not None:
-            nxt_nd = (
-                await db.execute(
-                    select(KnowledgeNode)
-                    .join(Track, Track.id == KnowledgeNode.track_id)
-                    .where(
-                        KnowledgeNode.tenant_id == user.tenant_id,
-                        KnowledgeNode.is_canonical.is_(True),
-                        Track.competition == "oi",
-                        or_(
-                            KnowledgeNode.phase > cur_nd.phase,
-                            (KnowledgeNode.phase == cur_nd.phase)
-                            & (KnowledgeNode.sort_order > cur_nd.sort_order),
-                        ),
-                    )
-                    .order_by(KnowledgeNode.phase.asc(), KnowledgeNode.sort_order.asc())
-                    .limit(1)
-                )
-            ).scalar_one_or_none()
-            if nxt_nd is not None:
-                nxt_ls_id = (
-                    await db.execute(
-                        select(Lesson.id)
-                        .where(Lesson.node_id == nxt_nd.id)
-                        .order_by(Lesson.sort_order.asc())
-                        .limit(1)
-                    )
-                ).scalar_one_or_none()
-                next_node_info = {
-                    "id": nxt_nd.id,
-                    "code": nxt_nd.code,
-                    "title": nxt_nd.title,
-                    "lesson_id": nxt_ls_id,
-                }
+    if problem.competition == "oi" and new_node_mastery >= 80:
+        from app.services.v3_helpers import build_curriculum_68
+        curriculum = await build_curriculum_68(db, tenant_id=user.tenant_id, user=user)
+        nodes = [n for phase in curriculum["phases"] for n in phase["nodes"]]
+        current = next((i for i, node in enumerate(nodes) if node["id"] == problem.node_id), None)
+        if current is not None:
+            next_node = next((n for n in nodes[current + 1:] if n["unlocked"] and not n["exempt"]
+                              and n["status"] != "mastered" and not n["independent"]), None)
+            if next_node:
+                next_node_info = {key: next_node[key] for key in ("id", "code", "title", "lesson_id")}
 
     result["new_node_mastery"] = new_node_mastery
-    result["node_mastered_now"] = new_node_mastery >= 80.0
+    result["node_mastered_now"] = new_node_mastery >= 80.0 and (
+        problem.competition != "oi" or (result.get("learning") or {}).get("kind") == "mastered"
+    )
     result["ac_streak"] = ac_streak
     result["next_node"] = next_node_info
 

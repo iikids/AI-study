@@ -32,6 +32,7 @@ import type {
   SubmissionDetail,
 } from '@/types/api';
 import { highlightCppLine } from '@/lib/cppHighlight';
+import { useAuthStore } from '@/stores/authStore';
 import { useAiTutorStore } from '@/stores/aiTutorStore';
 import { PageLoader } from '@/components/ui/PageLoader';
 import { DifficultyStars, VerdictBadge } from '@/components/ui/StatusBadge';
@@ -39,6 +40,9 @@ import { SplitPane } from '@/components/ui/SplitPane';
 import { HydroObjectiveRenderer, type ObjectiveAnswers } from '@/components/HydroObjectiveRenderer';
 import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 import { MistakeReflectionBar } from '@/components/MistakeReflectionBar';
+import {
+  CheckConfidence, CodingRecovery, PausedPractice, isOrdinaryPractice, normalizeOutputLines, type Confidence,
+} from '@/components/CodingRecovery';
 import { FriendlyErrorCard } from '@/components/FriendlyErrorCard';
 
 const MarkdownRenderer = lazy(() => import('@/components/MarkdownRenderer'));
@@ -86,16 +90,20 @@ function hasUsableSolutions(sols: ProblemSolutionItem[] | undefined): boolean {
   );
 }
 
-function getProblemDraftKey(problemId: string): string {
-  return `oj_problem_code_draft_${problemId}`;
+function LearningFeedback({ result }: { result: SubmissionDetail }) {
+  if (!result.learning?.message) return null;
+  return (
+    <div role="status" className="text-sm leading-6 text-blue-800 dark:text-sky-200">
+      {result.learning.message}
+      {result.learning.review_resolved && (
+        <a className="ml-2 underline" href="/student/practice?tab=mistakes">回到错题本</a>
+      )}
+    </div>
+  );
 }
 
-function normalizeOutputLines(raw: string): string[] {
-  return (raw || '')
-    .replace(/\r\n/g, '\n')
-    .trimEnd()
-    .split('\n')
-    .map((line) => line.replace(/[ \t]+$/, ''));
+function reviewSource(search: string) {
+  return new URLSearchParams(search).get('mistake') || undefined;
 }
 
 interface SampleBatchResult {
@@ -130,10 +138,10 @@ const ProblemSolutionPanel: React.FC<{
           <Lock className="w-5 h-5" />
         </div>
         <div className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-          提交 1 次后解锁完整题解
+          先交一次自己的做法，再看题解
         </div>
         <div className="text-xs text-slate-500 dark:text-slate-400">
-          先自己动手写一版并提交评测，系统将立即开放完整 6 步解析与参考代码
+          哪怕只写出了前几步，也可以先试着运行，看看结果和你想的一样吗。
         </div>
         <button
           type="button"
@@ -141,7 +149,7 @@ const ProblemSolutionPanel: React.FC<{
           className="h-8 px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-blue-500 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
         >
           <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-          卡住了？找 AI 助教给点提示
+          不知道怎么往下写？先看提示
         </button>
       </div>
     );
@@ -150,7 +158,7 @@ const ProblemSolutionPanel: React.FC<{
   if (!solutions || solutions.length === 0) {
     return (
       <div className="py-12 text-center text-xs text-slate-400">
-        本题暂未收录官方题解，可打开右上角 AI 助教获取分步思路
+        这道题还没有题解。可以点“问老师”，说说你卡在哪一步。
       </div>
     );
   }
@@ -352,8 +360,9 @@ const ObjectiveWorkbench: React.FC<{
     setSubmitting(true);
     setError(null);
     try {
-      const res = await api.submitProblem(problem.id, { answers });
+      const res = await api.submitProblem(problem.id, { answers, review_mistake_id: reviewSource(location.search) });
       setSubmission(res);
+      window.dispatchEvent(new Event('student:practice-submitted'));
       onSubmitted?.(res);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '提交失败');
@@ -438,6 +447,7 @@ const ObjectiveWorkbench: React.FC<{
             </div>
           )}
 
+          {submission && <LearningFeedback result={submission} />}
           {submission && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-5 py-3.5 flex items-center justify-between shadow-card">
               <div className="flex items-center gap-3">
@@ -505,17 +515,28 @@ const CodingWorkbench: React.FC<{
       ? problem.languages
       : ['cpp17', 'cpp20', 'python3'];
 
-  const readSavedDraft = (): { language?: string; code?: string } | null => {
-    if (typeof window === 'undefined') return null;
+  const user = useAuthStore((s) => s.user);
+  // A legacy key contains only the problem ID. Never import an unowned draft.
+  const draftKey = user ? ['oi-draft-v2', user.tenant_id, user.id, problem.id].map(encodeURIComponent).join(':') : null;
+  const readSavedDraft = (): { language?: string; code?: string; paused?: boolean } | null => {
+    if (!draftKey) return null;
     try {
-      const raw = window.localStorage.getItem(getProblemDraftKey(problem.id));
+      const raw = window.localStorage.getItem(draftKey);
       if (!raw) return null;
-      const parsed = JSON.parse(raw) as { language?: string; code?: string };
+      const parsed = JSON.parse(raw) as { language?: string; code?: string; paused?: boolean };
       return parsed && typeof parsed === 'object' ? parsed : null;
     } catch {
       return null;
     }
   };
+
+  const practice = isOrdinaryPractice(user, problem, location);
+  const [paused, setPaused] = useState(() => practice && readSavedDraft()?.paused === true);
+  const pauseRef = useRef(paused);
+  const [confidence, setConfidence] = useState<Confidence>(null);
+  const [submittedConfidence, setSubmittedConfidence] = useState<Confidence>(null);
+  const statement = useRef<HTMLDivElement>(null);
+  const sampleVersion = useRef<{ language: string; code: string } | null>(null);
 
   const [language, setLanguage] = useState<string>(() => {
     const saved = readSavedDraft();
@@ -524,12 +545,13 @@ const CodingWorkbench: React.FC<{
   });
   const [code, setCode] = useState<string>(() => {
     const saved = readSavedDraft();
-    if (saved?.code && saved.code.trim()) return saved.code;
+    if (typeof saved?.code === 'string') return saved.code;
     const starter = problem.starter_code?.[availableLangs[0]];
     if (starter) return starter;
     return availableLangs[0].startsWith('py') ? DEFAULT_PY : DEFAULT_CPP;
   });
 
+  const [openingSolution, setOpeningSolution] = useState(false);
   const [leftTab, setLeftTab] = useState<'statement' | 'solution' | 'history'>('statement');
   const [bottomTab, setBottomTab] = useState<'run' | 'samples' | 'result'>('run');
   const [stdin, setStdin] = useState<string>(problem.samples?.[0]?.input || '');
@@ -541,6 +563,7 @@ const CodingWorkbench: React.FC<{
   const [sampleResults, setSampleResults] = useState<SampleBatchResult[]>([]);
   const [stressTestOpen, setStressTestOpen] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
+  const [draftWarning, setDraftWarning] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [submission, setSubmission] = useState<SubmissionDetail | null>(null);
@@ -567,21 +590,50 @@ const CodingWorkbench: React.FC<{
     langRef.current = language;
   }, [code, language]);
 
+  // Use the same per-account draft for autosave, taking a break and returning to the lesson.
+  const saveNow = (pause: boolean) => {
+    if (!draftKey) return false;
+    try {
+      window.localStorage.setItem(draftKey, JSON.stringify({ language, code, paused: pause }));
+      pauseRef.current = pause;
+      setDraftWarning(false);
+      return true;
+    } catch {
+      setDraftWarning(true);
+      return false;
+    }
+  };
+  const takeBreak = () => {
+    if (!saveNow(true)) return;
+    setPaused(true);
+    if (embedded) {
+      // A recommendation can change on refresh. Give a paused attempt its own stable URL.
+      const mistake = reviewSource(location.search);
+      navigate('/student/problems/' + encodeURIComponent(problem.id)
+        + (mistake ? '?mistake=' + encodeURIComponent(mistake) : ''));
+    }
+  };
+  const readLesson = problem.node_id ? () => {
+    if (saveNow(paused)) navigate('/student/learn?node=' + encodeURIComponent(problem.node_id) + '&tab=lecture');
+  } : undefined;
+
   // 3-second localStorage draft auto-save to prevent accidental loss on refresh
   useEffect(() => {
-    const key = getProblemDraftKey(problem.id);
+    if (!draftKey) return;
+    const key = draftKey;
     const saveDraft = () => {
       try {
         window.localStorage.setItem(
           key,
-          JSON.stringify({ language: langRef.current, code: codeRef.current })
+          JSON.stringify({ language: langRef.current, code: codeRef.current, paused: pauseRef.current })
         );
+        setDraftWarning(false);
         const now = new Date();
         setDraftSavedAt(
           `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
         );
       } catch {
-        // ignore quota errors
+        setDraftWarning(true);
       }
     };
     const timer = window.setInterval(saveDraft, 3000);
@@ -589,8 +641,9 @@ const CodingWorkbench: React.FC<{
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('beforeunload', saveDraft);
+      saveDraft();
     };
-  }, [problem.id]);
+  }, [draftKey]);
 
   // Keep right-docked AI Teacher synced with live problem code & verdict
   useEffect(() => {
@@ -651,7 +704,7 @@ const CodingWorkbench: React.FC<{
       setCode(resetCode);
       setPendingLangSwitch(null);
       try {
-        window.localStorage.removeItem(getProblemDraftKey(problem.id));
+        if (draftKey) window.localStorage.removeItem(draftKey);
       } catch {
         // ignore
       }
@@ -726,6 +779,7 @@ const CodingWorkbench: React.FC<{
         });
         if (res.status === 'CE') break;
       }
+      sampleVersion.current = { language, code };
       setSampleResults(results);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : '批量运行样例失败');
@@ -735,19 +789,21 @@ const CodingWorkbench: React.FC<{
   };
 
   const handleSubmit = async () => {
+    if (openingSolution || submitting) return;
     setSubmitting(true);
     setError(null);
     setBottomTab('result');
     try {
-      const res = await api.submitProblem(problem.id, { language, code });
+      const res = await api.submitProblem(problem.id, { language, code, review_mistake_id: reviewSource(location.search) });
       setSubmission(res);
-      setSolutionUnlocked(true);
+      setSubmittedConfidence(confidence);
+      setConfidence(null);
+      window.dispatchEvent(new Event('student:practice-submitted'));
+      if (leftTab === 'solution') setLeftTab('statement');
+      if (res.learning?.kind !== 'unverified') setSolutionUnlocked(true);
       onSubmitted?.(res);
-      if (res.needs_reflection) {
-        setShowReflection(true);
-      }
-      // Always refresh problem detail if solutions lack usable code/analysis (fixes V6 first-submit blank solution bug)
-      if (!hasUsableSolutions(solutions)) {
+      setShowReflection(Boolean(res.needs_reflection));
+      if (res.learning?.kind !== 'unverified' && !hasUsableSolutions(solutions)) {
         api
           .getProblem(problem.id)
           .then((fresh) => {
@@ -770,6 +826,29 @@ const CodingWorkbench: React.FC<{
       setTimeout(() => setCopiedIdx(null), 1200);
     });
   };
+
+  const checkedSamples = sampleVersion.current?.code === code && sampleVersion.current?.language === language
+    ? sampleResults : [];
+  const recovery = (result?: SubmissionDetail) => (
+    practice && <CodingRecovery
+      key={result?.id ?? 'sample'}
+      problem={problem}
+      result={result}
+      confidence={result ? submittedConfidence : null}
+      samples={checkedSamples}
+      onPause={takeBreak}
+      onRead={readLesson}
+      onStatement={() => {
+        setLeftTab('statement');
+        statement.current?.scrollTo({ top: 0 });
+      }}
+      onLoad={input => {
+        setStdin(input);
+        setRunResult(null);
+        setBottomTab('run');
+      }}
+    />
+  );
 
   const leftPane = (
     <div className="h-full flex flex-col bg-white dark:bg-slate-900">
@@ -807,7 +886,23 @@ const CodingWorkbench: React.FC<{
           <button
             type="button"
             data-testid="problem-solution-tab"
-            onClick={() => setLeftTab('solution')}
+            disabled={openingSolution || submitting}
+            onClick={async () => {
+              if (!solutionUnlocked || !useDockedAi || leftTab === 'solution') {
+                setLeftTab('solution');
+                return;
+              }
+              setOpeningSolution(true);
+              setError(null);
+              try {
+                await api.recordSolutionView(problem.id);
+                setLeftTab('solution');
+              } catch {
+                setError('这次没能打开题解，稍后再试。你的代码还在。');
+              } finally {
+                setOpeningSolution(false);
+              }
+            }}
             className={`px-2.5 py-1 rounded font-medium inline-flex items-center gap-1 ${
               leftTab === 'solution'
                 ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
@@ -831,7 +926,7 @@ const CodingWorkbench: React.FC<{
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-5 py-4">
+      <div ref={statement} className="flex-1 overflow-y-auto px-5 py-4">
         {leftTab === 'statement' ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -862,6 +957,7 @@ const CodingWorkbench: React.FC<{
             <Suspense fallback={<PageLoader compact />}>
               <MarkdownRenderer content={problem.content_md} />
             </Suspense>
+            {practice && <CheckConfidence value={confidence} onChange={setConfidence} busy={submitting} />}
 
             {problem.samples && problem.samples.length > 0 && (
               <div className="space-y-3 pt-2">
@@ -965,7 +1061,7 @@ const CodingWorkbench: React.FC<{
   const rightPane = (
     <div className="h-full flex flex-col bg-white dark:bg-slate-900">
       {/* Editor Toolbar */}
-      <div className="px-3.5 h-11 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3 py-1 min-h-11 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2">
           <select
             aria-label="选择编程语言"
@@ -1088,6 +1184,7 @@ const CodingWorkbench: React.FC<{
         </div>
       </div>
 
+      {draftWarning && <p role="alert" className="px-3 py-1 text-sm text-amber-700 dark:text-amber-300">这台电脑暂时存不了草稿。离开前请复制一份代码。</p>}
       {/* Monaco Editor */}
       <div className="relative flex-1 min-h-[240px]">
         <div className="absolute inset-0">
@@ -1211,6 +1308,10 @@ const CodingWorkbench: React.FC<{
             </div>
           ) : bottomTab === 'samples' ? (
             <div data-testid="sample-diff-panel" className="space-y-2.5">
+              {!batchRunning && checkedSamples.some(sample => !sample.matched) && recovery()}
+              {!batchRunning && practice && sampleResults.length > 0 && !checkedSamples.length && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">下面是改代码前的结果。再测一次，看看哪里变了。</p>
+              )}
               {batchRunning ? (
                 <div className="py-8 text-center text-xs text-slate-400">
                   正在逐个运行全部样例并比对输出...
@@ -1367,6 +1468,8 @@ const CodingWorkbench: React.FC<{
                 )}
               </div>
 
+              <LearningFeedback result={submission} />
+              {!submitting && recovery(submission)}
               {showReflection && (
                 <MistakeReflectionBar
                   onSelect={async (tag) => {
@@ -1472,7 +1575,13 @@ const CodingWorkbench: React.FC<{
     <div
       className={`w-full ${embedded ? 'h-full' : 'h-[calc(100vh-3.5rem)]'} flex overflow-hidden`}
     >
-      <SplitPane left={leftPane} right={rightPane} initialLeftPercent={44} />
+      {practice && paused ? (
+        <PausedPractice title={problem.title} onRead={readLesson} onResume={() => {
+          pauseRef.current = false;
+          saveNow(false);
+          setPaused(false);
+        }} />
+      ) : <SplitPane left={leftPane} right={rightPane} initialLeftPercent={44} />}
       {!useDockedAi && (
         <AiTutorDrawer
           open={localTutorOpen}
@@ -1612,6 +1721,7 @@ const PromptLabWorkbench: React.FC<{
   };
 
   const handleSubmit = async () => {
+    if (submitting) return;
     setSubmitting(true);
     setError(null);
     setBottomTab('report');
@@ -1994,12 +2104,13 @@ export const ProblemWorkbench: React.FC<{
   showTemplatesButton?: boolean;
   onSubmitted?: (sub: SubmissionDetail) => void;
 }> = ({ problem, heightClass, embedded = false, showTemplatesButton = true, onSubmitted }) => {
+  const account = useAuthStore((s) => s.user?.id);
   const wrapClass = heightClass || 'h-[calc(100vh-3.5rem)]';
   if (problem.kind === 'oi_code') {
     return (
       <div className={`w-full ${wrapClass} flex overflow-hidden`}>
         <CodingWorkbench
-          key={problem.id}
+          key={[account, problem.id].join(':')}
           problem={problem}
           embedded={embedded}
           showTemplatesButton={showTemplatesButton}
@@ -2012,7 +2123,7 @@ export const ProblemWorkbench: React.FC<{
     return (
       <div className={`w-full ${wrapClass} flex overflow-hidden`}>
         <PromptLabWorkbench
-          key={problem.id}
+          key={[account, problem.id].join(':')}
           problem={problem}
           embedded={embedded}
           onSubmitted={onSubmitted}

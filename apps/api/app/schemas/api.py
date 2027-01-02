@@ -482,27 +482,51 @@ class BulkMigrateRequest(BaseModel):
     archive_slugs: list[str] = Field(default_factory=list)
 
 
-# --- V3/V6 Mixed Diagnostic ---
+# --- V3/V6/V8 Mixed Diagnostic ---
 class DiagnosticStartRequest(BaseModel):
     preset: Literal[
+        "sprout_25",
         "beginner_45",
         "csp_j_90",
         "csp_s_120",
         "noip_150",
         "provincial_180",
         "unit_30",
+        "weakness_15",
     ] = "csp_j_90"
     phase: int | None = Field(default=None, ge=0, le=5)
+    node_ids: list[str] | None = None
+    topic_category: str | None = Field(default=None, max_length=64)
     resume: bool = False
 
 
 class StudentOnboardingRequest(BaseModel):
     mode: Literal["zero_basis", "experienced"]
+    age_band: Literal["early_primary", "upper_primary", "junior", "senior"] | None = None
+    entry_background: Literal["zero", "scratch_python", "cpp_basic", "contest"] | None = None
+    study_goal_type: Literal["interest", "gesp", "csp_j", "csp_s", "noip", "class_sync"] | None = None
+    exam_target_date: date | None = None
+    weekly_days: int | None = Field(default=None, ge=1, le=7)
+    minutes: Literal[10, 20, 40] | None = None
+
+
+class StudentProfileUpdateRequest(BaseModel):
+    age_band: Literal["early_primary", "upper_primary", "junior", "senior"] | None = None
+    entry_background: Literal["zero", "scratch_python", "cpp_basic", "contest"] | None = None
+    study_goal_type: Literal["interest", "gesp", "csp_j", "csp_s", "noip", "class_sync"] | None = None
+    exam_target_date: date | None = None
+    weekly_days: int | None = Field(default=None, ge=1, le=7)
+    reading_mode: Literal["early", "guided", "standard", "contest"] | None = None
+    goal: Literal["learn", "practice", "exam"] | None = None
+    minutes: Literal[10, 20, 40] | None = None
 
 
 class QuickPlacementRequest(BaseModel):
     action: Literal["start", "answer"] = "start"
     history: list[dict[str, Any]] = Field(default_factory=list)
+    mode: Literal["quick_5", "adaptive_8"] | None = None
+    age_band: Literal["early_primary", "upper_primary", "junior", "senior"] | None = None
+    background: Literal["zero", "scratch_python", "cpp_basic", "contest"] | None = None
 
 
 class TeacherProblemPoolUpdateRequest(BaseModel):
@@ -534,6 +558,11 @@ class DiagnosticSubmitCodeRequest(BaseModel):
 class DiagnosticFinishRequest(BaseModel):
     objective_answers: dict[str, Any] = Field(default_factory=dict)
     answers: dict[str, Any] | None = None
+    objective_meta: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class DiagnosticApplyPlanRequest(BaseModel):
+    add_mistakes: bool = True
 
 
 # --- V3 Teacher Portal ---

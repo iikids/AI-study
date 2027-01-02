@@ -663,10 +663,8 @@ def _infer_current_phase(
     student: User,
     nodes_by_phase: dict[int, list[str]],
     mastery_by_nid: dict[str, tuple[float, int]],
-    override_nids: set[str] | None = None,
 ) -> int:
-    """Infer active learning phase (0..5) from student's mastered/exempted phases & OI rating."""
-    ov = override_nids or set()
+    """Infer the learning phase using performance, not access permissions."""
     rating = int(student.oi_rating or 800)
     if rating >= 2150:
         rating_phase = 5
@@ -689,7 +687,7 @@ def _infer_current_phase(
         green = sum(
             1
             for nid in nids
-            if mastery_by_nid.get(nid, (0.0, 0))[0] >= 80.0 or nid in ov
+            if mastery_by_nid.get(nid, (0.0, 0))[0] >= 80.0
         )
         if green / len(nids) >= 0.7:
             mastered_phase = min(5, ph + 1)
@@ -790,7 +788,7 @@ async def estimate_student_exam_readiness(
     # Query 2: Primary lesson_id + exam_value_meta + student's UserMastery + Overrides + Unlock Prereqs (batched)
     mastery_by_nid: dict[str, tuple[float, int]] = {}
     override_nids: set[str] = set()
-    completed_or_qc_nids: set[str] = set()
+    passed_check_nids: set[str] = set()
     prereqs_by_tgt: dict[str, list[str]] = {}
     if node_ids:
         lesson_rows = (
@@ -833,10 +831,14 @@ async def estimate_student_exam_readiness(
             await db.execute(
                 select(Lesson.node_id)
                 .join(LessonCompletion, LessonCompletion.lesson_id == Lesson.id)
-                .where(Lesson.node_id.in_(node_ids), LessonCompletion.user_id == student.id)
+                .where(
+                    Lesson.node_id.in_(node_ids),
+                    LessonCompletion.user_id == student.id,
+                    LessonCompletion.quick_check_passed.is_(True),
+                )
             )
         ).scalars().all()
-        completed_or_qc_nids = set(comp_rows)
+        passed_check_nids = set(comp_rows)
 
         edge_rows = (
             await db.execute(
@@ -849,6 +851,8 @@ async def estimate_student_exam_readiness(
         for src, tgt in edge_rows:
             prereqs_by_tgt.setdefault(tgt, []).append(src)
 
+    from app.services.learning_evidence import independent_node_ids
+    independent = await independent_node_ids(db, student)
     unlocked_nids: set[str] = set()
     for info in ordered_node_infos:
         nid = info["id"]
@@ -858,8 +862,8 @@ async def estimate_student_exam_readiness(
             or not prereqs
             or all(
                 (pid in override_nids)
-                or (mastery_by_nid.get(pid, (0.0, 0))[0] >= 40.0)
-                or (pid in completed_or_qc_nids)
+                or (mastery_by_nid.get(pid, (0.0, 0))[0] >= (55.0 if pid in independent else 80.0))
+                or (pid in passed_check_nids)
                 for pid in prereqs
             )
         ):
@@ -882,6 +886,10 @@ async def estimate_student_exam_readiness(
     mock_by_level: dict[str, list[ExamAttempt]] = {}
     for att in attempt_rows:
         if att.exam is None:
+            continue
+        # A submitted blank paper has a score but supplies no calibration evidence.
+        items = (att.report or {}).get("item_results")
+        if items is not None and all(item.get("verdict") == "UNANSWERED" for item in items):
             continue
         lvl = (att.exam.exam_level or "").strip().lower()
         if not lvl:
@@ -934,8 +942,11 @@ async def estimate_student_exam_readiness(
             else:
                 m_score, att_cnt = (0.0, 0)
 
-            # V6: Exempted prior-phase nodes carry baseline credit (>= 85%) so they never drag down advanced estimates
-            eff_score = max(m_score, 85.0) if is_exempt else m_score
+            # A skip changes navigation only. Also ignore legacy 85-point
+            # placeholders until there is independent work on that topic.
+            eff_score = m_score if att_cnt and m_score >= 55.0 else 0.0
+            if is_exempt and att_cnt <= 1 and m_score == 85.0:
+                eff_score = 0.0
 
             if eff_score > 0:
                 covered_nodes += 1
@@ -944,8 +955,6 @@ async def estimate_student_exam_readiness(
 
             if eff_score <= 0.0:
                 stability = 0.0
-            elif is_exempt:
-                stability = 0.95
             elif att_cnt >= 3:
                 stability = 1.0
             elif att_cnt == 2:
@@ -958,7 +967,7 @@ async def estimate_student_exam_readiness(
             weighted_eff_sum += w_norm * (min(100.0, max(0.0, eff_score)) / 100.0) * stability
 
             # V6: top_boost_nodes STRICTLY includes only unlocked nodes!
-            if eff_score < 80.0 and n_info is not None and n_info["id"] in unlocked_nids:
+            if not is_exempt and eff_score < 80.0 and n_info is not None and n_info["id"] in unlocked_nids:
                 gain = round(w_norm * full_score * ((90.0 - eff_score) / 100.0), 1)
                 if gain > 0:
                     meta = get_node_exam_value_meta(
@@ -1026,7 +1035,7 @@ async def estimate_student_exam_readiness(
         else:
             est_score = round(node_estimated, 1)
             calibrated_by_mock = False
-            calibration_hint = "暂未参加本级别模考，当前基于知识点掌握度估分；完成 1 场仿真模考后将融合实测分精准校准"
+            calibration_hint = "暂时根据练习表现估算。做一套同级别的模拟卷后，再一起看结果。"
             half_band = max(3.0, round(full_score * band_ratio, 1))
 
         est_score = round(max(0.0, min(float(full_score), est_score)), 1)
@@ -1034,15 +1043,20 @@ async def estimate_student_exam_readiness(
         score_high = round(min(float(full_score), est_score + half_band), 1)
 
         if strong_province_line is not None and est_score >= strong_province_line:
-            status_level, status_label = "strong", "强省一等稳健"
+            status_level, status_label = "strong", "接近强省一等水平"
         elif first_prize_line is not None and est_score >= first_prize_line:
-            status_level, status_label = "first_prize", "已达一等线"
+            status_level, status_label = "first_prize", "估分达到一等线"
         elif skip_line is not None and est_score >= skip_line:
-            status_level, status_label = "skip", "已达跳级/免初赛线"
+            status_level, status_label = "skip", "估分达到跳级线"
         elif pass_line is not None and est_score >= pass_line:
-            status_level, status_label = "pass", "已达合格过级线"
+            status_level, status_label = "pass", "估分达到合格线"
         else:
-            status_level, status_label = "building", "基础夯实中"
+            status_level, status_label = "building", "还需要练习"
+
+        estimate_ready = calibrated_by_mock or (total_nodes > 0 and covered_nodes * 2 >= total_nodes)
+        if not estimate_ready:
+            status_level, status_label = "building", "还有考点没测到"
+            calibration_hint = "现在的练习记录还不够估分。可以继续练，也可以试一套同级别的模拟卷。"
 
         # V6: Order boost candidates by earliest unlocked canonical curriculum order first (never skip ahead!)
         boost_candidates.sort(key=lambda x: (x["phase"], x["_canon_idx"], -x["estimated_gain"], x["current_mastery"]))
@@ -1055,6 +1069,7 @@ async def estimate_student_exam_readiness(
                 "category": str(ex.get("category") or "GESP"),
                 "full_score": full_score,
                 "estimated_score": est_score,
+                "estimate_ready": estimate_ready,
                 "score_low": score_low,
                 "score_high": score_high,
                 "pass_line": pass_line,
@@ -1073,7 +1088,7 @@ async def estimate_student_exam_readiness(
         )
 
     by_code = {e["exam_code"]: e for e in exams_out}
-    current_phase = _infer_current_phase(student, nodes_by_phase, mastery_by_nid, override_nids=override_nids)
+    current_phase = _infer_current_phase(student, nodes_by_phase, mastery_by_nid)
     phase_benchmarks = get_phase_benchmarks()
     cur_benchmark = phase_benchmarks.get(current_phase)
 

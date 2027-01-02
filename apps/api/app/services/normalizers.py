@@ -130,19 +130,76 @@ _CN_PUNCT_TABLE = str.maketrans(
 )
 
 
-def _normalize_fill_blank(text: Any) -> str:
-    """Normalize C++/OI fill-in-the-blank answer tolerating whitespace & full-width punctuation."""
-    s = str(text if text is not None else "").translate(_CN_PUNCT_TABLE).strip()
-    if not s:
-        return ""
-    # Collapse whitespace runs first
-    s = re.sub(r"\s+", " ", s)
-    # Remove spaces directly adjacent to common C++ operators / delimiters
-    s = re.sub(r"\s*([+\-*/%=<>!&|^,:;()\[\]{}])\s*", r"\1", s)
-    # Preserve case when quotes (char/string literals) are present; otherwise case-insensitive
-    if "'" in s or '"' in s:
-        return s
-    return s.lower()
+# Preserve identifiers, string contents and operator boundaries (e.g. == versus = =).
+# This is a comparison against reviewed forms, never an evaluator of submitted C++.
+_CPP_TOKEN = re.compile(
+    r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[a-zA-Z_]\w*|\d+(?:\.\d+)?\w*"""
+    r"|<<=|>>=|\+\+|--|&&|\|\||<<|>>|::|->|[!%=<>+\-*/&^|]=|\S"
+)
+
+
+def _blank_tokens(text: str) -> tuple[str, ...]:
+    return tuple(_CPP_TOKEN.findall(text.strip().translate(_CN_PUNCT_TABLE)))
+
+
+def _check_blank(q: dict[str, Any], value: Any) -> tuple[bool, str, bool]:
+    """Return matched, learner feedback and whether to defer grading."""
+    raw = str(value).strip()
+    if len(raw) > 1000:
+        return False, "这里只需要填空白处的代码。", False
+    candidates = q["accepted_answers"]
+    if q["type"] == "input" and not q.get("code_snippet"):
+        return any(raw.casefold() == str(v).strip().casefold() for v in candidates), "", False
+    snippet = q.get("code_snippet", "")
+    # Inside quotes, even a space or changed case can affect the output.
+    if re.search(r"""["']___""", snippet):
+        return raw in candidates, "请检查引号里的大小写和标点。" if raw not in candidates else "", False
+    if "freopen(" in snippet and raw == "'w'" and '"w"' in candidates:
+        return False, "这里需要一个字符串。单引号括住的是字符，试试英文双引号。", False
+    tokens = _blank_tokens(raw)
+    accepted = {_blank_tokens(v) for v in candidates}
+    if tokens in accepted:
+        return True, "", False
+    if tokens and tokens[-1] == ";" and not any(t and t[-1] == ";" for t in accepted):
+        if re.search(r"___\s*;", snippet):
+            return False, "空格后面已经有分号了。只填缺少的部分，再试一次。", False
+        return False, "看看空格右边的代码。这里还没到语句末尾，先去掉分号再试。", False
+    if any(tuple(x.lower() for x in t) == tuple(x.lower() for x in tokens) for t in accepted):
+        return False, "C++ 区分大小写。对照上面的代码，逐个检查变量名和关键字。", False
+    if ("i", "%", "2", "==", "0") in accepted and re.search(r"if\s*\(\s*___\s*\)", snippet):
+        # These forms are equivalent within an if condition for this integral loop variable.
+        if tokens in {_blank_tokens(x) for x in (
+            "0 == i % 2", "!(i % 2)", "(i % 2) == 0", "0 == (i % 2)", "(i % 2 == 0)",
+            "(i & 1) == 0", "!(i & 1)",
+        )}:
+            return True, "可以。把 2 和 3 分别代进去，看看只有哪个数会让计数器加一。", False
+        if "I" in tokens:
+            return False, "循环里用的是小写 i。大写 I 是另一个名字，在这里没有定义。", False
+        if tokens in {_blank_tokens(x) for x in ("i % 2", "i % 2 == 1", "i % 2 != 0", "i & 1")}:
+            return False, "试着把 2 和 3 代入。现在是奇数会让计数器加一。", False
+    if any("==" in t for t in accepted) and "=" in tokens:
+        return False, "要判断两边是否相等，用两个等号。一个等号是赋值。", False
+    if len(tokens) == 1 and accepted and all(len(t) == 1 for t in accepted):
+        return False, "对照空格前后的代码，检查要填的符号或名称。", False
+    # A different expression may also work. Do not infer a failure or grant progress.
+    return False, "这处写法还没核实，暂不计分。你可以对照参考写法，或请老师看看。", True
+
+
+def _can_shuffle(q: dict[str, Any]) -> bool:
+    """Only reorder clearly labelled choices when no prose depends on a letter or position."""
+    choices = q.get("choices", [])
+    if q["type"] not in {"select", "single_choice"} or not 2 <= len(choices) <= 8:
+        return False
+    labels = []
+    for idx, choice in enumerate(choices):
+        match = re.fullmatch(r"([A-Z])[.、:：)]\s*(.+)", choice.strip())
+        if not match or match[1] != chr(65 + idx):
+            return False
+        labels.append(match[2])
+    if q["expected"] not in [chr(65 + idx) for idx in range(len(choices))]:
+        return False
+    references = r"(?<![a-zA-Z0-9_])[A-H](?![a-zA-Z0-9_])|以上|上述|前两|前面|前三|前四|以上皆|第[一二三四五六七八0-9]个选项"
+    return not any(re.search(references, s) for s in [q["prompt"], q["explanation"], *labels])
 
 
 def _extract_bug_line_int(raw: Any) -> int | None:
@@ -253,6 +310,7 @@ def public_quick_checks(raw_list: list[dict[str, Any]] | None) -> list[dict[str,
             "type": q["type"],
             "prompt": q["prompt"],
             "choices": q.get("choices", []),
+            "shuffle_choices": _can_shuffle(q),
         }
         if q.get("code_snippet") or q["type"] in ("code_bug_hunt", "fill_blank"):
             pub["code_snippet"] = q.get("code_snippet", "")
@@ -274,8 +332,10 @@ def grade_quick_checks(
     checks = normalize_quick_checks_storage(raw_list)
     if not checks:
         return {
-            "passed": True,
-            "score": 100,
+            "passed": False,
+            "score": 0,
+            "needs_review": False,
+            "answered_count": 0,
             "max_score": 100,
             "correct_count": 0,
             "total_count": 0,
@@ -289,6 +349,8 @@ def grade_quick_checks(
     earned = 0
     items: list[dict[str, Any]] = []
     correct_count = 0
+    answered_count = 0
+    needs_review = False
 
     for idx, q in enumerate(checks):
         qid = q["id"]
@@ -300,6 +362,21 @@ def grade_quick_checks(
         raw_user = user_answers.get(qid)
         correct = False
 
+        feedback = ""
+        uncertain = False
+        if raw_user is None or raw_user == [] or not str(raw_user).strip():
+            items.append(
+                {
+                    "id": qid,
+                    "type": q_type,
+                    "correct": False,
+                    "user_answer": None,
+                    "feedback": "这题还没作答。",
+                    "needs_review": False,
+                }
+            )
+            continue
+        answered_count += 1
         if q_type == "multiselect":
             exp_set = {
                 str(x).strip().upper()[:1] if len(str(x).strip()) <= 2 else str(x).strip().upper()
@@ -326,19 +403,8 @@ def grade_quick_checks(
                     exp_s = exp_s[0]
                 correct = bool(exp_s) and usr_s == exp_s
         elif q_type in ("fill_blank", "input"):
-            usr_norm = _normalize_fill_blank(raw_user)
-            cand_list = accepted_answers or (
-                [str(e) for e in expected] if isinstance(expected, list) else str(expected).split("|")
-            )
-            acc_norms = [_normalize_fill_blank(c) for c in cand_list if _normalize_fill_blank(c)]
-            if usr_norm:
-                if usr_norm in acc_norms:
-                    correct = True
-                elif usr_norm.endswith(";"):
-                    # Forgive an extra trailing semicolon when accepted answer itself omits semicolon
-                    stripped = usr_norm[:-1].strip()
-                    if stripped and any(a == stripped and not a.endswith(";") for a in acc_norms):
-                        correct = True
+            correct, feedback, uncertain = _check_blank(q, raw_user)
+            needs_review |= uncertain
         else:
             usr_s = str(raw_user).strip().upper() if raw_user is not None else ""
             exp_s = str(expected).strip().upper()
@@ -358,6 +424,8 @@ def grade_quick_checks(
                 "id": qid,
                 "type": q_type,
                 "correct": correct,
+                "feedback": feedback,
+                "needs_review": uncertain,
                 "user_answer": raw_user,
                 "expected_answer": expected,
                 "bug_line": bug_line,
@@ -368,8 +436,10 @@ def grade_quick_checks(
 
     total_count = len(checks)
     pass_required = quick_check_pass_required(total_count)
-    passed = correct_count >= pass_required
+    passed = answered_count == total_count and correct_count >= pass_required and not needs_review
     return {
+        "answered_count": answered_count,
+        "needs_review": needs_review,
         "passed": passed,
         "score": earned,
         "max_score": 100,

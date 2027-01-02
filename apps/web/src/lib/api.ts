@@ -34,6 +34,7 @@ import type {
   Curriculum68Response,
   DashboardResponse,
   DiagnosticFinishReport,
+  DiagnosticPrescriptionStep,
   DiagnosticPresetCode,
   DiagnosticPresetsResponse,
   DiagnosticResponse,
@@ -90,6 +91,16 @@ import type {
   UserRole,
 } from '@/types/api';
 
+export interface ClassInbox {
+  classes: { id: string; name: string }[];
+  items: {
+    id: string; class_id: string; class_name: string; student: string; topic: string; updated_at: string;
+    node_id: string | null; state: 'waiting' | 'answered' | 'checking' | 'retry' | 'verified';
+    diagnostic_context?: Record<string, string> | null;
+    messages: { role: string; text: string; at: string }[];
+  }[];
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -113,21 +124,26 @@ export function getApiBase(): string {
   return '';
 }
 
+function tokenStorage() {
+  return window.location.hostname === '127.0.0.1' && window.sessionStorage.getItem('oi-demo') === '1'
+    ? window.sessionStorage : window.localStorage;
+}
+
 export function getStoredToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  return tokenStorage().getItem(TOKEN_STORAGE_KEY);
 }
 
 export function setStoredToken(token: string | null): void {
   if (typeof window === 'undefined') return;
   if (token) {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    tokenStorage().setItem(TOKEN_STORAGE_KEY, token);
   } else {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    tokenStorage().removeItem(TOKEN_STORAGE_KEY);
   }
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {},
   isFormData = false,
@@ -409,6 +425,23 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  classInbox: () => request<ClassInbox>('/class-questions'),
+  askTeacher: (payload: {
+    class_id: string;
+    text: string;
+    lesson_id?: string | null;
+    problem_id?: string | null;
+    diagnostic_context?: Record<string, string> | null;
+  }) =>
+    request<{ id: string }>('/class-questions', { method: 'POST', body: JSON.stringify(payload) }),
+  replyToQuestion: (id: string, text: string) =>
+    request<{ id: string }>('/class-questions/' + encodeURIComponent(id) + '/reply', {
+      method: 'POST', body: JSON.stringify({ text }),
+    }),
+  questionPractice: (id: string) =>
+    request<{ problem_id: string }>('/class-questions/' + encodeURIComponent(id) + '/practice', { method: 'POST' }),
+  recordSolutionView: (problemId: string) =>
+    request<{ ok: boolean }>(`/problems/${encodeURIComponent(problemId)}/view-solution`, { method: 'POST' }),
   submitProblem: (problemId: string, payload: Record<string, unknown>) =>
     request<SubmissionDetail>(`/problems/${encodeURIComponent(problemId)}/submit`, {
       method: 'POST',
@@ -802,14 +835,43 @@ export const api = {
     ),
 
   // =========================================================================
-  // V3 Student Portal & Real Mixed Diagnostic (`测`)
+  // V3/V8 Student Portal & Real Mixed Diagnostic (`测`)
   // =========================================================================
   getStudentHome: (params?: { competition?: CompetitionType }) =>
     request<StudentHomeResponse>(`/student/home${qs(params || {})}`),
-  submitStudentOnboarding: (mode: 'zero_basis' | 'experienced') =>
+  submitStudentOnboarding: (
+    modeOrPayload:
+      | 'zero_basis'
+      | 'experienced'
+      | {
+          mode: 'zero_basis' | 'experienced';
+          age_band?: 'early_primary' | 'upper_primary' | 'junior' | 'senior';
+          entry_background?: 'zero' | 'scratch_python' | 'cpp_basic' | 'contest';
+          study_goal_type?: 'interest' | 'gesp' | 'csp_j' | 'csp_s' | 'noip' | 'class_sync';
+          exam_target_date?: string | null;
+          weekly_days?: number;
+          minutes?: 10 | 20 | 40;
+        }
+  ) =>
     request<StudentOnboardingResponse>('/student/onboarding', {
       method: 'POST',
-      body: JSON.stringify({ mode }),
+      body: JSON.stringify(
+        typeof modeOrPayload === 'string' ? { mode: modeOrPayload } : modeOrPayload
+      ),
+    }),
+  updateStudentProfile: (payload: {
+    age_band?: 'early_primary' | 'upper_primary' | 'junior' | 'senior';
+    entry_background?: 'zero' | 'scratch_python' | 'cpp_basic' | 'contest';
+    study_goal_type?: 'interest' | 'gesp' | 'csp_j' | 'csp_s' | 'noip' | 'class_sync';
+    exam_target_date?: string | null;
+    weekly_days?: number;
+    reading_mode?: 'early' | 'guided' | 'standard' | 'contest';
+    goal?: 'learn' | 'practice' | 'exam';
+    minutes?: 10 | 20 | 40;
+  }) =>
+    request<Record<string, unknown>>('/student/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
     }),
   getPracticeTopics: (params?: {
     phase?: number;
@@ -830,6 +892,9 @@ export const api = {
   quickPlacement: (payload: {
     action: 'start' | 'answer';
     history?: QuickPlacementHistoryItem[];
+    mode?: 'quick_5' | 'adaptive_8';
+    age_band?: 'early_primary' | 'upper_primary' | 'junior' | 'senior';
+    background?: 'zero' | 'scratch_python' | 'cpp_basic' | 'contest';
   }) =>
     request<QuickPlacementResponse>('/diagnostic/quick-placement', {
       method: 'POST',
@@ -840,6 +905,8 @@ export const api = {
   startDiagnosticSession: (payload: {
     preset: DiagnosticPresetCode;
     phase?: number | null;
+    node_ids?: string[] | null;
+    topic_category?: string | null;
     resume?: boolean;
   }) =>
     request<DiagnosticSessionDetail>('/diagnostic/sessions/start', {
@@ -868,15 +935,29 @@ export const api = {
     ),
   finishDiagnosticSession: (
     sessionId: string,
-    objectiveAnswers: Record<string, string | string[]>
+    objectiveAnswers: Record<string, string | string[]>,
+    objectiveMeta?: Record<string, { uncertain?: boolean; skipped?: boolean }>
   ) =>
     request<DiagnosticFinishReport>(
       `/diagnostic/sessions/${encodeURIComponent(sessionId)}/finish`,
       {
         method: 'POST',
-        body: JSON.stringify({ objective_answers: objectiveAnswers }),
+        body: JSON.stringify({
+          objective_answers: objectiveAnswers,
+          objective_meta: objectiveMeta || {},
+        }),
       }
     ),
+  applyDiagnosticPlan: (sessionId: string, addMistakes = true) =>
+    request<{
+      ok: boolean;
+      added_mistakes_count: number;
+      applied_steps: DiagnosticPrescriptionStep[];
+      next_route: string;
+    }>(`/diagnostic/sessions/${encodeURIComponent(sessionId)}/apply-plan`, {
+      method: 'POST',
+      body: JSON.stringify({ add_mistakes: addMistakes }),
+    }),
 
   // =========================================================================
   // V3 Teacher Portal (`/teacher/*`, Student Pool, Courseware PPT, Parent Links)

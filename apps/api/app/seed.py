@@ -40,6 +40,7 @@ from app.services.normalizers import (
     normalize_quick_checks_storage,
     normalize_six_part_analysis,
 )
+from app.services.oi_lessons import lesson_baseline, refresh_unedited_material
 from app.services.v3_helpers import compute_season_expiry, ensure_default_campus
 
 TRACK_DEFS = [
@@ -840,6 +841,12 @@ async def seed_database(db: AsyncSession) -> None:
                 )
             )
 
+    # New installations use the same checks as the lesson publisher. Existing
+    # teacher-edited checks are managed separately, never replaced at startup.
+    previous_material = lesson_baseline(shared_dir) if (v4_dir / "courseware_68_human.json").exists() else {}
+    checks_path = shared_dir / "v5" / "quick_checks_68_v5.json"
+    checks_by_node = json.loads(checks_path.read_text(encoding="utf-8")).get("lessons", {}) if checks_path.exists() else {}
+
     # Upsert 4-Piece Lessons for all 68 OI nodes
     existing_lessons_by_node = {
         ls.node_id: ls
@@ -856,7 +863,7 @@ async def seed_database(db: AsyncSession) -> None:
         k_md = str(ldef.get("knowledge_md") or ldef.get("content_md") or "")
         s_md = str(ldef.get("story_md") or "")
         sl_md = str(ldef.get("slides_md") or "")
-        qcs = normalize_quick_checks_storage(ldef.get("quick_checks"))
+        qcs = normalize_quick_checks_storage(checks_by_node.get(code) or ldef.get("quick_checks"))
         blocks = list(ldef.get("interactive_blocks") or [])
         existing_ls = existing_lessons_by_node.get(node.id)
         if existing_ls is None:
@@ -875,12 +882,16 @@ async def seed_database(db: AsyncSession) -> None:
             )
             db.add(ls)
             existing_lessons_by_node[node.id] = ls
+        elif code in previous_material and code in checks_by_node:
+            refresh_unedited_material(
+                existing_ls, previous_material[code], intro=s_md, body=k_md, checks=qcs,
+            )
         elif (not existing_ls.slides_md and sl_md) or (sl_md and len(sl_md) > len(existing_ls.slides_md or "") + 300):
             existing_ls.story_md = s_md or existing_ls.story_md
             existing_ls.knowledge_md = k_md or existing_ls.knowledge_md
             existing_ls.content_md = k_md or existing_ls.content_md
             existing_ls.slides_md = sl_md
-            if qcs:
+            if qcs and not existing_ls.quick_checks:
                 existing_ls.quick_checks = qcs
             if blocks and not existing_ls.interactive_blocks:
                 existing_ls.interactive_blocks = blocks
@@ -1106,6 +1117,9 @@ async def seed_database(db: AsyncSession) -> None:
     # 7. Load Curated S-Tier Multi-Solution Pack (if created by @curator)
     s_tier_seeded = await _seed_curated_s_tier(db, tenant.id, tracks_by_code, nodes_by_code, v2_dir)
     problems_by_slug.update(s_tier_seeded)
+    from app.services.oi_foundations import seed_foundations
+
+    await seed_foundations(db, tenant.id, tracks_by_code, nodes_by_code, shared_dir)
 
     # 8. Seed LLM Competition Problems
     for lp in LLM_PROBLEMS:

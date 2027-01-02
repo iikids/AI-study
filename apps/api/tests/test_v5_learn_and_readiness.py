@@ -174,7 +174,7 @@ async def test_v5_lesson_rich_fields_and_3type_quick_checks(client: httpx.AsyncC
     r_ok = await client.post(
         f"/api/v1/lessons/{lesson_id}/quick-check",
         headers=student_headers,
-        json={"answers": {"qc1": "B. 内存 RAM", "qc2": "第4行", "qc3": "  a ＋  b； "}},
+        json={"answers": {"qc1": "B. 内存 RAM", "qc2": "第4行", "qc3": "  a ＋  b "}},
     )
     assert r_ok.status_code == 200, r_ok.text
     ok = r_ok.json()

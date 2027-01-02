@@ -1,3 +1,4 @@
+import { ClassroomHelp } from '@/components/ClassroomHelp';
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -30,7 +31,7 @@ import { AiTutorDrawer } from '@/components/AiTutorDrawer';
 export const StudentShell: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
-  const { competition, setCompetition } = useWorkspaceStore();
+  const { competition, setCompetition, activeAssessmentLocked } = useWorkspaceStore();
   const { theme, toggleTheme } = useThemeStore();
   const aiOpen = useAiTutorStore((s) => s.open);
   const aiContext = useAiTutorStore((s) => s.context);
@@ -45,15 +46,17 @@ export const StudentShell: React.FC = () => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const allowAiDock =
-    !location.pathname.startsWith('/student/exam') &&
-    !location.pathname.startsWith('/student/test');
+    !activeAssessmentLocked && !location.pathname.startsWith('/student/exam');
 
-  // Ensure AI dock closes immediately when entering exam or diagnostic routes
+  // Ensure AI dock closes immediately when entering locked exam/diagnostic session
   useEffect(() => {
     if (!allowAiDock && aiOpen) {
       setAiOpen(false);
     }
-    if (location.pathname === '/student') {
+    if (!location.pathname.startsWith('/student/problems/') &&
+        !location.pathname.startsWith('/student/learn') &&
+        !location.pathname.startsWith('/student/practice') &&
+        !location.pathname.startsWith('/student/test')) {
       clearAiContext();
     }
   }, [allowAiDock, aiOpen, setAiOpen, location.pathname, clearAiContext]);
@@ -101,7 +104,7 @@ export const StudentShell: React.FC = () => {
   };
 
   const navClass = ({ isActive }: { isActive: boolean }) =>
-    `inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-colors ${
+    `inline-flex items-center gap-1.5 px-1.5 md:px-3.5 py-1.5 rounded-lg text-[13px] font-semibold transition-colors ${
       isActive
         ? 'bg-blue-600 text-white shadow-sm'
         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
@@ -110,10 +113,10 @@ export const StudentShell: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[var(--surface-canvas)] text-[var(--text-primary)]">
       <header className="sticky top-0 z-30 h-14 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur">
-        <div className="h-full w-full max-w-[1800px] mx-auto px-6 flex items-center justify-between gap-3">
+        <div className="h-full w-full max-w-[1800px] mx-auto px-2 md:px-6 flex items-center justify-between gap-1 md:gap-3">
           {/* Left: Brand + Conditional Dual-Subject Switcher ONLY */}
-          <div className="flex items-center gap-3 shrink-0">
-            <Link to="/student" className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
+            <Link to="/student" className="hidden sm:flex items-center gap-2 shrink-0">
               <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm">
                 <GraduationCap className="w-4 h-4" />
               </div>
@@ -158,7 +161,7 @@ export const StudentShell: React.FC = () => {
           </div>
 
           {/* Center: Strictly 5 Student Navigation Links */}
-          <nav className="flex items-center gap-1.5" aria-label="学生主导航">
+          <nav className="flex items-center gap-0 md:gap-1.5 [&_svg]:hidden md:[&_svg]:block" aria-label="学生主导航">
             <NavLink to="/student" end className={navClass}>
               <Home className="w-3.5 h-3.5" />
               <span>首页</span>
@@ -181,8 +184,11 @@ export const StudentShell: React.FC = () => {
             </NavLink>
           </nav>
 
-          {/* Right: Theme Toggle + Compact User Menu */}
+          {/* Theme, class questions, account */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {competition === 'oi' && user?.role === 'student' && allowAiDock && (
+              <ClassroomHelp key={user.id} context={aiContext} />
+            )}
             <button
               type="button"
               onClick={toggleTheme}
@@ -254,7 +260,7 @@ export const StudentShell: React.FC = () => {
         </div>
       </header>
 
-      <main className="flex-1 flex flex-col min-h-0">
+      <main key={user?.id || 'anon'} className="flex-1 flex flex-col min-h-0">
         <Outlet />
       </main>
 
@@ -264,8 +270,8 @@ export const StudentShell: React.FC = () => {
           type="button"
           data-testid="ai-dock-trigger"
           onClick={() => setAiOpen(true)}
-          title="打开 AI 老师 (Alt+A)"
-          aria-label="打开 AI 老师"
+          title="打开 AI 提示 (Alt+A)"
+          aria-label="打开 AI 提示"
           className="fixed right-0 top-1/2 -translate-y-1/2 z-30 py-3 px-2 rounded-l-xl border border-r-0 border-slate-200/90 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm shadow-lg hover:bg-blue-50 dark:hover:bg-blue-950/60 hover:border-blue-300 dark:hover:border-blue-700 text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-sky-400 flex flex-col items-center gap-1.5 transition-all"
         >
           <Sparkles className="w-4 h-4 text-blue-600 dark:text-sky-400 shrink-0" />
@@ -273,13 +279,14 @@ export const StudentShell: React.FC = () => {
             className="text-[11px] font-semibold tracking-wider select-none"
             style={{ writingMode: 'vertical-rl' }}
           >
-            AI 老师
+            AI 提示
           </span>
         </button>
       )}
 
       {allowAiDock && (
         <AiTutorDrawer
+          key={[user?.id, aiContext.lessonId, aiContext.problemId].join(':')}
           docked
           open={aiOpen}
           onClose={() => setAiOpen(false)}

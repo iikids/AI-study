@@ -36,29 +36,17 @@
     └── v4_pedagogy_and_smart_exam_plan.md # V4 去 AI 味分阶讲义、0 基础键盘训练、例题自学舱与 14 档智能组卷方案
 ```
 
-## 快速部署（Linux + Docker Compose）
+## 既有机构更新和本地演示
 
-需要 Linux 内核 ≥ 5.15（支持 cgroups v2）、Docker 与 Docker Compose 插件：
+正式环境使用 Linux、Docker Compose 和独立判题服务。先核对目标机构与数据库备份，再按 [信奥升级说明](docs/oi_self_study_release.md) 预演、增量更新、验收。API 启动时迁移表结构并核对 V7 字段，不自动建立演示账号，不自动写入整包课程或题目。重启不会替代增量更新。首次安装的空库需要单独初始化机构、管理账号和课程。
+
+在**隔离的本地空白演示环境**中，可以在 infra 目录配置测试专用 .env，设置独立数据库、强随机密钥和仅本机端口，启动服务后显式运行下列命令。不要在已有机构或公网服务上执行示范初始化。旧版 seed_v5_learn 还会全量同步课件和重设题目属性。
 
 ```bash
-cd infra
-cp .env.example .env
-# 编辑 .env，设置强随机 POSTGRES_PASSWORD 与 JWT_SECRET
-
 docker compose up -d --build
-# 同步 V5.2 全量 68 节课件、Vibe 音频时间轴、3 题型随堂检、12 赛分数线与防超纲归位：
-docker exec infra-api-1 python -m app.seed_v5_learn
+docker compose exec -T api python -m app.seed
+docker compose exec -T api python -m scripts.oi_release --tenant default --curated --apply
 ```
-
-`api` 容器启动时自动执行 `alembic upgrade head`（含 `0005_v5_learn_upgrade`）与幂等 `python -m app.seed`。访问 `http://<server-ip>` 即可进入系统。
-
-### 默认演示账号
-
-| 角色 | 用户名 | 密码 | 默认工作台 |
-| :--- | :--- | :--- | :--- |
-| 超级管理员 | `admin` | `Admin123!` | `/console`（可一键切换 `/teacher`） |
-| 教练 / 老师 | `coach` | `Coach123!` | `/teacher` |
-| 学生 | `student` | `Student123!` | `/student`（纯 OI 赛年有效至 `2027-12-31`） |
 
 ## 本地开发与测试
 

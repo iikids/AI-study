@@ -610,6 +610,9 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
         <div
           ref={containerRef}
           onMouseUp={handleMouseUp}
+          onKeyUp={(event) => {
+            if (event.key === 'Shift') handleMouseUp();
+          }}
           className={`academic-prose ${className}`}
         >
           {segments.map((seg, idx) =>

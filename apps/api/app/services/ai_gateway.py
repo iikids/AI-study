@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import json
 import re
 import time
+from functools import lru_cache
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import Any
 
@@ -17,13 +20,16 @@ from app.models.entities import (
     AIProvider,
     AISession,
     AIUsageLog,
+    DiagnosticSession,
     ExamAttempt,
     ExampleAttempt,
     Lesson,
+    MistakeBook,
     MistakeReflection,
     Problem,
     ProblemSolution,
     Submission,
+    StudentPlan,
     User,
     UserMastery,
 )
@@ -107,7 +113,7 @@ async def is_user_exam_locked(db: AsyncSession, user: User) -> tuple[bool, dict[
 async def ensure_not_exam_locked(db: AsyncSession, user: User) -> None:
     locked, _ = await is_user_exam_locked(db, user)
     if locked:
-        raise AppError(403, "考试进行中，AI 伴学已锁定禁用", "EXAM_LOCKED")
+        raise AppError(403, "考试结束后，就可以再提问、看回复了。", "EXAM_LOCKED")
 
 
 def _provider_is_callable(provider: AIProvider | None) -> bool:
@@ -324,6 +330,76 @@ def _extract_lesson_key_headings(lesson: Lesson | None) -> list[str]:
     return headings
 
 
+_CONTACTS = re.compile(
+    r"(?<!\d)(?:\+?86[ \t-]?)?[1１][3-9３-９](?:[ \t\u3000‐‑–—-]?\d){9}(?!\d)"
+    r"|(?<![A-Za-z0-9_.+-])[A-Za-z0-9_.+-]{1,64}@[A-Za-z0-9.-]{1,200}\.[A-Za-z]{2,24}"
+)
+_LABELLED_INFO = re.compile(
+    r"(?P<label>姓名|真实姓名|学生姓名|我的名字是|我叫|(?:作者|学号|身份证号?|微信号?|QQ号?|学校)(?=[ \t:：=]))"
+    r"[ \t]*[:：=]?[ \t]*(?:[A-Za-z0-9_.-]{2,64}|[\u4e00-\u9fff·]{2,24})",
+    re.I,
+)
+_CPP_PARTS = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|//[^\n]*|/\*[\s\S]*?(?:\*/|$)""")
+
+
+def mask_shared_text(text: str, user: User | None = None) -> str:
+    """Best effort for free text. Always apply before clipping or persisting a new turn."""
+    text = _CONTACTS.sub("（联系方式已隐藏）", text)
+    text = _LABELLED_INFO.sub(r"\g<label>（信息已隐藏）", text)
+    name = (getattr(user, "display_name", None) or "").strip()
+    if 2 <= len(name) <= 64 and not name.isdigit():
+        if re.search(r"[\u4e00-\u9fff]", name):
+            text = text.replace(name, "（姓名已隐藏）")
+        else:
+            text = re.sub(r"(?<![a-zA-Z0-9_])" + re.escape(name) + r"(?![a-zA-Z0-9_])",
+                          "（姓名已隐藏）", text, flags=re.I)
+    return text
+
+
+def _without_cpp_comments(code: str) -> str:
+    # Keep quoted literals such as "https://example.org" and preserve line numbers.
+    return _CPP_PARTS.sub(
+        lambda m: " " + "\n" * m[0].count("\n") if m[0].startswith("/") else m[0], code,
+    )
+
+
+def _safe_history(messages: list[dict], user: User) -> list[dict]:
+    return [
+        {k: mask_shared_text(v, user) if k in {"content", "selected_text"} and isinstance(v, str) else v
+         for k, v in item.items()}
+        for item in messages
+    ]
+
+
+@lru_cache(maxsize=2)
+def _worked_questions(root: Path) -> dict[str, list[dict[str, str]]]:
+    path = root / "v4" / "courseware_68_human.json"
+    if not path.is_file():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    return {row["node_code"]: row.get("think_prompts", []) for row in data["lessons"]}
+
+
+def _lesson_example(topic: str, query: str, turns: int) -> str:
+    prompts = _worked_questions(get_settings().resolved_shared_specs_dir).get(topic, [])
+    if not prompts:
+        return ""
+    # Only draw on published examples. Prefer the closest concept, then the short worked example.
+    words = set(re.findall(r"[a-zA-Z_]{2,}", query.lower()))
+    for group in re.findall(r"[\u4e00-\u9fff]+", query):
+        words.update(group[i:i + 2] for i in range(len(group) - 1))
+    words -= {"例子", "举个", "个例", "什么", "怎么", "这个", "还是", "讲义", "一下", "一个", "问题", "为什么", "么做"}
+    def match(p):
+        sentence = (p["question"] + p["hint"]).lower()
+        return sum(len(word) for word in words if word in sentence)
+    prompt = max(prompts, key=match)
+    if turns >= 2 and any(k in query for k in ("不懂", "不会", "没懂", "没想", "不明白")):
+        return "对照这道讲义例子，找出和你算法不同的第一步。\n\n" + prompts[0]["question"] + "\n\n" + prompts[0]["answer"]
+    if not match(prompt) and not any(k in query for k in ("例子", "示范", "不会", "不懂", "不明白", "思路", "这节课", "怎么学", "提示")):
+        return ""
+    return "可以用讲义里的这个例子试一试。\n\n" + prompt["question"] + "\n\n" + prompt["hint"]
+
+
 def _build_local_socratic_reply(
     *,
     level: str,
@@ -336,13 +412,15 @@ def _build_local_socratic_reply(
     asked_full_solution: bool,
     matched_solution: ProblemSolution | None = None,
     student_phase: int = 1,
+    pace: str = "junior",
+    turns: int = 0,
 ) -> str:
     prefix = ""
     if asked_full_solution:
         if student_phase <= 1:
-            prefix = "为了让你自己真正学会写代码，老师不能直接发完整答案哦，但我可以一步步带你把关键地方想明白！\n\n"
+            prefix = "我会给你提示，把代码留给你自己写。\n\n"
         else:
-            prefix = "为了真正掌握解题能力，伴学模式不能直接给出完整 AC 代码或可直接复制的最终答案，但我可以顺着你的思路带你突破。\n\n"
+            prefix = "我可以帮你找出卡住的步骤，不直接给出完整程序。\n\n"
 
     title = problem.title if problem else (lesson.title if lesson else "当前内容")
     kind = problem.kind if problem else "oi_code"
@@ -380,62 +458,47 @@ def _build_local_socratic_reply(
             "4. `[少量示例]`：补充 1 个正常样例 + 1 个边界样例"
         )
 
-    # Lesson-only Q&A (no coding problem attached): anchor directly to lesson headings & phase tone
     if problem is None and lesson is not None:
-        headings = _extract_lesson_key_headings(lesson)
-        outline = " → ".join(headings[:3]) if headings else f"「{lesson.title}」的核心写法"
-        if student_phase <= 1:
-            if level == "L1":
-                return (
-                    f"{prefix}【给点提示｜{title}】\n"
-                    f"这节课咱们重点抓这几个小步骤：{outline}。\n"
-                    "先拿课里最简单的那组小数字，拿草稿纸一步一步跟着代码走一遍，看看每个变量盒子里的数字怎么变！\n"
-                    "你可以直接把看不明白的那一行代码粘给我，老师一句一句给你拆解。"
-                )
-            if level == "L2":
-                return (
-                    f"{prefix}【帮我找错｜{title}】\n"
-                    "初学写这节课的代码，最容易踩 3 个小坑：\n"
-                    "1. 英文标点：分号 `;`、双引号 `\"\"` 千万别打成中文的；\n"
-                    "2. 箭头方向：`cin >>` 朝右（往盒子装数），`cout <<` 朝左（往屏幕吐数）；\n"
-                    "3. 边界条件：拿最小的数字（比如 0 或 1）代入检查一遍有没有算错。\n"
-                    "把你的代码贴上来，老师帮你精准圈出问题在哪一行！"
-                )
-            return (
-                f"{prefix}【讲讲步骤｜{title}】\n"
-                f"写「{title}」的代码，照着这 3 步动手最稳：\n"
-                "1. 先搭好 `#include <iostream>` 和 `int main()` 的小房子；\n"
-                "2. 想清楚题目要读进哪几个数，用合适的盒子（比如 `int`）存起来；\n"
-                "3. 按讲义里的核心步骤算完结果，用 `cout <<` 照着样例格式印出来，先跑通样例再微调！"
-            )
-        if level == "L1":
-            return (
-                f"{prefix}【给点提示｜{title}】\n"
-                f"本节主线是：{outline}。\n"
-                "试着用本节的小样例自己推演一遍关键步骤，思考：相比最直接的做法，这一步省掉了哪些重复计算？"
-            )
-        if level == "L2":
-            return (
-                f"{prefix}【帮我找错｜{title}】\n"
-                f"复盘「{title}」时，重点自查：初始化初值是否正确、下标从 0 还是 1 起始、以及数据极值是否需要 `long long`。"
-            )
-        return (
-            f"{prefix}【讲讲步骤｜{title}】\n"
-            f"实现「{title}」可拆成 4 步：① 明确输入规模与存储结构；② 完成初值/边界初始化；③ 写出核心推导或主循环；④ 用小样例手算核对输出格式。"
-        )
+        topic = lesson.node.code if lesson.node else ""
+        if "内存" in message and ("硬盘" in message or "断电" in message or "保存" in message):
+            if pace == "primary":
+                return "把内存想成桌面，硬盘想成书包。你正在改的作文放在桌面上，保存后，书包里也有一份。\n\n又写了一句，还没保存就停电了。重开电脑，哪一份还能找到？"
+            if pace == "senior":
+                return "程序运行时，变量通常保存在内存中。把数据写入文件并保存到硬盘后，关机再开机仍能读到。\n\n假设编辑器关闭了自动保存，你已经保存了前十行，又加了一行就断电。重启后能读到几行？"
+            return "内存临时存放程序正在用的数据，断电后通常会丢失。硬盘保存文件，断电后内容还在。\n\n没有自动保存时，刚写完就停电，已经保存的部分和最后没保存的一行，哪部分会留下？"
+        if topic == "p0_06_single_loop" and any(x in message for x in ("次", "循环", "计数", "偶数")):
+            return "先试 1 到 4。每轮写两个数，一个是现在数到了几，另一个是已经遇到几个偶数。数到 3 时，第二个数该变吗？"
+        if topic == "p2_04_binary_search" and any(x in message for x in ("死循环", "取整", "中点", "边界")):
+            return "假设只剩位置 4 和 5。取中点 4，如果下一步让左端点等于中点，新的区间是什么？再把中点换成 5，比较两种写法。"
+        if topic == "p5_03_network_flow" and any(x in message for x in ("反向", "残量", "退回")):
+            return "每人只能报一门课。甲两门都可以选，乙只能选第一门。甲先占了第一门，第二门还空着。反向边允许撤回甲的选择。你能画出让两个人都选到课的调整路径吗？"
+        if topic == "p2_13_knapsack_dp" and any(x in message for x in ("倒序", "正序", "方向")):
+            return "只有一件物品，体积 2、价值 3，背包容量 4。正序更新时，算容量 4 会读到刚改过的容量 2。这样同一件物品被算了几次？"
+        if level == "L2" and code:
+            return "先比较程序实际输出和你预想的第一处差别。把那一行用到的变量值写下来，看看哪个数最先不一样。"
+        return _lesson_example(topic, message, turns) or "这次我没能确定你问的是哪一步。选中讲义里没读懂的那句话，或者点“问老师”，说说你是怎么想的。"
 
-    # Phase 0–1 (Kids / Beginners): ZERO scary algorithm jargon!
+    if problem and turns >= 2 and last_verdict in {"WA", "CE", "RE", "TLE", "PA", "MLE"}:
+        if last_verdict == "CE":
+            return prefix + "先把刚改过的那一句放到一个能运行的小程序里。还报错吗？把第一条错误和这句代码一起记下，方便问老师。"
+        if last_verdict == "TLE":
+            return prefix + "取一组很小的输入，只跟踪循环头两轮。第二轮开始时，哪个变量应该比第一轮更接近结束条件？"
+        if last_verdict in {"RE", "MLE"}:
+            return prefix + "画三个格子，编号为 0、1、2。如果只放三个数，你的程序最后访问的下标是多少？"
+        return prefix + "换成题目允许的最小例子。纸上分两列，左边写你算出的值，右边写程序每一步的值。第一处不同在哪一行？"
+
+    # Introductory exercises get a single concrete check.
     if student_phase <= 1:
         kid_checks: list[str] = []
         if code:
             if any(ch in code for ch in ("；", "，", "“", "”", "（", "）")):
                 kid_checks.append("代码里混进了中文标点（如 `；` 或 `“”`），切回英文输入法改成半角符号")
-            if "cout" in code and ">>" in code:
+            if re.search(r"\bcout\s*>>", code):
                 kid_checks.append("检查 `cout` 后面的箭头：往屏幕输出要朝左 `<<`，别写反成 `>>`")
-            if "cin" in code and "<<" in code:
+            if re.search(r"\bcin\s*<<", code):
                 kid_checks.append("检查 `cin` 后面的箭头：读入数据要朝右 `>>`，别写反成 `<<`")
             if re.search(r"\bif\s*\([^=<>!]*=[^=]", code):
-                kid_checks.append("在 `if (...)` 里判断两个数相等要用两个等号 `==`，单个 `=` 是赋值哦")
+                kid_checks.append("在 `if (...)` 里判断两个数相等要用两个等号 `==`，单个 `=` 是赋值")
             if "/" in code and "double" not in code and "1.0" not in code and ("小数" in (problem.content_md if problem else "") or "保留" in (problem.content_md if problem else "")):
                 kid_checks.append("两个 `int` 整数相除会自动丢掉小数部分，可以改成 `double` 或乘以 `1.0`")
         if last_verdict == "CE":
@@ -446,37 +509,16 @@ def _build_local_socratic_reply(
             kid_checks.append("程序跑得停不下来了：检查 `while` 或 `for` 循环里的变量有没有正常变化、能不能顺利结束")
 
         if level == "L1":
-            return (
-                f"{prefix}【给点提示｜{title}】\n"
-                "咱们先把题目当成一道应用题，分 3 小步想清楚：\n"
-                "1. 题目给了哪几个输入数字？需要准备几个变量盒子来装？\n"
-                "2. 如果让你用纸和笔算一遍题目给的「样例输入」，你会先算哪一步、再算哪一步？\n"
-                "3. 算出来的答案，要不要注意换行、空格或保留几位小数？"
-            )
+            return prefix + "先不写代码。把样例输入抄下来，如果用纸笔算，你会先算哪一步？"
         if level == "L2":
-            bullets = "\n".join(f"- {c}" for c in kid_checks) if kid_checks else (
-                "- 先用题目给的样例数字，一行一行在草稿纸上追踪每个变量变成多少；\n"
-                "- 检查 `if` 判断条件（`<` 还是 `<=`、`==` 有没有写成 `=`）和循环次数有没有多跑或少跑一轮。"
-            )
-            return (
-                f"{prefix}【帮我找错｜{title}】\n"
-                f"老师帮你看了当前状态（{last_verdict or '调试中'}），重点查这几处：\n{bullets}\n"
-                "可以在「运行自测」里把关键变量先 `cout` 印出来看看，很快就能揪出小虫子！"
-            )
-        return (
-            f"{prefix}【讲讲步骤｜{title}】\n"
-            "照着下面 4 步把代码一步一步拼出来：\n"
-            "1. 定义变量盒子，用 `cin >>` 按题目顺序把输入读进来；\n"
-            "2. 如果数据可能很大（超过 20 亿），把盒子类型从 `int` 换成 `long long`；\n"
-            "3. 把你在草稿纸上手算的步骤翻译成 `if` 或循环语句；\n"
-            "4. 用 `cout <<` 按样例一模一样的格式输出结果，点运行自测验证！"
-        )
+            return prefix + (kid_checks[0] if kid_checks else "把样例代进去，记下每行执行后的变量值。哪一行第一次和预想的不一样？")
+        return prefix + "换个更小的输入。先写出它应该得到的答案，再运行程序。把两边第一次不同的那一步告诉我。"
 
     # Phase 2–5: Approach-aware OI Socratic coaching
     approach_note = ""
     pitfall_hints: list[str] = []
     if matched_solution is not None:
-        approach_note = f"（检测到你正在尝试「{matched_solution.approach_name}」思路，参考复杂度 {matched_solution.time_complexity or '见题面约束'}）\n"
+        approach_note = f"你的写法像是在用{matched_solution.approach_name}。\n"
         six = normalize_six_part_analysis(matched_solution.six_part_analysis)
         pitfall_hints = six.get("pitfalls") or []
 
@@ -485,71 +527,30 @@ def _build_local_socratic_reply(
         if "int " in code and any(k in (problem.content_md if problem else "") for k in ("1e9", "10^9", "10^{9}", "10^12", "10^18")):
             hints_from_code.append("数据范围可能超出 32 位 `int`，检查累加/乘积/前缀和是否应改用 `long long`")
         if "while" in code and "mid" in code and "l=mid;" in code.replace(" ", ""):
-            hints_from_code.append("二分循环中 `l + 1 == r` 时向下取整 `mid == l`，若执行 `l = mid` 会原地死循环，需改向上取整 `(l + r + 1) / 2`")
+            hints_from_code.append("只剩相邻两个位置时，代入 `l = 4` 和 `r = 5`。算完 `mid` 并执行 `l = mid` 后，左端点变了吗？")
         if last_verdict == "TLE":
-            hints_from_code.append("当前 TLE：核对最内层循环最坏操作数是否超 $10^8$，排查死循环、重复松弛或未关闭 `cin` 同步")
+            hints_from_code.append("先用很小的输入运行一次。如果它能结束，再估一下最大输入时最内层语句会执行多少次。")
         elif last_verdict == "CE":
-            hints_from_code.append("当前 CE：优先定位编译器第一条 `error:`，核对头文件、作用域与类型签名")
+            hints_from_code.append("只看第一条编译错误。报错中的变量或函数，在这一行能找到它的定义吗？")
         elif last_verdict == "RE":
-            hints_from_code.append("当前 RE：排查数组越界（空间是否按上限多开 +10）、空容器 `top()/front()` 访问或爆栈")
+            hints_from_code.append("先找一次读写数组的位置，列出它的最小和最大下标，检查有没有超出范围。")
         elif last_verdict == "WA":
-            hints_from_code.append("当前 WA：重点验证极值边界（n=1、全相等、无解 -1、取模负数 `(x % mod + mod) % mod`）")
+            hints_from_code.append("试试题目允许的最小输入，先算出正确结果，再逐步对照程序。")
 
     for pf in pitfall_hints[:2]:
         hints_from_code.append(f"该解法高频易错点：{pf}")
 
     if level == "L1":
-        mantra = ""
-        if matched_solution:
-            six = normalize_six_part_analysis(matched_solution.six_part_analysis)
-            if six.get("pattern_mantra"):
-                mantra = f"\n- 题型辨识：{six['pattern_mantra']}"
-        if student_phase >= 3:
-            return (
-                f"{prefix}【给点提示｜{title}】\n{approach_note}"
-                "从竞赛分析视角切入三步：\n"
-                "1. 由数据规模反推可接受的复杂度上界（$O(N \\log N)$ / $O(N \\sqrt{N})$ / $O(N^2)$）；\n"
-                "2. 明确需要维护的状态定义或单调/图论性质，找出消除冗余转移的关键观察；\n"
-                f"3. 用极小反例（n=1、退化链、重边/负权或极限值）验证思路是否严密。{mantra}"
-            )
-        return (
-            f"{prefix}【给点提示｜{title}】\n{approach_note}"
-            "按下面三步顺着样例理清思路：\n"
-            "1. 先想最直接的枚举做法慢在哪里，数据范围允许大约多少次运算？\n"
-            "2. 把题目小样例手算一遍，观察哪些结果可以复用或直接排除一半候选；\n"
-            f"3. 检查最小边界（n=1、全 0、无解情况）的输出是否符合题意。{mantra}"
-        )
+        return prefix + approach_note + "先写出最直接的解法，不急着优化。把输入规模取到最大，哪一步会重复得最多？"
     if level == "L2":
-        detail = "\n".join(f"- {h}" for h in hints_from_code) if hints_from_code else (
-            "- 检查循环起止边界（`< n` 还是 `<= n`）以及多组数据的数组清空；\n"
-            "- 核对更新顺序（例如 0-1 背包倒序、区间 DP 先枚举长度、图论 visited 标记时机）。"
-        )
-        extra_tip = (
-            "建议写一个 $N \\le 10$ 的暴力程序生成 200 组随机小数据做对拍，瞬间锁定最小反例。"
-            if student_phase >= 3
-            else "建议在自测区构造一组最小边界输入，打印中间变量定位偏离的第一步。"
-        )
-        return (
-            f"{prefix}【帮我找错｜{title}】\n{approach_note}"
-            f"结合你的代码与最近状态（{last_verdict or '调试中'}），重点排查：\n{detail}\n{extra_tip}"
-        )
+        hint = hints_from_code[0] if hints_from_code else "挑一个能手算的例子。你预期的结果是什么？哪一步最先和程序算得不同？"
+        return prefix + approach_note + hint
     if student_phase >= 3:
-        return (
-            f"{prefix}【讲讲步骤｜{title}】\n{approach_note}"
-            "顺着当前思路的核心实现骨架（请结合本题状态与边界自行补全）：\n"
-            "1. 输入与预处理：开启快速 IO，按最大范围确认 `long long` 及数组空间（多留 +10）；\n"
-            "2. 核心结构/初值：完成建图/建树/DP 初值与 `INF` 哨兵设定（注意多测只清空用到区间）；\n"
-            "3. 主过程转移：严格保证收敛/拓扑顺序或 `pushdown`/懒标记下传时机，避免无效重复计算；\n"
-            "4. 边界收尾：核对无解判定、取模防负与极限大数据实测耗时。"
+        return prefix + approach_note + (
+            "换一种方法查错。先用最简单的枚举算出几个小例子的答案，再和你的程序比较。"
+            "如果结果不同，逐步删去不影响错误的数据。最小的反例还剩下什么？"
         )
-    return (
-        f"{prefix}【讲讲步骤｜{title}】\n{approach_note}"
-        "顺着当前思路的 4 步骨架（请结合本题细节自己敲出来）：\n"
-        "1. 读入规模与数据，确认关键累加/答案变量是否需要 `long long`；\n"
-        "2. 做好初始状态或排序/预处理（有多组数据时别忘了重置）；\n"
-        "3. 写出核心循环或递推/搜索步骤，确保区间不断缩小不死循环；\n"
-        "4. 输出最终答案并对照样例和极值边界跑一遍自测。"
-    )
+    return prefix + "先用一句话写下每个变量代表什么。然后手算样例中的前两步，标出每一步改了哪些变量。试着只写出这两步用到的代码。"
 
 
 def _strip_full_ac_code_if_needed(reply: str, level: str) -> tuple[str, bool]:
@@ -562,11 +563,11 @@ def _strip_full_ac_code_if_needed(reply: str, level: str) -> tuple[str, bool]:
     if level in ("L1", "L2", "L3") and (has_cpp_ac or has_py_ac):
         sanitized = re.sub(
             r"```[\s\S]*?```",
-            "[已按启发式伴学规则隐藏完整代码，请先按思路与伪代码自行实现]",
+            "[这里留给你自己写。卡住了可以再问一步。]",
             reply,
         )
         if "#include" in sanitized or "def main" in sanitized:
-            sanitized = "为保障独立解题训练效果，伴学模式已拦截完整可执行代码，请依据思路框架自行编码实现。"
+            sanitized = "先试着自己写第一步。你想先弄清怎样读入，还是怎样计算？"
         return sanitized, True
     return reply, False
 
@@ -605,6 +606,9 @@ def _decide_tutor_strategy(
     has_fail_verdict = verdict_up in ("WA", "TLE", "MLE", "RE", "CE", "PA", "OLE", "NZEC")
     if problem is None and lesson is not None and not has_fail_verdict and not (code and DEBUG_INTENT_RE.search(message)):
         return "explain", STRATEGY_LABELS["explain"], "L1"
+
+    if has_fail_verdict and prior_assistant_turns >= 2:
+        return "step_by_step", STRATEGY_LABELS["step_by_step"], "L3"
 
     # 3. Debugging intent (failing verdict or student submitted code asking about bug)
     if has_fail_verdict or (code and code.strip() and DEBUG_INTENT_RE.search(message)):
@@ -645,7 +649,7 @@ async def run_socratic_tutor(
     )
     used_today = await cache.get_daily_tokens_used(user.id)
     if used_today >= daily_limit:
-        raise AppError(429, "今日 AI 伴学 Token 配额已用完，请明日再试或联系教练调整", "QUOTA_EXCEEDED")
+        raise AppError(429, "今天的 AI 提示用完了。可以直接点“问老师”，或先看讲义里的例子。", "QUOTA_EXCEEDED")
 
     problem = (
         await db.execute(
@@ -662,7 +666,25 @@ async def run_socratic_tutor(
         )
     ).scalar_one_or_none() if lesson_id else None
 
+    message = mask_shared_text(message, user)
+    if selected_text:
+        selected_text = mask_shared_text(selected_text, user)
+    if code:
+        if user.role == "student" and ((problem and problem.competition == "oi") or
+                                       (lesson and lesson.node and lesson.node.is_canonical)):
+            code = _without_cpp_comments(code)
+        code = mask_shared_text(code, user)
+    if prompt_draft:
+        prompt_draft = mask_shared_text(prompt_draft, user)
+    if last_verdict:
+        last_verdict = mask_shared_text(last_verdict, user)
     student_phase = _resolve_tutor_phase(user, lesson, problem)
+    pace = user.learning_pace
+    if (problem and problem.competition == "oi") or (lesson and lesson.node and lesson.node.is_canonical):
+        choice = await db.scalar(select(StudentPlan.reading_mode).where(
+            StudentPlan.user_id == user.id, StudentPlan.tenant_id == user.tenant_id,
+        ))
+        pace = {"early": "primary", "guided": "junior", "standard": "senior", "contest": "contest"}.get(choice, pace)
     matched_sol = detect_student_approach(list(problem.solutions or []), code, message) if problem else None
 
     # V7: Read student profile signals (node mastery, problem attempts, Top-2 MistakeReflection pitfall tags)
@@ -718,24 +740,35 @@ async def run_socratic_tutor(
     ]
 
     session: AISession | None = None
+    lesson_history = []
     if session_id:
         session = (
             await db.execute(
-                select(AISession).where(AISession.id == session_id, AISession.user_id == user.id)
+                select(AISession).where(
+                    AISession.id == session_id, AISession.tenant_id == user.tenant_id,
+                    AISession.user_id == user.id,
+                    AISession.lesson_id == (lesson.id if lesson else None),
+                )
             )
         ).scalar_one_or_none()
+    if session is not None and session.problem_id != (problem.id if problem else None):
+        # A follow-up from the lesson may use its history, but help must be
+        # attributed to the new problem. Never carry over another problem's answer.
+        if lesson and not session.problem_id and problem:
+            lesson_history = _safe_history(list(session.messages or [])[-10:], user)
+        session = None
     if session is None:
         session = AISession(
             tenant_id=user.tenant_id,
             user_id=user.id,
             problem_id=problem.id if problem else None,
             lesson_id=lesson.id if lesson else None,
-            messages=[],
+            messages=lesson_history,
         )
         db.add(session)
         await db.flush()
 
-    prior_history = list(session.messages or [])
+    prior_history = _safe_history(list(session.messages or []), user)
     prior_assistant_turns = sum(1 for m in prior_history if m.get("role") == "assistant")
 
     strategy_used, strategy_label, eff_level = _decide_tutor_strategy(
@@ -770,7 +803,7 @@ async def run_socratic_tutor(
                 + ("（当前在讲义学习中，可清晰举例，但无需写长篇整题代码。）" if is_handout_only else "（当前在做题中，严禁直接给出本题完整可 AC 代码！）")
             ),
             "debug": "当前模式为【找错】：结合学生代码、评测结果与历史常犯踩坑点，精准指出逻辑漏洞或边界隐患并引导如何修改，严禁直接贴出完整可 AC 代码。",
-            "hint": "当前模式为【启发】：只提 2–3 个直击要害的苏格拉底式启发问题与思路切入点，严禁泄露代码片段或最终答案。",
+            "hint": "当前模式为【启发】：只问一个能帮助学生继续思考的问题，严禁泄露代码片段或最终答案。",
             "step_by_step": "当前模式为【分步】：学生已多次思考或追问，请给出清晰的 3–4 步解题拆解骨架或精简伪代码，严禁直接提供可复制 AC 的完整程序。",
         }[strategy_used]
 
@@ -791,8 +824,15 @@ async def run_socratic_tutor(
             )
             code_limit = 4000
 
+        if prior_assistant_turns >= 2 and last_verdict in {"WA", "CE", "TLE", "RE", "MLE", "PA"}:
+            strategy_instruction = "先核对上次修改的结果。仍卡住就换一个更小的例子，只追问第一处差异，不给完整代码。"
         system_prompt = (
             f"{tone_instruction}\n"
+            "像课堂上面对一个学生一样说话。直接回答具体问题，每次只留一个能动手验证的小步骤。"
+            "不用口号、表情、空泛鼓励或固定开场白。不要重复学生的个人信息。"
+            + ({"primary": "用短句和小数字，可用身边的例子。", "senior": "尊重已有经验，不用幼儿化类比。",
+                "contest": "先问边界或证明中的一个关键问题，需要时再补基础。"}
+               .get(pace, "先举一个简短例子再解释术语。")) +
             "排版硬规范：所有数学公式、幂次、下标和复杂度一律用 `$...$` 包裹（例如 `$2^{k+1}$`、`$O(N \\log N)$`、`$a_i$`），严禁裸露 `2^{k+1}` 源码；务必完整收尾，不可在编号中间截断。\n"
             "多解法尊重：如果提供了多解法参考，请优先顺着学生正在尝试的解法方向引导排错，而不是强迫学生改写别的解法。\n"
             f"辅导策略：{strategy_instruction}"
@@ -805,6 +845,58 @@ async def run_socratic_tutor(
             + (f"，历史最高频踩坑={'、'.join(top_pitfalls)}" if top_pitfalls else "")
         )
         context_parts = [profile_line]
+
+        # When opened from Home or Diagnostic Report (no active problem/lesson), inject real study status!
+        if problem is None and lesson is None:
+            home_plan = await db.scalar(
+                select(StudentPlan).where(
+                    StudentPlan.user_id == user.id,
+                    StudentPlan.tenant_id == user.tenant_id,
+                )
+            )
+            open_mistakes_cnt = int(
+                (
+                    await db.execute(
+                        select(func.count(MistakeBook.id)).where(
+                            MistakeBook.user_id == user.id,
+                            MistakeBook.tenant_id == user.tenant_id,
+                            MistakeBook.status != "resolved",
+                        )
+                    )
+                ).scalar()
+                or 0
+            )
+            home_bits = [f"当前未解决错题：{open_mistakes_cnt} 道"]
+            if home_plan and isinstance(home_plan.profile_meta, dict):
+                hm = home_plan.profile_meta
+                if hm.get("age_band"):
+                    home_bits.append(f"学段：{hm['age_band']}")
+                if hm.get("last_quick_placement"):
+                    lqp = hm["last_quick_placement"]
+                    weak_t = lqp.get("weak_topics") or []
+                    if weak_t:
+                        home_bits.append(f"最近快测卡壳点：{'、'.join(weak_t[:3])}")
+                if hm.get("prescription"):
+                    psteps = [s.get("title", "") for s in (hm["prescription"].get("steps") or []) if s.get("title")]
+                    if psteps:
+                        home_bits.append(f"当前补漏安排：{' -> '.join(psteps[:3])}")
+            latest_diag = await db.scalar(
+                select(DiagnosticSession)
+                .where(
+                    DiagnosticSession.user_id == user.id,
+                    DiagnosticSession.tenant_id == user.tenant_id,
+                    DiagnosticSession.status == "submitted",
+                )
+                .order_by(DiagnosticSession.submitted_at.desc())
+                .limit(1)
+            )
+            if latest_diag and isinstance(latest_diag.report, dict):
+                w_nodes = [w.get("node_title", "") for w in ((latest_diag.report.get("diagnosis") or {}).get("weak") or []) if w.get("node_title")]
+                if w_nodes:
+                    home_bits.append(f"最近体检薄弱点：{'、'.join(w_nodes[:3])}")
+            if user.exam_target_date:
+                home_bits.append(f"目标考试日期：{user.exam_target_date.isoformat()}")
+            context_parts.append("【首页/复盘全景】" + "；".join(home_bits))
         if lesson:
             lesson_md = (lesson.knowledge_md or lesson.content_md or "").strip()
             context_parts.append(
@@ -849,7 +941,7 @@ async def run_socratic_tutor(
             h_content = str(hm.get("content") or "").strip()
             if h_role in ("user", "assistant") and h_content:
                 llm_messages.append({"role": h_role, "content": h_content[:1200]})
-        llm_messages.append({"role": "user", "content": "\n\n".join(context_parts)})
+        llm_messages.append({"role": "user", "content": mask_shared_text("\n\n".join(context_parts))})
 
         try:
             reply, p_tokens, c_tokens = await call_openai_compatible(
@@ -878,6 +970,8 @@ async def run_socratic_tutor(
             asked_full_solution=asked_full,
             matched_solution=matched_sol,
             student_phase=student_phase,
+            pace=pace,
+            turns=prior_assistant_turns,
         )
         c_tokens = max(60, len(reply) // 2)
 
@@ -885,10 +979,11 @@ async def run_socratic_tutor(
     stripped = False
     if problem is not None:
         reply, stripped = _strip_full_ac_code_if_needed(reply, eff_level)
+    reply = mask_shared_text(reply, user)
     refused_full = (asked_full and problem is not None) or stripped
 
     now_iso = datetime.now(timezone.utc).isoformat()
-    history = list(session.messages or [])
+    history = prior_history.copy()
     history.append(
         {
             "role": "user",

@@ -39,6 +39,16 @@ const ExamScoreGauge: React.FC<{
   compact?: boolean;
   readOnly?: boolean;
 }> = ({ item, compact = false, readOnly = false }) => {
+  if (item.estimate_ready === false) {
+    return (
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+        <h3 className="text-sm font-semibold text-slate-900 dark:text-white">{item.exam_name}</h3>
+        <p className="mt-1 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          {item.calibration_hint || '先练几道题，等有更多记录再估分。'}
+        </p>
+      </div>
+    );
+  }
   const full = Math.max(1, Number.isFinite(item.full_score) ? item.full_score : 100);
   const est = Number.isFinite(item.estimated_score) ? item.estimated_score : 0;
   const low = Number.isFinite(item.score_low) ? item.score_low : Math.max(0, est - 6);
@@ -84,9 +94,9 @@ const ExamScoreGauge: React.FC<{
             )}
           </div>
           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-            考点覆盖 {Math.round(covPct)}%（{item.mastered_nodes ?? 0}/{item.total_nodes ?? 0} 节）
+            练过 {Math.round(covPct)}% 的考点，已掌握 {item.mastered_nodes ?? 0}/{item.total_nodes ?? 0} 节
             {item.calibrated_by_mock && item.mock_score != null
-              ? ` · 模考实测 ${item.mock_score} 分已校准`
+              ? ` · 上次模拟考 ${item.mock_score} 分`
               : ''}
           </div>
         </div>
@@ -146,7 +156,7 @@ const ExamScoreGauge: React.FC<{
                 to="/student/exam"
                 className="text-blue-600 dark:text-blue-400 hover:underline font-medium"
               >
-                模考校准 →
+                试试模拟考 →
               </Link>
             )}
           </div>
@@ -194,11 +204,11 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
           </div>
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              {title || '实时赛事考力预估'}
+              {title || '备考进度'}
             </h2>
-            {data.current_phase_benchmark?.label && (
+            {primaryTargets.some((item) => item.estimate_ready !== false) && data.current_phase_benchmark?.label && (
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                学完 {data.current_phase_title} 预期：{data.current_phase_benchmark.label}
+                阶段目标：{data.current_phase_benchmark.label}
               </div>
             )}
           </div>
@@ -239,7 +249,7 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
         <div className="pt-1 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
             <TrendingUp className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>高性价比提分下一步</span>
+            <span>可以先练这些</span>
           </div>
           <div
             className={`grid gap-2.5 ${
@@ -262,9 +272,11 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-bold tabular-nums">
-                      +{Math.round(node.estimated_gain)}分
-                    </span>
+                    {allExams.some((ex) => ex.exam_code === node.target_exam_code && ex.estimate_ready !== false) && (
+                      <span className="text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                        预计可提高 {Math.round(node.estimated_gain)} 分
+                      </span>
+                    )}
                     {!readOnly && <ArrowRight className="w-3.5 h-3.5 text-slate-400" />}
                   </div>
                 </div>
@@ -363,13 +375,15 @@ export const ExamReadinessCard: React.FC<ExamReadinessCardProps> = ({
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
-                          <span className="font-bold text-slate-900 dark:text-white">
-                            {Math.round(exEst)}
-                          </span>
-                          <span className="text-slate-400"> / {exFull}</span>
-                          <span className="text-[11px] text-slate-400 ml-1">
-                            ({Math.round(exLow)}–{Math.round(exHigh)})
-                          </span>
+                          {ex.estimate_ready === false ? '暂不估分' : (
+                            <>
+                              <span className="font-bold text-slate-900 dark:text-white">{Math.round(exEst)}</span>
+                              <span className="text-slate-400"> / {exFull}</span>
+                              <span className="text-[11px] text-slate-400 ml-1">
+                                ({Math.round(exLow)}–{Math.round(exHigh)})
+                              </span>
+                            </>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-right font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
                           {linesText || '—'}
